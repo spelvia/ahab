@@ -8,6 +8,10 @@ use super::{MARKER, Runner, ServiceSpec, ServiceState};
 
 const LABEL: &str = "dev.ahab.ahab";
 
+/// How often, and how long apart, a restart checks that `bootout` is done.
+const UNLOAD_CHECKS: u32 = 50;
+const UNLOAD_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
 pub struct Launchd {
     home: PathBuf,
     uid: u32,
@@ -74,15 +78,31 @@ impl Launchd {
         }
         let path = self.path().display().to_string();
         let domain = format!("gui/{}", self.uid);
+        // Enabled first: `ahab down` disables the agent, launchd remembers
+        // that, and bootstrapping a disabled agent fails with "5:
+        // Input/output error".
+        checked(runner, &["enable", &self.target()])?;
         // Loaded already: bootstrap fails, and a restart picks up the file.
         if !self.state(runner).installed {
             checked(runner, &["bootstrap", &domain, &path])?;
         } else if restart {
             let _ = runner.run("launchctl", &["bootout", &self.target()]);
+            self.wait_until_unloaded(runner);
             checked(runner, &["bootstrap", &domain, &path])?;
         }
-        checked(runner, &["enable", &self.target()])?;
         checked(runner, &["kickstart", &self.target()])
+    }
+
+    /// `bootout` returns before launchd has let go of the agent, and a
+    /// bootstrap until then fails with "5: Input/output error" too. Waits a
+    /// few seconds at most; the bootstrap reports it if it is still loaded.
+    fn wait_until_unloaded(&self, runner: &dyn Runner) {
+        for _ in 0..UNLOAD_CHECKS {
+            if !self.state(runner).installed {
+                return;
+            }
+            std::thread::sleep(UNLOAD_INTERVAL);
+        }
     }
 
     pub fn stop(&self, runner: &dyn Runner) -> io::Result<()> {
@@ -180,7 +200,9 @@ mod tests {
     }
 
     #[test]
-    fn loads_enables_and_starts_an_agent_that_is_not_loaded() {
+    fn enables_loads_and_starts_an_agent_that_is_not_loaded() {
+        // As `ahab down` leaves it: disabled and not loaded. Bootstrapping
+        // it before enabling it fails on macOS.
         let runner = FakeRunner {
             answers: vec![(
                 "launchctl print gui/501/dev.ahab.ahab".into(),
@@ -195,9 +217,11 @@ mod tests {
         let launchd = Launchd::new(dir.path(), 501);
         launchd.start(&runner, false).unwrap();
         let calls = runner.calls();
-        assert!(calls[1].starts_with("launchctl bootstrap gui/501 "));
-        assert_eq!(calls[2], "launchctl enable gui/501/dev.ahab.ahab");
+        assert_eq!(calls[0], "launchctl enable gui/501/dev.ahab.ahab");
+        assert_eq!(calls[1], "launchctl print gui/501/dev.ahab.ahab");
+        assert!(calls[2].starts_with("launchctl bootstrap gui/501 "));
         assert_eq!(calls[3], "launchctl kickstart gui/501/dev.ahab.ahab");
+        assert_eq!(calls.len(), 4);
     }
 
     #[test]
