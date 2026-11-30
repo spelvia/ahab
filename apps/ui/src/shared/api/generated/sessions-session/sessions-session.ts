@@ -44,6 +44,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -115,6 +135,7 @@ export type ListSessionFoldersQueryResult = NonNullable<Awaited<ReturnType<typeo
 export type ListSessionFoldersQueryError = ErrorType<Problem>
 
 
+/** @summary A project's folders of sessions, by name. */
 export function useListSessionFolders<TData = Awaited<ReturnType<typeof listSessionFolders>>, TError = ErrorType<Problem>>(
  project: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSessionFolders>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -125,6 +146,7 @@ export function useListSessionFolders<TData = Awaited<ReturnType<typeof listSess
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A project's folders of sessions, by name. */
 export function useListSessionFolders<TData = Awaited<ReturnType<typeof listSessionFolders>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSessionFolders>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -135,14 +157,12 @@ export function useListSessionFolders<TData = Awaited<ReturnType<typeof listSess
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A project's folders of sessions, by name. */
 export function useListSessionFolders<TData = Awaited<ReturnType<typeof listSessionFolders>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSessionFolders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A project's folders of sessions, by name.
- */
-
+/** @summary A project's folders of sessions, by name. */
 export function useListSessionFolders<TData = Awaited<ReturnType<typeof listSessionFolders>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSessionFolders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -174,25 +194,11 @@ export const getCreateSessionFolderUrl = (project: string,) => {
 export const createSessionFolder = async (project: string,
     nameSessionFolder: NameSessionFolder, options?: Parameters<typeof apiFetch>[1]): Promise<SessionFolder> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<SessionFolder>(getCreateSessionFolderUrl(project),
+  return apiFetch<SessionFolder>(getCreateSessionFolderUrl(project),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(nameSessionFolder)
   }
 );}
@@ -235,9 +241,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSessionFolderMutationError = ErrorType<Problem>
     export type CreateSessionFolderMutationVariables = {project: string;data: NameSessionFolder}
 
-    /**
- * @summary Creates a folder of sessions in a project.
- */
+    /** @summary Creates a folder of sessions in a project. */
 export const useCreateSessionFolder = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSessionFolder>>, TError,CreateSessionFolderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -303,6 +307,7 @@ export type ListSessionsQueryResult = NonNullable<Awaited<ReturnType<typeof list
 export type ListSessionsQueryError = ErrorType<Problem>
 
 
+/** @summary A project's sessions with their chats, most recent activity first. */
 export function useListSessions<TData = Awaited<ReturnType<typeof listSessions>>, TError = ErrorType<Problem>>(
  project: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSessions>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -313,6 +318,7 @@ export function useListSessions<TData = Awaited<ReturnType<typeof listSessions>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A project's sessions with their chats, most recent activity first. */
 export function useListSessions<TData = Awaited<ReturnType<typeof listSessions>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSessions>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -323,14 +329,12 @@ export function useListSessions<TData = Awaited<ReturnType<typeof listSessions>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A project's sessions with their chats, most recent activity first. */
 export function useListSessions<TData = Awaited<ReturnType<typeof listSessions>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSessions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A project's sessions with their chats, most recent activity first.
- */
-
+/** @summary A project's sessions with their chats, most recent activity first. */
 export function useListSessions<TData = Awaited<ReturnType<typeof listSessions>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSessions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -363,25 +367,11 @@ title is the given one, else the first message's.
 export const createSession = async (project: string,
     createSessionBody: CreateSession, options?: Parameters<typeof apiFetch>[1]): Promise<Session> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Session>(getCreateSessionUrl(project),
+  return apiFetch<Session>(getCreateSessionUrl(project),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createSessionBody)
   }
 );}
@@ -498,9 +488,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteSessionFolderMutationError = ErrorType<Problem>
     export type DeleteSessionFolderMutationVariables = {id: string}
 
-    /**
- * @summary Deletes a folder; what it held (sessions and folders) moves up to where it was.
- */
+    /** @summary Deletes a folder; what it held (sessions and folders) moves up to where it was. */
 export const useDeleteSessionFolder = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSessionFolder>>, TError,DeleteSessionFolderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -526,25 +514,11 @@ or pins it.
 export const renameSessionFolder = async (id: string,
     updateSessionFolder: UpdateSessionFolder, options?: Parameters<typeof apiFetch>[1]): Promise<SessionFolder> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<SessionFolder>(getRenameSessionFolderUrl(id),
+  return apiFetch<SessionFolder>(getRenameSessionFolderUrl(id),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updateSessionFolder)
   }
 );}
@@ -656,6 +630,7 @@ export type WaitingSessionsQueryResult = NonNullable<Awaited<ReturnType<typeof w
 export type WaitingSessionsQueryError = ErrorType<unknown>
 
 
+/** @summary How many sessions need you, per project. */
 export function useWaitingSessions<TData = Awaited<ReturnType<typeof waitingSessions>>, TError = ErrorType<unknown>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof waitingSessions>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -666,6 +641,7 @@ export function useWaitingSessions<TData = Awaited<ReturnType<typeof waitingSess
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary How many sessions need you, per project. */
 export function useWaitingSessions<TData = Awaited<ReturnType<typeof waitingSessions>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waitingSessions>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -676,14 +652,12 @@ export function useWaitingSessions<TData = Awaited<ReturnType<typeof waitingSess
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary How many sessions need you, per project. */
 export function useWaitingSessions<TData = Awaited<ReturnType<typeof waitingSessions>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waitingSessions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary How many sessions need you, per project.
- */
-
+/** @summary How many sessions need you, per project. */
 export function useWaitingSessions<TData = Awaited<ReturnType<typeof waitingSessions>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waitingSessions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -756,6 +730,7 @@ export type GetSessionQueryResult = NonNullable<Awaited<ReturnType<typeof getSes
 export type GetSessionQueryError = ErrorType<Problem>
 
 
+/** @summary One session with its chats. */
 export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -766,6 +741,7 @@ export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One session with its chats. */
 export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -776,14 +752,12 @@ export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One session with its chats. */
 export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary One session with its chats.
- */
-
+/** @summary One session with its chats. */
 export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -861,9 +835,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteSessionMutationError = ErrorType<Problem>
     export type DeleteSessionMutationVariables = {id: string}
 
-    /**
- * @summary Deletes an archived session with its chats and their history.
- */
+    /** @summary Deletes an archived session with its chats and their history. */
 export const useDeleteSession = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSession>>, TError,DeleteSessionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -888,25 +860,11 @@ export const useDeleteSession = <TError = ErrorType<Problem>,
 export const updateSession = async (id: string,
     updateSessionBody: UpdateSession, options?: Parameters<typeof apiFetch>[1]): Promise<Session> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Session>(getUpdateSessionUrl(id),
+  return apiFetch<Session>(getUpdateSessionUrl(id),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updateSessionBody)
   }
 );}
@@ -949,9 +907,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateSessionMutationError = ErrorType<Problem>
     export type UpdateSessionMutationVariables = {id: string;data: UpdateSession}
 
-    /**
- * @summary Renames, pins or files a session; absent fields stay as they are.
- */
+    /** @summary Renames, pins or files a session; absent fields stay as they are. */
 export const useUpdateSession = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSession>>, TError,UpdateSessionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1097,9 +1053,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UnarchiveSessionMutationError = ErrorType<Problem>
     export type UnarchiveSessionMutationVariables = {id: string}
 
-    /**
- * @summary Brings an archived session back to the list.
- */
+    /** @summary Brings an archived session back to the list. */
 export const useUnarchiveSession = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unarchiveSession>>, TError,UnarchiveSessionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

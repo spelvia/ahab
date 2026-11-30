@@ -42,6 +42,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -73,25 +93,11 @@ shell (or a command) in the project's folder.
 export const startTerminal = async (id: string,
     startTerminalBody: StartTerminal, options?: Parameters<typeof apiFetch>[1]): Promise<Session> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Session>(getStartTerminalUrl(id),
+  return apiFetch<Session>(getStartTerminalUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(startTerminalBody)
   }
 );}
@@ -163,25 +169,11 @@ project's folder; `title` names it there.
 export const startSessionTerminal = async (id: string,
     startTerminal: StartTerminal, options?: Parameters<typeof apiFetch>[1]): Promise<Terminal> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Terminal>(getStartSessionTerminalUrl(id),
+  return apiFetch<Terminal>(getStartSessionTerminalUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(startTerminal)
   }
 );}
@@ -301,6 +293,10 @@ export type ListTerminalsQueryResult = NonNullable<Awaited<ReturnType<typeof lis
 export type ListTerminalsQueryError = ErrorType<unknown>
 
 
+/**
+ * @summary The terminals a plugin started, oldest first. A machine's token sees
+only its own machine's.
+ */
 export function useListTerminals<TData = Awaited<ReturnType<typeof listTerminals>>, TError = ErrorType<unknown>>(
  params: ListTerminalsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTerminals>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -311,6 +307,10 @@ export function useListTerminals<TData = Awaited<ReturnType<typeof listTerminals
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The terminals a plugin started, oldest first. A machine's token sees
+only its own machine's.
+ */
 export function useListTerminals<TData = Awaited<ReturnType<typeof listTerminals>>, TError = ErrorType<unknown>>(
  params: ListTerminalsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTerminals>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -321,6 +321,10 @@ export function useListTerminals<TData = Awaited<ReturnType<typeof listTerminals
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The terminals a plugin started, oldest first. A machine's token sees
+only its own machine's.
+ */
 export function useListTerminals<TData = Awaited<ReturnType<typeof listTerminals>>, TError = ErrorType<unknown>>(
  params: ListTerminalsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTerminals>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -329,7 +333,6 @@ export function useListTerminals<TData = Awaited<ReturnType<typeof listTerminals
  * @summary The terminals a plugin started, oldest first. A machine's token sees
 only its own machine's.
  */
-
 export function useListTerminals<TData = Awaited<ReturnType<typeof listTerminals>>, TError = ErrorType<unknown>>(
  params: ListTerminalsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTerminals>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -402,6 +405,7 @@ export type GetTerminalQueryResult = NonNullable<Awaited<ReturnType<typeof getTe
 export type GetTerminalQueryError = ErrorType<Problem>
 
 
+/** @summary A terminal's state. */
 export function useGetTerminal<TData = Awaited<ReturnType<typeof getTerminal>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTerminal>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -412,6 +416,7 @@ export function useGetTerminal<TData = Awaited<ReturnType<typeof getTerminal>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A terminal's state. */
 export function useGetTerminal<TData = Awaited<ReturnType<typeof getTerminal>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTerminal>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -422,14 +427,12 @@ export function useGetTerminal<TData = Awaited<ReturnType<typeof getTerminal>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A terminal's state. */
 export function useGetTerminal<TData = Awaited<ReturnType<typeof getTerminal>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTerminal>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A terminal's state.
- */
-
+/** @summary A terminal's state. */
 export function useGetTerminal<TData = Awaited<ReturnType<typeof getTerminal>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTerminal>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -545,25 +548,11 @@ export const useRemoveTerminal = <TError = ErrorType<Problem>,
 export const updateTerminal = async (id: string,
     updateTerminalBody: UpdateTerminal, options?: Parameters<typeof apiFetch>[1]): Promise<Terminal> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Terminal>(getUpdateTerminalUrl(id),
+  return apiFetch<Terminal>(getUpdateTerminalUrl(id),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updateTerminalBody)
   }
 );}
@@ -606,9 +595,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateTerminalMutationError = ErrorType<Problem>
     export type UpdateTerminalMutationVariables = {id: string;data: UpdateTerminal}
 
-    /**
- * @summary Renames a terminal, or moves it to another session of its project.
- */
+    /** @summary Renames a terminal, or moves it to another session of its project. */
 export const useUpdateTerminal = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTerminal>>, TError,UpdateTerminalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -679,9 +666,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type KillTerminalMutationError = ErrorType<Problem>
     export type KillTerminalMutationVariables = {id: string}
 
-    /**
- * @summary Ends a terminal's process; the terminal stays, exited.
- */
+    /** @summary Ends a terminal's process; the terminal stays, exited. */
 export const useKillTerminal = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof killTerminal>>, TError,KillTerminalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -752,9 +737,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RestartTerminalMutationError = ErrorType<Problem>
     export type RestartTerminalMutationVariables = {id: string}
 
-    /**
- * @summary Runs a terminal's shell (or command) again.
- */
+    /** @summary Runs a terminal's shell (or command) again. */
 export const useRestartTerminal = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restartTerminal>>, TError,RestartTerminalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

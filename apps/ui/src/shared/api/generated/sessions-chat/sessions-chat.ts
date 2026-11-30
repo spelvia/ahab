@@ -66,6 +66,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -138,6 +158,10 @@ export type ListAgentDefaultsQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type ListAgentDefaultsQueryError = ErrorType<unknown>
 
 
+/**
+ * @summary Every agent's defaults: the model, effort and permission mode a new
+chat starts with, the last ones picked.
+ */
 export function useListAgentDefaults<TData = Awaited<ReturnType<typeof listAgentDefaults>>, TError = ErrorType<unknown>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgentDefaults>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -148,6 +172,10 @@ export function useListAgentDefaults<TData = Awaited<ReturnType<typeof listAgent
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every agent's defaults: the model, effort and permission mode a new
+chat starts with, the last ones picked.
+ */
 export function useListAgentDefaults<TData = Awaited<ReturnType<typeof listAgentDefaults>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgentDefaults>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -158,6 +186,10 @@ export function useListAgentDefaults<TData = Awaited<ReturnType<typeof listAgent
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every agent's defaults: the model, effort and permission mode a new
+chat starts with, the last ones picked.
+ */
 export function useListAgentDefaults<TData = Awaited<ReturnType<typeof listAgentDefaults>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgentDefaults>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -166,7 +198,6 @@ export function useListAgentDefaults<TData = Awaited<ReturnType<typeof listAgent
  * @summary Every agent's defaults: the model, effort and permission mode a new
 chat starts with, the last ones picked.
  */
-
 export function useListAgentDefaults<TData = Awaited<ReturnType<typeof listAgentDefaults>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgentDefaults>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -198,25 +229,11 @@ export const getSaveAgentDefaultsUrl = (agent: string,) => {
 export const saveAgentDefaults = async (agent: string,
     saveAgentDefaultsBody: SaveAgentDefaults, options?: Parameters<typeof apiFetch>[1]): Promise<AgentDefaults> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<AgentDefaults>(getSaveAgentDefaultsUrl(agent),
+  return apiFetch<AgentDefaults>(getSaveAgentDefaultsUrl(agent),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(saveAgentDefaultsBody)
   }
 );}
@@ -259,9 +276,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SaveAgentDefaultsMutationError = ErrorType<Problem>
     export type SaveAgentDefaultsMutationVariables = {agent: string;data: SaveAgentDefaults}
 
-    /**
- * @summary Replaces an agent's defaults.
- */
+    /** @summary Replaces an agent's defaults. */
 export const useSaveAgentDefaults = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveAgentDefaults>>, TError,SaveAgentDefaultsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -327,6 +342,7 @@ export type GetChatQueryResult = NonNullable<Awaited<ReturnType<typeof getChat>>
 export type GetChatQueryError = ErrorType<Problem>
 
 
+/** @summary One session. */
 export function useGetChat<TData = Awaited<ReturnType<typeof getChat>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChat>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -337,6 +353,7 @@ export function useGetChat<TData = Awaited<ReturnType<typeof getChat>>, TError =
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One session. */
 export function useGetChat<TData = Awaited<ReturnType<typeof getChat>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChat>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -347,14 +364,12 @@ export function useGetChat<TData = Awaited<ReturnType<typeof getChat>>, TError =
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One session. */
 export function useGetChat<TData = Awaited<ReturnType<typeof getChat>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChat>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary One session.
- */
-
+/** @summary One session. */
 export function useGetChat<TData = Awaited<ReturnType<typeof getChat>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChat>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -432,9 +447,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveChatMutationError = ErrorType<Problem>
     export type RemoveChatMutationVariables = {id: string}
 
-    /**
- * @summary Removes a stopped chat from its session, with its history.
- */
+    /** @summary Removes a stopped chat from its session, with its history. */
 export const useRemoveChat = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeChat>>, TError,RemoveChatMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -459,25 +472,11 @@ export const useRemoveChat = <TError = ErrorType<Problem>,
 export const updateChat = async (id: string,
     updateChatBody: UpdateChat, options?: Parameters<typeof apiFetch>[1]): Promise<Chat> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Chat>(getUpdateChatUrl(id),
+  return apiFetch<Chat>(getUpdateChatUrl(id),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updateChatBody)
   }
 );}
@@ -520,9 +519,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateChatMutationError = ErrorType<Problem>
     export type UpdateChatMutationVariables = {id: string;data: UpdateChat}
 
-    /**
- * @summary Renames a chat, or moves it to another session of its project.
- */
+    /** @summary Renames a chat, or moves it to another session of its project. */
 export const useUpdateChat = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateChat>>, TError,UpdateChatMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -593,6 +590,10 @@ export type GetAgentHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetAgentHistoryQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary One of the chat's subagents' conversation so far, as the events that
+show it; what it does next comes on the chat's stream (`agentActivity`).
+ */
 export function useGetAgentHistory<TData = Awaited<ReturnType<typeof getAgentHistory>>, TError = ErrorType<Problem>>(
  id: string,
     agent: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAgentHistory>>, TError, TData>> & Pick<
@@ -604,6 +605,10 @@ export function useGetAgentHistory<TData = Awaited<ReturnType<typeof getAgentHis
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary One of the chat's subagents' conversation so far, as the events that
+show it; what it does next comes on the chat's stream (`agentActivity`).
+ */
 export function useGetAgentHistory<TData = Awaited<ReturnType<typeof getAgentHistory>>, TError = ErrorType<Problem>>(
  id: string,
     agent: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAgentHistory>>, TError, TData>> & Pick<
@@ -615,6 +620,10 @@ export function useGetAgentHistory<TData = Awaited<ReturnType<typeof getAgentHis
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary One of the chat's subagents' conversation so far, as the events that
+show it; what it does next comes on the chat's stream (`agentActivity`).
+ */
 export function useGetAgentHistory<TData = Awaited<ReturnType<typeof getAgentHistory>>, TError = ErrorType<Problem>>(
  id: string,
     agent: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAgentHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -624,7 +633,6 @@ export function useGetAgentHistory<TData = Awaited<ReturnType<typeof getAgentHis
  * @summary One of the chat's subagents' conversation so far, as the events that
 show it; what it does next comes on the chat's stream (`agentActivity`).
  */
-
 export function useGetAgentHistory<TData = Awaited<ReturnType<typeof getAgentHistory>>, TError = ErrorType<Problem>>(
  id: string,
     agent: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAgentHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -703,9 +711,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CloseChatMutationError = ErrorType<Problem>
     export type CloseChatMutationVariables = {id: string}
 
-    /**
- * @summary Ends a live session; its history is kept.
- */
+    /** @summary Ends a live session; its history is kept. */
 export const useCloseChat = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeChat>>, TError,CloseChatMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -792,7 +798,6 @@ export function useListChatCommands<TData = Awaited<ReturnType<typeof listChatCo
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChatCommands>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
 export function useListChatCommands<TData = Awaited<ReturnType<typeof listChatCommands>>, TError = ErrorType<unknown>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChatCommands>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -876,6 +881,7 @@ export type ListEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listEv
 export type ListEventsQueryError = ErrorType<Problem>
 
 
+/** @summary A session's kept events, oldest first, up to 500 at a time. */
 export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  ListEventsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>> & Pick<
@@ -887,6 +893,7 @@ export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A session's kept events, oldest first, up to 500 at a time. */
 export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TError = ErrorType<Problem>>(
  id: string,
     params?: ListEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>> & Pick<
@@ -898,15 +905,13 @@ export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A session's kept events, oldest first, up to 500 at a time. */
 export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TError = ErrorType<Problem>>(
  id: string,
     params?: ListEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A session's kept events, oldest first, up to 500 at a time.
- */
-
+/** @summary A session's kept events, oldest first, up to 500 at a time. */
 export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TError = ErrorType<Problem>>(
  id: string,
     params?: ListEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -939,25 +944,11 @@ export const getForkChatUrl = (id: string,) => {
 export const forkChat = async (id: string,
     forkChatBody: ForkChat, options?: Parameters<typeof apiFetch>[1]): Promise<Chat> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Chat>(getForkChatUrl(id),
+  return apiFetch<Chat>(getForkChatUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(forkChatBody)
   }
 );}
@@ -1000,9 +991,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ForkChatMutationError = ErrorType<unknown>
     export type ForkChatMutationVariables = {id: string;data: ForkChat}
 
-    /**
- * @summary Forks a completed turn into a separate provider conversation.
- */
+    /** @summary Forks a completed turn into a separate provider conversation. */
 export const useForkChat = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof forkChat>>, TError,ForkChatMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1073,9 +1062,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type InterruptChatMutationError = ErrorType<Problem>
     export type InterruptChatMutationVariables = {id: string}
 
-    /**
- * @summary Stops the turn the agent is working on.
- */
+    /** @summary Stops the turn the agent is working on. */
 export const useInterruptChat = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof interruptChat>>, TError,InterruptChatMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1100,25 +1087,11 @@ export const useInterruptChat = <TError = ErrorType<Problem>,
 export const sendMessage = async (id: string,
     sendMessageBody: SendMessage, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<void>(getSendMessageUrl(id),
+  return apiFetch<void>(getSendMessageUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(sendMessageBody)
   }
 );}
@@ -1161,9 +1134,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SendMessageMutationError = ErrorType<Problem>
     export type SendMessageMutationVariables = {id: string;data: SendMessage}
 
-    /**
- * @summary Sends a message to the session's agent.
- */
+    /** @summary Sends a message to the session's agent. */
 export const useSendMessage = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendMessage>>, TError,SendMessageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1189,25 +1160,11 @@ switches at once, Codex from its next turn; an ended chat resumes in it.
 export const setChatMode = async (id: string,
     setChatModeBody: SetChatMode, options?: Parameters<typeof apiFetch>[1]): Promise<Chat> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Chat>(getSetChatModeUrl(id),
+  return apiFetch<Chat>(getSetChatModeUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(setChatModeBody)
   }
 );}
@@ -1319,6 +1276,7 @@ export type GetChatModelQueryResult = NonNullable<Awaited<ReturnType<typeof getC
 export type GetChatModelQueryError = ErrorType<Problem>
 
 
+/** @summary A chat's model and effort, and the ones it goes on with next. */
 export function useGetChatModel<TData = Awaited<ReturnType<typeof getChatModel>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatModel>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -1329,6 +1287,7 @@ export function useGetChatModel<TData = Awaited<ReturnType<typeof getChatModel>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A chat's model and effort, and the ones it goes on with next. */
 export function useGetChatModel<TData = Awaited<ReturnType<typeof getChatModel>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatModel>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -1339,14 +1298,12 @@ export function useGetChatModel<TData = Awaited<ReturnType<typeof getChatModel>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A chat's model and effort, and the ones it goes on with next. */
 export function useGetChatModel<TData = Awaited<ReturnType<typeof getChatModel>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatModel>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A chat's model and effort, and the ones it goes on with next.
- */
-
+/** @summary A chat's model and effort, and the ones it goes on with next. */
 export function useGetChatModel<TData = Awaited<ReturnType<typeof getChatModel>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatModel>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -1380,25 +1337,11 @@ its agent's own session resumed with it. The agent never changes.
 export const setChatModel = async (id: string,
     setChatModelBody: SetChatModel, options?: Parameters<typeof apiFetch>[1]): Promise<ChatModel> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<ChatModel>(getSetChatModelUrl(id),
+  return apiFetch<ChatModel>(getSetChatModelUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(setChatModelBody)
   }
 );}
@@ -1511,6 +1454,7 @@ export type GetChatModesQueryResult = NonNullable<Awaited<ReturnType<typeof getC
 export type GetChatModesQueryError = ErrorType<unknown>
 
 
+/** @summary The live session's provider-defined modes. */
 export function useGetChatModes<TData = Awaited<ReturnType<typeof getChatModes>>, TError = ErrorType<unknown>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatModes>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -1521,6 +1465,7 @@ export function useGetChatModes<TData = Awaited<ReturnType<typeof getChatModes>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The live session's provider-defined modes. */
 export function useGetChatModes<TData = Awaited<ReturnType<typeof getChatModes>>, TError = ErrorType<unknown>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatModes>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -1531,14 +1476,12 @@ export function useGetChatModes<TData = Awaited<ReturnType<typeof getChatModes>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The live session's provider-defined modes. */
 export function useGetChatModes<TData = Awaited<ReturnType<typeof getChatModes>>, TError = ErrorType<unknown>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatModes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary The live session's provider-defined modes.
- */
-
+/** @summary The live session's provider-defined modes. */
 export function useGetChatModes<TData = Awaited<ReturnType<typeof getChatModes>>, TError = ErrorType<unknown>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatModes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -1570,25 +1513,11 @@ export const getReorderQueueUrl = (id: string,) => {
 export const reorderQueue = async (id: string,
     queueOrder: QueueOrder, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<void>(getReorderQueueUrl(id),
+  return apiFetch<void>(getReorderQueueUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(queueOrder)
   }
 );}
@@ -1631,9 +1560,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReorderQueueMutationError = ErrorType<Problem>
     export type ReorderQueueMutationVariables = {id: string;data: QueueOrder}
 
-    /**
- * @summary Puts the messages waiting for the agent's turn in a new order.
- */
+    /** @summary Puts the messages waiting for the agent's turn in a new order. */
 export const useReorderQueue = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderQueue>>, TError,ReorderQueueMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1706,9 +1633,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UnqueueMessageMutationError = ErrorType<Problem>
     export type UnqueueMessageMutationVariables = {id: string;item: string}
 
-    /**
- * @summary Takes back a message waiting for the agent's turn to end.
- */
+    /** @summary Takes back a message waiting for the agent's turn to end. */
 export const useUnqueueMessage = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unqueueMessage>>, TError,UnqueueMessageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1735,25 +1660,11 @@ export const editQueuedMessage = async (id: string,
     item: string,
     queuedEdit: QueuedEdit, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<void>(getEditQueuedMessageUrl(id,item),
+  return apiFetch<void>(getEditQueuedMessageUrl(id,item),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(queuedEdit)
   }
 );}
@@ -1796,9 +1707,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type EditQueuedMessageMutationError = ErrorType<Problem>
     export type EditQueuedMessageMutationVariables = {id: string;item: string;data: QueuedEdit}
 
-    /**
- * @summary Changes the text of a message waiting for the agent's turn to end.
- */
+    /** @summary Changes the text of a message waiting for the agent's turn to end. */
 export const useEditQueuedMessage = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editQueuedMessage>>, TError,EditQueuedMessageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1871,9 +1780,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SendQueuedNowMutationError = ErrorType<Problem>
     export type SendQueuedNowMutationVariables = {id: string;item: string}
 
-    /**
- * @summary Sends a waiting message next: the agent's running turn is stopped for it.
- */
+    /** @summary Sends a waiting message next: the agent's running turn is stopped for it. */
 export const useSendQueuedNow = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendQueuedNow>>, TError,SendQueuedNowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1902,25 +1809,11 @@ export const answerRequest = async (id: string,
     request: string,
     answerRequestBody: AnswerRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<void>(getAnswerRequestUrl(id,request),
+  return apiFetch<void>(getAnswerRequestUrl(id,request),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(answerRequestBody)
   }
 );}
@@ -1992,25 +1885,11 @@ export const useAnswerRequest = <TError = ErrorType<Problem>,
 export const stopChatWork = async (id: string,
     chatStopTarget: ChatStopTarget, options?: Parameters<typeof apiFetch>[1]): Promise<ChatStopReceipt> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<ChatStopReceipt>(getStopChatWorkUrl(id),
+  return apiFetch<ChatStopReceipt>(getStopChatWorkUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(chatStopTarget)
   }
 );}
@@ -2053,9 +1932,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type StopChatWorkMutationError = ErrorType<unknown>
     export type StopChatWorkMutationVariables = {id: string;data: ChatStopTarget}
 
-    /**
- * @summary Stop one background task or subagent in a live session.
- */
+    /** @summary Stop one background task or subagent in a live session. */
 export const useStopChatWork = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof stopChatWork>>, TError,StopChatWorkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -2137,6 +2014,10 @@ export type GetTaskOutputQueryResult = NonNullable<Awaited<ReturnType<typeof get
 export type GetTaskOutputQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary A page of one of the chat's background tasks' output. Read on from
+`nextCursor` to follow a log still being written.
+ */
 export function useGetTaskOutput<TData = Awaited<ReturnType<typeof getTaskOutput>>, TError = ErrorType<Problem>>(
  id: string,
     task: string,
@@ -2149,6 +2030,10 @@ export function useGetTaskOutput<TData = Awaited<ReturnType<typeof getTaskOutput
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A page of one of the chat's background tasks' output. Read on from
+`nextCursor` to follow a log still being written.
+ */
 export function useGetTaskOutput<TData = Awaited<ReturnType<typeof getTaskOutput>>, TError = ErrorType<Problem>>(
  id: string,
     task: string,
@@ -2161,6 +2046,10 @@ export function useGetTaskOutput<TData = Awaited<ReturnType<typeof getTaskOutput
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A page of one of the chat's background tasks' output. Read on from
+`nextCursor` to follow a log still being written.
+ */
 export function useGetTaskOutput<TData = Awaited<ReturnType<typeof getTaskOutput>>, TError = ErrorType<Problem>>(
  id: string,
     task: string,
@@ -2171,7 +2060,6 @@ export function useGetTaskOutput<TData = Awaited<ReturnType<typeof getTaskOutput
  * @summary A page of one of the chat's background tasks' output. Read on from
 `nextCursor` to follow a log still being written.
  */
-
 export function useGetTaskOutput<TData = Awaited<ReturnType<typeof getTaskOutput>>, TError = ErrorType<Problem>>(
  id: string,
     task: string,
@@ -2246,6 +2134,7 @@ export type GetChatTurnsQueryResult = NonNullable<Awaited<ReturnType<typeof getC
 export type GetChatTurnsQueryError = ErrorType<Problem>
 
 
+/** @summary A chat's turns, all of them, whatever part of its history is loaded. */
 export function useGetChatTurns<TData = Awaited<ReturnType<typeof getChatTurns>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatTurns>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2256,6 +2145,7 @@ export function useGetChatTurns<TData = Awaited<ReturnType<typeof getChatTurns>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A chat's turns, all of them, whatever part of its history is loaded. */
 export function useGetChatTurns<TData = Awaited<ReturnType<typeof getChatTurns>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatTurns>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2266,14 +2156,12 @@ export function useGetChatTurns<TData = Awaited<ReturnType<typeof getChatTurns>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A chat's turns, all of them, whatever part of its history is loaded. */
 export function useGetChatTurns<TData = Awaited<ReturnType<typeof getChatTurns>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatTurns>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A chat's turns, all of them, whatever part of its history is loaded.
- */
-
+/** @summary A chat's turns, all of them, whatever part of its history is loaded. */
 export function useGetChatTurns<TData = Awaited<ReturnType<typeof getChatTurns>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatTurns>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -2346,6 +2234,7 @@ export type GetChatUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getC
 export type GetChatUsageQueryError = ErrorType<Problem>
 
 
+/** @summary What a chat's agent has spent so far: tokens and cost, as it reported them. */
 export function useGetChatUsage<TData = Awaited<ReturnType<typeof getChatUsage>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatUsage>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2356,6 +2245,7 @@ export function useGetChatUsage<TData = Awaited<ReturnType<typeof getChatUsage>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary What a chat's agent has spent so far: tokens and cost, as it reported them. */
 export function useGetChatUsage<TData = Awaited<ReturnType<typeof getChatUsage>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatUsage>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2366,14 +2256,12 @@ export function useGetChatUsage<TData = Awaited<ReturnType<typeof getChatUsage>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary What a chat's agent has spent so far: tokens and cost, as it reported them. */
 export function useGetChatUsage<TData = Awaited<ReturnType<typeof getChatUsage>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary What a chat's agent has spent so far: tokens and cost, as it reported them.
- */
-
+/** @summary What a chat's agent has spent so far: tokens and cost, as it reported them. */
 export function useGetChatUsage<TData = Awaited<ReturnType<typeof getChatUsage>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -2461,6 +2349,7 @@ export type ListModelsQueryResult = NonNullable<Awaited<ReturnType<typeof listMo
 export type ListModelsQueryError = ErrorType<Problem>
 
 
+/** @summary The models an agent offers on a machine, with their reasoning efforts. */
 export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TError = ErrorType<Problem>>(
  id: string,
     agent: string,
@@ -2473,6 +2362,7 @@ export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The models an agent offers on a machine, with their reasoning efforts. */
 export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TError = ErrorType<Problem>>(
  id: string,
     agent: string,
@@ -2485,16 +2375,14 @@ export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The models an agent offers on a machine, with their reasoning efforts. */
 export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TError = ErrorType<Problem>>(
  id: string,
     agent: string,
     params?: ListModelsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary The models an agent offers on a machine, with their reasoning efforts.
- */
-
+/** @summary The models an agent offers on a machine, with their reasoning efforts. */
 export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TError = ErrorType<Problem>>(
  id: string,
     agent: string,
@@ -2597,7 +2485,6 @@ export function useListProjectCommands<TData = Awaited<ReturnType<typeof listPro
     agent: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectCommands>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
 export function useListProjectCommands<TData = Awaited<ReturnType<typeof listProjectCommands>>, TError = ErrorType<unknown>>(
  project: string,
     agent: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectCommands>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -2683,6 +2570,10 @@ export type SearchSessionsQueryResult = NonNullable<Awaited<ReturnType<typeof se
 export type SearchSessionsQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary Searches a project's sessions: their titles, and the messages you and
+the agents wrote in them. Titles first, then messages, newest first.
+ */
 export function useSearchSessions<TData = Awaited<ReturnType<typeof searchSessions>>, TError = ErrorType<Problem>>(
  project: string,
     params: SearchSessionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchSessions>>, TError, TData>> & Pick<
@@ -2694,6 +2585,10 @@ export function useSearchSessions<TData = Awaited<ReturnType<typeof searchSessio
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Searches a project's sessions: their titles, and the messages you and
+the agents wrote in them. Titles first, then messages, newest first.
+ */
 export function useSearchSessions<TData = Awaited<ReturnType<typeof searchSessions>>, TError = ErrorType<Problem>>(
  project: string,
     params: SearchSessionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchSessions>>, TError, TData>> & Pick<
@@ -2705,6 +2600,10 @@ export function useSearchSessions<TData = Awaited<ReturnType<typeof searchSessio
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Searches a project's sessions: their titles, and the messages you and
+the agents wrote in them. Titles first, then messages, newest first.
+ */
 export function useSearchSessions<TData = Awaited<ReturnType<typeof searchSessions>>, TError = ErrorType<Problem>>(
  project: string,
     params: SearchSessionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchSessions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -2714,7 +2613,6 @@ export function useSearchSessions<TData = Awaited<ReturnType<typeof searchSessio
  * @summary Searches a project's sessions: their titles, and the messages you and
 the agents wrote in them. Titles first, then messages, newest first.
  */
-
 export function useSearchSessions<TData = Awaited<ReturnType<typeof searchSessions>>, TError = ErrorType<Problem>>(
  project: string,
     params: SearchSessionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchSessions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -2788,6 +2686,7 @@ export type ListChatsQueryResult = NonNullable<Awaited<ReturnType<typeof listCha
 export type ListChatsQueryError = ErrorType<Problem>
 
 
+/** @summary A session's chats, most recently changed first. */
 export function useListChats<TData = Awaited<ReturnType<typeof listChats>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChats>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2798,6 +2697,7 @@ export function useListChats<TData = Awaited<ReturnType<typeof listChats>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A session's chats, most recently changed first. */
 export function useListChats<TData = Awaited<ReturnType<typeof listChats>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChats>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2808,14 +2708,12 @@ export function useListChats<TData = Awaited<ReturnType<typeof listChats>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A session's chats, most recently changed first. */
 export function useListChats<TData = Awaited<ReturnType<typeof listChats>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChats>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A session's chats, most recently changed first.
- */
-
+/** @summary A session's chats, most recently changed first. */
 export function useListChats<TData = Awaited<ReturnType<typeof listChats>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChats>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -2848,25 +2746,11 @@ same as a new session's first, filed here.
 export const startChat = async (id: string,
     startChatBody: StartChat, options?: Parameters<typeof apiFetch>[1]): Promise<Chat> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Chat>(getStartChatUrl(id),
+  return apiFetch<Chat>(getStartChatUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(startChatBody)
   }
 );}
@@ -2978,6 +2862,7 @@ export type ListEditedFilesQueryResult = NonNullable<Awaited<ReturnType<typeof l
 export type ListEditedFilesQueryError = ErrorType<Problem>
 
 
+/** @summary The files a session's agents edited, from their recorded file changes. */
 export function useListEditedFiles<TData = Awaited<ReturnType<typeof listEditedFiles>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEditedFiles>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2988,6 +2873,7 @@ export function useListEditedFiles<TData = Awaited<ReturnType<typeof listEditedF
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The files a session's agents edited, from their recorded file changes. */
 export function useListEditedFiles<TData = Awaited<ReturnType<typeof listEditedFiles>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEditedFiles>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2998,14 +2884,12 @@ export function useListEditedFiles<TData = Awaited<ReturnType<typeof listEditedF
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The files a session's agents edited, from their recorded file changes. */
 export function useListEditedFiles<TData = Awaited<ReturnType<typeof listEditedFiles>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEditedFiles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary The files a session's agents edited, from their recorded file changes.
- */
-
+/** @summary The files a session's agents edited, from their recorded file changes. */
 export function useListEditedFiles<TData = Awaited<ReturnType<typeof listEditedFiles>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEditedFiles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient

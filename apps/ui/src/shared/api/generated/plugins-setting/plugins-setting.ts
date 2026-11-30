@@ -41,6 +41,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -123,6 +143,7 @@ export type PluginSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof pl
 export type PluginSettingsQueryError = ErrorType<Problem>
 
 
+/** @summary A plugin's settings at a scope, and their schema. */
 export function usePluginSettings<TData = Awaited<ReturnType<typeof pluginSettings>>, TError = ErrorType<Problem>>(
  id: string,
     params: PluginSettingsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof pluginSettings>>, TError, TData>> & Pick<
@@ -134,6 +155,7 @@ export function usePluginSettings<TData = Awaited<ReturnType<typeof pluginSettin
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A plugin's settings at a scope, and their schema. */
 export function usePluginSettings<TData = Awaited<ReturnType<typeof pluginSettings>>, TError = ErrorType<Problem>>(
  id: string,
     params: PluginSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pluginSettings>>, TError, TData>> & Pick<
@@ -145,15 +167,13 @@ export function usePluginSettings<TData = Awaited<ReturnType<typeof pluginSettin
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A plugin's settings at a scope, and their schema. */
 export function usePluginSettings<TData = Awaited<ReturnType<typeof pluginSettings>>, TError = ErrorType<Problem>>(
  id: string,
     params: PluginSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pluginSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A plugin's settings at a scope, and their schema.
- */
-
+/** @summary A plugin's settings at a scope, and their schema. */
 export function usePluginSettings<TData = Awaited<ReturnType<typeof pluginSettings>>, TError = ErrorType<Problem>>(
  id: string,
     params: PluginSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pluginSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -195,25 +215,11 @@ export const savePluginSettings = async (id: string,
     pluginSettingsChange: PluginSettingsChange,
     params: SavePluginSettingsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PluginSettings> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<PluginSettings>(getSavePluginSettingsUrl(id,params),
+  return apiFetch<PluginSettings>(getSavePluginSettingsUrl(id,params),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(pluginSettingsChange)
   }
 );}
@@ -256,9 +262,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SavePluginSettingsMutationError = ErrorType<Problem>
     export type SavePluginSettingsMutationVariables = {id: string;data: PluginSettingsChange;params: SavePluginSettingsParams}
 
-    /**
- * @summary Sets a plugin's values at a scope; its entries hear of it.
- */
+    /** @summary Sets a plugin's values at a scope; its entries hear of it. */
 export const useSavePluginSettings = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePluginSettings>>, TError,SavePluginSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -335,6 +339,7 @@ export type EffectivePluginSettingsQueryResult = NonNullable<Awaited<ReturnType<
 export type EffectivePluginSettingsQueryError = ErrorType<Problem>
 
 
+/** @summary The values in effect on a machine, or for a project. */
 export function useEffectivePluginSettings<TData = Awaited<ReturnType<typeof effectivePluginSettings>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  EffectivePluginSettingsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof effectivePluginSettings>>, TError, TData>> & Pick<
@@ -346,6 +351,7 @@ export function useEffectivePluginSettings<TData = Awaited<ReturnType<typeof eff
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The values in effect on a machine, or for a project. */
 export function useEffectivePluginSettings<TData = Awaited<ReturnType<typeof effectivePluginSettings>>, TError = ErrorType<Problem>>(
  id: string,
     params?: EffectivePluginSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof effectivePluginSettings>>, TError, TData>> & Pick<
@@ -357,15 +363,13 @@ export function useEffectivePluginSettings<TData = Awaited<ReturnType<typeof eff
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The values in effect on a machine, or for a project. */
 export function useEffectivePluginSettings<TData = Awaited<ReturnType<typeof effectivePluginSettings>>, TError = ErrorType<Problem>>(
  id: string,
     params?: EffectivePluginSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof effectivePluginSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary The values in effect on a machine, or for a project.
- */
-
+/** @summary The values in effect on a machine, or for a project. */
 export function useEffectivePluginSettings<TData = Awaited<ReturnType<typeof effectivePluginSettings>>, TError = ErrorType<Problem>>(
  id: string,
     params?: EffectivePluginSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof effectivePluginSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}

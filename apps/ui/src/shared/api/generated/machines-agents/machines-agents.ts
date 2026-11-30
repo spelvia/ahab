@@ -42,6 +42,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -114,6 +134,10 @@ export type AgentCatalogQueryResult = NonNullable<Awaited<ReturnType<typeof agen
 export type AgentCatalogQueryError = ErrorType<unknown>
 
 
+/**
+ * @summary Every agent Ahab can run: its own, and the ACP registry's (the copy
+shipped with Ahab until a fresh one is fetched, daily).
+ */
 export function useAgentCatalog<TData = Awaited<ReturnType<typeof agentCatalog>>, TError = ErrorType<unknown>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentCatalog>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -124,6 +148,10 @@ export function useAgentCatalog<TData = Awaited<ReturnType<typeof agentCatalog>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every agent Ahab can run: its own, and the ACP registry's (the copy
+shipped with Ahab until a fresh one is fetched, daily).
+ */
 export function useAgentCatalog<TData = Awaited<ReturnType<typeof agentCatalog>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentCatalog>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -134,6 +162,10 @@ export function useAgentCatalog<TData = Awaited<ReturnType<typeof agentCatalog>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every agent Ahab can run: its own, and the ACP registry's (the copy
+shipped with Ahab until a fresh one is fetched, daily).
+ */
 export function useAgentCatalog<TData = Awaited<ReturnType<typeof agentCatalog>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentCatalog>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -142,7 +174,6 @@ export function useAgentCatalog<TData = Awaited<ReturnType<typeof agentCatalog>>
  * @summary Every agent Ahab can run: its own, and the ACP registry's (the copy
 shipped with Ahab until a fresh one is fetched, daily).
  */
-
 export function useAgentCatalog<TData = Awaited<ReturnType<typeof agentCatalog>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentCatalog>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -216,6 +247,10 @@ export type ListAgentsQueryResult = NonNullable<Awaited<ReturnType<typeof listAg
 export type ListAgentsQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary The agents on a machine, as last detected; empty until its daemon has
+answered once.
+ */
 export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgents>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -226,6 +261,10 @@ export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The agents on a machine, as last detected; empty until its daemon has
+answered once.
+ */
 export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgents>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -236,6 +275,10 @@ export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The agents on a machine, as last detected; empty until its daemon has
+answered once.
+ */
 export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -244,7 +287,6 @@ export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TE
  * @summary The agents on a machine, as last detected; empty until its daemon has
 answered once.
  */
-
 export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -278,25 +320,11 @@ Detection runs again in the background.
 export const addAgent = async (id: string,
     addAgentBody: AddAgent, options?: Parameters<typeof apiFetch>[1]): Promise<AddedAgent> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<AddedAgent>(getAddAgentUrl(id),
+  return apiFetch<AddedAgent>(getAddAgentUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(addAgentBody)
   }
 );}
@@ -414,9 +442,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RefreshAgentsMutationError = ErrorType<Problem>
     export type RefreshAgentsMutationVariables = {id: string}
 
-    /**
- * @summary Detects the agents on a machine again, now.
- */
+    /** @summary Detects the agents on a machine again, now. */
 export const useRefreshAgents = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshAgents>>, TError,RefreshAgentsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -494,6 +520,10 @@ export type AgentUpdatesQueryResult = NonNullable<Awaited<ReturnType<typeof agen
 export type AgentUpdatesQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary Whether newer versions of a machine's agents are out (from npm), and
+whether Ahab can install them there. Checked at most hourly.
+ */
 export function useAgentUpdates<TData = Awaited<ReturnType<typeof agentUpdates>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  AgentUpdatesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentUpdates>>, TError, TData>> & Pick<
@@ -505,6 +535,10 @@ export function useAgentUpdates<TData = Awaited<ReturnType<typeof agentUpdates>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Whether newer versions of a machine's agents are out (from npm), and
+whether Ahab can install them there. Checked at most hourly.
+ */
 export function useAgentUpdates<TData = Awaited<ReturnType<typeof agentUpdates>>, TError = ErrorType<Problem>>(
  id: string,
     params?: AgentUpdatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentUpdates>>, TError, TData>> & Pick<
@@ -516,6 +550,10 @@ export function useAgentUpdates<TData = Awaited<ReturnType<typeof agentUpdates>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Whether newer versions of a machine's agents are out (from npm), and
+whether Ahab can install them there. Checked at most hourly.
+ */
 export function useAgentUpdates<TData = Awaited<ReturnType<typeof agentUpdates>>, TError = ErrorType<Problem>>(
  id: string,
     params?: AgentUpdatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentUpdates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -525,7 +563,6 @@ export function useAgentUpdates<TData = Awaited<ReturnType<typeof agentUpdates>>
  * @summary Whether newer versions of a machine's agents are out (from npm), and
 whether Ahab can install them there. Checked at most hourly.
  */
-
 export function useAgentUpdates<TData = Awaited<ReturnType<typeof agentUpdates>>, TError = ErrorType<Problem>>(
  id: string,
     params?: AgentUpdatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentUpdates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -606,9 +643,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveAgentMutationError = ErrorType<Problem>
     export type RemoveAgentMutationVariables = {id: string;agent: string}
 
-    /**
- * @summary Removes an agent added to a machine; built-in agents cannot be removed.
- */
+    /** @summary Removes an agent added to a machine; built-in agents cannot be removed. */
 export const useRemoveAgent = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeAgent>>, TError,RemoveAgentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

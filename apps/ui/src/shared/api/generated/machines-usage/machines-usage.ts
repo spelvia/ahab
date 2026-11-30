@@ -118,6 +118,12 @@ export type AgentUsageQueryResult = NonNullable<Awaited<ReturnType<typeof agentU
 export type AgentUsageQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary The plan limits of the agents signed in on a machine (Claude Code's and
+Codex's): how much of each limit is used, and when it starts over. Asked
+of the machine at most every 5 minutes; an offline machine answers with
+what it last said.
+ */
 export function useAgentUsage<TData = Awaited<ReturnType<typeof agentUsage>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  AgentUsageParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentUsage>>, TError, TData>> & Pick<
@@ -129,6 +135,12 @@ export function useAgentUsage<TData = Awaited<ReturnType<typeof agentUsage>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The plan limits of the agents signed in on a machine (Claude Code's and
+Codex's): how much of each limit is used, and when it starts over. Asked
+of the machine at most every 5 minutes; an offline machine answers with
+what it last said.
+ */
 export function useAgentUsage<TData = Awaited<ReturnType<typeof agentUsage>>, TError = ErrorType<Problem>>(
  id: string,
     params?: AgentUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentUsage>>, TError, TData>> & Pick<
@@ -140,6 +152,12 @@ export function useAgentUsage<TData = Awaited<ReturnType<typeof agentUsage>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The plan limits of the agents signed in on a machine (Claude Code's and
+Codex's): how much of each limit is used, and when it starts over. Asked
+of the machine at most every 5 minutes; an offline machine answers with
+what it last said.
+ */
 export function useAgentUsage<TData = Awaited<ReturnType<typeof agentUsage>>, TError = ErrorType<Problem>>(
  id: string,
     params?: AgentUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -151,7 +169,6 @@ Codex's): how much of each limit is used, and when it starts over. Asked
 of the machine at most every 5 minutes; an offline machine answers with
 what it last said.
  */
-
 export function useAgentUsage<TData = Awaited<ReturnType<typeof agentUsage>>, TError = ErrorType<Problem>>(
  id: string,
     params?: AgentUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}

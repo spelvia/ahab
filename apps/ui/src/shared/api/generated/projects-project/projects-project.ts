@@ -44,6 +44,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -73,25 +93,11 @@ export const getSetProjectOrderUrl = () => {
  */
 export const setProjectOrder = async (projectOrder: ProjectOrder, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<void>(getSetProjectOrderUrl(),
+  return apiFetch<void>(getSetProjectOrderUrl(),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(projectOrder)
   }
 );}
@@ -134,9 +140,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetProjectOrderMutationError = ErrorType<Problem>
     export type SetProjectOrderMutationVariables = {data: ProjectOrder}
 
-    /**
- * @summary Orders the projects by hand, as the project switcher lists them.
- */
+    /** @summary Orders the projects by hand, as the project switcher lists them. */
 export const useSetProjectOrder = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProjectOrder>>, TError,SetProjectOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -209,6 +213,7 @@ export type ListProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof list
 export type ListProjectsQueryError = ErrorType<unknown>
 
 
+/** @summary Projects in the order chosen by hand, then by name: active ones, or archived ones. */
 export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<unknown>>(
  params: undefined |  ListProjectsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -219,6 +224,7 @@ export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Projects in the order chosen by hand, then by name: active ones, or archived ones. */
 export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<unknown>>(
  params?: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -229,14 +235,12 @@ export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Projects in the order chosen by hand, then by name: active ones, or archived ones. */
 export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<unknown>>(
  params?: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Projects in the order chosen by hand, then by name: active ones, or archived ones.
- */
-
+/** @summary Projects in the order chosen by hand, then by name: active ones, or archived ones. */
 export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<unknown>>(
  params?: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -268,25 +272,11 @@ to confirm the folder.
  */
 export const createProject = async (createProjectBody: CreateProject, options?: Parameters<typeof apiFetch>[1]): Promise<Project> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Project>(getCreateProjectUrl(),
+  return apiFetch<Project>(getCreateProjectUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createProjectBody)
   }
 );}
@@ -357,25 +347,11 @@ the folder. What `ahab open` and the first-run picker use.
  */
 export const openFolder = async (openFolderBody: OpenFolder, options?: Parameters<typeof apiFetch>[1]): Promise<OpenedFolder> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<OpenedFolder>(getOpenFolderUrl(),
+  return apiFetch<OpenedFolder>(getOpenFolderUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(openFolderBody)
   }
 );}
@@ -487,6 +463,7 @@ export type GetProjectQueryResult = NonNullable<Awaited<ReturnType<typeof getPro
 export type GetProjectQueryError = ErrorType<Problem>
 
 
+/** @summary One project, by name or ID. */
 export function useGetProject<TData = Awaited<ReturnType<typeof getProject>>, TError = ErrorType<Problem>>(
  project: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProject>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -497,6 +474,7 @@ export function useGetProject<TData = Awaited<ReturnType<typeof getProject>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One project, by name or ID. */
 export function useGetProject<TData = Awaited<ReturnType<typeof getProject>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProject>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -507,14 +485,12 @@ export function useGetProject<TData = Awaited<ReturnType<typeof getProject>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One project, by name or ID. */
 export function useGetProject<TData = Awaited<ReturnType<typeof getProject>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProject>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary One project, by name or ID.
- */
-
+/** @summary One project, by name or ID. */
 export function useGetProject<TData = Awaited<ReturnType<typeof getProject>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProject>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -622,25 +598,11 @@ its mode.
 export const updateProject = async (project: string,
     updateProjectBody: UpdateProject, options?: Parameters<typeof apiFetch>[1]): Promise<Project> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Project>(getUpdateProjectUrl(project),
+  return apiFetch<Project>(getUpdateProjectUrl(project),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updateProjectBody)
   }
 );}
@@ -752,6 +714,7 @@ export type GetProjectIconQueryResult = NonNullable<Awaited<ReturnType<typeof ge
 export type GetProjectIconQueryError = ErrorType<Problem>
 
 
+/** @summary A project's image mark. */
 export function useGetProjectIcon<TData = Awaited<ReturnType<typeof getProjectIcon>>, TError = ErrorType<Problem>>(
  project: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectIcon>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -762,6 +725,7 @@ export function useGetProjectIcon<TData = Awaited<ReturnType<typeof getProjectIc
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A project's image mark. */
 export function useGetProjectIcon<TData = Awaited<ReturnType<typeof getProjectIcon>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectIcon>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -772,14 +736,12 @@ export function useGetProjectIcon<TData = Awaited<ReturnType<typeof getProjectIc
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A project's image mark. */
 export function useGetProjectIcon<TData = Awaited<ReturnType<typeof getProjectIcon>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A project's image mark.
- */
-
+/** @summary A project's image mark. */
 export function useGetProjectIcon<TData = Awaited<ReturnType<typeof getProjectIcon>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -811,25 +773,11 @@ export const getSetProjectIconUrl = (project: string,) => {
 export const setProjectIcon = async (project: string,
     setProjectIconBody: SetProjectIcon, options?: Parameters<typeof apiFetch>[1]): Promise<Project> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Project>(getSetProjectIconUrl(project),
+  return apiFetch<Project>(getSetProjectIconUrl(project),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(setProjectIconBody)
   }
 );}
@@ -872,9 +820,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetProjectIconMutationError = ErrorType<Problem>
     export type SetProjectIconMutationVariables = {project: string;data: SetProjectIcon}
 
-    /**
- * @summary Gives a project its own mark: an emoji, or a small image.
- */
+    /** @summary Gives a project its own mark: an emoji, or a small image. */
 export const useSetProjectIcon = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProjectIcon>>, TError,SetProjectIconMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -945,9 +891,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveProjectIconMutationError = ErrorType<Problem>
     export type RemoveProjectIconMutationVariables = {project: string}
 
-    /**
- * @summary Takes a project's own mark away: its initial shows again.
- */
+    /** @summary Takes a project's own mark away: its initial shows again. */
 export const useRemoveProjectIcon = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeProjectIcon>>, TError,RemoveProjectIconMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
