@@ -52,7 +52,14 @@ else
 	fi
 	command -v curl >/dev/null || fail "curl is needed to download Ahab."
 	echo "Downloading $name from ${url}…"
-	curl --fail --location --silent --show-error -o "$work/$name" "$url/$name" ||
+	# curl's own progress bar, on a terminal only: in logs, it would be
+	# noise. `curl … | sh` keeps stderr on the terminal.
+	if [ -t 2 ]; then
+		progress=--progress-bar
+	else
+		progress=--silent
+	fi
+	curl --fail --location "$progress" --show-error -o "$work/$name" "$url/$name" ||
 		fail "could not download $url/$name."
 	curl --fail --location --silent --show-error -o "$work/$name.sha256" "$url/$name.sha256" ||
 		fail "could not download $url/$name.sha256."
