@@ -51,7 +51,7 @@ else
 		url="$repo/releases/latest/download"
 	fi
 	command -v curl >/dev/null || fail "curl is needed to download Ahab."
-	echo "Downloading $name from $url…"
+	echo "Downloading $name from ${url}…"
 	curl --fail --location --silent --show-error -o "$work/$name" "$url/$name" ||
 		fail "could not download $url/$name."
 	curl --fail --location --silent --show-error -o "$work/$name.sha256" "$url/$name.sha256" ||
