@@ -180,10 +180,42 @@ jobs:
           args: --offline --config lychee.toml './**/*.md' './**/*.mdx'
           fail: true
 
+  # The install script, run as users run it (`curl … | sh`) on each OS it
+  # supports: macOS's /bin/sh is Bash 3.2, which reads some non-ASCII bytes
+  # after `$name` as part of the name, depending on the locale. So each
+  # locale a user might have, and the latest release's archive.
+  install-script:
+    name: Install script (${{ matrix.os }}, ${{ matrix.locale }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        locale: [C, en_US.UTF-8, unset]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Syntax
+        run: sh -n scripts/install.sh
+      - name: Install the latest release
+        env:
+          LOCALE: ${{ matrix.locale }}
+          AHAB_NO_MODIFY_PATH: "1"
+        run: |
+          dir="$RUNNER_TEMP/bin"
+          if [ "$LOCALE" = unset ]; then
+            env -u LANG -u LC_ALL -u LC_CTYPE AHAB_INSTALL_DIR="$dir" sh < scripts/install.sh
+          else
+            env LANG="$LOCALE" LC_ALL="$LOCALE" LC_CTYPE="$LOCALE" AHAB_INSTALL_DIR="$dir" sh < scripts/install.sh
+          fi
+          "$dir/ahab" --version
+
   required:
     name: CI passed
     if: always()
-    needs: [rust-lint, rust-test, ui, checks]
+    needs: [rust-lint, rust-test, ui, checks, install-script]
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     steps:
