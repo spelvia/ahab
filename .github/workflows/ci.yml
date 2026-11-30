@@ -211,6 +211,21 @@ jobs:
             env LANG="$LOCALE" LC_ALL="$LOCALE" LC_CTYPE="$LOCALE" AHAB_INSTALL_DIR="$dir" sh < scripts/install.sh
           fi
           "$dir/ahab" --version
+      # On a terminal, the download shows curl's progress bar. `script`
+      # gives it one; its options differ between Linux and macOS.
+      - name: Install on a terminal, with a progress bar
+        if: matrix.locale == 'en_US.UTF-8'
+        env:
+          AHAB_NO_MODIFY_PATH: "1"
+        run: |
+          command="AHAB_INSTALL_DIR='$RUNNER_TEMP/tty' sh < scripts/install.sh"
+          if [ "$(uname -s)" = Darwin ]; then
+            script -q "$RUNNER_TEMP/tty.log" sh -c "$command"
+          else
+            script -qec "$command" "$RUNNER_TEMP/tty.log"
+          fi
+          tr '\r' '\n' < "$RUNNER_TEMP/tty.log" | grep -q '100\.0%'
+          "$RUNNER_TEMP/tty/ahab" --version
 
   required:
     name: CI passed
