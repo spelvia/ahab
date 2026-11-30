@@ -76,6 +76,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -161,9 +181,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitAbortMutationError = ErrorType<Problem>
     export type GitAbortMutationVariables = {id: string;params?: GitAbortParams}
 
-    /**
- * @summary Aborts the unfinished merge, rebase, cherry-pick or revert.
- */
+    /** @summary Aborts the unfinished merge, rebase, cherry-pick or revert. */
 export const useGitAbort = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitAbort>>, TError,GitAbortMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -240,6 +258,7 @@ export type GitBranchesQueryResult = NonNullable<Awaited<ReturnType<typeof gitBr
 export type GitBranchesQueryError = ErrorType<Problem>
 
 
+/** @summary Local and remote branches, most recent first. */
 export function useGitBranches<TData = Awaited<ReturnType<typeof gitBranches>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  GitBranchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitBranches>>, TError, TData>> & Pick<
@@ -251,6 +270,7 @@ export function useGitBranches<TData = Awaited<ReturnType<typeof gitBranches>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Local and remote branches, most recent first. */
 export function useGitBranches<TData = Awaited<ReturnType<typeof gitBranches>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitBranchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitBranches>>, TError, TData>> & Pick<
@@ -262,15 +282,13 @@ export function useGitBranches<TData = Awaited<ReturnType<typeof gitBranches>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Local and remote branches, most recent first. */
 export function useGitBranches<TData = Awaited<ReturnType<typeof gitBranches>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitBranchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitBranches>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Local and remote branches, most recent first.
- */
-
+/** @summary Local and remote branches, most recent first. */
 export function useGitBranches<TData = Awaited<ReturnType<typeof gitBranches>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitBranchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitBranches>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -312,25 +330,11 @@ export const gitCreateBranch = async (id: string,
     gitCreateBranchBody: GitCreateBranch,
     params?: GitCreateBranchParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitCreateBranchUrl(id,params),
+  return apiFetch<GitOutput>(getGitCreateBranchUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitCreateBranchBody)
   }
 );}
@@ -373,9 +377,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitCreateBranchMutationError = ErrorType<Problem>
     export type GitCreateBranchMutationVariables = {id: string;data: GitCreateBranch;params?: GitCreateBranchParams}
 
-    /**
- * @summary Creates a branch, from the current one or `from`, and switches to it.
- */
+    /** @summary Creates a branch, from the current one or `from`, and switches to it. */
 export const useGitCreateBranch = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitCreateBranch>>, TError,GitCreateBranchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -409,25 +411,11 @@ export const gitDeleteBranch = async (id: string,
     gitDeleteBranchBody: GitDeleteBranch,
     params?: GitDeleteBranchParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitDeleteBranchUrl(id,params),
+  return apiFetch<GitOutput>(getGitDeleteBranchUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitDeleteBranchBody)
   }
 );}
@@ -470,9 +458,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitDeleteBranchMutationError = ErrorType<Problem>
     export type GitDeleteBranchMutationVariables = {id: string;data: GitDeleteBranch;params?: GitDeleteBranchParams}
 
-    /**
- * @summary Deletes a local branch; one not merged only with `force`.
- */
+    /** @summary Deletes a local branch; one not merged only with `force`. */
 export const useGitDeleteBranch = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitDeleteBranch>>, TError,GitDeleteBranchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -506,25 +492,11 @@ export const gitRenameBranch = async (id: string,
     gitRename: GitRename,
     params?: GitRenameBranchParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitRenameBranchUrl(id,params),
+  return apiFetch<GitOutput>(getGitRenameBranchUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitRename)
   }
 );}
@@ -567,9 +539,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitRenameBranchMutationError = ErrorType<Problem>
     export type GitRenameBranchMutationVariables = {id: string;data: GitRename;params?: GitRenameBranchParams}
 
-    /**
- * @summary Renames a local branch.
- */
+    /** @summary Renames a local branch. */
 export const useGitRenameBranch = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitRenameBranch>>, TError,GitRenameBranchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -603,25 +573,11 @@ export const gitCommit = async (id: string,
     gitCommitRequest: GitCommitRequest,
     params?: GitCommitParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitCommitUrl(id,params),
+  return apiFetch<GitOutput>(getGitCommitUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitCommitRequest)
   }
 );}
@@ -664,9 +620,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitCommitMutationError = ErrorType<Problem>
     export type GitCommitMutationVariables = {id: string;data: GitCommitRequest;params?: GitCommitParams}
 
-    /**
- * @summary Commits what is staged, or amends the last commit.
- */
+    /** @summary Commits what is staged, or amends the last commit. */
 export const useGitCommit = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitCommit>>, TError,GitCommitMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -747,6 +701,7 @@ export type GitShowQueryResult = NonNullable<Awaited<ReturnType<typeof gitShow>>
 export type GitShowQueryError = ErrorType<Problem>
 
 
+/** @summary A commit: its message and files. */
 export function useGitShow<TData = Awaited<ReturnType<typeof gitShow>>, TError = ErrorType<Problem>>(
  id: string,
     commit: string,
@@ -759,6 +714,7 @@ export function useGitShow<TData = Awaited<ReturnType<typeof gitShow>>, TError =
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A commit: its message and files. */
 export function useGitShow<TData = Awaited<ReturnType<typeof gitShow>>, TError = ErrorType<Problem>>(
  id: string,
     commit: string,
@@ -771,16 +727,14 @@ export function useGitShow<TData = Awaited<ReturnType<typeof gitShow>>, TError =
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A commit: its message and files. */
 export function useGitShow<TData = Awaited<ReturnType<typeof gitShow>>, TError = ErrorType<Problem>>(
  id: string,
     commit: string,
     params?: GitShowParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitShow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A commit: its message and files.
- */
-
+/** @summary A commit: its message and files. */
 export function useGitShow<TData = Awaited<ReturnType<typeof gitShow>>, TError = ErrorType<Problem>>(
  id: string,
     commit: string,
@@ -869,9 +823,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitContinueMutationError = ErrorType<Problem>
     export type GitContinueMutationVariables = {id: string;params?: GitContinueParams}
 
-    /**
- * @summary Continues the unfinished merge, rebase, cherry-pick or revert.
- */
+    /** @summary Continues the unfinished merge, rebase, cherry-pick or revert. */
 export const useGitContinue = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitContinue>>, TError,GitContinueMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -948,6 +900,7 @@ export type GitDiffQueryResult = NonNullable<Awaited<ReturnType<typeof gitDiff>>
 export type GitDiffQueryError = ErrorType<Problem>
 
 
+/** @summary A file's two sides, for a group or a commit, to show side by side. */
 export function useGitDiff<TData = Awaited<ReturnType<typeof gitDiff>>, TError = ErrorType<Problem>>(
  id: string,
     params: GitDiffParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitDiff>>, TError, TData>> & Pick<
@@ -959,6 +912,7 @@ export function useGitDiff<TData = Awaited<ReturnType<typeof gitDiff>>, TError =
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A file's two sides, for a group or a commit, to show side by side. */
 export function useGitDiff<TData = Awaited<ReturnType<typeof gitDiff>>, TError = ErrorType<Problem>>(
  id: string,
     params: GitDiffParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitDiff>>, TError, TData>> & Pick<
@@ -970,15 +924,13 @@ export function useGitDiff<TData = Awaited<ReturnType<typeof gitDiff>>, TError =
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A file's two sides, for a group or a commit, to show side by side. */
 export function useGitDiff<TData = Awaited<ReturnType<typeof gitDiff>>, TError = ErrorType<Problem>>(
  id: string,
     params: GitDiffParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitDiff>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A file's two sides, for a group or a commit, to show side by side.
- */
-
+/** @summary A file's two sides, for a group or a commit, to show side by side. */
 export function useGitDiff<TData = Awaited<ReturnType<typeof gitDiff>>, TError = ErrorType<Problem>>(
  id: string,
     params: GitDiffParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitDiff>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -1020,25 +972,11 @@ export const gitDiscard = async (id: string,
     gitPaths: GitPaths,
     params?: GitDiscardParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitDiscardUrl(id,params),
+  return apiFetch<GitOutput>(getGitDiscardUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitPaths)
   }
 );}
@@ -1081,9 +1019,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitDiscardMutationError = ErrorType<Problem>
     export type GitDiscardMutationVariables = {id: string;data: GitPaths;params?: GitDiscardParams}
 
-    /**
- * @summary Discards files' changes in the working tree; untracked files are deleted. Only inside the project's folder.
- */
+    /** @summary Discards files' changes in the working tree; untracked files are deleted. Only inside the project's folder. */
 export const useGitDiscard = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitDiscard>>, TError,GitDiscardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1163,9 +1099,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitFetchMutationError = ErrorType<Problem>
     export type GitFetchMutationVariables = {id: string;params?: GitFetchParams}
 
-    /**
- * @summary Fetches every remote.
- */
+    /** @summary Fetches every remote. */
 export const useGitFetch = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitFetch>>, TError,GitFetchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1245,9 +1179,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitInitMutationError = ErrorType<Problem>
     export type GitInitMutationVariables = {id: string;params?: GitInitParams}
 
-    /**
- * @summary Makes the project's folder a Git repository.
- */
+    /** @summary Makes the project's folder a Git repository. */
 export const useGitInit = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitInit>>, TError,GitInitMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1326,6 +1258,11 @@ export type GitLogQueryResult = NonNullable<Awaited<ReturnType<typeof gitLog>>>
 export type GitLogQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary Commits, newest first, paged: the current branch's, or with `all`
+every branch's, remote branch's and tag's (the graph), parents after
+their children.
+ */
 export function useGitLog<TData = Awaited<ReturnType<typeof gitLog>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  GitLogParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitLog>>, TError, TData>> & Pick<
@@ -1337,6 +1274,11 @@ export function useGitLog<TData = Awaited<ReturnType<typeof gitLog>>, TError = E
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Commits, newest first, paged: the current branch's, or with `all`
+every branch's, remote branch's and tag's (the graph), parents after
+their children.
+ */
 export function useGitLog<TData = Awaited<ReturnType<typeof gitLog>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitLogParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitLog>>, TError, TData>> & Pick<
@@ -1348,6 +1290,11 @@ export function useGitLog<TData = Awaited<ReturnType<typeof gitLog>>, TError = E
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Commits, newest first, paged: the current branch's, or with `all`
+every branch's, remote branch's and tag's (the graph), parents after
+their children.
+ */
 export function useGitLog<TData = Awaited<ReturnType<typeof gitLog>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitLogParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitLog>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -1358,7 +1305,6 @@ export function useGitLog<TData = Awaited<ReturnType<typeof gitLog>>, TError = E
 every branch's, remote branch's and tag's (the graph), parents after
 their children.
  */
-
 export function useGitLog<TData = Awaited<ReturnType<typeof gitLog>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitLogParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitLog>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -1446,9 +1392,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitPullMutationError = ErrorType<Problem>
     export type GitPullMutationVariables = {id: string;params?: GitPullParams}
 
-    /**
- * @summary Pulls the current branch, as the machine's Git is configured to.
- */
+    /** @summary Pulls the current branch, as the machine's Git is configured to. */
 export const useGitPull = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitPull>>, TError,GitPullMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1528,9 +1472,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitPushMutationError = ErrorType<Problem>
     export type GitPushMutationVariables = {id: string;params?: GitPushParams}
 
-    /**
- * @summary Pushes the current branch, setting its upstream when it has none.
- */
+    /** @summary Pushes the current branch, setting its upstream when it has none. */
 export const useGitPush = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitPush>>, TError,GitPushMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1597,6 +1539,10 @@ export type GitRepositoriesQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GitRepositoriesQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary Where the project's Git is: the repository its folder is in, or the
+repositories inside its folder.
+ */
 export function useGitRepositories<TData = Awaited<ReturnType<typeof gitRepositories>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitRepositories>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -1607,6 +1553,10 @@ export function useGitRepositories<TData = Awaited<ReturnType<typeof gitReposito
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Where the project's Git is: the repository its folder is in, or the
+repositories inside its folder.
+ */
 export function useGitRepositories<TData = Awaited<ReturnType<typeof gitRepositories>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitRepositories>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -1617,6 +1567,10 @@ export function useGitRepositories<TData = Awaited<ReturnType<typeof gitReposito
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Where the project's Git is: the repository its folder is in, or the
+repositories inside its folder.
+ */
 export function useGitRepositories<TData = Awaited<ReturnType<typeof gitRepositories>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitRepositories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -1625,7 +1579,6 @@ export function useGitRepositories<TData = Awaited<ReturnType<typeof gitReposito
  * @summary Where the project's Git is: the repository its folder is in, or the
 repositories inside its folder.
  */
-
 export function useGitRepositories<TData = Awaited<ReturnType<typeof gitRepositories>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitRepositories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -1666,25 +1619,11 @@ export const gitResolve = async (id: string,
     gitPaths: GitPaths,
     params?: GitResolveParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitResolveUrl(id,params),
+  return apiFetch<GitOutput>(getGitResolveUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitPaths)
   }
 );}
@@ -1727,9 +1666,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitResolveMutationError = ErrorType<Problem>
     export type GitResolveMutationVariables = {id: string;data: GitPaths;params?: GitResolveParams}
 
-    /**
- * @summary Marks conflicted files resolved (stages them).
- */
+    /** @summary Marks conflicted files resolved (stages them). */
 export const useGitResolve = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitResolve>>, TError,GitResolveMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1763,25 +1700,11 @@ export const gitStage = async (id: string,
     gitPaths: GitPaths,
     params?: GitStageParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitStageUrl(id,params),
+  return apiFetch<GitOutput>(getGitStageUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitPaths)
   }
 );}
@@ -1824,9 +1747,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitStageMutationError = ErrorType<Problem>
     export type GitStageMutationVariables = {id: string;data: GitPaths;params?: GitStageParams}
 
-    /**
- * @summary Stages files, or everything.
- */
+    /** @summary Stages files, or everything. */
 export const useGitStage = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitStage>>, TError,GitStageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1860,25 +1781,11 @@ export const gitStagePart = async (id: string,
     gitStagePartBody: GitStagePart,
     params?: GitStagePartParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitStagePartUrl(id,params),
+  return apiFetch<GitOutput>(getGitStagePartUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitStagePartBody)
   }
 );}
@@ -1921,9 +1828,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitStagePartMutationError = ErrorType<Problem>
     export type GitStagePartMutationVariables = {id: string;data: GitStagePart;params?: GitStagePartParams}
 
-    /**
- * @summary Sets a file's staged content: stages or unstages hunks and lines.
- */
+    /** @summary Sets a file's staged content: stages or unstages hunks and lines. */
 export const useGitStagePart = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitStagePart>>, TError,GitStagePartMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -2000,6 +1905,7 @@ export type GitStashesQueryResult = NonNullable<Awaited<ReturnType<typeof gitSta
 export type GitStashesQueryError = ErrorType<Problem>
 
 
+/** @summary The stashes, newest first. */
 export function useGitStashes<TData = Awaited<ReturnType<typeof gitStashes>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  GitStashesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitStashes>>, TError, TData>> & Pick<
@@ -2011,6 +1917,7 @@ export function useGitStashes<TData = Awaited<ReturnType<typeof gitStashes>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The stashes, newest first. */
 export function useGitStashes<TData = Awaited<ReturnType<typeof gitStashes>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitStashesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitStashes>>, TError, TData>> & Pick<
@@ -2022,15 +1929,13 @@ export function useGitStashes<TData = Awaited<ReturnType<typeof gitStashes>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The stashes, newest first. */
 export function useGitStashes<TData = Awaited<ReturnType<typeof gitStashes>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitStashesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitStashes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary The stashes, newest first.
- */
-
+/** @summary The stashes, newest first. */
 export function useGitStashes<TData = Awaited<ReturnType<typeof gitStashes>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitStashesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitStashes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -2072,25 +1977,11 @@ export const gitStash = async (id: string,
     gitStashRequest: GitStashRequest,
     params?: GitStashParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitStashUrl(id,params),
+  return apiFetch<GitOutput>(getGitStashUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitStashRequest)
   }
 );}
@@ -2133,9 +2024,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitStashMutationError = ErrorType<Problem>
     export type GitStashMutationVariables = {id: string;data: GitStashRequest;params?: GitStashParams}
 
-    /**
- * @summary Stashes the changes.
- */
+    /** @summary Stashes the changes. */
 export const useGitStash = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitStash>>, TError,GitStashMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -2217,9 +2106,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitStashDropMutationError = ErrorType<Problem>
     export type GitStashDropMutationVariables = {id: string;index: number;params?: GitStashDropParams}
 
-    /**
- * @summary Drops a stash.
- */
+    /** @summary Drops a stash. */
 export const useGitStashDrop = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitStashDrop>>, TError,GitStashDropMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -2301,9 +2188,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitStashApplyMutationError = ErrorType<Problem>
     export type GitStashApplyMutationVariables = {id: string;index: number;params?: GitStashApplyParams}
 
-    /**
- * @summary Applies a stash; with `pop`, removes it once applied.
- */
+    /** @summary Applies a stash; with `pop`, removes it once applied. */
 export const useGitStashApply = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitStashApply>>, TError,GitStashApplyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -2380,6 +2265,7 @@ export type GitStatusQueryResult = NonNullable<Awaited<ReturnType<typeof gitStat
 export type GitStatusQueryError = ErrorType<Problem>
 
 
+/** @summary The project's Git status: branch, upstream, ahead and behind, and its changes by group (an empty answer with `repository: false` outside any repository). */
 export function useGitStatus<TData = Awaited<ReturnType<typeof gitStatus>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  GitStatusParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitStatus>>, TError, TData>> & Pick<
@@ -2391,6 +2277,7 @@ export function useGitStatus<TData = Awaited<ReturnType<typeof gitStatus>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The project's Git status: branch, upstream, ahead and behind, and its changes by group (an empty answer with `repository: false` outside any repository). */
 export function useGitStatus<TData = Awaited<ReturnType<typeof gitStatus>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitStatusParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitStatus>>, TError, TData>> & Pick<
@@ -2402,15 +2289,13 @@ export function useGitStatus<TData = Awaited<ReturnType<typeof gitStatus>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The project's Git status: branch, upstream, ahead and behind, and its changes by group (an empty answer with `repository: false` outside any repository). */
 export function useGitStatus<TData = Awaited<ReturnType<typeof gitStatus>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitStatusParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary The project's Git status: branch, upstream, ahead and behind, and its changes by group (an empty answer with `repository: false` outside any repository).
- */
-
+/** @summary The project's Git status: branch, upstream, ahead and behind, and its changes by group (an empty answer with `repository: false` outside any repository). */
 export function useGitStatus<TData = Awaited<ReturnType<typeof gitStatus>>, TError = ErrorType<Problem>>(
  id: string,
     params?: GitStatusParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -2452,25 +2337,11 @@ export const gitSwitch = async (id: string,
     gitSwitchBody: GitSwitch,
     params?: GitSwitchParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitSwitchUrl(id,params),
+  return apiFetch<GitOutput>(getGitSwitchUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitSwitchBody)
   }
 );}
@@ -2513,9 +2384,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitSwitchMutationError = ErrorType<Problem>
     export type GitSwitchMutationVariables = {id: string;data: GitSwitch;params?: GitSwitchParams}
 
-    /**
- * @summary Switches branch (a remote one: a local branch tracking it), stashing changes first when asked.
- */
+    /** @summary Switches branch (a remote one: a local branch tracking it), stashing changes first when asked. */
 export const useGitSwitch = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitSwitch>>, TError,GitSwitchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -2549,25 +2418,11 @@ export const gitUnstage = async (id: string,
     gitPaths: GitPaths,
     params?: GitUnstageParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitOutput> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<GitOutput>(getGitUnstageUrl(id,params),
+  return apiFetch<GitOutput>(getGitUnstageUrl(id,params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(gitPaths)
   }
 );}
@@ -2610,9 +2465,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GitUnstageMutationError = ErrorType<Problem>
     export type GitUnstageMutationVariables = {id: string;data: GitPaths;params?: GitUnstageParams}
 
-    /**
- * @summary Unstages files, or everything.
- */
+    /** @summary Unstages files, or everything. */
 export const useGitUnstage = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof gitUnstage>>, TError,GitUnstageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

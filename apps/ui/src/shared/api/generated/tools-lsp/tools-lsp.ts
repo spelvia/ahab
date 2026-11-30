@@ -108,6 +108,7 @@ export type ListLanguageServersQueryResult = NonNullable<Awaited<ReturnType<type
 export type ListLanguageServersQueryError = ErrorType<Problem>
 
 
+/** @summary The language servers a machine runs: their root, state and memory. */
 export function useListLanguageServers<TData = Awaited<ReturnType<typeof listLanguageServers>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLanguageServers>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -118,6 +119,7 @@ export function useListLanguageServers<TData = Awaited<ReturnType<typeof listLan
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The language servers a machine runs: their root, state and memory. */
 export function useListLanguageServers<TData = Awaited<ReturnType<typeof listLanguageServers>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLanguageServers>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -128,14 +130,12 @@ export function useListLanguageServers<TData = Awaited<ReturnType<typeof listLan
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The language servers a machine runs: their root, state and memory. */
 export function useListLanguageServers<TData = Awaited<ReturnType<typeof listLanguageServers>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLanguageServers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary The language servers a machine runs: their root, state and memory.
- */
-
+/** @summary The language servers a machine runs: their root, state and memory. */
 export function useListLanguageServers<TData = Awaited<ReturnType<typeof listLanguageServers>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLanguageServers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -213,6 +213,10 @@ export type LanguageServerLogQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type LanguageServerLogQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary A language server's log: what it printed, and its LSP traffic when the
+machine keeps it.
+ */
 export function useLanguageServerLog<TData = Awaited<ReturnType<typeof languageServerLog>>, TError = ErrorType<Problem>>(
  id: string,
     server: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof languageServerLog>>, TError, TData>> & Pick<
@@ -224,6 +228,10 @@ export function useLanguageServerLog<TData = Awaited<ReturnType<typeof languageS
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A language server's log: what it printed, and its LSP traffic when the
+machine keeps it.
+ */
 export function useLanguageServerLog<TData = Awaited<ReturnType<typeof languageServerLog>>, TError = ErrorType<Problem>>(
  id: string,
     server: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof languageServerLog>>, TError, TData>> & Pick<
@@ -235,6 +243,10 @@ export function useLanguageServerLog<TData = Awaited<ReturnType<typeof languageS
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A language server's log: what it printed, and its LSP traffic when the
+machine keeps it.
+ */
 export function useLanguageServerLog<TData = Awaited<ReturnType<typeof languageServerLog>>, TError = ErrorType<Problem>>(
  id: string,
     server: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof languageServerLog>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -244,7 +256,6 @@ export function useLanguageServerLog<TData = Awaited<ReturnType<typeof languageS
  * @summary A language server's log: what it printed, and its LSP traffic when the
 machine keeps it.
  */
-
 export function useLanguageServerLog<TData = Awaited<ReturnType<typeof languageServerLog>>, TError = ErrorType<Problem>>(
  id: string,
     server: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof languageServerLog>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -325,9 +336,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RestartLanguageServerMutationError = ErrorType<Problem>
     export type RestartLanguageServerMutationVariables = {id: string;server: string}
 
-    /**
- * @summary Restarts a language server, with the files open in it.
- */
+    /** @summary Restarts a language server, with the files open in it. */
 export const useRestartLanguageServer = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restartLanguageServer>>, TError,RestartLanguageServerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

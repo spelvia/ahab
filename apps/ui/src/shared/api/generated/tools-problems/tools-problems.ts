@@ -44,6 +44,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -120,6 +140,10 @@ export type TurnDiagnosticsQueryResult = NonNullable<Awaited<ReturnType<typeof t
 export type TurnDiagnosticsQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary What an agent's turn changed: its new problems and those it fixed, in
+the files it changed and their dependents.
+ */
 export function useTurnDiagnostics<TData = Awaited<ReturnType<typeof turnDiagnostics>>, TError = ErrorType<Problem>>(
  id: string,
     turn: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof turnDiagnostics>>, TError, TData>> & Pick<
@@ -131,6 +155,10 @@ export function useTurnDiagnostics<TData = Awaited<ReturnType<typeof turnDiagnos
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What an agent's turn changed: its new problems and those it fixed, in
+the files it changed and their dependents.
+ */
 export function useTurnDiagnostics<TData = Awaited<ReturnType<typeof turnDiagnostics>>, TError = ErrorType<Problem>>(
  id: string,
     turn: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof turnDiagnostics>>, TError, TData>> & Pick<
@@ -142,6 +170,10 @@ export function useTurnDiagnostics<TData = Awaited<ReturnType<typeof turnDiagnos
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What an agent's turn changed: its new problems and those it fixed, in
+the files it changed and their dependents.
+ */
 export function useTurnDiagnostics<TData = Awaited<ReturnType<typeof turnDiagnostics>>, TError = ErrorType<Problem>>(
  id: string,
     turn: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof turnDiagnostics>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -151,7 +183,6 @@ export function useTurnDiagnostics<TData = Awaited<ReturnType<typeof turnDiagnos
  * @summary What an agent's turn changed: its new problems and those it fixed, in
 the files it changed and their dependents.
  */
-
 export function useTurnDiagnostics<TData = Awaited<ReturnType<typeof turnDiagnostics>>, TError = ErrorType<Problem>>(
  id: string,
     turn: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof turnDiagnostics>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -227,6 +258,11 @@ export type CheckRootsQueryResult = NonNullable<Awaited<ReturnType<typeof checkR
 export type CheckRootsQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary Where Check project would run: each check command's roots, with the
+repository or worktree each is in. With more than `askAbove` roots, the
+web app asks which to check.
+ */
 export function useCheckRoots<TData = Awaited<ReturnType<typeof checkRoots>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof checkRoots>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -237,6 +273,11 @@ export function useCheckRoots<TData = Awaited<ReturnType<typeof checkRoots>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Where Check project would run: each check command's roots, with the
+repository or worktree each is in. With more than `askAbove` roots, the
+web app asks which to check.
+ */
 export function useCheckRoots<TData = Awaited<ReturnType<typeof checkRoots>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof checkRoots>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -247,6 +288,11 @@ export function useCheckRoots<TData = Awaited<ReturnType<typeof checkRoots>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Where Check project would run: each check command's roots, with the
+repository or worktree each is in. With more than `askAbove` roots, the
+web app asks which to check.
+ */
 export function useCheckRoots<TData = Awaited<ReturnType<typeof checkRoots>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof checkRoots>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -256,7 +302,6 @@ export function useCheckRoots<TData = Awaited<ReturnType<typeof checkRoots>>, TE
 repository or worktree each is in. With more than `askAbove` roots, the
 web app asks which to check.
  */
-
 export function useCheckRoots<TData = Awaited<ReturnType<typeof checkRoots>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof checkRoots>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -289,25 +334,11 @@ those named) and stores what they found.
 export const runChecks = async (id: string,
     runChecksDto: RunChecksDto, options?: Parameters<typeof apiFetch>[1]): Promise<ChecksDto> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<ChecksDto>(getRunChecksUrl(id),
+  return apiFetch<ChecksDto>(getRunChecksUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(runChecksDto)
   }
 );}
@@ -432,6 +463,11 @@ export type ListProblemsQueryResult = NonNullable<Awaited<ReturnType<typeof list
 export type ListProblemsQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary A project's problems, as last reported by its language servers,
+linters and checks; grouped by file, filtered by severity, source,
+path and text.
+ */
 export function useListProblems<TData = Awaited<ReturnType<typeof listProblems>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  ListProblemsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProblems>>, TError, TData>> & Pick<
@@ -443,6 +479,11 @@ export function useListProblems<TData = Awaited<ReturnType<typeof listProblems>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A project's problems, as last reported by its language servers,
+linters and checks; grouped by file, filtered by severity, source,
+path and text.
+ */
 export function useListProblems<TData = Awaited<ReturnType<typeof listProblems>>, TError = ErrorType<Problem>>(
  id: string,
     params?: ListProblemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProblems>>, TError, TData>> & Pick<
@@ -454,6 +495,11 @@ export function useListProblems<TData = Awaited<ReturnType<typeof listProblems>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A project's problems, as last reported by its language servers,
+linters and checks; grouped by file, filtered by severity, source,
+path and text.
+ */
 export function useListProblems<TData = Awaited<ReturnType<typeof listProblems>>, TError = ErrorType<Problem>>(
  id: string,
     params?: ListProblemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProblems>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -464,7 +510,6 @@ export function useListProblems<TData = Awaited<ReturnType<typeof listProblems>>
 linters and checks; grouped by file, filtered by severity, source,
 path and text.
  */
-
 export function useListProblems<TData = Awaited<ReturnType<typeof listProblems>>, TError = ErrorType<Problem>>(
  id: string,
     params?: ListProblemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProblems>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -538,6 +583,7 @@ export type ProblemSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof pr
 export type ProblemSummaryQueryError = ErrorType<Problem>
 
 
+/** @summary A project's problem totals. */
 export function useProblemSummary<TData = Awaited<ReturnType<typeof problemSummary>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof problemSummary>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -548,6 +594,7 @@ export function useProblemSummary<TData = Awaited<ReturnType<typeof problemSumma
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A project's problem totals. */
 export function useProblemSummary<TData = Awaited<ReturnType<typeof problemSummary>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof problemSummary>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -558,14 +605,12 @@ export function useProblemSummary<TData = Awaited<ReturnType<typeof problemSumma
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A project's problem totals. */
 export function useProblemSummary<TData = Awaited<ReturnType<typeof problemSummary>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof problemSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A project's problem totals.
- */
-
+/** @summary A project's problem totals. */
 export function useProblemSummary<TData = Awaited<ReturnType<typeof problemSummary>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof problemSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -639,6 +684,10 @@ export type ListRepositoryActivityQueryResult = NonNullable<Awaited<ReturnType<t
 export type ListRepositoryActivityQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary A project's repositories and worktrees that were used (a file opened
+in them, or changed by an agent) or pinned, and which are active.
+ */
 export function useListRepositoryActivity<TData = Awaited<ReturnType<typeof listRepositoryActivity>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRepositoryActivity>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -649,6 +698,10 @@ export function useListRepositoryActivity<TData = Awaited<ReturnType<typeof list
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A project's repositories and worktrees that were used (a file opened
+in them, or changed by an agent) or pinned, and which are active.
+ */
 export function useListRepositoryActivity<TData = Awaited<ReturnType<typeof listRepositoryActivity>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRepositoryActivity>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -659,6 +712,10 @@ export function useListRepositoryActivity<TData = Awaited<ReturnType<typeof list
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A project's repositories and worktrees that were used (a file opened
+in them, or changed by an agent) or pinned, and which are active.
+ */
 export function useListRepositoryActivity<TData = Awaited<ReturnType<typeof listRepositoryActivity>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRepositoryActivity>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -667,7 +724,6 @@ export function useListRepositoryActivity<TData = Awaited<ReturnType<typeof list
  * @summary A project's repositories and worktrees that were used (a file opened
 in them, or changed by an agent) or pinned, and which are active.
  */
-
 export function useListRepositoryActivity<TData = Awaited<ReturnType<typeof listRepositoryActivity>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRepositoryActivity>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -700,25 +756,11 @@ unpins it.
 export const pinRepository = async (id: string,
     pinRepositoryDto: PinRepositoryDto, options?: Parameters<typeof apiFetch>[1]): Promise<RepositoryActivityListDto> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<RepositoryActivityListDto>(getPinRepositoryUrl(id),
+  return apiFetch<RepositoryActivityListDto>(getPinRepositoryUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(pinRepositoryDto)
   }
 );}

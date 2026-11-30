@@ -121,6 +121,10 @@ export type ListToolsQueryResult = NonNullable<Awaited<ReturnType<typeof listToo
 export type ListToolsQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary Every tool record with its state on a machine (installed by Ahab,
+found, available, cannot run), and the machine's runtimes.
+ */
 export function useListTools<TData = Awaited<ReturnType<typeof listTools>>, TError = ErrorType<Problem>>(
  id: string,
     params: undefined |  ListToolsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTools>>, TError, TData>> & Pick<
@@ -132,6 +136,10 @@ export function useListTools<TData = Awaited<ReturnType<typeof listTools>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every tool record with its state on a machine (installed by Ahab,
+found, available, cannot run), and the machine's runtimes.
+ */
 export function useListTools<TData = Awaited<ReturnType<typeof listTools>>, TError = ErrorType<Problem>>(
  id: string,
     params?: ListToolsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTools>>, TError, TData>> & Pick<
@@ -143,6 +151,10 @@ export function useListTools<TData = Awaited<ReturnType<typeof listTools>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every tool record with its state on a machine (installed by Ahab,
+found, available, cannot run), and the machine's runtimes.
+ */
 export function useListTools<TData = Awaited<ReturnType<typeof listTools>>, TError = ErrorType<Problem>>(
  id: string,
     params?: ListToolsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTools>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -152,7 +164,6 @@ export function useListTools<TData = Awaited<ReturnType<typeof listTools>>, TErr
  * @summary Every tool record with its state on a machine (installed by Ahab,
 found, available, cannot run), and the machine's runtimes.
  */
-
 export function useListTools<TData = Awaited<ReturnType<typeof listTools>>, TError = ErrorType<Problem>>(
  id: string,
     params?: ListToolsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTools>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -310,9 +321,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveToolMutationError = ErrorType<Problem>
     export type RemoveToolMutationVariables = {id: string;tool: string}
 
-    /**
- * @summary Stops a tool's servers and deletes what Ahab installed of it.
- */
+    /** @summary Stops a tool's servers and deletes what Ahab installed of it. */
 export const useRemoveTool = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTool>>, TError,RemoveToolMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

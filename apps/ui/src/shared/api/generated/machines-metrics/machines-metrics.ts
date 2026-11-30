@@ -104,6 +104,10 @@ export type MachineMetricsQueryResult = NonNullable<Awaited<ReturnType<typeof ma
 export type MachineMetricsQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary A machine's CPU, memory, disks and busiest processes now, with every
+process Ahab started. Process arguments are never sent.
+ */
 export function useMachineMetrics<TData = Awaited<ReturnType<typeof machineMetrics>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof machineMetrics>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -114,6 +118,10 @@ export function useMachineMetrics<TData = Awaited<ReturnType<typeof machineMetri
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A machine's CPU, memory, disks and busiest processes now, with every
+process Ahab started. Process arguments are never sent.
+ */
 export function useMachineMetrics<TData = Awaited<ReturnType<typeof machineMetrics>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof machineMetrics>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -124,6 +132,10 @@ export function useMachineMetrics<TData = Awaited<ReturnType<typeof machineMetri
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A machine's CPU, memory, disks and busiest processes now, with every
+process Ahab started. Process arguments are never sent.
+ */
 export function useMachineMetrics<TData = Awaited<ReturnType<typeof machineMetrics>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof machineMetrics>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -132,7 +144,6 @@ export function useMachineMetrics<TData = Awaited<ReturnType<typeof machineMetri
  * @summary A machine's CPU, memory, disks and busiest processes now, with every
 process Ahab started. Process arguments are never sent.
  */
-
 export function useMachineMetrics<TData = Awaited<ReturnType<typeof machineMetrics>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof machineMetrics>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient

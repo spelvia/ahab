@@ -36,6 +36,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -108,6 +128,10 @@ export type GetMachineToolSettingsQueryResult = NonNullable<Awaited<ReturnType<t
 export type GetMachineToolSettingsQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary A machine's tool settings: paths, extra environment, tools turned off
+or added there, how many servers run at once.
+ */
 export function useGetMachineToolSettings<TData = Awaited<ReturnType<typeof getMachineToolSettings>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMachineToolSettings>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -118,6 +142,10 @@ export function useGetMachineToolSettings<TData = Awaited<ReturnType<typeof getM
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A machine's tool settings: paths, extra environment, tools turned off
+or added there, how many servers run at once.
+ */
 export function useGetMachineToolSettings<TData = Awaited<ReturnType<typeof getMachineToolSettings>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMachineToolSettings>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -128,6 +156,10 @@ export function useGetMachineToolSettings<TData = Awaited<ReturnType<typeof getM
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A machine's tool settings: paths, extra environment, tools turned off
+or added there, how many servers run at once.
+ */
 export function useGetMachineToolSettings<TData = Awaited<ReturnType<typeof getMachineToolSettings>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMachineToolSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -136,7 +168,6 @@ export function useGetMachineToolSettings<TData = Awaited<ReturnType<typeof getM
  * @summary A machine's tool settings: paths, extra environment, tools turned off
 or added there, how many servers run at once.
  */
-
 export function useGetMachineToolSettings<TData = Awaited<ReturnType<typeof getMachineToolSettings>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMachineToolSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -168,25 +199,11 @@ export const getPutMachineToolSettingsUrl = (id: string,) => {
 export const putMachineToolSettings = async (id: string,
     toolSettings: ToolSettings, options?: Parameters<typeof apiFetch>[1]): Promise<ToolSettings> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<ToolSettings>(getPutMachineToolSettingsUrl(id),
+  return apiFetch<ToolSettings>(getPutMachineToolSettingsUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(toolSettings)
   }
 );}
@@ -229,9 +246,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutMachineToolSettingsMutationError = ErrorType<Problem>
     export type PutMachineToolSettingsMutationVariables = {id: string;data: ToolSettings}
 
-    /**
- * @summary Replaces a machine's tool settings.
- */
+    /** @summary Replaces a machine's tool settings. */
 export const usePutMachineToolSettings = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putMachineToolSettings>>, TError,PutMachineToolSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -299,6 +314,11 @@ export type GetProjectToolSettingsQueryResult = NonNullable<Awaited<ReturnType<t
 export type GetProjectToolSettingsQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary A project's tool choices: tools per language and their order, format
+on save, check commands, the environment, languages turned off. They
+follow the project to every machine.
+ */
 export function useGetProjectToolSettings<TData = Awaited<ReturnType<typeof getProjectToolSettings>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectToolSettings>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -309,6 +329,11 @@ export function useGetProjectToolSettings<TData = Awaited<ReturnType<typeof getP
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A project's tool choices: tools per language and their order, format
+on save, check commands, the environment, languages turned off. They
+follow the project to every machine.
+ */
 export function useGetProjectToolSettings<TData = Awaited<ReturnType<typeof getProjectToolSettings>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectToolSettings>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -319,6 +344,11 @@ export function useGetProjectToolSettings<TData = Awaited<ReturnType<typeof getP
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A project's tool choices: tools per language and their order, format
+on save, check commands, the environment, languages turned off. They
+follow the project to every machine.
+ */
 export function useGetProjectToolSettings<TData = Awaited<ReturnType<typeof getProjectToolSettings>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectToolSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -328,7 +358,6 @@ export function useGetProjectToolSettings<TData = Awaited<ReturnType<typeof getP
 on save, check commands, the environment, languages turned off. They
 follow the project to every machine.
  */
-
 export function useGetProjectToolSettings<TData = Awaited<ReturnType<typeof getProjectToolSettings>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectToolSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -360,25 +389,11 @@ export const getPutProjectToolSettingsUrl = (id: string,) => {
 export const putProjectToolSettings = async (id: string,
     toolSettings: ToolSettings, options?: Parameters<typeof apiFetch>[1]): Promise<ToolSettings> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<ToolSettings>(getPutProjectToolSettingsUrl(id),
+  return apiFetch<ToolSettings>(getPutProjectToolSettingsUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(toolSettings)
   }
 );}
@@ -421,9 +436,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutProjectToolSettingsMutationError = ErrorType<Problem>
     export type PutProjectToolSettingsMutationVariables = {id: string;data: ToolSettings}
 
-    /**
- * @summary Replaces a project's tool choices.
- */
+    /** @summary Replaces a project's tool choices. */
 export const usePutProjectToolSettings = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putProjectToolSettings>>, TError,PutProjectToolSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

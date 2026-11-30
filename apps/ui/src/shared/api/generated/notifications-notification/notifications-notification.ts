@@ -45,6 +45,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -116,6 +136,7 @@ export type NotificationActivityQueryResult = NonNullable<Awaited<ReturnType<typ
 export type NotificationActivityQueryError = ErrorType<unknown>
 
 
+/** @summary How many agents are working now. */
 export function useNotificationActivity<TData = Awaited<ReturnType<typeof notificationActivity>>, TError = ErrorType<unknown>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof notificationActivity>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -126,6 +147,7 @@ export function useNotificationActivity<TData = Awaited<ReturnType<typeof notifi
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary How many agents are working now. */
 export function useNotificationActivity<TData = Awaited<ReturnType<typeof notificationActivity>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof notificationActivity>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -136,14 +158,12 @@ export function useNotificationActivity<TData = Awaited<ReturnType<typeof notifi
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary How many agents are working now. */
 export function useNotificationActivity<TData = Awaited<ReturnType<typeof notificationActivity>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof notificationActivity>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary How many agents are working now.
- */
-
+/** @summary How many agents are working now. */
 export function useNotificationActivity<TData = Awaited<ReturnType<typeof notificationActivity>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof notificationActivity>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -216,6 +236,7 @@ export type GetNotificationSettingsQueryResult = NonNullable<Awaited<ReturnType<
 export type GetNotificationSettingsQueryError = ErrorType<unknown>
 
 
+/** @summary The server's notification settings, with every kind. */
 export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof getNotificationSettings>>, TError = ErrorType<unknown>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -226,6 +247,7 @@ export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof get
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The server's notification settings, with every kind. */
 export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof getNotificationSettings>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -236,14 +258,12 @@ export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof get
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The server's notification settings, with every kind. */
 export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof getNotificationSettings>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary The server's notification settings, with every kind.
- */
-
+/** @summary The server's notification settings, with every kind. */
 export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof getNotificationSettings>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -274,25 +294,11 @@ export const getSetNotificationSettingsUrl = () => {
  */
 export const setNotificationSettings = async (notificationSettingsChange: NotificationSettingsChange, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationSettings> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<NotificationSettings>(getSetNotificationSettingsUrl(),
+  return apiFetch<NotificationSettings>(getSetNotificationSettingsUrl(),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(notificationSettingsChange)
   }
 );}
@@ -335,9 +341,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetNotificationSettingsMutationError = ErrorType<Problem>
     export type SetNotificationSettingsMutationVariables = {data: NotificationSettingsChange}
 
-    /**
- * @summary Changes the notification settings, all at once.
- */
+    /** @summary Changes the notification settings, all at once. */
 export const useSetNotificationSettings = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setNotificationSettings>>, TError,SetNotificationSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -410,6 +414,7 @@ export type ListNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type ListNotificationsQueryError = ErrorType<Problem>
 
 
+/** @summary The inbox: newest first, and how many are unread. */
 export function useListNotifications<TData = Awaited<ReturnType<typeof listNotifications>>, TError = ErrorType<Problem>>(
  params: undefined |  ListNotificationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -420,6 +425,7 @@ export function useListNotifications<TData = Awaited<ReturnType<typeof listNotif
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The inbox: newest first, and how many are unread. */
 export function useListNotifications<TData = Awaited<ReturnType<typeof listNotifications>>, TError = ErrorType<Problem>>(
  params?: ListNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -430,14 +436,12 @@ export function useListNotifications<TData = Awaited<ReturnType<typeof listNotif
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The inbox: newest first, and how many are unread. */
 export function useListNotifications<TData = Awaited<ReturnType<typeof listNotifications>>, TError = ErrorType<Problem>>(
  params?: ListNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary The inbox: newest first, and how many are unread.
- */
-
+/** @summary The inbox: newest first, and how many are unread. */
 export function useListNotifications<TData = Awaited<ReturnType<typeof listNotifications>>, TError = ErrorType<Problem>>(
  params?: ListNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -515,9 +519,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ClearNotificationsMutationError = ErrorType<unknown>
 
 
-    /**
- * @summary Clears the inbox of read notifications.
- */
+    /** @summary Clears the inbox of read notifications. */
 export const useClearNotifications = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof clearNotifications>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -595,9 +597,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReadAllNotificationsMutationError = ErrorType<unknown>
     export type ReadAllNotificationsMutationVariables = {params?: ReadAllNotificationsParams}
 
-    /**
- * @summary Marks every unread notification read, of a project when given.
- */
+    /** @summary Marks every unread notification read, of a project when given. */
 export const useReadAllNotifications = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readAllNotifications>>, TError,ReadAllNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -668,9 +668,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReadNotificationMutationError = ErrorType<Problem>
     export type ReadNotificationMutationVariables = {id: string}
 
-    /**
- * @summary Marks a notification read.
- */
+    /** @summary Marks a notification read. */
 export const useReadNotification = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readNotification>>, TError,ReadNotificationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -695,25 +693,11 @@ export const useReadNotification = <TError = ErrorType<Problem>,
 export const sendPluginNotification = async (id: string,
     pluginNotification: PluginNotification, options?: Parameters<typeof apiFetch>[1]): Promise<PluginNotificationSent> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<PluginNotificationSent>(getSendPluginNotificationUrl(id),
+  return apiFetch<PluginNotificationSent>(getSendPluginNotificationUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(pluginNotification)
   }
 );}
@@ -756,9 +740,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SendPluginNotificationMutationError = ErrorType<Problem>
     export type SendPluginNotificationMutationVariables = {id: string;data: PluginNotification}
 
-    /**
- * @summary Sends a notification from a plugin, of a kind its manifest declares.
- */
+    /** @summary Sends a notification from a plugin, of a kind its manifest declares. */
 export const useSendPluginNotification = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendPluginNotification>>, TError,SendPluginNotificationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

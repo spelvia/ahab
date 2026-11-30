@@ -46,6 +46,26 @@ import type { ErrorType } from '../../fetch.ts';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -77,25 +97,11 @@ answer. Ten tries a minute per address.
  */
 export const pair = async (pairBody: Pair, options?: Parameters<typeof apiFetch>[1]): Promise<Paired> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<Paired>(getPairUrl(),
+  return apiFetch<Paired>(getPairUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(pairBody)
   }
 );}
@@ -209,6 +215,10 @@ export type ListPairingRequestsQueryResult = NonNullable<Awaited<ReturnType<type
 export type ListPairingRequestsQueryError = ErrorType<unknown>
 
 
+/**
+ * @summary The requests waiting for an answer, oldest first. The event stream also
+announces them (`pairing.requested`, `pairing.answered`).
+ */
 export function useListPairingRequests<TData = Awaited<ReturnType<typeof listPairingRequests>>, TError = ErrorType<unknown>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPairingRequests>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -219,6 +229,10 @@ export function useListPairingRequests<TData = Awaited<ReturnType<typeof listPai
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The requests waiting for an answer, oldest first. The event stream also
+announces them (`pairing.requested`, `pairing.answered`).
+ */
 export function useListPairingRequests<TData = Awaited<ReturnType<typeof listPairingRequests>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPairingRequests>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -229,6 +243,10 @@ export function useListPairingRequests<TData = Awaited<ReturnType<typeof listPai
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The requests waiting for an answer, oldest first. The event stream also
+announces them (`pairing.requested`, `pairing.answered`).
+ */
 export function useListPairingRequests<TData = Awaited<ReturnType<typeof listPairingRequests>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPairingRequests>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -237,7 +255,6 @@ export function useListPairingRequests<TData = Awaited<ReturnType<typeof listPai
  * @summary The requests waiting for an answer, oldest first. The event stream also
 announces them (`pairing.requested`, `pairing.answered`).
  */
-
 export function useListPairingRequests<TData = Awaited<ReturnType<typeof listPairingRequests>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPairingRequests>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -270,25 +287,11 @@ minutes.
  */
 export const requestPairing = async (createPairingRequest: CreatePairingRequest, options?: Parameters<typeof apiFetch>[1]): Promise<CreatedPairingRequest> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<CreatedPairingRequest>(getRequestPairingUrl(),
+  return apiFetch<CreatedPairingRequest>(getRequestPairingUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createPairingRequest)
   }
 );}
@@ -413,6 +416,10 @@ export type WaitForAnswerQueryResult = NonNullable<Awaited<ReturnType<typeof wai
 export type WaitForAnswerQueryError = ErrorType<Problem>
 
 
+/**
+ * @summary The new client waits for the answer (a long poll). Once approved, the
+answer pairs it: browsers get their cookie, others the credential, once.
+ */
 export function useWaitForAnswer<TData = Awaited<ReturnType<typeof waitForAnswer>>, TError = ErrorType<Problem>>(
  id: string,
     params: WaitForAnswerParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof waitForAnswer>>, TError, TData>> & Pick<
@@ -424,6 +431,10 @@ export function useWaitForAnswer<TData = Awaited<ReturnType<typeof waitForAnswer
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The new client waits for the answer (a long poll). Once approved, the
+answer pairs it: browsers get their cookie, others the credential, once.
+ */
 export function useWaitForAnswer<TData = Awaited<ReturnType<typeof waitForAnswer>>, TError = ErrorType<Problem>>(
  id: string,
     params: WaitForAnswerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waitForAnswer>>, TError, TData>> & Pick<
@@ -435,6 +446,10 @@ export function useWaitForAnswer<TData = Awaited<ReturnType<typeof waitForAnswer
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The new client waits for the answer (a long poll). Once approved, the
+answer pairs it: browsers get their cookie, others the credential, once.
+ */
 export function useWaitForAnswer<TData = Awaited<ReturnType<typeof waitForAnswer>>, TError = ErrorType<Problem>>(
  id: string,
     params: WaitForAnswerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waitForAnswer>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -444,7 +459,6 @@ export function useWaitForAnswer<TData = Awaited<ReturnType<typeof waitForAnswer
  * @summary The new client waits for the answer (a long poll). Once approved, the
 answer pairs it: browsers get their cookie, others the credential, once.
  */
-
 export function useWaitForAnswer<TData = Awaited<ReturnType<typeof waitForAnswer>>, TError = ErrorType<Problem>>(
  id: string,
     params: WaitForAnswerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waitForAnswer>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -628,25 +642,11 @@ and code are shown only in this answer.
  */
 export const createPairing = async (createPairingBody: CreatePairing, options?: Parameters<typeof apiFetch>[1]): Promise<CreatedPairing> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<CreatedPairing>(getCreatePairingUrl(),
+  return apiFetch<CreatedPairing>(getCreatePairingUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createPairingBody)
   }
 );}
@@ -759,6 +759,7 @@ export type GetPairingQueryResult = NonNullable<Awaited<ReturnType<typeof getPai
 export type GetPairingQueryError = ErrorType<Problem>
 
 
+/** @summary A pairing link this server offered, to see whether it was used. */
 export function useGetPairing<TData = Awaited<ReturnType<typeof getPairing>>, TError = ErrorType<Problem>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPairing>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -769,6 +770,7 @@ export function useGetPairing<TData = Awaited<ReturnType<typeof getPairing>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A pairing link this server offered, to see whether it was used. */
 export function useGetPairing<TData = Awaited<ReturnType<typeof getPairing>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPairing>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -779,14 +781,12 @@ export function useGetPairing<TData = Awaited<ReturnType<typeof getPairing>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A pairing link this server offered, to see whether it was used. */
 export function useGetPairing<TData = Awaited<ReturnType<typeof getPairing>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPairing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A pairing link this server offered, to see whether it was used.
- */
-
+/** @summary A pairing link this server offered, to see whether it was used. */
 export function useGetPairing<TData = Awaited<ReturnType<typeof getPairing>>, TError = ErrorType<Problem>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPairing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -864,9 +864,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type WithdrawPairingMutationError = ErrorType<Problem>
     export type WithdrawPairingMutationVariables = {id: string}
 
-    /**
- * @summary Withdraws a pairing link before it is used.
- */
+    /** @summary Withdraws a pairing link before it is used. */
 export const useWithdrawPairing = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawPairing>>, TError,WithdrawPairingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
