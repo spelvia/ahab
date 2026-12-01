@@ -16,6 +16,8 @@ FROM rust:1.99.1-slim-trixie AS server
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates crates
+# It carries the release notes too, for Settings → About.
+COPY docs/releases docs/releases
 # The release binary carries the built web app (crates/ahab/src/server/web.rs).
 COPY --from=ui /src/apps/ui/dist apps/ui/dist
 RUN cargo build --release --locked --bin ahab

@@ -226,3 +226,35 @@ impl From<SettingsChangeDto> for Settings {
 pub struct ActivityDto {
     pub working: u64,
 }
+
+/// This Ahab's version, and the newest release after it, if one is out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AhabRelease)]
+pub struct AhabReleaseDto {
+    /// The server's version.
+    #[schema(example = "0.1.0-rc.2")]
+    pub version: String,
+    /// The newest release after it, when the last check found one.
+    pub newer: Option<NewerReleaseDto>,
+    /// Whether this server checks for releases (`[update] check`).
+    pub checking: bool,
+    /// When releases were last asked for; none before the first check.
+    #[serde(default, with = "crate::shared::time::rfc3339::option")]
+    pub checked_at: Option<OffsetDateTime>,
+    /// Why the last check failed (GitHub could not be reached), until one
+    /// succeeds.
+    #[serde(default)]
+    pub check_failed: Option<String>,
+}
+
+/// A newer Ahab release.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = NewerRelease)]
+pub struct NewerReleaseDto {
+    #[schema(example = "0.1.0-rc.3")]
+    pub version: String,
+    /// Its release page.
+    pub url: String,
+}

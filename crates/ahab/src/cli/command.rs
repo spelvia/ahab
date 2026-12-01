@@ -15,6 +15,7 @@ use crate::cli::output;
 use crate::cli::remote;
 use crate::cli::setup::{self, Setup};
 use crate::cli::up::{self, Up};
+use crate::cli::update;
 use crate::config;
 use crate::modules::clients::client::cli::{self as clients, ClientsArgs};
 use crate::modules::clients::pairing::cli::{self as pairing, LoginArgs};
@@ -61,6 +62,34 @@ enum Command {
     },
     /// What runs on this computer, and whether it answers.
     Status,
+    /// Install the newest Ahab release on this computer and restart Ahab
+    /// here; it goes back to this version when the new one does not start.
+    /// `--check` only says whether a newer one is out.
+    Update {
+        /// Only say whether a newer release is out.
+        #[arg(long)]
+        check: bool,
+        /// Do not ask first.
+        #[arg(long, short)]
+        yes: bool,
+        /// The systemd user unit Ahab runs in, to restart instead of the
+        /// one `ahab up` manages (the web app's Update now passes it).
+        #[arg(long, hide = true)]
+        restart_unit: Option<String>,
+        /// A release handed over by the server: its archive's address…
+        #[arg(long, hide = true, requires_all = ["sha256", "to"])]
+        archive: Option<String>,
+        /// …its SHA-256…
+        #[arg(long, hide = true)]
+        sha256: Option<String>,
+        /// …and its version.
+        #[arg(long, hide = true)]
+        to: Option<String>,
+        /// Which releases count, instead of `[update] channel`: `stable`
+        /// or `pre` (the server passes its machine's channel).
+        #[arg(long, hide = true, value_parser = ["stable", "pre"])]
+        channel: Option<String>,
+    },
     /// Ahab's logs, from its service.
     Logs {
         /// Keep showing new lines.
@@ -154,6 +183,32 @@ pub fn run() -> ExitCode {
         Command::Up(command) => up::run(*command, cli.json),
         Command::Down { remove } => lifecycle::down(remove, cli.json),
         Command::Status => lifecycle::status(cli.json),
+        Command::Update {
+            check,
+            yes,
+            restart_unit,
+            archive,
+            sha256,
+            to,
+            channel,
+        } => {
+            let given = match (archive, sha256, to) {
+                (Some(archive), Some(sha256), Some(to)) => Some(update::Given {
+                    archive,
+                    sha256,
+                    to,
+                }),
+                _ => None,
+            };
+            update::run(
+                check,
+                yes,
+                restart_unit,
+                given,
+                channel.as_deref(),
+                cli.json,
+            )
+        }
         Command::Logs { follow, lines } => lifecycle::logs(follow, lines, cli.json),
         Command::Setup(command) => {
             let json = cli.json;

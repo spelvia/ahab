@@ -13,5 +13,6 @@ pub mod remote;
 pub mod service;
 pub mod setup;
 pub mod up;
+pub mod update;
 
 pub use command::run;
