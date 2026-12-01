@@ -2,30 +2,22 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import { WorkingLine } from "@/modules/sessions/chat/components/working-line";
-import type { Entry } from "@/modules/sessions/chat/model";
 
-it("shows the running tool call without announcing it", () => {
-	const entries: Entry[] = [
-		{
-			key: "item:t",
-			kind: "item",
-			done: false,
-			streamed: "",
-			item: {
-				type: "toolCall",
-				id: "t",
-				status: "inProgress",
-				detail: { kind: "command", command: "zsh -lc 'cargo test'" },
-			},
-		},
-	];
-	render(<WorkingLine agent="Codex" entries={entries} />);
-	expect(screen.getByText("cargo test")).toBeInTheDocument();
+it("shows only a spinner and the time, naming the agent for screen readers only", () => {
+	render(<WorkingLine agent="Codex" />);
+	expect(screen.getByText("Codex is working…")).toHaveClass("sr-only");
 	expect(screen.queryByRole("status")).toBeNull();
 	expect(document.querySelector("[aria-live]")).toBeNull();
 });
 
-it("says what it waits for when no tool runs, such as a message being sent", () => {
-	render(<WorkingLine agent="Claude Code" label="Sending to Claude Code…" />);
-	expect(screen.getByText("Sending to Claude Code…")).toBeInTheDocument();
+it("keeps the time on one line", () => {
+	render(<WorkingLine agent="Claude Code" since={Date.now() - 217_000} />);
+	const row = document.querySelector("[data-working-line]");
+	const [spinner, time] = [...(row?.children ?? [])].filter(
+		(child) => !child.classList.contains("sr-only"),
+	);
+	expect(spinner?.getAttribute("class")).toContain("shrink-0");
+	// "3m 37s", never "3m" over "37s".
+	expect(time?.className).toContain("whitespace-nowrap");
+	expect(time?.textContent).toBe("3m 37s");
 });

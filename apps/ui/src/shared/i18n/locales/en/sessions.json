@@ -41,7 +41,9 @@
 		"stopping": "Stopping…",
 		"filterLog": "Filter log lines",
 		"wrap": "Wrap lines",
-		"noMatch": "No matching lines"
+		"noMatch": "No matching lines",
+		"skillArguments": "With",
+		"skillOutput": "What it loaded"
 	},
 	"request": {
 		"aTool": "a tool",
@@ -108,7 +110,8 @@
 		"defaultEffort": "Default",
 		"defaultEffortDescription": "The agent's own setting.",
 		"modelsUnlisted": "The agent's models cannot be listed; it starts with its default.",
-		"starting": "Starting the agent…"
+		"starting": "Starting the agent…",
+		"updateAvailable": "{{version}} · {{latest}} is out"
 	},
 	"requestCard": {
 		"label": "The agent asks for permission",
@@ -276,6 +279,8 @@
 		"thinking": "Thinking",
 		"plan": "Plan",
 		"noOutput": "No output.",
+		"waitingForOutput": "Running, waiting for its output…",
+		"stillRunning": "Still running…",
 		"state": {
 			"running": "running",
 			"failed": "failed",
@@ -289,7 +294,8 @@
 		"changedFiles_other": "Changed {{count}} files",
 		"queueFailed": "A queued message could not be sent: {{error}}",
 		"modeUnavailable": "The agent no longer offers the mode {{mode}}, so it continued in {{current}}.",
-		"modeUnavailableDefault": "The agent no longer offers the mode {{mode}}, so it continued in its current mode."
+		"modeUnavailableDefault": "The agent no longer offers the mode {{mode}}, so it continued in its current mode.",
+		"skill": "Skill"
 	},
 	"composer": {
 		"commands": "Agent commands",
@@ -448,7 +454,8 @@
 		"title": "New agent or folder",
 		"newAgent": "New agent session",
 		"newTerminal": "New terminal",
-		"newFolder": "New folder…"
+		"newFolder": "New folder…",
+		"importSessions": "Import sessions…"
 	},
 	"titleField": {
 		"label": "Session name"
@@ -634,7 +641,6 @@
 	},
 	"workingLine": {
 		"working": "{{agent}} is working…",
-		"sending": "Sending to {{agent}}…",
 		"scrolledWorking": "{{agent}} is working · {{time}}"
 	},
 	"turnRail": {
@@ -741,6 +747,70 @@
 			"add": "Added",
 			"update": "Edited",
 			"delete": "Deleted"
+		}
+	},
+	"import": {
+		"title": "Import sessions",
+		"description": "Your agents’ own sessions in this folder. Imported ones join your sessions, history and all.",
+		"loading": "Reading the agents’ sessions…",
+		"failed": "The agents’ sessions could not be read: {{message}}",
+		"noAgents": "No agent is ready on this project’s machine.",
+		"selectAll": "Select all",
+		"sort": {
+			"label": "Sort by",
+			"updated": "Last updated",
+			"created": "Created",
+			"title": "Title"
+		},
+		"order": {
+			"desc": "Descending (click for ascending)",
+			"asc": "Ascending (click for descending)"
+		},
+		"refresh": "Read the sessions again",
+		"start_one": "Import {{formatted}} session",
+		"start_other": "Import {{formatted}} sessions",
+		"progress": {
+			"running": "Importing {{done}} of {{total}}…",
+			"done_one": "Imported {{formatted}} session.",
+			"done_other": "Imported {{formatted}} sessions.",
+			"failed_one": "{{formatted}} session could not be imported",
+			"failed_other": "{{formatted}} sessions could not be imported"
+		},
+		"agent": {
+			"selectAll": "Select all of {{agent}}’s sessions",
+			"unsupported": "Ahab cannot import this agent’s sessions yet.",
+			"noHistory": "Their history stays with the agent: imported sessions start empty and continue the agent’s session.",
+			"truncated": "Only the 5,000 most recent sessions are listed.",
+			"empty": "No sessions in this folder.",
+			"unsupportedShort": "Not supported",
+			"failedShort": "Failed",
+			"allInAhab": "All of them are in Ahab already."
+		},
+		"pager": {
+			"label": "{{agent}}’s pages",
+			"range": "{{from}}–{{to}} of {{total}}",
+			"previous": "Previous page",
+			"next": "Next page"
+		},
+		"session": {
+			"inAhab": "In Ahab",
+			"active": "Open in another program",
+			"dates": "Created {{created}}, last updated {{updated}}"
+		},
+		"back": "Back to sessions",
+		"hideInAhab": "Hide sessions already in Ahab",
+		"chooseSome": "Choose sessions to import",
+		"preview": {
+			"active": "Another program has this session open. Continuing it in both places makes them diverge.",
+			"open": "Open in Ahab",
+			"import": "Import",
+			"importing": "Importing…",
+			"readOnly": "A preview of the agent’s own session: nothing is in Ahab until you import it.",
+			"loading": "Reading the conversation…",
+			"loadingMore": "Reading more…",
+			"failed": "The conversation could not be read: {{message}}",
+			"empty": "The agent keeps no conversation for this session.",
+			"dates": "Created {{created}} · last updated {{updated}}"
 		}
 	}
 }

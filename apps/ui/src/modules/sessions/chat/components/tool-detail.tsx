@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { ChevronRight, LoaderCircle } from "lucide-react";
 import { type ReactNode, useContext, useState } from "react";
 
 import { useFile, locateEdit } from "@/modules/projects";
@@ -16,6 +17,7 @@ import {
 import { Diff } from "@/modules/sessions/chat/components/diff-block";
 import { TerminalOutput } from "@/modules/sessions/chat/components/terminal-output";
 import { type ToolCallItem, workedFor } from "@/modules/sessions/chat/model";
+import { useAppearance } from "@/shared/appearance";
 import { useTranslation } from "@/shared/i18n";
 import {
 	type HighlightAs,
@@ -53,6 +55,8 @@ export function toolTarget(detail: Detail) {
 		case "mcp":
 		case "mcpCall":
 			return detail.server + " · " + detail.tool;
+		case "skill":
+			return detail.arguments ? `${detail.name} · ${detail.arguments}` : detail.name;
 		case "other": {
 			const input = fields(detail.input);
 			const target = firstText(
@@ -296,6 +300,44 @@ function BlockHeading({ title, children }: { title: string; children?: ReactNode
 	);
 }
 
+/**
+ * A block with its name above it that folds (the name opens and closes
+ * it), with what acts on the block (copy) at the heading's end.
+ */
+function FoldBlock({
+	title,
+	defaultOpen,
+	actions,
+	children,
+}: {
+	title: string;
+	defaultOpen: boolean;
+	actions?: ReactNode;
+	children: ReactNode;
+}) {
+	const [open, setOpen] = useState(defaultOpen);
+	return (
+		<div className="space-y-1.5">
+			<div className="text-muted-foreground -mb-0.5 flex items-center justify-between gap-2 pt-1">
+				<button
+					type="button"
+					aria-expanded={open}
+					onClick={() => setOpen((value) => !value)}
+					className="hover:text-foreground flex items-center gap-1 text-[0.6875rem] font-medium tracking-wide uppercase"
+				>
+					<ChevronRight
+						aria-hidden
+						className={cn("size-3 transition-transform duration-100", open && "rotate-90")}
+					/>
+					{title}
+				</button>
+				{actions}
+			</div>
+			{open ? children : null}
+		</div>
+	);
+}
+
 /** A command in full, as the agent ran it, with copy: the shell wrapper unwrapped. */
 export function FullCommand({ command }: { command: string }) {
 	const { t } = useTranslation("sessions");
@@ -313,11 +355,15 @@ export function FullCommand({ command }: { command: string }) {
 export function CommandBody({
 	detail,
 	duration,
+	running,
 }: {
 	detail: Extract<Detail, { kind: "command" }>;
 	duration?: number | null;
+	/** Still running: its output (if any) so far, and that more may come. */
+	running?: boolean;
 }) {
 	const { t } = useTranslation("sessions");
+	const look = useAppearance();
 	const [all, setAll] = useState(false);
 	const shown = useShownPath();
 	const output = detail.output ?? "";
@@ -334,10 +380,13 @@ export function CommandBody({
 					<span>{t("conversation.exitCode", { code: detail.exitCode })}</span>
 				)}
 			</div>
-			<BlockHeading title={t("tools.commandText")}>
-				<CopyButton text={script} label={t("tools.command")} />
-			</BlockHeading>
-			<CommandText script={script} />
+			<FoldBlock
+				title={t("tools.commandText")}
+				defaultOpen={look.expandCommandText}
+				actions={<CopyButton text={script} label={t("tools.command")} />}
+			>
+				<CommandText script={script} />
+			</FoldBlock>
 			{wrapper && (
 				<details>
 					<summary className="text-muted-foreground cursor-pointer">
@@ -352,15 +401,22 @@ export function CommandBody({
 				</details>
 			)}
 			{output ? (
-				<>
-					<BlockHeading title={t("tools.outputText")}>
-						<CopyButton text={output} label={t("tools.output")} />
-					</BlockHeading>
+				<FoldBlock
+					title={t("tools.outputText")}
+					defaultOpen={look.expandCommandOutput}
+					actions={<CopyButton text={output} label={t("tools.output")} />}
+				>
 					<CommandOutput text={short ? output.slice(-8000) : output} />
-				</>
-			) : (
+				</FoldBlock>
+			) : running ? null : (
 				<p className="text-muted-foreground">{t("conversation.noOutput")}</p>
 			)}
+			{running ? (
+				<p className="text-muted-foreground flex items-center gap-1.5">
+					<LoaderCircle aria-hidden className="size-3.5 shrink-0 motion-safe:animate-spin" />
+					{output ? t("conversation.stillRunning") : t("conversation.waitingForOutput")}
+				</p>
+			) : null}
 			{short && (
 				<button type="button" onClick={() => setAll(true)} className="hover:underline">
 					{t("tools.showAll")}
@@ -491,5 +547,45 @@ export function NotebookCell({ detail }: { detail: Extract<Detail, { kind: "note
 		<pre tabIndex={0} className="bg-muted/60 max-h-80 overflow-auto p-2 text-xs">
 			<HighlightedCode text={detail.source} as={language ? { language } : undefined} />
 		</pre>
+	);
+}
+
+/**
+ * A skill the agent loaded: what it passed to it, its SKILL.md (opened in
+ * the project when it is there), and what loading it returned, folded.
+ */
+export function SkillBody({
+	detail,
+	open,
+}: {
+	detail: Extract<Detail, { kind: "skill" }>;
+	open?: OpenFile;
+}) {
+	const { t } = useTranslation("sessions");
+	const output = detail.output?.trim();
+	return (
+		<div className="min-w-0 space-y-1.5 text-xs">
+			{detail.arguments ? (
+				<p>
+					<span className="text-muted-foreground">{t("tools.skillArguments")} </span>
+					<span className="font-mono">{detail.arguments}</span>
+				</p>
+			) : null}
+			{detail.path ? <ToolFile path={detail.path} open={open} /> : null}
+			{output ? (
+				<FoldBlock
+					title={t("tools.skillOutput")}
+					defaultOpen={false}
+					actions={<CopyButton text={output} label={t("tools.skillOutput")} />}
+				>
+					<pre
+						tabIndex={0}
+						className="bg-muted/60 max-h-80 overflow-auto rounded-md px-3 py-2 font-mono break-words whitespace-pre-wrap"
+					>
+						{output}
+					</pre>
+				</FoldBlock>
+			) : null}
+		</div>
 	);
 }

@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import {
+	BookOpenText,
 	Brain,
 	ChevronRight,
 	CircleAlert,
@@ -37,6 +38,7 @@ import { PlanProgress, stepsOf } from "@/modules/sessions/chat/components/plan-p
 import { RequestCard } from "@/modules/sessions/chat/components/request-card";
 import {
 	CommandBody,
+	SkillBody,
 	CreatedCode,
 	NotebookCell,
 	OpenChange,
@@ -54,6 +56,7 @@ import {
 	type Item,
 	isVisibleEntry,
 	itemText,
+	presentedDetail,
 	type ToolCallItem,
 	type TurnChange,
 	tokens as tokenCount,
@@ -104,6 +107,7 @@ export function ConversationView({
 }) {
 	const list = useRef<HTMLOListElement>(null);
 	const observed = useRef(new Map<Element, (shown: boolean) => void>());
+	const look = useAppearance();
 	const observer = useRef<IntersectionObserver>(null);
 	const observe = useCallback((row: HTMLLIElement, change: (shown: boolean) => void) => {
 		observed.current.set(row, change);
@@ -238,7 +242,11 @@ export function ConversationView({
 							recent={rows.length - index <= 24}
 						>
 							{group.length > 1 ? (
-								<Fold icon={<Wrench />} title={t("tools.readFiles", { count: group.length })}>
+								<Fold
+									icon={<Wrench />}
+									title={t("tools.readFiles", { count: group.length })}
+									defaultOpen={look.expandOtherTools}
+								>
 									{group.map((read) => (
 										<div key={read.key} data-seq={read.kind === "item" ? read.seq : undefined}>
 											<EntryView entry={read} onOpenFile={onOpenFile} projectId={projectId} />
@@ -697,7 +705,8 @@ function ToolCallView({
 }) {
 	const { t } = useTranslation("sessions");
 	const look = useAppearance();
-	const { detail, status } = item;
+	const { status } = item;
+	const detail = presentedDetail(item.detail);
 	const shown = useShownPath();
 	const state =
 		status === "inProgress"
@@ -713,7 +722,7 @@ function ToolCallView({
 			return (
 				<Fold
 					icon={<SquareTerminal />}
-					defaultOpen={look.expandTools}
+					defaultOpen={look.expandCommands}
 					title={
 						<span className="font-mono text-xs" title={unwrapShell(detail.command).script}>
 							{shellSummary(detail.command)}
@@ -725,8 +734,13 @@ function ToolCallView({
 							: state
 					}
 					failed={status === "failed" || (exit !== null && exit !== undefined && exit !== 0)}
+					running={status === "inProgress"}
 				>
-					<CommandBody detail={detail} duration={item.durationMs} />
+					<CommandBody
+						detail={detail}
+						duration={item.durationMs}
+						running={status === "inProgress"}
+					/>
 				</Fold>
 			);
 		}
@@ -736,8 +750,9 @@ function ToolCallView({
 					icon={<FileDiff />}
 					title={toolTarget(detail)}
 					note={state}
+					running={status === "inProgress"}
 					failed={status === "failed"}
-					defaultOpen={look.expandTools}
+					defaultOpen={look.expandFileChanges}
 				>
 					<ToolFile path={detail.path} open={onOpenFile} />
 					<OpenChange path={detail.path} />
@@ -748,7 +763,7 @@ function ToolCallView({
 			return (
 				<Fold
 					icon={<FileDiff />}
-					defaultOpen={look.expandTools}
+					defaultOpen={look.expandFileChanges}
 					title={
 						detail.changes.length === 1
 							? t(changeKey(detail.changes[0]?.kind.type), {
@@ -757,6 +772,7 @@ function ToolCallView({
 							: t("conversation.changedFiles", { count: detail.changes.length })
 					}
 					note={state}
+					running={status === "inProgress"}
 					failed={status === "failed" || status === "declined"}
 				>
 					<div className="flex flex-col gap-2">
@@ -788,7 +804,7 @@ function ToolCallView({
 			return (
 				<Fold
 					icon={<Plug />}
-					defaultOpen={look.expandTools}
+					defaultOpen={look.expandMcp}
 					title={
 						<span>
 							<span className="text-muted-foreground">{detail.server} · </span>
@@ -796,6 +812,7 @@ function ToolCallView({
 						</span>
 					}
 					note={state ?? (detail.error ? t("conversation.state.failed") : undefined)}
+					running={status === "inProgress"}
 					failed={status === "failed" || Boolean(detail.error)}
 				>
 					<McpCallBody
@@ -806,14 +823,33 @@ function ToolCallView({
 					/>
 				</Fold>
 			);
+		case "skill":
+			return (
+				<Fold
+					icon={<BookOpenText />}
+					title={
+						<span>
+							<span className="text-muted-foreground">{t("conversation.skill")} · </span>
+							<span className="font-mono text-xs">{detail.name}</span>
+						</span>
+					}
+					note={state}
+					running={status === "inProgress"}
+					failed={status === "failed"}
+					defaultOpen={look.expandSkills}
+				>
+					<SkillBody detail={detail} open={onOpenFile} />
+				</Fold>
+			);
 		case "other":
 			return (
 				<Fold
 					icon={<Wrench />}
 					title={toolTarget(detail)}
 					note={state}
+					running={status === "inProgress"}
 					failed={status === "failed"}
-					defaultOpen={look.expandTools}
+					defaultOpen={look.expandOtherTools}
 				>
 					<OtherBody detail={detail} open={onOpenFile} />
 				</Fold>
@@ -836,6 +872,7 @@ function Fold({
 	title,
 	note,
 	failed,
+	running,
 	dim,
 	defaultOpen,
 	children,
@@ -844,6 +881,8 @@ function Fold({
 	title: React.ReactNode;
 	note?: string;
 	failed?: boolean;
+	/** Still running: a spinner beside its note. */
+	running?: boolean;
 	dim?: boolean;
 	/** Open at first (Settings → Agent editor: thinking, tool calls). */
 	defaultOpen?: boolean;
@@ -872,10 +911,13 @@ function Fold({
 				{note ? (
 					<span
 						className={cn(
-							"shrink-0 text-xs",
+							"flex shrink-0 items-center gap-1 text-xs",
 							failed ? "text-destructive" : "text-muted-foreground",
 						)}
 					>
+						{running ? (
+							<LoaderCircle aria-hidden className="!size-3 motion-safe:animate-spin" />
+						) : null}
 						{note}
 					</span>
 				) : null}

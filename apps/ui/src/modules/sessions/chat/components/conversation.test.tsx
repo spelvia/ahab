@@ -244,8 +244,9 @@ it("shows a wrapped command in full as one shell block, and the wrapper on reque
 	// The heredoc stays inside the command, not in a box of its own.
 	expect(text).toHaveTextContent(`print("it's")`);
 	expect(text.querySelector("pre, div[class*='border']")).toBeNull();
-	expect(screen.getByText("Command", { selector: "span" })).toBeInTheDocument();
-	expect(screen.getByText("Output", { selector: "span" })).toBeInTheDocument();
+	// The command and its output, each open (Settings → Features → Sessions).
+	expect(screen.getByRole("button", { name: "Command" })).toHaveAttribute("aria-expanded", "true");
+	expect(screen.getByRole("button", { name: "Output" })).toHaveAttribute("aria-expanded", "true");
 	expect(screen.getByRole("button", { name: "Copy command" })).toBeInTheDocument();
 	expect(screen.getByRole("button", { name: "Copy output" })).toBeInTheDocument();
 	const raw = screen.getByText("Run through /bin/zsh -lc").closest("details");
@@ -271,4 +272,70 @@ it("caps a created file's lines and keeps its line numbers out of the tab order"
 	expect(screen.queryByRole("button", { name: "big.ts:401" })).toBeNull();
 	await userEvent.click(screen.getByRole("button", { name: "Show all 450 lines" }));
 	expect(screen.getByRole("button", { name: "big.ts:450" })).toBeInTheDocument();
+});
+
+function runningCommand(output?: string, status: "inProgress" | "completed" = "inProgress"): Entry {
+	return {
+		key: "item:run",
+		kind: "item",
+		done: status === "completed",
+		streamed: "",
+		item: {
+			type: "toolCall",
+			id: "run",
+			status,
+			detail: {
+				kind: "command",
+				command: "cargo test",
+				output,
+				exitCode: status === "completed" ? 0 : null,
+			},
+		},
+	};
+}
+
+it("shows a running command with its icon, and that it waits for its output", async () => {
+	const view = render(<ConversationView entries={[runningCommand()]} />);
+	const header = screen.getByRole("button", { name: /cargo test/ });
+	expect(header).toHaveTextContent("running");
+	expect(header.querySelector(".animate-spin, [class*='animate-spin']")).not.toBeNull();
+	await userEvent.click(header);
+	expect(screen.getByText("Running, waiting for its output…")).toBeInTheDocument();
+	expect(screen.queryByText("No output.")).toBeNull();
+
+	view.rerender(<ConversationView entries={[runningCommand("compiling")]} />);
+	expect(screen.getByText("Still running…")).toBeInTheDocument();
+
+	view.rerender(<ConversationView entries={[runningCommand(undefined, "completed")]} />);
+	expect(screen.getByText("No output.")).toBeInTheDocument();
+	expect(screen.queryByText(/Still running|waiting for its output/)).toBeNull();
+});
+
+it("shows a skill the agent loaded, and Claude Code's Skill tool kept before skills had their own kind", async () => {
+	render(
+		<ConversationView
+			entries={[
+				tool("s1", {
+					kind: "skill",
+					name: "deploy",
+					path: "/repo/.codex/skills/deploy/SKILL.md",
+					output: "# Deploy\n\nRun the checks first.",
+				}),
+				tool("s2", {
+					kind: "other",
+					name: "Skill",
+					input: { skill: "release-notes", args: "0.2.0" },
+					output: "Launching skill: release-notes",
+				}),
+			]}
+		/>,
+	);
+	const deploy = screen.getByRole("button", { name: /Skill.*deploy/ });
+	expect(screen.getByRole("button", { name: /Skill.*release-notes/ })).toBeInTheDocument();
+	await userEvent.click(deploy);
+	// What it loaded stays folded until asked for.
+	const loaded = screen.getByRole("button", { name: "What it loaded" });
+	expect(loaded).toHaveAttribute("aria-expanded", "false");
+	await userEvent.click(loaded);
+	expect(screen.getByText(/Run the checks first/)).toBeInTheDocument();
 });

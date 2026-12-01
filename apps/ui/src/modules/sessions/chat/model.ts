@@ -47,6 +47,15 @@ type ToolDetail =
 			result?: McpResult | null;
 			error?: string | null;
 	  }
+	| {
+			/** A skill the agent loaded (Stubb 0.1.1-rc.3 and later). */
+			kind: "skill";
+			name: string;
+			/** Its SKILL.md, when the agent read it as a file. */
+			path?: string | null;
+			arguments?: string | null;
+			output?: string | null;
+	  }
 	| { kind: "other"; name: string; input: unknown; output?: string | null };
 
 /** What an MCP tool returned (Stubb's `McpResult`). */
@@ -57,6 +66,24 @@ export interface McpResult {
 }
 
 export type ToolCallItem = Extract<Item, { type: "toolCall" }>;
+
+/**
+ * A tool call's detail as the transcript shows it: Claude Code's Skill tool,
+ * kept before Stubb reported skills as such, shows as the skill it loaded.
+ */
+export function presentedDetail(detail: ToolDetail): ToolDetail {
+	if (detail.kind !== "other" || detail.name !== "Skill") return detail;
+	const input = (detail.input ?? {}) as Record<string, unknown>;
+	const named = [input.skill, input.command].find(
+		(value): value is string => typeof value === "string" && value !== "",
+	);
+	return {
+		kind: "skill",
+		name: (named ?? "").replace(/^\//, ""),
+		arguments: typeof input.args === "string" && input.args ? input.args : null,
+		output: detail.output,
+	};
+}
 
 export type Item =
 	| {

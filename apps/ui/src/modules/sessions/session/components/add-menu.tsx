@@ -1,4 +1,4 @@
-import { Bot, FolderPlus, Plus, SquareTerminal } from "lucide-react";
+import { Bot, FolderPlus, Import, Plus, SquareTerminal } from "lucide-react";
 import { useState } from "react";
 
 import { useCreateFolder } from "@/modules/sessions/session/api";
@@ -12,16 +12,21 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import { NameDialog } from "@/shared/ui/name-dialog";
 
-/** The Sessions panel's +: an agent, a terminal, or a folder to group them. */
+/**
+ * The Sessions panel's +: an agent, a terminal, a folder to group them, or
+ * the agents' own sessions to import.
+ */
 export function SessionsAddMenu({
 	project,
 	onNewAgent,
 	onNewTerminal,
+	onImportSessions,
 }: {
 	project: string;
 	onNewAgent: () => void;
 	/** None while the Terminal feature is off. */
 	onNewTerminal?: () => void;
+	onImportSessions?: () => void;
 }) {
 	const { t } = useTranslation("sessions");
 	const create = useCreateFolder();
@@ -45,6 +50,12 @@ export function SessionsAddMenu({
 						<DropdownMenuItem onSelect={onNewTerminal}>
 							<SquareTerminal />
 							{t("addMenu.newTerminal")}
+						</DropdownMenuItem>
+					) : null}
+					{onImportSessions ? (
+						<DropdownMenuItem onSelect={onImportSessions}>
+							<Import />
+							{t("addMenu.importSessions")}
 						</DropdownMenuItem>
 					) : null}
 					<DropdownMenuSeparator />
