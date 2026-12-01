@@ -1,22 +1,17 @@
 import { Link } from "@tanstack/react-router";
 
-import { useMachines } from "@/modules/machines";
-import { useServerVersion } from "@/modules/platform";
+import { ReleaseNotes, useServerVersion } from "@/modules/platform";
 import { useDesktopApp } from "@/shared/desktop/hooks";
 import { useTranslation } from "@/shared/i18n";
 
 /**
- * Settings → About: the Ahab each part runs. The server (with its
- * web app and its own daemon), this app when there is one, and each machine,
- * marked when it is behind the server. Updating from here comes with
- * `ahab update`.
+ * Settings → About: the Ahab the server and this app run, and what changed
+ * in each version. Ahab is updated on each machine's page (Machines).
  */
 export function SettingsAbout() {
 	const { t } = useTranslation("shell");
 	const server = useServerVersion();
 	const app = useDesktopApp();
-	const machines = useMachines();
-	const active = (machines.data?.items ?? []).filter((machine) => machine.state === "active");
 	return (
 		<section className="space-y-8">
 			<header className="space-y-1">
@@ -38,31 +33,13 @@ export function SettingsAbout() {
 					/>
 				) : null}
 			</dl>
-			<section className="space-y-3">
-				<h2 className="text-heading text-base font-semibold">{t("settings.about.machines")}</h2>
-				{active.length === 0 ? (
-					<p className="text-muted-foreground text-sm">{t("settings.about.noMachines")}</p>
-				) : (
-					<dl className="border-border divide-border divide-y border-y text-sm">
-						{active.map((machine) => (
-							<Row
-								key={machine.id}
-								label={
-									<Link
-										to="/settings/machines/$id"
-										params={{ id: machine.id }}
-										className="hover:underline"
-									>
-										{machine.name}
-									</Link>
-								}
-								value={machine.version ?? undefined}
-								note={machine.outdated ? t("settings.about.behind") : undefined}
-							/>
-						))}
-					</dl>
-				)}
-			</section>
+			<p className="text-muted-foreground text-sm">
+				{t("settings.about.updatesAt")}{" "}
+				<Link to="/settings/machines" className="text-primary underline-offset-4 hover:underline">
+					{t("settings.about.updatesLink")}
+				</Link>
+			</p>
+			<ReleaseNotes />
 		</section>
 	);
 }

@@ -1,7 +1,8 @@
 import { cn } from "cn";
 import { CircleAlert } from "lucide-react";
 
-import { MachineStatusDot, MachineStatusItem } from "@/modules/machines";
+import { AhabVersionItem } from "@/app/shell/ahab-version";
+import { AgentsHome, MachineStatusDot, MachineStatusItem } from "@/modules/machines";
 import { PluginStatusItems, useContributions } from "@/modules/plugins";
 import { BranchButton, FileStatusItems, useFileStatus } from "@/modules/projects";
 import { ProblemCounts, useProblemBadge } from "@/modules/tools";
@@ -48,7 +49,8 @@ function Branch({
  * connection, the Git branch), the problem counts (which show or hide the
  * Problems panel) and plugins' items on the left; the focused file
  * window's state on the right (Vim's mode, the cursor, indentation,
- * encoding, line endings, language, language tools, Read-only or Editing).
+ * encoding, line endings, language, language tools, Read-only or Editing),
+ * then Ahab's version (and a newer release, when one is out).
  * A group with nothing to say takes no room. The inbox is the top bar's
  * bell; phones have no status bar but the status sheet instead.
  */
@@ -85,16 +87,19 @@ export function StatusBar({
 				/>
 				<PluginStatusItems className="flex min-w-0 items-stretch" />
 			</div>
-			{fileKey ? (
-				<div
-					role="group"
-					aria-label={t("statusBar.file")}
-					className="flex min-w-0 shrink-0 items-stretch justify-end"
-				>
-					<VimStatusItem />
-					<FileStatusItems statusKey={fileKey} />
-				</div>
-			) : null}
+			<div className="flex min-w-0 shrink-0 items-stretch justify-end">
+				{fileKey ? (
+					<div
+						role="group"
+						aria-label={t("statusBar.file")}
+						className="flex min-w-0 shrink-0 items-stretch justify-end"
+					>
+						<VimStatusItem />
+						<FileStatusItems statusKey={fileKey} />
+					</div>
+				) : null}
+				<AhabVersionItem />
+			</div>
 		</footer>
 	);
 }
@@ -193,6 +198,12 @@ export function PhoneStatusSheet({
 							<PluginStatusItems className="flex flex-wrap gap-1 text-sm *:h-11 *:rounded-lg" />
 						</SheetGroup>
 					) : null}
+					<div className="border-border border-t px-5 pt-3 pb-3">
+						<AgentsHome machineId={project.machineId} />
+					</div>
+					<SheetGroup label={t("statusBar.ahab")}>
+						<AhabVersionItem className={cn(row, "w-full justify-start")} />
+					</SheetGroup>
 					{file ? (
 						<SheetGroup label={t("statusBar.file")}>
 							<div className="flex flex-wrap gap-1 text-sm *:h-11 *:rounded-lg *:px-3">

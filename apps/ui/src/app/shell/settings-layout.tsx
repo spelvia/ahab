@@ -3,8 +3,6 @@ import {
 	ArrowLeft,
 	Bell,
 	Blocks,
-	Bot,
-	FileCode,
 	FolderKanban,
 	Info,
 	Keyboard,
@@ -35,8 +33,6 @@ type SettingsPath =
 	| "/settings/plugins"
 	| "/settings/features"
 	| "/settings/notifications"
-	| "/settings/editor"
-	| "/settings/agent-editor"
 	| "/settings/appearance"
 	| "/settings/keyboard"
 	| "/settings/about";
@@ -149,16 +145,6 @@ export function SettingsLayout() {
 								to="/settings/notifications"
 								icon={<Bell />}
 								label={t("settings.sections.notifications")}
-							/>
-							<Entry
-								to="/settings/editor"
-								icon={<FileCode />}
-								label={t("settings.sections.editor")}
-							/>
-							<Entry
-								to="/settings/agent-editor"
-								icon={<Bot />}
-								label={t("settings.sections.agentEditor")}
 							/>
 						</Group>
 						<Group label={here}>

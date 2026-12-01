@@ -15,6 +15,8 @@ export interface CommandContext {
 	show: (view: ViewId) => void;
 	newSession: () => void;
 	newTerminal: () => void;
+	/** Opens the Import sessions window. */
+	importSessions: () => void;
 	quickOpen: () => void;
 	findInFiles: () => void;
 	/** Shows the bottom panel's Problems. */
@@ -48,6 +50,13 @@ export function workbenchCommands(at: CommandContext): Command[] {
 			label: t("commands.newSession"),
 			hint: hint("session.new"),
 			run: at.newSession,
+		});
+	if (at.project)
+		list.push({
+			id: "import-sessions",
+			group: t("commands.groups.session"),
+			label: t("commands.importSessions"),
+			run: at.importSessions,
 		});
 	if (at.project && on("terminal"))
 		list.push({

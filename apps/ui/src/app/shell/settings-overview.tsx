@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useClients } from "@/modules/clients";
-import { useMachines } from "@/modules/machines";
+import { useMachines, useUpdates } from "@/modules/machines";
 import { useServerVersion } from "@/modules/platform";
 import { usePlugins } from "@/modules/plugins";
 import { useProjects } from "@/modules/projects";
@@ -25,6 +25,8 @@ export function SettingsOverview() {
 	const waiting = machines.length - active.length;
 	const offline = active.filter((machine) => !machine.online).length;
 	const behind = active.filter((machine) => machine.outdated).length;
+	// Computers running an older Ahab than the newest release.
+	const behindRelease = useUpdates().data?.installations.filter((row) => row.target).length ?? 0;
 	return (
 		<section className="space-y-8">
 			<header className="space-y-1">
@@ -47,6 +49,9 @@ export function SettingsOverview() {
 					) : null}
 					{waiting ? (
 						<Attention>{t("settings.overview.waiting", { count: waiting })}</Attention>
+					) : null}
+					{behindRelease ? (
+						<Attention>{t("settings.overview.updates", { count: behindRelease })}</Attention>
 					) : null}
 				</Line>
 				<Line to="/settings/clients" label={t("settings.sections.clients")}>

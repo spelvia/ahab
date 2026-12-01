@@ -18,7 +18,13 @@ import {
 import { PhoneStatusButton, PhoneStatusSheet, StatusBar } from "@/app/shell/status-bar";
 import { useIsPhone } from "@/app/shell/use-media";
 import { workbenchCommands } from "@/app/shell/workbench-commands";
-import { newSessionTab, sessionTab, Workbench, ProjectTiles } from "@/app/shell/workbench-tiles";
+import {
+	importPreviewTab,
+	newSessionTab,
+	sessionTab,
+	Workbench,
+	ProjectTiles,
+} from "@/app/shell/workbench-tiles";
 import { WaitingCount } from "@/modules/machines";
 import { NotificationBell } from "@/modules/notifications";
 import { useFeatureFlags } from "@/modules/platform";
@@ -55,6 +61,8 @@ import {
 import {
 	ChatContextProvider,
 	SessionList,
+	ImportSessions,
+	type PreviewedSession,
 	SessionsAddMenu,
 	useEditedFiles,
 	useSession,
@@ -219,6 +227,36 @@ export function WorkbenchPage({
 		[tiles, phone],
 	);
 	const newSession = useCallback(() => newSessionIn(), [newSessionIn]);
+	// The agents' own sessions, to import, take the Sessions panel's place
+	// until you go back (per project: another project shows its sessions).
+	const [importingIn, setImportingIn] = useState<string>();
+	const importing = Boolean(project && importingIn === project.id);
+	const importSessions = useCallback(() => {
+		if (!project) return;
+		setImportingIn(project.id);
+		show("sessions");
+	}, [project, show]);
+	// A look at one of them, in the main area: a preview window.
+	const previewImport = useCallback(
+		(shown: PreviewedSession) => {
+			tiles?.open(importPreviewTab(shown));
+			if (phone) setScreen("work");
+		},
+		[tiles, phone],
+	);
+	const previewing = (() => {
+		const tab = tabs.find((open) => open.active && open.component === "import-preview");
+		const shown = tab?.params.session as PreviewedSession | undefined;
+		return shown ? `${shown.agent}:${shown.id}` : undefined;
+	})();
+	// The session an import made, in its preview's place.
+	const openSessionIn = useCallback(
+		(shown: { id: string; title: string }, from: string) => {
+			tiles?.open({ ...sessionTab(shown), keep: true }, from);
+			goTo({ session: shown.id });
+		},
+		[tiles, goTo],
+	);
 	// The bottom panel (Problems, Output): open or closed per project.
 	const panel = usePanel(project?.id);
 	const { request: panelRequest } = panel;
@@ -322,6 +360,8 @@ export function WorkbenchPage({
 			onSessionStarted: sessionStarted,
 			onNewSession: newSession,
 			onNewTerminal: on.terminal ? newTerminal : undefined,
+			onImportSessions: importSessions,
+			onOpenSessionIn: openSessionIn,
 			phone,
 			terminals: on.terminal,
 		}),
@@ -334,6 +374,8 @@ export function WorkbenchPage({
 			sessionStarted,
 			newSession,
 			newTerminal,
+			importSessions,
+			openSessionIn,
 			openFromWindow,
 			on.terminal,
 		],
@@ -437,6 +479,7 @@ export function WorkbenchPage({
 				show,
 				newSession,
 				newTerminal,
+				importSessions,
 				quickOpen: openQuick,
 				findInFiles,
 				problems: openProblems,
@@ -474,6 +517,7 @@ export function WorkbenchPage({
 			show,
 			newSession,
 			newTerminal,
+			importSessions,
 			openQuick,
 			findInFiles,
 			openProblems,
@@ -580,35 +624,44 @@ export function WorkbenchPage({
 	// Agents and terminals in one list; the + starts either, or a folder.
 	// The list fills what the heading leaves, so all of it takes drops,
 	// without growing taller than the panel.
-	const sessionList = (
-		<div className="flex min-h-full flex-col">
-			<Heading
-				action={
-					project && data ? (
-						<SessionsAddMenu
-							project={data.id}
-							onNewAgent={newSession}
-							onNewTerminal={on.terminal ? newTerminal : undefined}
-						/>
-					) : null
-				}
-			>
-				{t("views.sessions")}
-			</Heading>
-			{data ? (
-				<SessionList
-					project={data.id}
-					selected={sessionId}
-					onOpen={showSession}
-					onGone={(gone) => tiles?.close(`session:${gone.id}`)}
-					terminals={on.terminal}
-					onNewIn={(what, folder) =>
-						what === "terminal" ? newTerminalIn(folder) : newSessionIn(folder)
+	const sessionList =
+		importing && data ? (
+			<ImportSessions
+				project={data}
+				onClose={() => setImportingIn(undefined)}
+				onPreview={previewImport}
+				previewing={previewing}
+			/>
+		) : (
+			<div className="flex min-h-full flex-col">
+				<Heading
+					action={
+						project && data ? (
+							<SessionsAddMenu
+								project={data.id}
+								onNewAgent={newSession}
+								onNewTerminal={on.terminal ? newTerminal : undefined}
+								onImportSessions={importSessions}
+							/>
+						) : null
 					}
-				/>
-			) : null}
-		</div>
-	);
+				>
+					{t("views.sessions")}
+				</Heading>
+				{data ? (
+					<SessionList
+						project={data.id}
+						selected={sessionId}
+						onOpen={showSession}
+						onGone={(gone) => tiles?.close(`session:${gone.id}`)}
+						terminals={on.terminal}
+						onNewIn={(what, folder) =>
+							what === "terminal" ? newTerminalIn(folder) : newSessionIn(folder)
+						}
+					/>
+				) : null}
+			</div>
+		);
 
 	/** What a view shows, in whichever sidebar holds it. */
 	const viewContent = (view: string) => (

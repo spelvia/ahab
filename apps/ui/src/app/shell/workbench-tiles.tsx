@@ -1,8 +1,9 @@
 import { type IDockviewHeaderActionsProps, type IDockviewPanelProps } from "dockview-react";
-import { Bot, Plus, SquareTerminal } from "lucide-react";
+import { Bot, Import, Plus, SquareTerminal } from "lucide-react";
 import { createContext, forwardRef, useContext, useEffect, useMemo } from "react";
 
 import { WindowTab } from "@/app/shell/window-tabs";
+import { AgentsHome } from "@/modules/machines";
 import { PluginWindow, useContributions } from "@/modules/plugins";
 import {
 	keepOpen,
@@ -17,7 +18,14 @@ import {
 	useProjectLayout,
 	useProjects,
 } from "@/modules/projects";
-import { NewSession, SessionView, touchChatTarget, useSession } from "@/modules/sessions";
+import {
+	ImportPreview,
+	NewSession,
+	type PreviewedSession,
+	SessionView,
+	touchChatTarget,
+	useSession,
+} from "@/modules/sessions";
 import type { Session, SessionFolder, Project } from "@/shared/api/generated/ahab.schemas";
 import { i18n, useTranslation } from "@/shared/i18n";
 import {
@@ -37,6 +45,10 @@ export interface WorkbenchContext {
 	onSessionStarted: (session: Session, from?: string) => void;
 	/** Open another New session window. */
 	onNewSession: () => void;
+	/** Show the agents' own sessions to import, in the Sessions panel. */
+	onImportSessions?: () => void;
+	/** Show an Ahab session in window `from`'s place (an import preview's). */
+	onOpenSessionIn?: (shown: { id: string; title: string }, from: string) => void;
 	/** Start a terminal in the project, in a window of its own. */
 	/** None while the Terminal feature is off. */
 	onNewTerminal?: () => void;
@@ -145,6 +157,44 @@ function NewSessionPanel({
 	);
 }
 
+/**
+ * A look at one of an agent's stored sessions before importing it: a
+ * preview window, replaced by the next one looked at.
+ */
+export function importPreviewTab(session: PreviewedSession): Tab {
+	return {
+		id: `import-preview:${session.agent}:${session.id}`,
+		component: "import-preview",
+		title: session.name,
+		params: {
+			session: {
+				agent: session.agent,
+				id: session.id,
+				name: session.name,
+				model: session.model ?? null,
+				createdAt: session.createdAt,
+				updatedAt: session.updatedAt,
+				active: Boolean(session.active),
+				sessionId: session.sessionId ?? null,
+			} satisfies PreviewedSession,
+		},
+	};
+}
+
+/** An import preview's window. */
+function ImportPreviewPanel({ api, params }: IDockviewPanelProps<{ session: PreviewedSession }>) {
+	const { project, onOpenFile, onOpenSessionIn } = useContext(Workbench);
+	if (!project || !params.session) return null;
+	return (
+		<ImportPreview
+			project={project.id}
+			session={params.session}
+			onOpenFile={onOpenFile}
+			onOpenSession={(shown) => onOpenSessionIn?.(shown, api.id)}
+		/>
+	);
+}
+
 /** A plugin's window: its component, from the plugin's web entry. */
 function PluginPanel({
 	api,
@@ -163,29 +213,37 @@ function PluginPanel({
 const panels: Panels = {
 	session: SessionPanel as Panels[string],
 	"new-session": NewSessionPanel as Panels[string],
+	"import-preview": ImportPreviewPanel as Panels[string],
 	plugin: PluginPanel as Panels[string],
 };
 
 /**
  * Kinds of window that are gone from the tiles: Problems lives in the
- * bottom panel now. Saved layouts holding them load without them.
+ * bottom panel now, and importing sessions in the Sessions panel. Saved
+ * layouts holding them load without them.
  */
-const RETIRED = ["problems"] as const;
+const RETIRED = ["problems", "import-sessions"] as const;
 
-/** No windows open: start a session right here. */
+/**
+ * No windows open: the project's home. Start a session right here, and see
+ * the machine's coding agents: their versions, and newer ones to install.
+ */
 function EmptyProject() {
 	const { project, onBrowse, onCommand, onSessionStarted } = useContext(Workbench);
 	if (!project) return <StartSurface onBrowse={onBrowse} onCommand={onCommand} />;
 	return (
-		<div className="flex h-full items-start justify-center overflow-auto p-4 pt-[10vh] md:p-8 md:pt-[15vh]">
-			<NewSession project={project} onStarted={(started) => onSessionStarted(started)} />
+		<div className="flex h-full justify-center overflow-auto p-4 pt-[10vh] md:p-8 md:pt-[12vh]">
+			<div className="flex w-full max-w-2xl flex-col gap-10">
+				<NewSession project={project} onStarted={(started) => onSessionStarted(started)} />
+				<AgentsHome machineId={project.machineId} />
+			</div>
 		</div>
 	);
 }
 
 /** The + at the end of each tab bar: a new agent session or terminal. */
 function AddWindow(_props: IDockviewHeaderActionsProps) {
-	const { onNewSession, onNewTerminal } = useContext(Workbench);
+	const { onNewSession, onNewTerminal, onImportSessions } = useContext(Workbench);
 	const { newWindow } = useContributions();
 	const { t } = useTranslation("shell");
 	return (
@@ -206,6 +264,12 @@ function AddWindow(_props: IDockviewHeaderActionsProps) {
 					<DropdownMenuItem onSelect={onNewTerminal}>
 						<SquareTerminal />
 						{t("windows.add.terminal")}
+					</DropdownMenuItem>
+				) : null}
+				{onImportSessions ? (
+					<DropdownMenuItem onSelect={onImportSessions}>
+						<Import />
+						{t("windows.add.import")}
 					</DropdownMenuItem>
 				) : null}
 				{newWindow.length ? <DropdownMenuSeparator /> : null}
