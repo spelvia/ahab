@@ -240,6 +240,34 @@ fn reply(method: &str, params: &Value, live: &[String]) -> Value {
             "success": true, "output": "updated",
         }),
         "chats.fork" => json!(uuid::Uuid::now_v7()),
+        // Claude Code keeps four sessions in the project's folder; one is the
+        // chat Ahab started (`native-1`).
+        "chats.stored" if params["agent"] == "claude-code" => json!({
+            "supported": true, "history": true, "sessions": [
+                { "id": "native-1", "title": null, "preview": "Fix it", "createdAt": 400, "updatedAt": 400 },
+                { "id": "old-a", "title": "Zeta work", "preview": "zeta", "model": "claude-opus-5-5", "createdAt": 100, "updatedAt": 300 },
+                { "id": "old-b", "title": null, "preview": "alpha task\nwith details", "createdAt": 200, "updatedAt": 200 },
+                { "id": "old-c", "title": "Mid", "preview": "", "createdAt": 150, "updatedAt": 250, "active": true },
+            ],
+        }),
+        "chats.stored" => json!({ "supported": false }),
+        // Each stored session's history comes in two pages.
+        "chats.storedTurns" if params["cursor"].is_null() => json!({
+            "events": [
+                { "at": 100, "event": { "type": "turnStart", "turnId": "t1" } },
+                { "at": 100, "event": { "type": "itemEnd", "turnId": "t1", "item": {
+                    "type": "userMessage", "id": "u1",
+                    "content": [{ "type": "text", "text": format!("hello from {}", params["nativeId"].as_str().unwrap_or_default()) }],
+                } } },
+            ],
+            "nextCursor": "1",
+        }),
+        "chats.storedTurns" => json!({
+            "events": [
+                { "at": 101, "event": { "type": "turnEnd", "turn": { "id": "t1", "status": "completed", "items": [] } } },
+            ],
+            "nextCursor": null,
+        }),
         // An added agent drops its `retired` mode: resumed in it, it carries
         // on in `ask`.
         "chats.resume" if params["mode"] == "retired" => json!({

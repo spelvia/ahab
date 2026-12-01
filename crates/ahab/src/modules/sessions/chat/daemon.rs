@@ -22,7 +22,7 @@ use crate::shared::sync::lock;
 /// Sends one session event to the server; `true` for events that are kept.
 pub type Emit = Arc<dyn Fn(Value, bool) + Send + Sync>;
 
-fn stubb_error(error: &stubb::Error) -> DaemonError {
+pub(crate) fn stubb_error(error: &stubb::Error) -> DaemonError {
     fail("agent_error", error.to_string())
 }
 
@@ -99,7 +99,10 @@ impl ChatHost {
 
     /// The provider for `harness`, made on first use with the executable the
     /// probe finds.
-    async fn provider(&self, harness: Harness) -> Result<Arc<dyn Provider>, DaemonError> {
+    pub(crate) async fn provider(
+        &self,
+        harness: Harness,
+    ) -> Result<Arc<dyn Provider>, DaemonError> {
         let mut providers = self.providers.lock().await;
         if let Some(cached) = providers.get_mut(&harness) {
             cached.unused_since = None;
@@ -1010,7 +1013,7 @@ fn observe(id: Uuid, session: &stubb::Session, emit: Emit) {
 
 /// A stored turn as the events that would have shown it live: its start,
 /// each finished item, its end. Subagents' histories show like chats.
-fn turn_events(turn: stubb::turn::Turn) -> Vec<Event> {
+pub(crate) fn turn_events(turn: stubb::turn::Turn) -> Vec<Event> {
     let mut events = vec![Event::TurnStart {
         turn_id: turn.id.clone(),
     }];

@@ -88,6 +88,21 @@ pub trait ChatRepository: Send + Sync {
         new_session: bool,
         now: OffsetDateTime,
     ) -> Result<Uuid, RepoError>;
+    /// Stores an imported conversation: a new session titled like `chat`,
+    /// holding `chat` (ended, continuing the agent's own session) and its
+    /// history, numbered from 1.
+    async fn save_import(
+        &self,
+        chat: &Chat,
+        events: &[(Value, OffsetDateTime)],
+    ) -> Result<(), RepoError>;
+    /// The agent's own session IDs of `agent`'s chats on `machine`, with the
+    /// Ahab session holding each.
+    async fn native_ids(
+        &self,
+        machine: Uuid,
+        agent: &str,
+    ) -> Result<Vec<(String, Uuid)>, RepoError>;
     async fn insert(&self, session: &Chat) -> Result<(), RepoError>;
     async fn update(&self, session: &Chat) -> Result<(), RepoError>;
     /// Notes that someone named the chat, so an agent's title leaves it.
@@ -322,31 +337,39 @@ impl DbChatRepository {
 
     /// Binds `chat`'s columns as `$1`… in [`COLUMNS`]' order and runs `sql`.
     async fn write(&self, sql: String, chat: &Chat) -> Result<u64, RepoError> {
-        let result = sqlx::query(assembled(sql))
-            .bind(chat.id.to_string())
-            .bind(chat.session_id.to_string())
-            .bind(chat.project_id.to_string())
-            .bind(chat.machine_id.to_string())
-            .bind(chat.agent.clone())
-            .bind(chat.native_id.clone())
-            .bind(chat.model.clone())
-            .bind(chat.effort.clone())
-            .bind(chat.mode.clone())
-            .bind(chat.title.clone())
-            .bind(chat.state.as_str())
-            .bind(chat.status.as_str())
-            .bind(chat.unrestricted)
-            .bind(chat.current_turn.clone())
-            .bind(json_text(&chat.open_requests)?)
-            .bind(chat.close_reason.clone())
-            .bind(to_unix_micros(chat.created_at))
-            .bind(to_unix_micros(chat.updated_at))
-            .bind(chat.closed_at.map(to_unix_micros))
-            .bind(OPEN_REQUESTS_FORMAT)
+        let result = bind_chat(sqlx::query(assembled(sql)), chat)?
             .execute(&self.db)
             .await?;
         Ok(result.rows_affected())
     }
+}
+
+/// Binds a chat's [`COLUMNS`] to `$1`…`$20`.
+fn bind_chat<'q>(
+    query: sqlx::query::Query<'q, sqlx::Any, sqlx::any::AnyArguments>,
+    chat: &Chat,
+) -> Result<sqlx::query::Query<'q, sqlx::Any, sqlx::any::AnyArguments>, RepoError> {
+    Ok(query
+        .bind(chat.id.to_string())
+        .bind(chat.session_id.to_string())
+        .bind(chat.project_id.to_string())
+        .bind(chat.machine_id.to_string())
+        .bind(chat.agent.clone())
+        .bind(chat.native_id.clone())
+        .bind(chat.model.clone())
+        .bind(chat.effort.clone())
+        .bind(chat.mode.clone())
+        .bind(chat.title.clone())
+        .bind(chat.state.as_str())
+        .bind(chat.status.as_str())
+        .bind(chat.unrestricted)
+        .bind(chat.current_turn.clone())
+        .bind(json_text(&chat.open_requests)?)
+        .bind(chat.close_reason.clone())
+        .bind(to_unix_micros(chat.created_at))
+        .bind(to_unix_micros(chat.updated_at))
+        .bind(chat.closed_at.map(to_unix_micros))
+        .bind(OPEN_REQUESTS_FORMAT))
 }
 
 #[async_trait]
@@ -699,6 +722,90 @@ impl ChatRepository for DbChatRepository {
         .await?;
         tx.commit().await?;
         Ok(chat)
+    }
+
+    async fn save_import(
+        &self,
+        chat: &Chat,
+        events: &[(Value, OffsetDateTime)],
+    ) -> Result<(), RepoError> {
+        let mut tx = self.db.begin().await?;
+        sqlx::query(
+            "INSERT INTO sessions (id, project_id, kind, title, created_at, updated_at) \
+             VALUES ($1, $2, 'chat', $3, $4, $5)",
+        )
+        .bind(chat.session_id.to_string())
+        .bind(chat.project_id.to_string())
+        .bind(chat.title.clone())
+        .bind(to_unix_micros(chat.created_at))
+        .bind(to_unix_micros(chat.updated_at))
+        .execute(&mut *tx)
+        .await?;
+        bind_chat(
+            sqlx::query(assembled(format!(
+                "INSERT INTO chats ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, \
+                 $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)"
+            ))),
+            chat,
+        )?
+        .execute(&mut *tx)
+        .await?;
+        for (seq, (event, at)) in (1_i64..).zip(events) {
+            let kind = event
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown");
+            let at = to_unix_micros(*at);
+            sqlx::query(
+                "INSERT INTO chat_events (chat_id, seq, kind, data, data_format, created_at) \
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(chat.id.to_string())
+            .bind(seq)
+            .bind(kind.to_owned())
+            .bind(json_text(event)?)
+            .bind(EVENT_FORMAT)
+            .bind(at)
+            .execute(&mut *tx)
+            .await?;
+            if let Some((role, text)) = message_of(event) {
+                sqlx::query(
+                    "INSERT INTO chat_messages \
+                     (chat_id, seq, session_id, project_id, role, text, search_text, created_at) \
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                )
+                .bind(chat.id.to_string())
+                .bind(seq)
+                .bind(chat.session_id.to_string())
+                .bind(chat.project_id.to_string())
+                .bind(role.as_str())
+                .bind(text.clone())
+                .bind(text.to_lowercase())
+                .bind(at)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn native_ids(
+        &self,
+        machine: Uuid,
+        agent: &str,
+    ) -> Result<Vec<(String, Uuid)>, RepoError> {
+        let rows = sqlx::query(
+            "SELECT native_id, session_id FROM chats \
+             WHERE machine_id = $1 AND agent = $2 AND native_id IS NOT NULL",
+        )
+        .bind(machine.to_string())
+        .bind(agent)
+        .fetch_all(&self.db)
+        .await?;
+        rows.iter()
+            .map(|row| Ok((row.value("native_id")?, row.uuid("session_id")?)))
+            .collect()
     }
 
     async fn insert(&self, session: &Chat) -> Result<(), RepoError> {

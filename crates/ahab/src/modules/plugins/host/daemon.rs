@@ -1255,6 +1255,11 @@ impl PluginHost {
 
     /// The token the server gave the daemon's connection: plugins' calls
     /// to the API carry it.
+    /// The credential the server gave this daemon for its API, if any.
+    pub fn api_token(&self) -> Option<String> {
+        lock(&self.api_token).clone()
+    }
+
     pub fn set_api_token(&self, token: Option<String>) {
         *lock(&self.api_token) = token;
     }
