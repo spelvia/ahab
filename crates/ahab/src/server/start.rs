@@ -47,7 +47,9 @@ use crate::modules::sessions::chat::store::{
 };
 use crate::modules::sessions::session::store::DbSessionRepository;
 use crate::modules::sessions::terminal::store::DbTerminalRepository;
-use crate::modules::sessions::{AttachmentService, ChatService, SessionService, TerminalService};
+use crate::modules::sessions::{
+    AttachmentService, ChatService, ImportService, SessionService, TerminalService,
+};
 use crate::modules::tools::activity::store::DbActivityRepository;
 use crate::modules::tools::problems::store::DbProblemRepository;
 use crate::modules::tools::setting::store::DbToolSettingRepository;
@@ -137,6 +139,15 @@ pub fn build_state_with(
         Arc::clone(&projects),
         Arc::clone(&machines),
         Arc::clone(&presence),
+    ));
+    let installs = Arc::new(crate::modules::platform::InstallService::default());
+    let imports = Arc::new(ImportService::new(
+        Arc::clone(&chat_repo),
+        Arc::clone(&projects),
+        Arc::clone(&sessions),
+        Arc::clone(&agents),
+        Arc::clone(&presence),
+        Arc::clone(&clock),
     ));
     let chats = Arc::new(ChatService::new(
         chat_repo,
@@ -277,6 +288,15 @@ pub fn build_state_with(
         metrics,
         sessions,
         chats,
+        updates: Arc::new(crate::modules::machines::UpdateService::new(
+            Arc::clone(&machines),
+            Arc::clone(&presence),
+            Arc::clone(&installs),
+            Arc::new(crate::modules::machines::update::store::DbChannelRepository::new(db.clone())),
+            Arc::clone(&clock),
+        )),
+        installs,
+        imports,
         terminals,
         attachments: Arc::new(AttachmentService::new(
             Arc::clone(&projects),
@@ -342,7 +362,32 @@ pub async fn start(settings: &Settings) -> Result<Started, StartupError> {
         &settings.paths.data_dir.join("push.key"),
     )
     .map_err(StartupError::PushKey)?;
+    let server_public_key = server_key.public_key();
     let mut state = build_state(db, server_key, plugins);
+    if !settings.daemon && settings.joined.is_none() {
+        // A server without a daemon of its own is still a machine: listed,
+        // watched and updated like the others.
+        let facts = crate::daemon::local_facts();
+        if let Err(error) = state
+            .machines
+            .register_server_only(
+                server_public_key,
+                &facts.hostname,
+                &facts.os,
+                &facts.arch,
+                &facts.version,
+            )
+            .await
+        {
+            tracing::warn!(%error, "cannot register this server as a machine");
+        }
+    }
+    state.installs.configure(settings.paths.data_dir.clone());
+    if settings.update.enabled {
+        state
+            .installs
+            .use_releases(settings.update.url.clone(), settings.update.prereleases);
+    }
     state.push.use_key(push_key);
     state
         .plugin_notifications
@@ -372,6 +417,8 @@ pub async fn start(settings: &Settings) -> Result<Started, StartupError> {
     announce_first_run(&started, settings).await;
     // Only a real server asks for releases, and only when not turned off;
     // tests use `listen` alone.
+    // An Update all that updated this server: its machines follow now.
+    started.state.updates.resume_after_restart();
     if settings.update.enabled {
         started.state.notifications.spawn_update_check(
             crate::modules::notifications::ReleaseCheck {

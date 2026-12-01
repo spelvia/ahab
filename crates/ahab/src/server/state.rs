@@ -10,7 +10,9 @@ use crate::modules::plugins::{CommandService, PluginHostService, PluginService, 
 use crate::modules::projects::{
     FileService, GitService, LayoutService, ProjectService, SearchService,
 };
-use crate::modules::sessions::{AttachmentService, ChatService, SessionService, TerminalService};
+use crate::modules::sessions::{
+    AttachmentService, ChatService, ImportService, SessionService, TerminalService,
+};
 use crate::modules::tools::{
     LanguageServerService, ProblemService, RepositoryActivityService, ToolService,
     ToolSettingService,
@@ -42,6 +44,12 @@ pub struct AppState {
     pub layouts: Arc<LayoutService>,
     pub sessions: Arc<SessionService>,
     pub chats: Arc<ChatService>,
+    /// Updating Ahab on the server's computer from the web app.
+    pub installs: Arc<crate::modules::platform::InstallService>,
+    /// Updating Ahab everywhere: the server's computer and each machine.
+    pub updates: Arc<crate::modules::machines::UpdateService>,
+    /// Importing agents' stored sessions.
+    pub imports: Arc<ImportService>,
     pub terminals: Arc<TerminalService>,
     pub attachments: Arc<AttachmentService>,
     pub plugins: Arc<PluginService>,

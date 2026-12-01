@@ -70,6 +70,8 @@ pub const MACHINE: &[(&str, &str)] = &[
     ("POST", "/api/v1/terminals/{id}/kill"),
     ("POST", "/api/v1/plugins/{id}/commands/{name}"),
     ("POST", "/api/v1/plugins/{id}/notifications"),
+    // A machine downloads its update through its server.
+    ("GET", "/api/v1/updates/ahab/archives/{version}/{name}"),
 ];
 
 /// The guards' settings.

@@ -277,6 +277,8 @@ async fn connect_once(
             tracing::info!(machine = %name, protocol, server = %config.server, "connected to the server");
             // Plugins' calls to the API carry it; an older server sends none.
             daemon.plugins.set_api_token(api_token);
+            // An update of this machine waits for this, as its new version.
+            crate::modules::platform::release::service::note_connected(&config.data_dir);
         }
         Ok(_) | Err(None) => return retry,
         Err(Some(code)) => return refused(code),

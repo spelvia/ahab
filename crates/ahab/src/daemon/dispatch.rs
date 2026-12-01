@@ -74,6 +74,8 @@ pub struct DaemonState {
     pub language_servers: Arc<LanguageServers>,
     /// Where GitHub releases are downloaded from.
     github: String,
+    /// Where the daemon keeps what it stores (its update's status too).
+    pub data_dir: std::path::PathBuf,
 }
 
 impl DaemonState {
@@ -115,6 +117,7 @@ impl DaemonState {
             language_servers,
             tools: tool_host,
             github: tools.github.clone(),
+            data_dir: data_dir.to_path_buf(),
             plugins,
             grants,
             chats: ChatHost::default(),
@@ -237,6 +240,10 @@ pub const METHODS: &[&str] = &[
     "chats.taskOutput",
     "chats.stopWork",
     "chats.agentHistory",
+    "chats.stored",
+    "chats.storedTurns",
+    "ahab.update",
+    "ahab.updateStatus",
     "chats.mode",
     "chats.send",
     "chats.interrupt",
@@ -735,6 +742,56 @@ pub async fn handle(
                 .await
                 .map_err(WireError::from)?;
             to_value(events)
+        }
+        "ahab.update" => {
+            let params: crate::modules::platform::release::api::MachineUpdateRequest =
+                parse(params)?;
+            to_value(
+                crate::modules::platform::release::daemon::update(
+                    &state.server,
+                    state.plugins.api_token(),
+                    &params,
+                )
+                .map_err(WireError::from)?,
+            )
+        }
+        "ahab.updateStatus" => to_value(crate::modules::platform::release::service::last_install(
+            &state.data_dir,
+        )),
+        "chats.stored" => {
+            let params: crate::modules::sessions::import::api::StoredSessionsRequest =
+                parse(params)?;
+            let (cwd, _) = state
+                .grants
+                .project(params.project)
+                .map_err(WireError::from)?;
+            to_value(
+                crate::modules::sessions::import::daemon::stored_sessions(
+                    &state.chats,
+                    &params.agent,
+                    &cwd,
+                )
+                .await
+                .map_err(WireError::from)?,
+            )
+        }
+        "chats.storedTurns" => {
+            let params: crate::modules::sessions::import::api::StoredTurnsRequest = parse(params)?;
+            let (cwd, _) = state
+                .grants
+                .project(params.project)
+                .map_err(WireError::from)?;
+            to_value(
+                crate::modules::sessions::import::daemon::stored_turns(
+                    &state.chats,
+                    &params.agent,
+                    &params.native_id,
+                    &cwd,
+                    params.cursor,
+                )
+                .await
+                .map_err(WireError::from)?,
+            )
         }
         "chats.resume" | "chats.resumeCommand" => {
             let params: ResumeChat = parse(params)?;
