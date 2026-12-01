@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 
 import { app } from "@/shared/desktop/bridge";
 import { useTranslation } from "@/shared/i18n";
@@ -22,6 +22,8 @@ interface Toast {
 	detail?: string;
 	tone?: ToastTone;
 	actions: ToastAction[];
+	/** Draws the whole toast instead (a notification's card); given a way to close it. */
+	render?: (close: () => void) => ReactNode;
 }
 
 let toasts: Toast[] = [];
@@ -52,18 +54,33 @@ export function toast(
 		tone?: ToastTone;
 		/** In the desktop app, shown as the system's notification while in the background (default yes). */
 		native?: boolean;
+		/** What the system's notification says, when not the message and body. */
+		nativeText?: { title: string; body?: string };
+		render?: (close: () => void) => ReactNode;
 	} = {},
 ) {
 	const id = next++;
 	const actions = [...(options.action ? [options.action] : []), ...(options.actions ?? [])];
 	// One at a time: a new message replaces the last.
-	set([{ id, message, body: options.body, detail: options.detail, tone: options.tone, actions }]);
+	set([
+		{
+			id,
+			message,
+			body: options.body,
+			detail: options.detail,
+			tone: options.tone,
+			actions,
+			render: options.render,
+		},
+	]);
 	// In the desktop app, a window in the background shows it as a native
 	// notification too, which opens this page.
 	if (options.native !== false && typeof document !== "undefined" && !document.hasFocus())
 		void app.notify({
-			title: message,
-			body: [options.body, options.detail].filter(Boolean).join("\n") || undefined,
+			title: options.nativeText?.title ?? message,
+			body:
+				options.nativeText?.body ??
+				([options.body, options.detail].filter(Boolean).join("\n") || undefined),
 			target: globalThis.location?.pathname,
 		});
 	setTimeout(() => dismiss(id), options.duration ?? 4000);
@@ -106,6 +123,19 @@ export function Toaster() {
 		>
 			{list.map((item) => {
 				const tone = item.tone ? TONES[item.tone] : undefined;
+				if (item.render)
+					return (
+						<div
+							key={item.id}
+							role="status"
+							className={cn(
+								"bg-popover text-popover-foreground border-border pointer-events-auto w-full max-w-sm rounded-xl border p-3 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.5)]",
+								"animate-in fade-in-0 slide-in-from-top-2 sm:slide-in-from-bottom-2",
+							)}
+						>
+							{item.render(() => dismiss(item.id))}
+						</div>
+					);
 				return (
 					<div
 						key={item.id}

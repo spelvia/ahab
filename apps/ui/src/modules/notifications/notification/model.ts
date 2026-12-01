@@ -106,3 +106,89 @@ export function placeOf(
 	);
 	return parts.length ? parts.join(" · ") : undefined;
 }
+
+/** What a card shows besides the title and preview, read from its target. */
+export interface NotificationFacts {
+	/** The agent's ID, for its icon: an agent's notifications only. */
+	agent?: string;
+	agentName?: string;
+	model?: string;
+	project?: string;
+	machine?: string;
+	/** A waiting request's kind: `question`, `planApproval`, `form`, `permission`. */
+	request?: string;
+}
+
+export function factsOf(notification: Pick<AhabNotification, "target">): NotificationFacts {
+	const target = notification.target as Record<string, unknown> | null | undefined;
+	const text = (field: string) =>
+		typeof target?.[field] === "string" && target[field] ? (target[field] as string) : undefined;
+	return {
+		agent: text("agent"),
+		agentName: text("agentName"),
+		// By the name it goes by ("Opus 5.5" for `opus`), as the server found it;
+		// "default" says nothing: the agent's own choice.
+		model: text("model") === "default" ? undefined : (text("modelName") ?? text("model")),
+		project: text("projectName"),
+		machine: text("machineName"),
+		request: text("request"),
+	};
+}
+
+/**
+ * What a card says happened, as a key of `notifications:card.status`: an
+ * agent's by its kind (and what it asks), a machine's or an update's by
+ * kind; none for a plugin's or an older one.
+ */
+export function statusOf(notification: Pick<AhabNotification, "kind" | "target">) {
+	const facts = factsOf(notification);
+	switch (notification.kind) {
+		case "sessions.finished":
+			return "finished" as const;
+		case "sessions.failed":
+			return "stopped" as const;
+		case "sessions.needs-you":
+			return facts.request === "question"
+				? ("asks" as const)
+				: facts.request === "planApproval"
+					? ("plan" as const)
+					: facts.request === "form"
+						? ("form" as const)
+						: ("needsYou" as const);
+		case "machines.offline":
+			return "offline" as const;
+		case "machines.behind":
+			return "behind" as const;
+		case "ahab.update-available":
+			return "update" as const;
+		default:
+			return undefined;
+	}
+}
+
+/**
+ * A notification as a system shows it, where there is only text, in the
+ * card's order: its title, then what happened beside the model
+ * ("Finished · Opus 5.5"; the agent is the notification's icon), the
+ * preview, and where. An older one keeps its own lines.
+ */
+export function outsideText(
+	notification: Pick<AhabNotification, "kind" | "title" | "body" | "headline" | "target">,
+): { title: string; body?: string } {
+	const facts = factsOf(notification);
+	const status = statusOf(notification);
+	const agents = Boolean(notification.headline && facts.agent);
+	const what =
+		agents && status
+			? [translate(`card.status.${status}`, { ns: "notifications" }), facts.model]
+					.filter(Boolean)
+					.join(" · ")
+			: notification.headline;
+	const where = notification.headline
+		? [facts.project, facts.machine].filter(Boolean).join(" · ")
+		: placeOf(notification);
+	const body = [what, notification.body, where]
+		.filter((line): line is string => Boolean(line))
+		.join("\n");
+	return { title: notification.title, body: body || undefined };
+}

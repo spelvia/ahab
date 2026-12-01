@@ -55,11 +55,11 @@ describe("NotificationBell", () => {
 		const bell = await screen.findByRole("button", { name: "Notifications, 2 unread" });
 		expect(bell).toHaveClass("size-11");
 		await userEvent.click(bell);
-		const sheet = await screen.findByRole("dialog", { name: "Notifications" });
+		// The sheet's title counts the unread ones, clear of its buttons.
+		const sheet = await screen.findByRole("dialog", { name: "Notifications · 2 unread" });
 		expect(sheet.className).toContain("100svh");
-		expect(within(sheet).getByText("2 unread")).toBeVisible();
 		expect(within(sheet).getByRole("button", { name: "Mark all read" })).toHaveClass("h-11");
 		await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
-		expect(screen.queryByRole("dialog", { name: "Notifications" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: /Notifications/ })).toBeNull();
 	});
 });

@@ -21,7 +21,7 @@ const uses = {
 	plugins: ["platform", "machines", "projects", "sessions"],
 	tools: ["platform", "machines", "projects", "sessions"],
 	native: [],
-	notifications: [],
+	notifications: ["machines"],
 };
 /** A component's own files; each may instead be a folder of parts with an index.ts. */
 const componentFiles = new Set(["index.ts", "api.ts", "stream.ts", "model.ts", "hooks.ts"]);

@@ -2,7 +2,10 @@
 	"alerts": {
 		"askPhone": "Tell me when an agent is finished or needs me",
 		"allow": "Allow",
-		"open": "Open"
+		"open": "Open",
+		"askBrowser": "Get notified when an agent finishes or needs you",
+		"askBrowserBody": "As this browser's notifications, also while Ahab is in another tab or window.",
+		"turnOn": "Turn on"
 	},
 	"bell": {
 		"label": "Notifications",
@@ -14,8 +17,6 @@
 		"title": "Notifications",
 		"unread_one": "· {{count}} unread",
 		"unread_other": "· {{count}} unread",
-		"unreadCount_one": "{{count}} unread",
-		"unreadCount_other": "{{count}} unread",
 		"markAllRead": "Mark all read",
 		"clearRead": "Clear read",
 		"settings": "Notification settings",
@@ -89,16 +90,16 @@
 		}
 	},
 	"push": {
-		"title": "This browser",
+		"title": "Even with Ahab closed",
 		"insecureAllowed": "While a tab is open. Notifications when Ahab is closed need HTTPS (or localhost).",
 		"insecure": "Notifications when Ahab is closed need HTTPS (or localhost); while a tab is open, this browser can still show them.",
 		"tabOnly": "While a tab is open: this browser cannot get them when Ahab is closed.",
 		"unsupported": "This browser cannot show notifications.",
 		"blocked": "Blocked: allow notifications for this site in the browser's settings.",
 		"testSent": "On. A test is on its way.",
-		"testFailed": "On, but the test did not reach the browser's push service.",
-		"on": "On: notifications arrive even when Ahab is closed.",
-		"off": "Off: notifications show only while a tab is open.",
+		"testFailed": "On, but the test did not reach the browser's push service. Ahab still shows notifications while a tab is open.",
+		"on": "On: they arrive with every Ahab tab closed too, through this browser's push service (Google's for Chrome, Mozilla's for Firefox).",
+		"off": "Off: an open Ahab tab shows them, over this server's own connection. On sends them through this browser's push service (Google's for Chrome, Mozilla's for Firefox), so they arrive with Ahab closed too.",
 		"sendTest": "Send a test",
 		"turnOff": "Turn off",
 		"turnOn": "Turn on",
@@ -109,6 +110,34 @@
 		"neverUsed": "No notification yet",
 		"lastUsed": "Last told {{when}}",
 		"browser": "A browser",
-		"browserOn": "{{browser}} on {{system}}"
+		"browserOn": "{{browser}} on {{system}}",
+		"testReason": "Why: {{reason}}."
+	},
+	"card": {
+		"status": {
+			"finished": "Finished",
+			"asks": "Asks you",
+			"plan": "Plan to approve",
+			"form": "Form to fill in",
+			"needsYou": "Needs you",
+			"stopped": "Stopped",
+			"offline": "Offline",
+			"behind": "Older Ahab",
+			"update": "Update available"
+		}
+	},
+	"browser": {
+		"title": "This browser",
+		"on": "On: an open Ahab tab shows them as this browser's notifications, also while you are in another tab or window.",
+		"off": "Off: allow this browser to show them outside the page, while an Ahab tab is open.",
+		"blocked": "Blocked: allow notifications for this site in the browser's settings.",
+		"unsupported": "This browser cannot show notifications.",
+		"allow": "Allow",
+		"test": "Show a test",
+		"testShown": "A test was shown. Nothing appeared? Check the system's Do Not Disturb, and that the browser may show notifications in the system's settings.",
+		"testFailed": "The browser did not show the test.",
+		"testTitle": "Ahab can notify you here",
+		"testBody": "This is how an agent's notification looks, shown by this tab without a push service.",
+		"testWhere": "A test"
 	}
 }

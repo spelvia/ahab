@@ -60,7 +60,11 @@ export function NotificationBell({
 				{trigger}
 				<Sheet open={open} onOpenChange={setOpen}>
 					<SheetContent
-						title={t("inbox.title")}
+						title={
+							unread > 0
+								? `${t("inbox.title")} ${t("inbox.unread", { count: unread })}`
+								: t("inbox.title")
+						}
 						className="h-[calc(100svh-max(0.75rem,env(safe-area-inset-top)))] max-h-none"
 					>
 						<NotificationInbox sheet onOpen={() => setOpen(false)} />

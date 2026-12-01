@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
 	byDay,
+	factsOf,
+	outsideText,
+	statusOf,
 	placeOf,
 	bySource,
 	showing,
@@ -90,5 +93,55 @@ describe("placeOf", () => {
 		expect(placeOf({ target, body: "May I run make?" })).toBe("ahab · Fix the test");
 		expect(placeOf({ target, body: "Fix the test" })).toBe("ahab");
 		expect(placeOf({ target: { type: "session" }, body: "Done" })).toBeUndefined();
+	});
+});
+
+describe("a card's facts", () => {
+	const finished = {
+		kind: "sessions.finished",
+		title: "Fix the flaky test",
+		body: "All 23 tests pass now.",
+		headline: "Codex finished",
+		target: {
+			type: "session",
+			agent: "codex",
+			agentName: "Codex",
+			model: "gpt-5.2",
+			modelName: "GPT-5.2",
+			projectName: "ahab",
+			machineName: "rhea",
+			sessionTitle: "Fix the flaky test",
+		},
+	};
+
+	it("reads the agent, model and where from the target", () => {
+		expect(factsOf(finished)).toMatchObject({
+			agent: "codex",
+			model: "GPT-5.2",
+			project: "ahab",
+			machine: "rhea",
+		});
+		expect(statusOf(finished)).toBe("finished");
+		expect(statusOf({ kind: "sessions.needs-you", target: { request: "planApproval" } })).toBe(
+			"plan",
+		);
+		expect(statusOf({ kind: "acme.deployed", target: {} })).toBeUndefined();
+	});
+
+	it("says it all in text outside the app", () => {
+		expect(outsideText(finished)).toEqual({
+			title: "Fix the flaky test",
+			body: "Finished · GPT-5.2\nAll 23 tests pass now.\nahab · rhea",
+		});
+		// An older one keeps its place line.
+		expect(
+			outsideText({
+				kind: "sessions.finished",
+				title: "Codex finished",
+				body: "Done",
+				headline: null,
+				target: { projectName: "ahab", sessionTitle: "Fix it" },
+			}),
+		).toEqual({ title: "Codex finished", body: "Done\nahab · Fix it" });
 	});
 });

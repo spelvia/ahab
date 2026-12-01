@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { BellOff, CheckCircle2, CircleAlert, Info, Settings2, X, XCircle } from "lucide-react";
+import { BellOff, Settings2, X } from "lucide-react";
 
 import {
 	useClearRead,
@@ -8,19 +8,13 @@ import {
 	useMarkAllRead,
 	useMarkRead,
 } from "@/modules/notifications/notification/api";
+import { NotificationCard } from "@/modules/notifications/notification/components/notification-card";
 import { useOpenTarget } from "@/modules/notifications/notification/hooks";
-import { byDay, placeOf, timeOf } from "@/modules/notifications/notification/model";
+import { byDay } from "@/modules/notifications/notification/model";
 import type { Notification as AhabNotification } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { SheetClose } from "@/shared/ui/sheet";
-
-const ICONS = {
-	success: <CheckCircle2 className="text-primary size-4" />,
-	warning: <CircleAlert className="size-4 text-amber-500" />,
-	error: <XCircle className="text-destructive size-4" />,
-	info: <Info className="text-muted-foreground size-4" />,
-} as const;
 
 /**
  * The inbox: newest first, by day; opening one marks it read.
@@ -52,7 +46,7 @@ export function NotificationInbox({
 			aria-label={t("inbox.label")}
 			className={cn(
 				"flex flex-col",
-				sheet ? "min-h-0 flex-1" : "max-h-[min(32rem,70vh)] w-[min(24rem,calc(100vw-2rem))]",
+				sheet ? "min-h-0 flex-1" : "max-h-[min(36rem,75vh)] w-[min(26rem,calc(100vw-2rem))]",
 			)}
 		>
 			<header
@@ -62,9 +56,8 @@ export function NotificationInbox({
 				)}
 			>
 				{sheet ? (
-					<p className="text-muted-foreground min-w-0 flex-1 truncate px-2 text-sm whitespace-nowrap">
-						{unread > 0 ? t("inbox.unreadCount", { count: unread }) : null}
-					</p>
+					// The sheet's title counts the unread ones.
+					<span className="flex-1" />
 				) : (
 					<h2 className="text-heading flex-1 text-sm font-semibold">
 						{t("inbox.title")}
@@ -135,44 +128,18 @@ export function NotificationInbox({
 							<p className="text-muted-foreground px-3 pt-3 pb-1 text-[0.6875rem] font-medium tracking-wide uppercase">
 								{day.label}
 							</p>
-							<ul>
+							<ul className="divide-border/60 divide-y">
 								{day.items.map((item) => (
 									<li key={item.id}>
 										<button
 											type="button"
 											onClick={() => open(item)}
 											className={cn(
-												"hover:bg-accent/60 focus-visible:bg-accent/60 flex w-full items-start gap-2.5 px-3 text-left outline-none",
-												sheet ? "min-h-14 py-3" : "py-2",
+												"hover:bg-accent/60 focus-visible:bg-accent/60 block w-full px-3 outline-none",
+												sheet ? "py-3.5" : "py-2.5",
 											)}
 										>
-											<span className="mt-0.5 shrink-0">{ICONS[item.level] ?? ICONS.info}</span>
-											<span className="min-w-0 flex-1">
-												<span
-													className={`block truncate text-sm ${item.readAt ? "text-muted-foreground" : "text-heading font-semibold"}`}
-												>
-													{item.title}
-												</span>
-												{item.body ? (
-													<span className="text-muted-foreground line-clamp-2 block text-xs text-pretty">
-														{item.body}
-													</span>
-												) : null}
-												{placeOf(item) ? (
-													<span className="text-muted-foreground/80 mt-0.5 block truncate text-[0.6875rem]">
-														{placeOf(item)}
-													</span>
-												) : null}
-											</span>
-											<span className="text-muted-foreground shrink-0 text-[0.6875rem] tabular-nums">
-												{timeOf(item.createdAt)}
-											</span>
-											{item.readAt ? null : (
-												<span
-													aria-label={t("inbox.unreadMark")}
-													className="bg-primary mt-1.5 size-1.5 shrink-0 rounded-full"
-												/>
-											)}
+											<NotificationCard notification={item} large={sheet} />
 										</button>
 									</li>
 								))}
