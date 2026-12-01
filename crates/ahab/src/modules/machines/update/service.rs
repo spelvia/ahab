@@ -28,6 +28,10 @@ use crate::shared::time::Clock;
 /// The daemon methods a machine needs to update itself.
 const UPDATE: &str = "ahab.update";
 const UPDATE_STATUS: &str = "ahab.updateStatus";
+/// How long a machine has to say where its update is. Short: a request
+/// that meets the daemon as it restarts is never answered, and progress
+/// must not stall on it.
+const STATUS_WAIT: Duration = Duration::from_secs(2);
 /// How long a machine has to come back as the new version.
 const COME_BACK: Duration = Duration::from_mins(4);
 /// How long a finished machine update is still told.
@@ -575,7 +579,7 @@ impl Follower {
                 && self.presence.supports(id, UPDATE_STATUS)
                 && let Ok(status) = self
                     .presence
-                    .request(id, UPDATE_STATUS, json!({}), Duration::from_secs(10))
+                    .request(id, UPDATE_STATUS, json!({}), STATUS_WAIT)
                     .await
             {
                 if let Some(why) = model::failed_since(&status, &to, started) {
