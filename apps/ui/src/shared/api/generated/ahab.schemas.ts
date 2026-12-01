@@ -2874,7 +2874,11 @@ export const NotificationLevel = {
  * Something that happened, for the inbox.
  */
 export interface Notification {
-  /** @nullable */
+  /**
+     * For an agent's: a preview (its last message, its question, why it
+     * stopped).
+     * @nullable
+     */
   body?: string | null;
   createdAt: string;
   /**
@@ -2883,6 +2887,13 @@ export interface Notification {
      * @nullable
      */
   groupKey?: string | null;
+  /**
+     * For an agent's, what happened, for where only text is shown (a
+     * system's notification): "Claude Code finished". The app's own card
+     * says it with the agent's icon instead.
+     * @nullable
+     */
+  headline?: string | null;
   id: string;
   /** Such as `sessions.finished`. */
   kind: string;
@@ -2898,6 +2909,7 @@ export interface Notification {
      * "sessionId", "chatId"}`; other types may come.
      */
   target: NotificationTarget;
+  /** For an agent's: its session's title. */
   title: string;
 }
 
@@ -3513,6 +3525,12 @@ export interface PushSubscription {
  */
 export interface PushTest {
   outcome: PushOutcome;
+  /**
+     * Why it failed, as the push service or the network said:
+     * "fcm.googleapis.com could not be found (DNS)".
+     * @nullable
+     */
+  reason?: string | null;
 }
 
 /**

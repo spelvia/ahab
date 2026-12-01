@@ -34,7 +34,7 @@ export const getListSubscriptionsResponseMock = (overrideResponse?: PushSubscrip
 
 export const getCreateSubscriptionResponseMock = (overrideResponse: Partial<Extract<PushSubscription, object>> = {}): PushSubscription => ({clientId: faker.string.uuid(), createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', endpoint: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), label: faker.string.alpha({length: {min: 10, max: 20}}), lastUsedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), service: faker.string.alpha({length: {min: 10, max: 20}}), thisClient: faker.datatype.boolean(), ...overrideResponse})
 
-export const getTestSubscriptionResponseMock = (overrideResponse: Partial<Extract<PushTest, object>> = {}): PushTest => ({outcome: faker.helpers.arrayElement(Object.values(PushOutcome)), ...overrideResponse})
+export const getTestSubscriptionResponseMock = (overrideResponse: Partial<Extract<PushTest, object>> = {}): PushTest => ({outcome: faker.helpers.arrayElement(Object.values(PushOutcome)), reason: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), ...overrideResponse})
 
 export const getPushKeyResponseMock = (overrideResponse: Partial<Extract<PushKey, object>> = {}): PushKey => ({publicKey: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
