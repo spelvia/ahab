@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "ahab-desktop"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "base64 0.23.1",
  "chacha20poly1305",
@@ -6221,7 +6221,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow 1.0.5",
 ]
-
-[[patch.unused]]
-name = "stubb"
-version = "0.1.1-rc.2"

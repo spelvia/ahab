@@ -2,7 +2,7 @@
 name = "ahab-desktop"
 # Ahab's own version: the app ships the `ahab` binary. A test
 # checks it against crates/ahab/Cargo.toml.
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 description = "Ahab for desktop: the server's web app in a window, and Ahab on this computer"
 edition = "2024"
 license = "Apache-2.0"

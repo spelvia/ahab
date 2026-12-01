@@ -1,6 +1,6 @@
 [package]
 name = "ahab"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 description = "Ahab: a self-hosted agentic workspace, run and used from the command line"
 edition.workspace = true
 license.workspace = true
@@ -59,7 +59,7 @@ sqlx = { version = "0.9.0", default-features = false, features = [
 	"tls-rustls-aws-lc-rs",
 ] }
 # From crates.io, pinned to an exact version.
-stubb = { version = "=0.1.1-rc.2", features = ["mcp"] }
+stubb = { version = "=0.1.1-rc.3", features = ["mcp"] }
 sysinfo = "0.40.4"
 tar = "0.4"
 tempfile = "3.27"
