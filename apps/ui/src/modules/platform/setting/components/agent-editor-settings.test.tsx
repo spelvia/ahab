@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, it } from "vitest";
 
-import { AgentEditorPage } from "@/modules/platform/setting/pages/agent-editor-page";
-import { EditorSettingsPage } from "@/modules/platform/setting/pages/editor-settings-page";
+import { AgentEditorSettings } from "@/modules/platform/setting/components/agent-editor-settings";
+import { EditorSettings } from "@/modules/platform/setting/components/editor-settings";
 import { changeAppearance } from "@/shared/appearance";
 import { mockServer } from "@/testing/mock-server";
 import { renderWithQuery } from "@/testing/render";
@@ -37,19 +37,28 @@ function serve() {
 	);
 }
 
-it("keeps the transcript and session usage choices on this device", async () => {
-	changeAppearance({ expandThinking: false, expandTools: false, showCost: true, showTokens: true });
+it("keeps what opens in the transcript and the session usage choices on this device", async () => {
+	changeAppearance({
+		expandThinking: false,
+		expandCommands: false,
+		expandCommandOutput: true,
+		expandFileChanges: false,
+		showCost: true,
+		showTokens: true,
+	});
 	serve();
-	renderWithQuery(<AgentEditorPage />);
-	await userEvent.click(screen.getByRole("switch", { name: "Show thinking expanded" }));
-	await userEvent.click(
-		screen.getByRole("switch", { name: "Show commands and tool calls expanded" }),
-	);
+	renderWithQuery(<AgentEditorSettings />);
+	await userEvent.click(screen.getByRole("switch", { name: "Thinking" }));
+	await userEvent.click(screen.getByRole("switch", { name: "Commands" }));
+	await userEvent.click(screen.getByRole("switch", { name: "Its output" }));
+	await userEvent.click(screen.getByRole("switch", { name: "File changes" }));
 	await userEvent.click(screen.getByRole("switch", { name: "Show session cost" }));
 	await userEvent.click(screen.getByRole("switch", { name: "Show token usage" }));
 	expect(kept()).toMatchObject({
 		expandThinking: true,
-		expandTools: true,
+		expandCommands: true,
+		expandCommandOutput: false,
+		expandFileChanges: true,
 		showCost: false,
 		showTokens: false,
 	});
@@ -57,12 +66,12 @@ it("keeps the transcript and session usage choices on this device", async () => 
 
 it("shows the composer's fields here, and only here", async () => {
 	serve();
-	const page = renderWithQuery(<AgentEditorPage />);
+	const page = renderWithQuery(<AgentEditorSettings />);
 	expect(await screen.findByText("Vim key bindings in the chat composer")).toBeInTheDocument();
 	expect(screen.getByText("Messages sent while the agent works")).toBeInTheDocument();
 	expect(screen.queryByText("Vim key bindings")).not.toBeInTheDocument();
 	page.unmount();
-	renderWithQuery(<EditorSettingsPage />);
+	renderWithQuery(<EditorSettings />);
 	expect(await screen.findByText("Vim key bindings")).toBeInTheDocument();
 	expect(screen.queryByText("Vim key bindings in the chat composer")).not.toBeInTheDocument();
 });

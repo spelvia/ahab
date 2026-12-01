@@ -228,7 +228,7 @@
 			"window": "Chosen for this window",
 			"editorconfig": "From .editorconfig",
 			"detected": "Found in the text",
-			"settings": "From Settings → Editor"
+			"settings": "From Settings → Features → Files"
 		},
 		"sourceInline": {
 			"window": "chosen for this window",
@@ -562,7 +562,7 @@
 		"open": "Open",
 		"editor": {
 			"title": "Editor",
-			"description": "{{name}}'s own editor settings, over Settings → Editor."
+			"description": "{{name}}'s own editor settings, over Settings → Features → Files."
 		},
 		"general": {
 			"title": "General",

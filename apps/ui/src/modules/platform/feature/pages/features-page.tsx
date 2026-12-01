@@ -1,27 +1,16 @@
-import {
-	FolderTree,
-	GitBranch,
-	type LucideIcon,
-	MessagesSquare,
-	Search,
-	SquareTerminal,
-} from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 
-import { useFeatures, useSetFeatureEnabled } from "@/modules/platform/feature/api";
+import { useFeatures } from "@/modules/platform/feature/api";
+import { FeatureIcon } from "@/modules/platform/feature/components/feature-icon";
+import { FeatureSwitch, useFeatureOn } from "@/modules/platform/feature/components/feature-switch";
 import type { CoreFeature } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
-import { Switch } from "@/shared/ui/switch";
-import { toastError } from "@/shared/ui/toast";
 
-const ICONS: Record<string, LucideIcon> = {
-	sessions: MessagesSquare,
-	terminal: SquareTerminal,
-	files: FolderTree,
-	git: GitBranch,
-	search: Search,
-};
-
-/** Settings → Features: Ahab's own parts, each switched on or off for everyone. */
+/**
+ * Settings → Features: Ahab's own parts, each switched on or off for
+ * everyone; each opens its page, with the settings that belong to it.
+ */
 export function FeaturesPage() {
 	const { t } = useTranslation("platform");
 	const features = useFeatures();
@@ -43,42 +32,25 @@ export function FeaturesPage() {
 
 function FeatureRow({ feature }: { feature: CoreFeature }) {
 	const { t } = useTranslation("platform");
-	const change = useSetFeatureEnabled();
-	const Icon = ICONS[feature.id] ?? MessagesSquare;
-	const pending = change.isPending ? change.variables?.data.enabled : undefined;
-	const on = pending ?? feature.enabled;
-
+	const state = useFeatureOn(feature);
 	return (
-		<li className="flex items-center gap-4 px-3 py-4">
-			<span
-				className={`flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150 ${
-					on
-						? "border-primary/30 bg-primary/10 text-primary"
-						: "border-border bg-muted text-muted-foreground"
-				}`}
+		<li className="hover:bg-accent/40 flex items-center gap-4 px-3 py-4 transition-colors">
+			<Link
+				to="/settings/features/$id"
+				params={{ id: feature.id }}
+				aria-label={t("features.open", { feature: feature.name })}
+				className="flex min-w-0 flex-1 items-center gap-4 outline-none"
 			>
-				<Icon className="size-4.5" aria-hidden />
-			</span>
-			<div className="min-w-0 flex-1">
-				<p className={`font-semibold ${on ? "text-heading" : "text-muted-foreground"}`}>
-					{feature.name}
-				</p>
-				<p className="text-muted-foreground text-sm text-pretty">{feature.description}</p>
-			</div>
-			{feature.required ? (
-				<span className="text-muted-foreground text-xs whitespace-nowrap">
-					{t("features.alwaysOn")}
-				</span>
-			) : (
-				<Switch
-					checked={on}
-					disabled={change.isPending}
-					label={t(on ? "features.switchOn" : "features.switchOff", { feature: feature.name })}
-					onCheckedChange={(enabled) =>
-						change.mutate({ id: feature.id, data: { enabled } }, { onError: toastError })
-					}
-				/>
-			)}
+				<FeatureIcon id={feature.id} on={state.on} />
+				<div className="min-w-0 flex-1">
+					<p className={`font-semibold ${state.on ? "text-heading" : "text-muted-foreground"}`}>
+						{feature.name}
+					</p>
+					<p className="text-muted-foreground text-sm text-pretty">{feature.description}</p>
+				</div>
+				<ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+			</Link>
+			<FeatureSwitch feature={feature} state={state} />
 		</li>
 	);
 }

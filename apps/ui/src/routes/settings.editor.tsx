@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { EditorSettingsPage } from "@/modules/platform";
-
+// The editor's settings moved to the Files feature's page.
 export const Route = createFileRoute("/settings/editor")({
-	component: EditorSettingsPage,
+	beforeLoad: () => {
+		throw redirect({ to: "/settings/features/$id", params: { id: "files" }, replace: true });
+	},
 });

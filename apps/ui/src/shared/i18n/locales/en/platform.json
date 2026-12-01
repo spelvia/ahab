@@ -4,22 +4,36 @@
 		"intro": "The parts Ahab is made of. Switch off what you don't use: its sidebar view, commands, + entries and shortcuts go away for everyone on this server. Nothing is deleted, and switching it back on brings it all back.",
 		"alwaysOn": "Always on",
 		"switchOn": "{{feature}} on",
-		"switchOff": "{{feature}} off"
-	},
-	"editor": {
-		"title": "Editor",
-		"intro": "How file windows look and behave. A project can open its files editable, or not, whatever is set here (Settings → Projects)."
+		"switchOff": "{{feature}} off",
+		"open": "{{feature}}'s settings",
+		"detail": {
+			"back": "Features",
+			"settings": "Settings",
+			"noSettings": "It has no settings of its own.",
+			"off": "Off for everyone: its settings apply when it is on again.",
+			"notFound": "There is no such feature."
+		}
 	},
 	"agentEditor": {
-		"title": "Agent editor",
-		"intro": "How chats with agents read and how you write to them: the transcript and session usage on this device, the composer for everyone on this server.",
 		"transcript": {
-			"title": "Transcript",
-			"description": "Kept on this device.",
-			"thinking": "Show thinking expanded",
-			"thinkingDescription": "An agent's thinking opens as it comes, instead of folded.",
-			"tools": "Show commands and tool calls expanded",
-			"toolsDescription": "Commands with their output, file changes and other tool calls open as they come."
+			"title": "Opened in the transcript",
+			"description": "Which blocks open as they come, instead of folded. Kept on this device.",
+			"thinking": "Thinking",
+			"thinkingDescription": "An agent's thinking.",
+			"commands": "Commands",
+			"commandsDescription": "A command the agent ran, with its output.",
+			"commandText": "Its command",
+			"commandTextDescription": "Inside an open command: the command text.",
+			"commandOutput": "Its output",
+			"commandOutputDescription": "Inside an open command: what it printed.",
+			"fileChanges": "File changes",
+			"fileChangesDescription": "Edited and new files, and notebook cells, with their diffs.",
+			"mcp": "MCP tool calls",
+			"mcpDescription": "Calls to an MCP server's tools, with their arguments and results.",
+			"skills": "Skills",
+			"skillsDescription": "A skill the agent loaded, with what it passed to it.",
+			"otherTools": "Other tool calls",
+			"otherToolsDescription": "Reads, searches, web fetches and the rest."
 		},
 		"usage": {
 			"title": "Session usage",
@@ -94,7 +108,7 @@
 		"chatNote": "These work while a request in a chat has the focus, not while you type in it.",
 		"vim": {
 			"title": "Vim mappings",
-			"intro": "With Vim key bindings on (Settings → Editor), keys you type can stand for others, as Vim's :map makes them: jk for <Esc> in insert mode, or <C-s> for :w<CR>. Kept in this browser.",
+			"intro": "With Vim key bindings on (Settings → Features → Files), keys you type can stand for others, as Vim's :map makes them: jk for <Esc> in insert mode, or <C-s> for :w<CR>. Kept in this browser.",
 			"none": "No mappings yet.",
 			"add": "Add a mapping",
 			"mode": "Mapping {{number}}: mode",

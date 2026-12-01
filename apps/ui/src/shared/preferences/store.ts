@@ -100,8 +100,15 @@ export interface StoredAppearance {
 	language?: string;
 	/** Agents' thinking shown open in conversations. */
 	expandThinking?: boolean;
-	/** Commands and other tool calls shown open in conversations. */
+	/** Earlier versions: every tool call shown open, or none. */
 	expandTools?: boolean;
+	expandCommands?: boolean;
+	expandCommandText?: boolean;
+	expandCommandOutput?: boolean;
+	expandFileChanges?: boolean;
+	expandMcp?: boolean;
+	expandSkills?: boolean;
+	expandOtherTools?: boolean;
 	/** A chat's session cost shown in its Session usage. */
 	showCost?: boolean;
 	/** The tokens a chat's session spent shown in its Session usage. */

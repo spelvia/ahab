@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { AgentEditorPage } from "@/modules/platform";
-
+// The agent editor's settings moved to the Sessions feature's page.
 export const Route = createFileRoute("/settings/agent-editor")({
-	component: AgentEditorPage,
+	beforeLoad: () => {
+		throw redirect({ to: "/settings/features/$id", params: { id: "sessions" }, replace: true });
+	},
 });

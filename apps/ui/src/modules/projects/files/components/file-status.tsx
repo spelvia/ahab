@@ -165,7 +165,9 @@ function IndentationMenu({ status }: { status: FileStatus }) {
 				</>
 			) : null}
 			<DropdownMenuItem asChild className="text-xs">
-				<Link to="/settings/editor">{t("fileStatus.indentation.editorSettings")}</Link>
+				<Link to="/settings/features/$id" params={{ id: "files" }}>
+					{t("fileStatus.indentation.editorSettings")}
+				</Link>
 			</DropdownMenuItem>
 		</DropdownMenuContent>
 	);
