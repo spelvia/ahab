@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 const MODULES: [(&str, &[&str]); 8] = [
     ("platform", &[]),
     ("clients", &[]),
-    ("machines", &[]),
+    ("machines", &["platform"]),
     ("projects", &["machines"]),
     ("sessions", &["machines", "projects"]),
     ("plugins", &["machines", "projects"]),
