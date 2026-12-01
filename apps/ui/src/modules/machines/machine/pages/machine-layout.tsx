@@ -19,11 +19,11 @@ import { Breadcrumb, breadcrumbLink, Tabs, tabLink } from "@/shared/ui/detail-pa
  */
 const TABS = [
 	{ to: "/settings/machines/$id", label: "overview", exact: true },
-	{ to: "/settings/machines/$id/agents", label: "agents" },
-	{ to: "/settings/machines/$id/lsps", label: "lsps" },
+	{ to: "/settings/machines/$id/agents", label: "agents", daemon: true },
+	{ to: "/settings/machines/$id/lsps", label: "lsps", daemon: true },
 	{ to: "/settings/machines/$id/resources", label: "resources" },
-	{ to: "/settings/machines/$id/plugins", label: "plugins" },
-	{ to: "/settings/machines/$id/environment", label: "environment" },
+	{ to: "/settings/machines/$id/plugins", label: "plugins", daemon: true },
+	{ to: "/settings/machines/$id/environment", label: "environment", daemon: true },
 	{ to: "/settings/machines/$id/settings", label: "settings" },
 ] as const;
 
@@ -97,17 +97,24 @@ function Loaded({ machine, children }: { machine: Machine; children: ReactNode }
 								<StatusDot status={statusOf(machine)} className="size-3" />
 								<h1 className="text-2xl font-semibold">{machine.name}</h1>
 								{machine.isLocal && (
-									<span className="pill pill-muted">{t("machineLayout.thisServer")}</span>
+									<span className="pill pill-muted">
+										{machine.serverOnly
+											? t("machineLayout.serverOnly")
+											: t("machineLayout.thisServer")}
+									</span>
 								)}
 								{machine.outdated && (
-									<span
-										className="pill pill-warn"
+									<Link
+										to="/settings/machines/$id"
+										params={{ id: machine.id }}
+										hash="version"
+										className="pill pill-warn hover:underline"
 										title={t("machineLayout.olderAhabTitle", {
 											methods: formatList(machine.missingMethods ?? [], "unit"),
 										})}
 									>
 										{t("machineLayout.olderAhab")}
-									</span>
+									</Link>
 								)}
 							</div>
 							<p className="text-muted-foreground pl-6 text-sm">
@@ -147,7 +154,8 @@ function Loaded({ machine, children }: { machine: Machine; children: ReactNode }
 
 				{!pending && (
 					<Tabs label={t("machineLayout.tabsLabel", { name: machine.name })}>
-						{TABS.map((tab) => (
+						{/* The server alone runs no daemon: no agents, tools or plugins there. */}
+						{TABS.filter((tab) => !(machine.serverOnly && "daemon" in tab)).map((tab) => (
 							<Link
 								key={tab.to}
 								to={tab.to}

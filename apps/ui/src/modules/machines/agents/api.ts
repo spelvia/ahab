@@ -31,7 +31,14 @@ export function useRefreshAgents(machineId: string) {
 /** Whether newer versions of a machine's agents are out (checked hourly by the server). */
 export function useAgentUpdates(machineId: string, enabled = true) {
 	return useGeneratedAgentUpdates(machineId, undefined, {
-		query: { enabled, staleTime: 10 * 60_000, retry: false },
+		query: {
+			enabled,
+			staleTime: 10 * 60_000,
+			retry: false,
+			// While an update runs (here or from another page), follow it.
+			refetchInterval: (query) =>
+				query.state.data?.items.some((update) => update.run?.state === "running") ? 2_000 : false,
+		},
 	});
 }
 

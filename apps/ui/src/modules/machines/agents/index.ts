@@ -1,4 +1,5 @@
-export { useAgents } from "@/modules/machines/agents/api";
+export { useAgents, useAgentUpdates } from "@/modules/machines/agents/api";
+export { AgentsHome } from "@/modules/machines/agents/components/agents-home";
 export { AgentGlance, UpdateGlance } from "@/modules/machines/agents/components/agent-glance";
 export { AgentIcon } from "@/modules/machines/agents/components/agent-icon";
 export { AgentSummary } from "@/modules/machines/agents/components/agent-summary";

@@ -5,6 +5,7 @@ import { useMachine } from "@/modules/machines/machine/api";
 import { Field, MachineSection } from "@/modules/machines/machine/components/machine-section";
 import { fullTime } from "@/modules/machines/machine/model";
 import { ResourceGlance } from "@/modules/machines/metrics";
+import { MachineVersion } from "@/modules/machines/update";
 import { useTranslation } from "@/shared/i18n";
 import { CopyButton } from "@/shared/ui/copy-button";
 
@@ -28,11 +29,19 @@ export function MachineOverview({
 		<div className="space-y-10">
 			<MachineSection id="glance" title={t("overview.glance")}>
 				<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-					<AgentGlance machineId={machine.id} />
-					<UpdateGlance machineId={machine.id} />
+					{machine.serverOnly ? null : <AgentGlance machineId={machine.id} />}
+					{machine.serverOnly ? null : <UpdateGlance machineId={machine.id} />}
 					<ResourceGlance machine={machine} />
-					{glance}
+					{machine.serverOnly ? null : glance}
 				</ul>
+			</MachineSection>
+
+			<MachineSection
+				id="version"
+				title={t("version.title")}
+				description={t("version.description")}
+			>
+				<MachineVersion machineId={machine.id} />
 			</MachineSection>
 
 			<MachineSection
