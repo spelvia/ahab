@@ -2,20 +2,24 @@ import { useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { useInbox, useNotificationSettings } from "@/modules/notifications/notification/api";
+import { NotificationCard } from "@/modules/notifications/notification/components/notification-card";
 import {
 	currentNotificationSound,
+	showInBrowser,
 	useOpenTarget,
 } from "@/modules/notifications/notification/hooks";
-import { placeOf, showing } from "@/modules/notifications/notification/model";
+import { outsideText, showing } from "@/modules/notifications/notification/model";
 import { useNotificationEvents } from "@/modules/notifications/notification/stream";
 import { tellWorking, useBackground, usePhoneApp } from "@/modules/notifications/phone";
-import { pushedHere, usePushNavigation } from "@/modules/notifications/push";
+import { usePushNavigation } from "@/modules/notifications/push";
 import type { Notification as AhabNotification } from "@/shared/api/generated/ahab.schemas";
 import { usePaired } from "@/shared/api/pairing";
 import { app } from "@/shared/desktop/bridge";
 import { useTranslation } from "@/shared/i18n";
 import {
+	askedBrowserNotifications,
 	askedPhoneNotifications,
+	rememberAskedBrowserNotifications,
 	rememberAskedPhoneNotifications,
 } from "@/shared/preferences/store";
 import { playTone } from "@/shared/sound";
@@ -66,6 +70,36 @@ export function NotificationAlerts() {
 		});
 	}, [phone, paired, permission, ask, t]);
 
+	// A browser: asks once, like the sites that tell you of new mail, to
+	// show notifications outside the page. Only the permission: an open tab
+	// shows them itself, over this server's own connection. Pushes with
+	// Ahab closed go through the browser's push service, so they stay an
+	// opt-in in Settings. The browser asks only from a click.
+	useEffect(() => {
+		if (phone || !paired || !outside || askedBrowserNotifications()) return;
+		if (typeof window === "undefined" || !("Notification" in window)) return;
+		if (window.Notification.permission !== "default") return;
+		let current = true;
+		void app.info().then((info) => {
+			// The desktop app shows the system's own notifications.
+			if (!current || info) return;
+			rememberAskedBrowserNotifications();
+			toast(t("alerts.askBrowser"), {
+				body: t("alerts.askBrowserBody"),
+				tone: "info",
+				native: false,
+				action: {
+					label: t("alerts.turnOn"),
+					run: () => void window.Notification.requestPermission(),
+				},
+				duration: 20_000,
+			});
+		});
+		return () => {
+			current = false;
+		};
+	}, [phone, paired, outside, t]);
+
 	useNotificationEvents(
 		paired,
 		(notification: AhabNotification) => {
@@ -80,31 +114,42 @@ export function NotificationAlerts() {
 				outside &&
 				(settings.data?.kinds.find((kind) => kind.id === notification.kind)?.outside ?? true);
 			const open = () => openTarget(notification.target);
-			// In the desktop app, a toast in a window in the background is shown
-			// natively too (shared/ui/toast).
-			const place = placeOf(notification);
+			// The card in the app; in the desktop app, in a window in the
+			// background, the system's notification too (shared/ui/toast).
+			const text = outsideText(notification);
 			toast(notification.title, {
 				body: notification.body ?? undefined,
-				detail: place,
 				tone: notification.level,
 				native: goesOutside,
-				action: { label: t("alerts.open"), run: open },
-				duration: 6000,
+				nativeText: text,
+				duration: 8000,
+				render: (close) => (
+					<NotificationCard
+						banner
+						notification={notification}
+						onClose={close}
+						actions={
+							<button
+								type="button"
+								onClick={() => {
+									close();
+									open();
+								}}
+								className="border-border hover:bg-accent focus-visible:ring-ring rounded-md border px-2.5 py-1 text-xs font-medium outline-none focus-visible:ring-2"
+							>
+								{t("alerts.open")}
+							</button>
+						}
+					/>
+				),
 			});
-			// A browser that gets pushes is told by its service worker instead.
 			// Not in front (hidden, or another window has the focus): the
-			// system's notification too.
-			if (goesOutside && !focused && browserMayNotify() && !pushedHere()) {
-				const shown = new window.Notification(notification.title, {
-					body: [notification.body, place].filter(Boolean).join("\n") || undefined,
-					tag: notification.id,
-				});
-				shown.addEventListener("click", () => {
-					window.focus();
-					open();
-					shown.close();
-				});
-			}
+			// system's notification too. Also when this browser gets pushes,
+			// tagged as the push is, so a push that never comes (a push
+			// service out of reach) still leaves one, and one that does
+			// replaces it.
+			if (goesOutside && !focused && browserMayNotify())
+				void showInBrowser(notification, open).catch(() => undefined);
 		},
 		phone ? tellWorking : undefined,
 	);

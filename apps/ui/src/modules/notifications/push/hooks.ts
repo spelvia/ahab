@@ -18,11 +18,6 @@ function support() {
 	});
 }
 
-/** Whether this browser gets pushes, so an open tab does not notify twice. */
-export function pushedHere(): boolean {
-	return Boolean(pushEndpoint());
-}
-
 function remember(endpoint: string | undefined) {
 	if (pushEndpoint() !== endpoint) rememberPushEndpoint(endpoint);
 }

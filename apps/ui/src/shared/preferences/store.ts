@@ -56,6 +56,8 @@ interface Preferences {
 	pushEndpoint?: string;
 	/** Whether the phone app asked once to tell about agents. */
 	askedPhoneNotifications?: boolean;
+	/** Whether a browser was asked once to show notifications outside the page. */
+	askedBrowserNotifications?: boolean;
 	/** Each session's window: the tab in front, the one beside it, tabs closed. */
 	sessionViews?: Record<string, SessionView>;
 	/** Sessions opened in the Sessions view's tree, by ID. */
@@ -618,4 +620,12 @@ export function askedPhoneNotifications(): boolean {
 
 export function rememberAskedPhoneNotifications() {
 	write((current) => ({ ...current, askedPhoneNotifications: true }));
+}
+
+export function askedBrowserNotifications(): boolean {
+	return read().askedBrowserNotifications ?? false;
+}
+
+export function rememberAskedBrowserNotifications() {
+	write((current) => ({ ...current, askedBrowserNotifications: true }));
 }

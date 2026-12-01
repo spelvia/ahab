@@ -66,6 +66,11 @@ export function PushRows({
 							{push.error}
 						</p>
 					) : null}
+					{push.state === "on" && outcome === "failed" && test.data?.reason ? (
+						<p role="alert" className="text-destructive text-sm text-pretty">
+							{t("push.testReason", { reason: test.data.reason })}
+						</p>
+					) : null}
 				</div>
 				{push.supported === "supported" ? (
 					push.state === "on" && push.mine ? (

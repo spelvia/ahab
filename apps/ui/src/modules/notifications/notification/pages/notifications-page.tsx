@@ -6,6 +6,7 @@ import {
 } from "@/modules/notifications/notification/api";
 import {
 	changeNotificationSound,
+	showInBrowser,
 	useNotificationSound,
 } from "@/modules/notifications/notification/hooks";
 import { bySource } from "@/modules/notifications/notification/model";
@@ -15,6 +16,7 @@ import type { NotificationSettings } from "@/shared/api/generated/ahab.schemas";
 import { app } from "@/shared/desktop/bridge";
 import { useTranslation } from "@/shared/i18n";
 import { playTone, type Tone, TONES } from "@/shared/sound";
+import { Button } from "@/shared/ui/button";
 import { Switch } from "@/shared/ui/switch";
 
 const select =
@@ -144,6 +146,9 @@ export function NotificationsPage() {
 					</Row>
 					{phone ? <PhoneRows muted={!current.enabled || !current.outside} /> : null}
 					{inApp ? null : (
+						<BrowserRow muted={!current.enabled || !current.outside} browser={browser} />
+					)}
+					{inApp ? null : (
 						<PushRows
 							muted={!current.enabled || !current.outside}
 							permission={{
@@ -259,6 +264,72 @@ function SoundSection({ muted }: { muted: boolean }) {
 				</Row>
 			</ul>
 		</section>
+	);
+}
+
+/**
+ * This browser's own notifications: whether it may show them, and a test
+ * that shows one now, as an agent's would look. Local: an open Ahab tab
+ * shows them itself, with no push service involved.
+ */
+function BrowserRow({
+	muted,
+	browser,
+}: {
+	muted: boolean;
+	browser: ReturnType<typeof useBrowserPermission>;
+}) {
+	const { t } = useTranslation("notifications");
+	const [tested, setTested] = useState<"shown" | "failed" | undefined>();
+	const description = !browser.supported
+		? t("browser.unsupported")
+		: browser.permission === "denied"
+			? t("browser.blocked")
+			: browser.permission === "default"
+				? t("browser.off")
+				: tested === "shown"
+					? t("browser.testShown")
+					: tested === "failed"
+						? t("browser.testFailed")
+						: t("browser.on");
+	const test = () => {
+		setTested(undefined);
+		showInBrowser(
+			{
+				id: `ahab.test.${Date.now()}`,
+				// As an agent's: its logo, "Finished", the preview, where.
+				kind: "sessions.finished",
+				groupKey: "ahab.test.browser",
+				title: t("browser.testTitle"),
+				body: t("browser.testBody"),
+				headline: t("browser.testTitle"),
+				target: {
+					type: "route",
+					path: "/settings/notifications",
+					agent: "claude-code",
+					agentName: "Claude Code",
+					projectName: t("browser.testWhere"),
+				},
+			},
+			() => undefined,
+		).then(
+			() => setTested("shown"),
+			() => setTested("failed"),
+		);
+	};
+	return (
+		<Row title={t("browser.title")} description={description} muted={muted}>
+			{!browser.supported || browser.permission === "denied" ? null : browser.permission ===
+			  "default" ? (
+				<Button size="sm" variant="outline" onClick={() => void browser.ask()}>
+					{t("browser.allow")}
+				</Button>
+			) : (
+				<Button size="sm" variant="outline" onClick={test}>
+					{t("browser.test")}
+				</Button>
+			)}
+		</Row>
 	);
 }
 
