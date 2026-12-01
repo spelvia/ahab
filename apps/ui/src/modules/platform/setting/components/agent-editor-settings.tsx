@@ -6,18 +6,31 @@ import { type Appearance, changeAppearance, useAppearance } from "@/shared/appea
 import { useTranslation } from "@/shared/i18n";
 import { Switch } from "@/shared/ui/switch";
 
-type Toggle = keyof Pick<Appearance, "expandThinking" | "expandTools" | "showTokens" | "showCost">;
+type Toggle = keyof Pick<
+	Appearance,
+	| "expandThinking"
+	| "expandCommands"
+	| "expandCommandText"
+	| "expandCommandOutput"
+	| "expandFileChanges"
+	| "expandMcp"
+	| "expandSkills"
+	| "expandOtherTools"
+	| "showTokens"
+	| "showCost"
+>;
 
 /**
- * Settings → Agent editor: how chats with agents read and how you write to
- * them. The transcript and what Session usage shows are this device's
- * (phones and desktops differ); the composer's fields are the server's.
+ * The Sessions feature's settings: how chats with agents read and how you
+ * write to them. The transcript and what Session usage shows are this
+ * device's (phones and desktops differ); the composer's fields are the
+ * server's.
  */
-export function AgentEditorPage() {
+export function AgentEditorSettings() {
 	const { t } = useTranslation("platform");
 	const shown = useAppearance();
-	const row = (key: Toggle, label: string, description: string) => (
-		<li key={key} className="flex items-center gap-4 px-3 py-3.5">
+	const row = (key: Toggle, label: string, description: string, inner = false) => (
+		<li key={key} className={`flex items-center gap-4 py-3.5 pr-3 ${inner ? "pl-9" : "pl-3"}`}>
 			<div className="min-w-0 flex-1">
 				<p className="text-heading text-sm font-semibold">{label}</p>
 				<p className="text-muted-foreground text-sm text-pretty">{description}</p>
@@ -30,11 +43,7 @@ export function AgentEditorPage() {
 		</li>
 	);
 	return (
-		<section className="max-w-3xl space-y-10">
-			<header className="space-y-1">
-				<h1 className="text-2xl font-semibold">{t("agentEditor.title")}</h1>
-				<p className="text-muted-foreground text-sm text-pretty">{t("agentEditor.intro")}</p>
-			</header>
+		<div className="max-w-3xl space-y-10">
 			<Group
 				title={t("agentEditor.transcript.title")}
 				description={t("agentEditor.transcript.description")}
@@ -46,9 +55,41 @@ export function AgentEditorPage() {
 						t("agentEditor.transcript.thinkingDescription"),
 					)}
 					{row(
-						"expandTools",
-						t("agentEditor.transcript.tools"),
-						t("agentEditor.transcript.toolsDescription"),
+						"expandCommands",
+						t("agentEditor.transcript.commands"),
+						t("agentEditor.transcript.commandsDescription"),
+					)}
+					{row(
+						"expandCommandText",
+						t("agentEditor.transcript.commandText"),
+						t("agentEditor.transcript.commandTextDescription"),
+						true,
+					)}
+					{row(
+						"expandCommandOutput",
+						t("agentEditor.transcript.commandOutput"),
+						t("agentEditor.transcript.commandOutputDescription"),
+						true,
+					)}
+					{row(
+						"expandFileChanges",
+						t("agentEditor.transcript.fileChanges"),
+						t("agentEditor.transcript.fileChangesDescription"),
+					)}
+					{row(
+						"expandMcp",
+						t("agentEditor.transcript.mcp"),
+						t("agentEditor.transcript.mcpDescription"),
+					)}
+					{row(
+						"expandSkills",
+						t("agentEditor.transcript.skills"),
+						t("agentEditor.transcript.skillsDescription"),
+					)}
+					{row(
+						"expandOtherTools",
+						t("agentEditor.transcript.otherTools"),
+						t("agentEditor.transcript.otherToolsDescription"),
 					)}
 				</ul>
 			</Group>
@@ -68,7 +109,7 @@ export function AgentEditorPage() {
 			>
 				<SettingsFields section="editor" only={CHAT_FIELDS} />
 			</Group>
-		</section>
+		</div>
 	);
 }
 

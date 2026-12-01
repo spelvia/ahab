@@ -15,8 +15,19 @@ export interface Appearance {
 	language: string;
 	/** Agents' thinking shown open in conversations. */
 	expandThinking: boolean;
-	/** Commands and other tool calls shown open in conversations. */
-	expandTools: boolean;
+	/** Commands an agent ran shown open… */
+	expandCommands: boolean;
+	/** …and, inside one, its command text and its output. */
+	expandCommandText: boolean;
+	expandCommandOutput: boolean;
+	/** Changed files (edits, new files, notebook cells) shown open. */
+	expandFileChanges: boolean;
+	/** MCP tool calls shown open. */
+	expandMcp: boolean;
+	/** Skills an agent loaded shown open. */
+	expandSkills: boolean;
+	/** Every other tool call (reads, searches, web) shown open. */
+	expandOtherTools: boolean;
 	/** A chat's session cost (US dollars) shown in its Session usage. */
 	showCost: boolean;
 	/** The tokens a chat's session spent shown in its Session usage. */
@@ -42,7 +53,13 @@ const DEFAULTS: Appearance = {
 	motion: "system",
 	language: "en",
 	expandThinking: false,
-	expandTools: false,
+	expandCommands: false,
+	expandCommandText: true,
+	expandCommandOutput: true,
+	expandFileChanges: false,
+	expandMcp: false,
+	expandSkills: false,
+	expandOtherTools: false,
 	showCost: true,
 	showTokens: true,
 	colorTheme: "",
@@ -52,15 +69,32 @@ const DEFAULTS: Appearance = {
 
 const saved = storedAppearance();
 const percent = saved.textPercent;
+// Earlier versions opened every tool call or none, with one choice.
+const tools = saved.expandTools;
 let current: Appearance = {
 	...DEFAULTS,
-	...saved,
+	...(tools === undefined
+		? {}
+		: {
+				expandCommands: tools,
+				expandFileChanges: tools,
+				expandMcp: tools,
+				expandSkills: tools,
+				expandOtherTools: tools,
+			}),
+	...withoutOldTools(saved),
 	textPercent:
 		typeof percent === "number" && Number.isFinite(percent)
 			? clampTextPercent(percent)
 			: (presetPercent[saved.textSize ?? "default"] ?? TEXT_PERCENT.default),
 };
 const listeners = new Set<() => void>();
+
+/** What was stored, without the earlier single tool-call choice. */
+function withoutOldTools(stored: ReturnType<typeof storedAppearance>) {
+	const { expandTools: _old, ...rest } = stored;
+	return rest;
+}
 const systemLight =
 	typeof window !== "undefined" ? window.matchMedia?.("(prefers-color-scheme: light)") : undefined;
 
