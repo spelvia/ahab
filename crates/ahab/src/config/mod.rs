@@ -105,7 +105,8 @@ pub struct Settings {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateCheck {
     pub enabled: bool,
-    /// Prereleases count too (`channel = "pre"`).
+    /// Pre-releases (release candidates) count too: the default for now;
+    /// `channel = "stable"` counts releases only.
     pub prereleases: bool,
     /// GitHub's list of Ahab's releases.
     pub url: String,
@@ -119,7 +120,7 @@ impl Default for UpdateCheck {
     fn default() -> Self {
         Self {
             enabled: true,
-            prereleases: false,
+            prereleases: true,
             url: RELEASES_URL.to_owned(),
         }
     }
@@ -304,7 +305,7 @@ pub fn load(flags: &Flags, env: &Env<'_>) -> Result<Loaded, ConfigError> {
                     .update
                     .as_ref()
                     .and_then(|update| update.channel.as_deref())
-                    == Some("pre"),
+                    != Some("stable"),
                 url: file
                     .update
                     .as_ref()

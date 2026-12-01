@@ -17,7 +17,8 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::modules::notifications::notification::api::{
-    ActivityDto, CountDto, NotificationDto, NotificationListDto, SettingsChangeDto, SettingsDto,
+    ActivityDto, AhabReleaseDto, CountDto, NotificationDto, NotificationListDto, SettingsChangeDto,
+    SettingsDto,
 };
 use crate::modules::notifications::notification::service::NotificationEvent;
 use crate::server::error::{ApiError, Problem};
@@ -215,8 +216,35 @@ async fn events(
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct AhabReleaseQuery {
+    /// Ask for releases now instead of using the daily check's answer.
+    #[serde(default)]
+    refresh: bool,
+}
+
+/// This Ahab's version, and whether a newer release is out.
+#[utoipa::path(
+    get,
+    path = "/api/v1/updates/ahab",
+    tag = "notifications.notification",
+    params(AhabReleaseQuery),
+    responses(
+        (status = 200, description = "The version and the newest release", body = AhabReleaseDto),
+        (status = 500, description = "`internal`: releases could not be read", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn ahab_release(
+    State(state): State<AppState>,
+    QueryParams(query): QueryParams<AhabReleaseQuery>,
+) -> Result<Json<AhabReleaseDto>, ApiError> {
+    Ok(Json(state.notifications.ahab_release(query.refresh).await?))
+}
+
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(ahab_release))
         .routes(routes!(list_notifications, clear_notifications))
         .routes(routes!(read_notification))
         .routes(routes!(read_all_notifications))

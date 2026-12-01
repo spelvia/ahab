@@ -8,6 +8,7 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::modules::machines::{AgentService, MachineService, Presence};
+use crate::modules::notifications::notification::api::{AhabReleaseDto, NewerReleaseDto};
 use crate::modules::notifications::notification::model::ChatPlace;
 use crate::modules::notifications::notification::model::{
     self, NewNotification, Notification, Settings,
@@ -30,6 +31,10 @@ const OFFLINE_AFTER: Duration = Duration::from_mins(1);
 const CHECK_EVERY: Duration = Duration::from_hours(24);
 /// This server's version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The newest release after this one a check found (its version and page),
+/// and when it asked.
+type Checked = (Option<(semver::Version, String)>, time::OffsetDateTime);
 
 /// Where newer releases of Ahab are listed, and whether pre-releases count.
 #[derive(Debug, Clone)]
@@ -110,6 +115,12 @@ pub struct NotificationService {
     clock: Arc<dyn Clock>,
     live: broadcast::Sender<Arc<NotificationEvent>>,
     intercept: std::sync::OnceLock<std::sync::Weak<dyn Intercept>>,
+    /// Where releases are asked for, once the check is on.
+    release_check: std::sync::OnceLock<ReleaseCheck>,
+    /// The newest release seen last, and when it was asked for.
+    latest: std::sync::Mutex<Option<Checked>>,
+    /// Why the last check failed, until one succeeds.
+    check_failed: std::sync::Mutex<Option<String>>,
 }
 
 impl NotificationService {
@@ -119,6 +130,9 @@ impl NotificationService {
             clock,
             live: broadcast::channel(256).0,
             intercept: std::sync::OnceLock::new(),
+            release_check: std::sync::OnceLock::new(),
+            latest: std::sync::Mutex::new(None),
+            check_failed: std::sync::Mutex::new(None),
         }
     }
 
@@ -303,9 +317,39 @@ impl NotificationService {
     /// Asks where releases are listed for a newer Ahab, and tells about it
     /// once per version.
     pub async fn check_for_update(&self, check: &ReleaseCheck) -> Result<(), ServiceError> {
+        let newer = self.newest_release(check).await?;
         if !self.settings().await?.sends(model::UPDATE_AVAILABLE) {
             return Ok(());
         }
+        let Some((version, url)) = newer else {
+            return Ok(());
+        };
+        let new = model::update_available(&version, &url, VERSION);
+        let told = self.repo.latest_in_group(model::UPDATE_GROUP).await?;
+        if told.is_some_and(|told| told.title == new.title) {
+            return Ok(());
+        }
+        self.send(new).await?;
+        Ok(())
+    }
+
+    /// Asks for Ahab's releases: the newest one after this version, if any,
+    /// which is also kept for [`Self::ahab_release`].
+    async fn newest_release(
+        &self,
+        check: &ReleaseCheck,
+    ) -> Result<Option<(semver::Version, String)>, ServiceError> {
+        let result = self.ask_releases(check).await;
+        *std::sync::Mutex::lock(&self.check_failed)
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            result.as_ref().err().map(ToString::to_string);
+        result
+    }
+
+    async fn ask_releases(
+        &self,
+        check: &ReleaseCheck,
+    ) -> Result<Option<(semver::Version, String)>, ServiceError> {
         let releases: serde_json::Value = reqwest::Client::new()
             .get(&check.url)
             .header("User-Agent", format!("Ahab/{VERSION}"))
@@ -319,21 +363,43 @@ impl NotificationService {
             .map_err(|error| ServiceError::Internal(format!("unreadable releases: {error}")))?;
         let current = semver::Version::parse(VERSION)
             .map_err(|error| ServiceError::Internal(format!("this version: {error}")))?;
-        let Some((version, url)) = model::newer_release(&releases, &current, check.prereleases)
-        else {
-            return Ok(());
-        };
-        let new = model::update_available(&version, &url, VERSION);
-        let told = self.repo.latest_in_group(model::UPDATE_GROUP).await?;
-        if told.is_some_and(|told| told.title == new.title) {
-            return Ok(());
+        let newer = model::newer_release(&releases, &current, check.prereleases);
+        *std::sync::Mutex::lock(&self.latest).unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some((newer.clone(), self.clock.now()));
+        Ok(newer)
+    }
+
+    /// This Ahab's version, and the newest release after it when the last
+    /// check found one. `refresh` asks GitHub again now (when the check is
+    /// on); otherwise the daily check's answer is used.
+    pub async fn ahab_release(&self, refresh: bool) -> Result<AhabReleaseDto, ServiceError> {
+        if refresh && let Some(check) = self.release_check.get() {
+            // A failure is told in the answer, as `checkFailed`.
+            let _ = self.newest_release(check).await;
         }
-        self.send(new).await?;
-        Ok(())
+        let kept = std::sync::Mutex::lock(&self.latest)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        Ok(AhabReleaseDto {
+            version: VERSION.to_owned(),
+            checking: self.release_check.get().is_some(),
+            newer: kept
+                .as_ref()
+                .and_then(|(newer, _)| newer.as_ref())
+                .map(|(version, url)| NewerReleaseDto {
+                    version: version.to_string(),
+                    url: url.clone(),
+                }),
+            checked_at: kept.map(|(_, at)| at),
+            check_failed: std::sync::Mutex::lock(&self.check_failed)
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone(),
+        })
     }
 
     /// Checks for a newer Ahab on start and then daily.
     pub fn spawn_update_check(self: &Arc<Self>, check: ReleaseCheck) {
+        let _ = self.release_check.set(check.clone());
         let service = Arc::clone(self);
         tokio::spawn(async move {
             let mut every = tokio::time::interval(CHECK_EVERY);

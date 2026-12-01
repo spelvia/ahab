@@ -6,6 +6,7 @@ target
 apps/ui/dist
 ui/.tanstack
 docs
+!docs/releases
 e2e
 apps/native/dist
 apps/native/target

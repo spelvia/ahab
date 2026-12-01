@@ -219,3 +219,49 @@ async fn no_newer_release_or_no_answer_tells_nothing() {
         .is_empty()
     );
 }
+
+#[tokio::test]
+async fn the_version_and_the_newer_release_are_told_even_with_its_notification_off() {
+    let server = TestServer::start().await;
+    let (_, before) = server.get("/updates/ahab").await;
+    assert_eq!(before["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(before["checking"], false);
+    assert!(before["newer"].is_null());
+    assert!(before["checkedAt"].is_null());
+
+    // Update notifications off: the check still learns of the release.
+    let (status, _) = server
+        .put(
+            "/notification-settings",
+            json!({ "enabled": true, "keepDays": 30, "kinds": { "ahab.update-available": false } }),
+        )
+        .await;
+    assert!(status.is_success());
+    let url = releases(json!([
+        { "tag_name": "v9.1.0", "html_url": "https://example/releases/v9.1.0" },
+    ]))
+    .await;
+    let check = ReleaseCheck {
+        prereleases: false,
+        url,
+    };
+    server
+        .state
+        .notifications
+        .check_for_update(&check)
+        .await
+        .unwrap();
+    let (_, after) = server.get("/updates/ahab").await;
+    assert_eq!(
+        after["newer"],
+        json!({ "version": "9.1.0", "url": "https://example/releases/v9.1.0" })
+    );
+    assert!(after["checkedAt"].is_string());
+    assert!(
+        of_kind(
+            &server.get("/notifications").await.1,
+            "ahab.update-available"
+        )
+        .is_empty()
+    );
+}
