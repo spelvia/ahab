@@ -66,6 +66,8 @@ and the documentation disagree, say so instead of quietly picking one.
 - `scripts/install.sh`: installs a release archive (`make release` builds one
   for this computer).
 - `apps/docs/`: the documentation site (Starlight). See [Documentation](#documentation).
+- `docs/releases/`: the release notes, one file per version; write them as
+  `docs/releases/AGENTS.md` says.
 - `docker/`: the image and the development services.
 
 Stubb comes from crates.io, pinned to an exact version in `crates/ahab/Cargo.toml`.

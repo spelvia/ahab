@@ -4,7 +4,8 @@
    `apps/native/Cargo.toml` and `apps/ui/package.json`, updates the lockfiles
    and `crates/ahab/openapi.json` (`make openapi`), and adds
    `docs/releases/<version>.md`: what changed for people using Ahab, and how
-   to adapt. Use versions such as `0.1.0-rc.1` and `0.1.0`.
+   to adapt, in the shape `docs/releases/AGENTS.md` sets. Use versions such
+   as `0.1.0-rc.1` and `0.1.0`.
 2. Merge it and wait for the push build on main to pass. Tag that commit:
 
    ```sh

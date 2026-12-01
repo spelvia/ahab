@@ -97,10 +97,11 @@ Open it in your browser to pair it. To reach Ahab from another computer, see
 | `ahab logs`                  | Ahab's logs                                                        |
 | `ahab down`                  | Stops Ahab; it no longer starts at login                           |
 | `ahab up`                    | Starts it again, and restarts it on a new version after you update |
+| `ahab update`                | Installs the newest release and restarts Ahab on it                |
 | `ahab machines add you@host` | Runs agents on another computer too: installs Ahab there over SSH  |
 | `ahab --help`                | Every command                                                      |
 
-To update, run the install script again, then `ahab up`.
+To update, run `ahab update`, or choose the new version at the bottom right of the web app. Running the install script again, then `ahab up`, works too.
 
 ## Explore Ahab
 

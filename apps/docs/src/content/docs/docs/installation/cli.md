@@ -89,6 +89,51 @@ ahab status          # what runs here, whether it answers, this machine's state
 ahab logs            # its last 100 lines; -f keeps following, -n sets how many
 ```
 
+### Update it
+
+```sh
+ahab update --check  # whether a newer release is out
+ahab update          # install it and restart Ahab here (--yes skips the question)
+```
+
+`ahab update` downloads the newest release for this computer, checks it
+against its SHA-256 and that it starts, keeps the running binary in
+`<data folder>/updates/`, puts the new one in its place and restarts the
+service `ahab up` set up. If the new version does not answer within 90
+seconds, the old one goes back and is started again. Without a service
+(`ahab up --foreground`), it only replaces the binary: restart Ahab yourself.
+Release candidates count too, for now; `channel = "stable"` under `[update]`
+in `config.toml` counts releases only, and `url` there sets where releases are
+listed.
+
+Every computer running Ahab is a machine in **Settings → Machines**, the
+server's too: a server that runs its own daemon shows as **Server and
+machine**, and one without a daemon as **Server only** (its Overview,
+Resources and Settings, without the agent tabs). Each machine's page shows the
+Ahab it runs and the newest release on its channel, with an **Update** button;
+click that release's version to read its notes. **Stable** / **Pre-release** on
+the same page chooses the machine's channel: **Pre-release** (release candidates too, the
+default for now) or **Stable** (releases only). The Machines list
+marks every machine behind the newest release on its channel. A machine
+downloads its update through the server (which checks the archive's SHA-256
+once and keeps it), so it needs no way out but to its server; it goes back to
+its old version when the new one does not come back. The status bar's right
+end (on a phone, the status sheet) shows the server's version, marked when a
+newer one is out, and opens the server's machine page. **Settings → About**
+shows the versions and every release's notes.
+
+```sh
+ahab machines update           # every computer, its version and what it could be updated to
+ahab machines update atlas     # update one machine (--yes skips the question)
+ahab machines update --all     # update everything: the server first, then its machines (each on its channel)
+```
+
+Updating from the web app needs Ahab to run as a systemd user service on
+that computer; elsewhere (macOS for now, or `ahab up --foreground`) its page
+says to run `ahab update` there. A machine running an Ahab from before
+machines updated themselves says to run the install script on it, or
+`ahab machines add <its SSH address>`, once.
+
 `ahab up` runs Ahab as a login service of your user, never as root: a
 systemd user unit (`~/.config/systemd/user/ahab.service`) on Linux, a
 LaunchAgent (`~/Library/LaunchAgents/dev.ahab.ahab.plist`, logging to
@@ -209,6 +254,22 @@ the conversation up to that turn (your messages and the agent's, not its tool
 calls; the oldest are left out past 250 KiB). Choose any agent and model,
 including another provider's, and the history goes to it as context with
 your first message. Remove the chip to start without it.
+
+To bring in conversations you had with an agent outside Ahab, choose
+**Import sessions…** from the Sessions **+** (or the `+` in a tab bar, or the
+command palette). The Sessions panel then lists each ready agent's sessions
+in the project's folder on its machine: Claude Code, Codex and Pi. Added
+agents can't be imported from yet. Sort them by when they were last updated
+(the default, newest first), when they were created, or by title, a page at a
+time. Tick sessions one by one, every session of one agent, or **Select all**
+for every agent's, including pages you haven't opened. Sessions already in
+Ahab (imported before, or started here) are hidden; turn off **Hide sessions
+already in Ahab** to see them, marked **In Ahab**. Each imported session
+arrives ended, with its history and its original dates; writing to it
+continues the agent's own session. The list is read once and kept for a few
+minutes; the refresh button reads it again. A session another program still
+has open is marked, since continuing it in both places makes them diverge.
+The back arrow returns to your sessions.
 
 Each session's **⋯** menu (or a right-click on it in the Sessions view)
 renames it, pins it to the top, moves it into a folder, archives it, or deletes it after confirmation.
