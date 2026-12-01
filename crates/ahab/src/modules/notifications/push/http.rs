@@ -120,8 +120,10 @@ pub async fn test_subscription(
     State(state): State<AppState>,
     PathParams(id): PathParams<Uuid>,
 ) -> Result<Json<TestDto>, ApiError> {
+    let (outcome, reason) = state.push.test(id).await?;
     Ok(Json(TestDto {
-        outcome: state.push.test(id).await?.into(),
+        outcome: outcome.into(),
+        reason,
     }))
 }
 

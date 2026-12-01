@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::modules::notifications::notification::model::Notification;
+use crate::modules::notifications::notification::model::{self, Notification};
 use crate::shared::error::FieldError;
 
 /// A browser that asked for pushes, through its push service.
@@ -276,41 +276,57 @@ const MOST_TEXT: usize = 1000;
 pub fn target_path(target: &Value) -> Option<String> {
     let text = |key: &str| target.get(key).and_then(Value::as_str);
     match text("type")? {
+        // The session opens at the chat it is about, as in the app.
         "session" => Some(format!(
-            "/p/{}/s/{}",
+            "/p/{}/s/{}{}",
             text("projectId")?,
-            text("sessionId")?
+            text("sessionId")?,
+            text("chatId").map_or_else(String::new, |chat| format!("?chat={chat}"))
         )),
         "machine" => Some(format!("/settings/machines/{}", text("machineId")?)),
+        "route" => text("path")
+            .filter(|path| path.starts_with('/') && !path.starts_with("//"))
+            .map(str::to_owned),
         _ => None,
     }
 }
 
-/// The body, and on a line of its own where a chat's notification happened.
-fn with_place(notification: &Notification) -> Option<String> {
+/// The body of a system's notification, as the app's card says it: what
+/// happened ("Finished · Opus 5.5"), the preview, and where (`ahab ·
+/// rhea`), each on a line of its own.
+pub fn outside_body(notification: &Notification) -> Option<String> {
     let name = |field: &str| {
         notification
             .target
             .get(field)
             .and_then(Value::as_str)
+            .filter(|name| !name.is_empty())
             .map(str::to_owned)
     };
-    let place = crate::modules::notifications::notification::model::ChatPlace {
-        project: name("projectName"),
-        session: name("sessionTitle"),
+    let headline = model::status_line(&notification.kind, &notification.target);
+    // An agent's title is its session's already; an older one's place
+    // names the session, unless it is the body.
+    let place = if headline.is_some() {
+        [name("projectName"), name("machineName")]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ")
+    } else {
+        model::ChatPlace {
+            project: name("projectName"),
+            session: name("sessionTitle")
+                .filter(|title| notification.body.as_deref() != Some(title.as_str())),
+        }
+        .line()
+        .unwrap_or_default()
     };
-    // The session's title often is the body already (an agent finished).
-    let place = crate::modules::notifications::notification::model::ChatPlace {
-        session: place
-            .session
-            .filter(|title| notification.body.as_deref() != Some(title.as_str())),
-        ..place
-    };
-    match (notification.body.clone(), place.line()) {
-        (Some(body), Some(line)) => Some(format!("{body}\n{line}")),
-        (body, None) => body,
-        (None, line) => line,
-    }
+    let lines: Vec<String> = [headline, notification.body.clone(), Some(place)]
+        .into_iter()
+        .flatten()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 /// What the service worker gets for `notification` (`public/push-worker.js`).
@@ -323,8 +339,8 @@ pub fn payload(notification: &Notification) -> Vec<u8> {
         "id": notification.id,
         "kind": notification.kind,
         "title": short(&notification.title),
-        // Under the body: where it happened (`ahab · stubb · Fix the test`).
-        "body": with_place(notification).as_deref().map(short),
+        // What happened, the preview, and where.
+        "body": outside_body(notification).as_deref().map(short),
         "tag": notification.group_key.clone().unwrap_or_else(|| notification.id.to_string()),
         "path": target_path(&notification.target),
         "url": url,
@@ -354,6 +370,46 @@ pub enum Delivery {
     /// 404 or 410: the browser unsubscribed; the subscription is removed.
     Gone,
     Failed,
+}
+
+/// The host of a push service's endpoint, for saying which one failed.
+pub fn host_of(endpoint: &str) -> String {
+    endpoint
+        .split_once("://")
+        .map_or(endpoint, |(_, rest)| rest)
+        .split(['/', '?'])
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Why a push service at `host` could not be asked, in words: a name that
+/// does not resolve (often a DNS blocklist), a refused or timed-out
+/// connection, else the error's own chain.
+pub fn unreachable(host: &str, error: &(dyn std::error::Error + 'static)) -> String {
+    let mut chain = Vec::new();
+    let mut current = Some(error);
+    while let Some(error) = current {
+        chain.push(error.to_string());
+        current = error.source();
+    }
+    let all = chain.join(": ").to_lowercase();
+    if all.contains("dns error")
+        || all.contains("failed to lookup")
+        || all.contains("name or service not known")
+        || all.contains("no address")
+    {
+        return format!(
+            "{host} could not be found: this server's DNS does not know it (a blocklist may hide it)"
+        );
+    }
+    if all.contains("timed out") || all.contains("timeout") {
+        return format!("{host} did not answer in time");
+    }
+    if all.contains("connection refused") {
+        return format!("{host} refused the connection");
+    }
+    format!("cannot reach {host}: {}", chain.join(": "))
 }
 
 pub fn delivery(status: u16) -> Delivery {
@@ -392,15 +448,59 @@ mod tests {
                              "sessionTitle": "Fix the test" });
         // The session's title is not said twice.
         let finished = chat_notification(Some("Fix the test"), target.clone());
-        assert_eq!(with_place(&finished).as_deref(), Some("Fix the test\nahab"));
+        assert_eq!(
+            outside_body(&finished).as_deref(),
+            Some("Fix the test\nahab")
+        );
         let asked = chat_notification(Some("May I run make?"), target);
         assert_eq!(
-            with_place(&asked).as_deref(),
+            outside_body(&asked).as_deref(),
             Some("May I run make?\nahab · Fix the test")
         );
         // Older ones, without names, are as they were.
         let older = chat_notification(Some("Done"), json!({ "type": "session" }));
-        assert_eq!(with_place(&older).as_deref(), Some("Done"));
+        assert_eq!(outside_body(&older).as_deref(), Some("Done"));
+        // A newer one: what happened, the preview, then where.
+        let newer = chat_notification(
+            Some("All 23 tests pass."),
+            json!({ "type": "session", "projectName": "ahab", "sessionTitle": "Fix the test",
+                    "agentName": "Codex", "machineName": "rhea" }),
+        );
+        assert_eq!(
+            outside_body(&newer).as_deref(),
+            Some("Finished\nAll 23 tests pass.\nahab · rhea")
+        );
+    }
+
+    #[test]
+    fn a_failure_names_its_push_service() {
+        assert_eq!(
+            host_of("https://fcm.googleapis.com/fcm/send/abc"),
+            "fcm.googleapis.com"
+        );
+        let dns = std::io::Error::other("dns error: failed to lookup address information");
+        assert!(
+            unreachable("jmt17.google.com", &dns)
+                .starts_with("jmt17.google.com could not be found")
+        );
+        let other = std::io::Error::other("tls handshake eof");
+        assert_eq!(
+            unreachable("x.example", &other),
+            "cannot reach x.example: tls handshake eof"
+        );
+    }
+
+    #[test]
+    fn a_push_opens_the_chat_it_is_about() {
+        let target =
+            json!({ "type": "session", "projectId": "p", "sessionId": "s", "chatId": "c" });
+        assert_eq!(target_path(&target).as_deref(), Some("/p/p/s/s?chat=c"));
+        let route = json!({ "type": "route", "path": "/settings/plugins" });
+        assert_eq!(target_path(&route).as_deref(), Some("/settings/plugins"));
+        assert_eq!(
+            target_path(&json!({ "type": "route", "path": "//evil" })),
+            None
+        );
     }
 
     /// What a browser does with the message: the reverse of `encrypt`.

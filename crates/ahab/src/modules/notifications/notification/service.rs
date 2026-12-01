@@ -9,10 +9,10 @@ use uuid::Uuid;
 
 use crate::modules::machines::{AgentService, MachineService, Presence};
 use crate::modules::notifications::notification::api::{AhabReleaseDto, NewerReleaseDto};
-use crate::modules::notifications::notification::model::ChatPlace;
 use crate::modules::notifications::notification::model::{
     self, NewNotification, Notification, Settings,
 };
+use crate::modules::notifications::notification::model::{ChatFacts, ChatPlace};
 use crate::modules::notifications::notification::store::NotificationRepository;
 use crate::modules::projects::ProjectService;
 use crate::modules::sessions::{
@@ -59,9 +59,44 @@ pub struct ChatSources {
     pub projects: Arc<ProjectService>,
     pub sessions: Arc<SessionService>,
     pub agents: Arc<AgentService>,
+    pub machines: Arc<MachineService>,
 }
 
 impl ChatSources {
+    /// What `chat`'s notification is told with; anything that cannot be
+    /// read is left out.
+    async fn facts(&self, chat: &crate::modules::sessions::Chat, reply: bool) -> ChatFacts {
+        let (place, agent, machine, model, last) = tokio::join!(
+            self.place(chat),
+            self.agent_name(chat),
+            self.machines.get(chat.machine_id),
+            async {
+                match &chat.model {
+                    Some(model) => {
+                        self.chats
+                            .model_label(chat.machine_id, &chat.agent, model)
+                            .await
+                    }
+                    None => None,
+                }
+            },
+            async {
+                if reply {
+                    self.chats.last_reply(chat.id).await.ok().flatten()
+                } else {
+                    None
+                }
+            },
+        );
+        ChatFacts {
+            place,
+            agent,
+            machine: machine.ok().map(|machine| machine.name.to_string()),
+            model,
+            reply: last,
+        }
+    }
+
     /// The names of where `chat` is; a name that cannot be read is left out.
     async fn place(&self, chat: &crate::modules::sessions::Chat) -> ChatPlace {
         let (project, session) = tokio::join!(
@@ -525,14 +560,11 @@ impl NotificationService {
                 return Ok(());
             }
         }
-        let (place, agent) = tokio::join!(sources.place(&chat), sources.agent_name(&chat));
-        self.send(model::from_transition(
-            &chat,
-            transition,
-            &place,
-            agent.as_deref(),
-        ))
-        .await?;
+        let facts = sources
+            .facts(&chat, *transition == Transition::Finished)
+            .await;
+        self.send(model::from_transition(&chat, transition, &facts))
+            .await?;
         Ok(())
     }
 }

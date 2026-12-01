@@ -772,6 +772,19 @@ impl ChatService {
         Ok(self.repo.events(id, after, limit).await?)
     }
 
+    /// What the agent last said in `id`: the text of its newest message,
+    /// looked for among the latest events only (a turn that ended in tool
+    /// calls has none). For a notification's preview.
+    pub async fn last_reply(&self, id: Uuid) -> Result<Option<String>, ServiceError> {
+        const LOOK_BACK: u64 = 200;
+        let events = self.repo.events_before(id, i64::MAX, LOOK_BACK).await?;
+        Ok(events
+            .iter()
+            .filter_map(|stored| model::message_of(&stored.event))
+            .find(|(role, _)| *role == model::MessageRole::Agent)
+            .map(|(_, text)| text))
+    }
+
     /// A recent page, ending between turns when possible. A bounded
     /// request can split a long turn so opening it never scans its history.
     pub async fn history(
@@ -944,6 +957,17 @@ impl ChatService {
         )
         .await?;
         Ok((model::parse_catalog(&value), fetched_at, false))
+    }
+
+    /// The name `model` goes by ("Opus 5.5" for `opus`), from the models
+    /// Ahab keeps for `agent` on `machine`; never asks the agent.
+    pub async fn model_label(&self, machine: Uuid, agent: &str, model: &str) -> Option<String> {
+        let (value, _) = self.model_cache.get(machine, agent).await.ok()??;
+        model::parse_catalog(&value)
+            .into_iter()
+            .find(|known| known.id == model)
+            .map(|known| known.label)
+            .filter(|label| !label.trim().is_empty())
     }
 
     /// Reads `agent`'s models on `machine` again in the background, once at

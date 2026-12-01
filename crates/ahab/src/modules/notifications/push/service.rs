@@ -129,7 +129,7 @@ impl PushService {
 
     /// Pushes a test message to one subscription; whether it arrived at
     /// its push service.
-    pub async fn test(&self, id: Uuid) -> Result<Delivery, ServiceError> {
+    pub async fn test(&self, id: Uuid) -> Result<(Delivery, Option<String>), ServiceError> {
         let subscription = self.repo.get(id).await?.ok_or_else(not_found)?;
         Ok(self
             .push(&subscription, &model::test_payload(), "high")
@@ -155,19 +155,26 @@ impl PushService {
                 self.repo.remove(subscription.id).await?;
                 continue;
             }
-            self.push(&subscription, &payload, urgency).await;
+            let _ = self.push(&subscription, &payload, urgency).await;
         }
         Ok(())
     }
 
-    async fn push(&self, subscription: &Subscription, payload: &[u8], urgency: &str) -> Delivery {
-        let delivery = match self.try_push(subscription, payload, urgency).await {
-            Ok(status) => model::delivery(status),
-            Err(error) => {
-                tracing::info!(subscription = %subscription.id, %error, "cannot push");
-                Delivery::Failed
-            }
+    /// Pushes `payload` to one subscription: what came of it, and why
+    /// when it failed.
+    async fn push(
+        &self,
+        subscription: &Subscription,
+        payload: &[u8],
+        urgency: &str,
+    ) -> (Delivery, Option<String>) {
+        let (delivery, reason) = match self.try_push(subscription, payload, urgency).await {
+            Ok((status, refusal)) => (model::delivery(status), refusal),
+            Err(reason) => (Delivery::Failed, Some(reason)),
         };
+        if let (Delivery::Failed, Some(reason)) = (&delivery, &reason) {
+            tracing::warn!(subscription = %subscription.id, %reason, "cannot push");
+        }
         let kept = match delivery {
             Delivery::Sent => self.repo.used(subscription.id, self.clock.now()).await,
             Delivery::Gone => {
@@ -179,21 +186,25 @@ impl PushService {
         if let Err(error) = kept {
             tracing::warn!(subscription = %subscription.id, %error, "cannot keep a push's outcome");
         }
-        delivery
+        (delivery, reason)
     }
 
+    /// The push service's status, and its reason when it refused; or why
+    /// it could not be asked.
     async fn try_push(
         &self,
         subscription: &Subscription,
         payload: &[u8],
         urgency: &str,
-    ) -> Result<u16, ServiceError> {
-        let body =
-            model::encrypt(&subscription.p256dh, &subscription.auth, payload).map_err(internal)?;
+    ) -> Result<(u16, Option<String>), String> {
+        let host = model::host_of(&subscription.endpoint);
+        let body = model::encrypt(&subscription.p256dh, &subscription.auth, payload)
+            .map_err(|error| error.to_string())?;
         let authorization = self
-            .key()?
+            .key()
+            .map_err(|error| error.to_string())?
             .authorization(&subscription.endpoint, self.clock.now())
-            .map_err(internal)?;
+            .map_err(|error| error.to_string())?;
         let answer = self
             .http
             .post(&subscription.endpoint)
@@ -206,13 +217,21 @@ impl PushService {
             .body(body)
             .send()
             .await
-            .map_err(internal)?;
+            .map_err(|error| model::unreachable(&host, &error))?;
         let status = answer.status().as_u16();
-        if !answer.status().is_success() {
-            let reason = answer.text().await.unwrap_or_default();
-            tracing::info!(subscription = %subscription.id, status, reason = %reason.chars().take(200).collect::<String>(), "the push service refused a push");
+        if answer.status().is_success() {
+            return Ok((status, None));
         }
-        Ok(status)
+        let said = answer.text().await.unwrap_or_default();
+        let said: String = said.trim().chars().take(200).collect();
+        Ok((
+            status,
+            Some(if said.is_empty() {
+                format!("{host} refused it ({status})")
+            } else {
+                format!("{host} refused it ({status}): {said}")
+            }),
+        ))
     }
 
     /// Pushes every new notification, for as long as the server runs.

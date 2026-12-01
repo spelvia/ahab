@@ -97,8 +97,11 @@ async fn an_agent_that_asks_then_stops_is_told_once_for_its_chat() {
     let asked = &inbox["items"][0];
     assert_eq!(asked["kind"], "sessions.needs-you");
     assert_eq!(asked["level"], "warning");
-    assert_eq!(asked["title"], "Claude Code needs you");
+    // Titled by its session; the agent is in the headline and the target.
+    assert_eq!(asked["title"], "Fix the flaky test");
+    assert_eq!(asked["headline"], "Claude Code needs you");
     assert_eq!(asked["body"], "Write a.rs?");
+    assert_eq!(asked["target"]["agent"], "claude-code");
     assert_eq!(asked["target"]["type"], "session");
     assert_eq!(asked["target"]["chatId"], id.as_str());
 
@@ -145,15 +148,25 @@ async fn an_agent_is_finished_only_once_it_stays_idle() {
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(agent.server.get("/notifications").await.1["unread"], 0);
 
+    agent.daemon.send(
+        4,
+        id,
+        Some(4),
+        json!({ "type": "itemEnd", "turnId": "t2",
+                "item": { "type": "agentMessage", "id": "m1", "text": "All **23** tests pass now." } }),
+    );
     agent
         .daemon
-        .send(4, id, Some(4), json!({ "type": "turnEnd", "turnId": "t2" }));
+        .send(5, id, Some(5), json!({ "type": "turnEnd", "turnId": "t2" }));
     let inbox = agent
         .inbox_until("it finished", |inbox| inbox["unread"] == 1)
         .await;
     assert_eq!(kinds(&inbox), ["sessions.finished"]);
-    assert_eq!(inbox["items"][0]["title"], "Claude Code finished");
-    assert_eq!(inbox["items"][0]["body"], "Fix the flaky test");
+    let finished = &inbox["items"][0];
+    assert_eq!(finished["title"], "Fix the flaky test");
+    assert_eq!(finished["headline"], "Claude Code finished");
+    // A preview of what the agent said last, without Markdown.
+    assert_eq!(finished["body"], "All 23 tests pass now.");
 }
 
 #[tokio::test]

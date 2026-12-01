@@ -203,6 +203,11 @@ pub fn outgoing(notification: &Notification, public_url: Option<&str>) -> Value 
         "level": notification.level.as_str(),
         "title": notification.title,
         "body": notification.body,
+        // An agent's: "Claude Code finished", for a destination that shows text.
+        "headline": crate::modules::notifications::notification::model::headline(
+            &notification.kind,
+            &notification.target,
+        ),
         "projectId": notification.project_id,
         "target": notification.target,
         "groupKey": notification.group_key,

@@ -44,10 +44,19 @@ pub struct NotificationDto {
     /// `ahab`, or a plugin's ID.
     pub source: String,
     pub level: LevelDto,
-    #[schema(example = "Claude Code finished")]
+    /// For an agent's: its session's title.
+    #[schema(example = "Fix the flaky test")]
     pub title: String,
+    /// For an agent's: a preview (its last message, its question, why it
+    /// stopped).
     #[serde(default)]
     pub body: Option<String>,
+    /// For an agent's, what happened, for where only text is shown (a
+    /// system's notification): "Claude Code finished". The app's own card
+    /// says it with the agent's icon instead.
+    #[serde(default)]
+    #[schema(example = "Claude Code finished")]
+    pub headline: Option<String>,
     #[serde(default)]
     pub project_id: Option<Uuid>,
     /// What opening it shows: `{"type": "session", "projectId",
@@ -66,11 +75,13 @@ pub struct NotificationDto {
 
 impl From<Notification> for NotificationDto {
     fn from(notification: Notification) -> Self {
+        let headline = model::headline(&notification.kind, &notification.target);
         Self {
             id: notification.id,
             kind: notification.kind,
             source: notification.source,
             level: notification.level.into(),
+            headline,
             title: notification.title,
             body: notification.body,
             project_id: notification.project_id,

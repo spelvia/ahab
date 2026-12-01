@@ -538,6 +538,7 @@ pub async fn listen(
             projects: Arc::clone(&state.projects),
             sessions: Arc::clone(&state.sessions),
             agents: Arc::clone(&state.agents),
+            machines: Arc::clone(&state.machines),
         });
     state.push.spawn();
     state.plugin_notifications.spawn();

@@ -292,8 +292,6 @@ pub fn newer_release(
         .max_by(|a, b| a.0.cmp(&b.0))
 }
 
-/// What a chat's transition tells: one notification, grouped by the chat,
-/// so its newest state stands for it in the inbox.
 /// Where a chat is, by the names people read: its project and session (each absent when it could not be read).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChatPlace {
@@ -313,60 +311,67 @@ impl ChatPlace {
     }
 }
 
-/// What a waiting request says, by its kind: "Claude Code asks: Which
-/// library?", "Claude Code has a plan for you to approve", else "… needs
-/// you"; and a line for under it, when the request has one.
-fn asks(agent: &str, request: &Value) -> (String, Option<String>) {
+/// What a chat's notification is told with, besides the chat: where it is,
+/// the names its agent and machine go by, and what the agent last said.
+/// Each is absent when it could not be read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChatFacts {
+    pub place: ChatPlace,
+    /// The name an ACP or custom agent was added under.
+    pub agent: Option<String>,
+    pub machine: Option<String>,
+    /// The name the chat's model goes by ("Opus 5.5" for `opus`).
+    pub model: Option<String>,
+    /// The agent's newest message, for a finished chat's preview.
+    pub reply: Option<String>,
+}
+
+/// The longest preview a notification carries.
+const PREVIEW: usize = 280;
+
+/// What a waiting request is (`question`, `planApproval`, `form`, or any
+/// other), and a preview of it: the question, the plan's first line, the
+/// form's message, else its title.
+fn asks(request: &Value) -> (String, Option<String>) {
     let kind = &request["kind"];
     let text = |value: &Value| {
         value
             .as_str()
             .map(str::trim)
             .filter(|text| !text.is_empty())
-            .map(|text| short(text, 120))
+            .map(|text| short(text, PREVIEW))
     };
-    match kind["type"].as_str() {
+    let preview = match kind["type"].as_str() {
         Some("question") => {
             let questions = kind["questions"]
                 .as_array()
                 .map(Vec::as_slice)
                 .unwrap_or_default();
-            if let Some(first) = questions
+            questions
                 .first()
                 .and_then(|question| text(&question["question"]))
-            {
-                let more = questions.len() - 1;
-                let body = (more > 0).then(|| {
-                    if more == 1 {
-                        "And 1 more question.".to_owned()
-                    } else {
-                        format!("And {more} more questions.")
-                    }
-                });
-                return (format!("{agent} asks: {first}"), body);
-            }
-            (format!("{agent} asks you something"), None)
+                .map(|first| match questions.len() - 1 {
+                    0 => first,
+                    1 => format!("{first} (and 1 more question)"),
+                    more => format!("{first} (and {more} more questions)"),
+                })
         }
-        Some("planApproval") => {
-            let first = kind["plan"].as_str().and_then(|plan| {
-                plan.lines()
-                    .map(|line| line.trim().trim_start_matches('#').trim())
-                    .find(|line| !line.is_empty())
-                    .map(|line| short(line, 120))
-            });
-            (format!("{agent} has a plan for you to approve"), first)
-        }
-        Some("form") => match text(&kind["message"]) {
-            Some(message) => (format!("{agent} asks: {message}"), None),
-            None => (format!("{agent} asks you to fill in a form"), None),
-        },
-        _ => (
-            format!("{agent} needs you"),
-            text(&request["title"])
-                .or_else(|| text(&request["message"]))
-                .or_else(|| text(&kind["description"])),
-        ),
-    }
+        Some("planApproval") => kind["plan"].as_str().and_then(|plan| {
+            plan.lines()
+                .map(|line| line.trim().trim_start_matches('#').trim())
+                .find(|line| !line.is_empty())
+                .map(|line| short(line, PREVIEW))
+        }),
+        Some("form") => text(&kind["message"]),
+        _ => text(&request["title"])
+            .or_else(|| text(&request["message"]))
+            .or_else(|| text(&kind["description"])),
+    };
+    let what = kind["type"]
+        .as_str()
+        .filter(|what| matches!(*what, "question" | "planApproval" | "form"))
+        .unwrap_or("permission");
+    (what.to_owned(), preview)
 }
 
 /// `text`, cut to `limit` characters with an ellipsis.
@@ -378,37 +383,116 @@ fn short(text: &str, limit: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// `agent`: the name the chat's agent was added under, when known.
-pub fn from_transition(
-    chat: &Chat,
-    transition: &Transition,
-    place: &ChatPlace,
-    agent: Option<&str>,
-) -> NewNotification {
-    let agent = agent.map_or_else(|| agent_label(&chat.agent), str::to_owned);
-    let (kind, level, title, body) = match transition {
+/// An agent's message as a preview: its prose on one line, without
+/// Markdown's marks or code blocks, cut to [`PREVIEW`].
+pub fn preview(message: &str) -> Option<String> {
+    let mut fenced = false;
+    let mut words = Vec::new();
+    for line in message.lines() {
+        let line = line.trim();
+        if line.starts_with("```") || line.starts_with("~~~") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced || line.starts_with('|') {
+            continue;
+        }
+        let line = line
+            .trim_start_matches(['#', '>', '-', '*', '+'])
+            .trim_start();
+        words.extend(
+            line.split_whitespace()
+                .map(|word| word.replace(['*', '`'], "")),
+        );
+    }
+    let text = words
+        .into_iter()
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!text.is_empty()).then(|| short(&text, PREVIEW))
+}
+
+/// The line a chat's notification is introduced with where only text can
+/// be shown (a system's notification, a plugin): "Claude Code finished",
+/// "Codex asks", …; none for other kinds, or one sent before agents were
+/// named in it.
+pub fn headline(kind: &str, target: &Value) -> Option<String> {
+    let agent = target["agentName"].as_str()?;
+    Some(match kind {
+        FINISHED => format!("{agent} finished"),
+        FAILED => format!("{agent} stopped"),
+        NEEDS_YOU => match target["request"].as_str() {
+            Some("question") => format!("{agent} asks"),
+            Some("planApproval") => format!("{agent} has a plan for you to approve"),
+            Some("form") => format!("{agent} asks you to fill in a form"),
+            _ => format!("{agent} needs you"),
+        },
+        _ => return None,
+    })
+}
+
+/// The line under an agent's title where only text is shown, as the app's
+/// card says it beside the agent's icon: "Finished · Opus 5.5", "Asks you";
+/// none for other kinds, or one sent before agents were named in it.
+pub fn status_line(kind: &str, target: &Value) -> Option<String> {
+    target["agentName"].as_str()?;
+    let status = match kind {
+        FINISHED => "Finished",
+        FAILED => "Stopped",
+        NEEDS_YOU => match target["request"].as_str() {
+            Some("question") => "Asks you",
+            Some("planApproval") => "Plan to approve",
+            Some("form") => "Form to fill in",
+            _ => "Needs you",
+        },
+        _ => return None,
+    };
+    let model = (target["model"].as_str() != Some("default"))
+        .then(|| {
+            target["modelName"]
+                .as_str()
+                .or_else(|| target["model"].as_str())
+        })
+        .flatten()
+        .filter(|model| !model.is_empty());
+    Some(model.map_or_else(|| status.to_owned(), |model| format!("{status} · {model}")))
+}
+
+/// What a chat's transition tells: one notification, grouped by the chat,
+/// so its newest state stands for it in the inbox. Its title is the
+/// session's, its body a preview (the agent's last message, its question,
+/// why it stopped); the agent, its model and machine ride along in the
+/// target, for the card and [`headline`].
+pub fn from_transition(chat: &Chat, transition: &Transition, facts: &ChatFacts) -> NewNotification {
+    let agent = facts
+        .agent
+        .clone()
+        .unwrap_or_else(|| agent_label(&chat.agent));
+    let (kind, level, request, body) = match transition {
         Transition::Finished => (
             FINISHED,
             Level::Success,
-            format!("{agent} finished"),
-            Some(chat.title.clone()),
+            None,
+            facts.reply.as_deref().and_then(preview),
         ),
         Transition::NeedsYou { request } => {
-            let (title, body) = asks(&agent, request);
-            (
-                NEEDS_YOU,
-                Level::Warning,
-                title,
-                Some(body.unwrap_or_else(|| chat.title.clone())),
-            )
+            let (what, body) = asks(request);
+            (NEEDS_YOU, Level::Warning, Some(what), body)
         }
         Transition::Failed { reason } => (
             FAILED,
             Level::Error,
-            format!("{agent} stopped"),
-            Some(reason.clone()),
+            None,
+            Some(short(reason, PREVIEW)).filter(|reason| !reason.trim().is_empty()),
         ),
     };
+    let title = facts
+        .place
+        .session
+        .clone()
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or_else(|| chat.title.clone());
     NewNotification {
         kind: kind.to_owned(),
         source: "ahab".to_owned(),
@@ -423,8 +507,15 @@ pub fn from_transition(
             "projectId": chat.project_id,
             "sessionId": chat.session_id,
             "chatId": chat.id,
-            "projectName": place.project,
-            "sessionTitle": place.session,
+            "projectName": facts.place.project,
+            "sessionTitle": facts.place.session,
+            "agent": chat.agent,
+            "agentName": agent,
+            "model": chat.model,
+            "modelName": facts.model,
+            "machineId": chat.machine_id,
+            "machineName": facts.machine,
+            "request": request,
         }),
         group_key: Some(format!("chat:{}", chat.id)),
     }
@@ -441,31 +532,109 @@ mod tests {
             { "id": "q2", "question": "Which version?", "options": [] },
         ] } });
         assert_eq!(
-            asks("Claude Code", &question),
+            asks(&question),
             (
-                "Claude Code asks: Which library?".to_owned(),
-                Some("And 1 more question.".to_owned())
+                "question".to_owned(),
+                Some("Which library? (and 1 more question)".to_owned())
             )
         );
         let plan = json!({ "id": "r", "kind": { "type": "planApproval", "plan": "\n# Add dark mode\n\n1. Tokens", "options": [] } });
         assert_eq!(
-            asks("Claude Code", &plan),
-            (
-                "Claude Code has a plan for you to approve".to_owned(),
-                Some("Add dark mode".to_owned())
-            )
+            asks(&plan),
+            ("planApproval".to_owned(), Some("Add dark mode".to_owned()))
         );
         let form = json!({ "id": "r", "kind": { "type": "form", "message": "Your GitHub login?", "fields": [] } });
-        assert_eq!(asks("Codex", &form).0, "Codex asks: Your GitHub login?");
+        assert_eq!(asks(&form).1.as_deref(), Some("Your GitHub login?"));
         let tool = json!({ "id": "r", "kind": { "type": "tool", "name": "Bash", "description": "Run the tests" } });
         assert_eq!(
-            asks("Codex", &tool),
-            (
-                "Codex needs you".to_owned(),
-                Some("Run the tests".to_owned())
-            )
+            asks(&tool),
+            ("permission".to_owned(), Some("Run the tests".to_owned()))
         );
-        assert_eq!(short(&"a".repeat(200), 120).chars().count(), 120);
+        assert_eq!(short(&"a".repeat(400), PREVIEW).chars().count(), PREVIEW);
+    }
+
+    #[test]
+    fn a_preview_is_the_prose_on_one_line() {
+        let reply = "## Done\n\nAll **23** tests pass now.\n\n```sh\ncargo test\n```\n\n- Fixed `flaky.rs`\n| a | b |";
+        assert_eq!(
+            preview(reply).as_deref(),
+            Some("Done All 23 tests pass now. Fixed flaky.rs")
+        );
+        assert_eq!(preview("```\nonly code\n```"), None);
+        assert!(preview(&"word ".repeat(200)).unwrap().ends_with('…'));
+    }
+
+    #[test]
+    fn a_chat_notification_is_titled_by_its_session() {
+        let now = OffsetDateTime::UNIX_EPOCH;
+        let chat = Chat {
+            id: Uuid::nil(),
+            session_id: Uuid::nil(),
+            project_id: Uuid::nil(),
+            machine_id: Uuid::nil(),
+            agent: "codex".to_owned(),
+            native_id: None,
+            model: Some("gpt-5.2".to_owned()),
+            effort: None,
+            mode: None,
+            title: "Chat title".to_owned(),
+            state: crate::modules::sessions::ChatState::Live,
+            status: crate::modules::sessions::ChatStatus::Idle,
+            unrestricted: false,
+            current_turn: None,
+            open_requests: Vec::new(),
+            close_reason: None,
+            created_at: now,
+            updated_at: now,
+            closed_at: None,
+        };
+        let facts = ChatFacts {
+            place: ChatPlace {
+                project: Some("ahab".to_owned()),
+                session: Some("Fix the flaky test".to_owned()),
+            },
+            agent: None,
+            machine: Some("rhea".to_owned()),
+            model: Some("GPT-5.2".to_owned()),
+            reply: Some("All **23** tests pass.".to_owned()),
+        };
+        let new = from_transition(&chat, &Transition::Finished, &facts);
+        assert_eq!(new.title, "Fix the flaky test");
+        assert_eq!(new.body.as_deref(), Some("All 23 tests pass."));
+        assert_eq!(new.target["agent"], "codex");
+        assert_eq!(new.target["machineName"], "rhea");
+        assert_eq!(new.target["modelName"], "GPT-5.2");
+        assert_eq!(
+            headline(&new.kind, &new.target).as_deref(),
+            Some("Codex finished")
+        );
+        let asked = json!({ "id": "r", "kind": { "type": "planApproval", "plan": "Add it", "options": [] } });
+        let new = from_transition(
+            &chat,
+            &Transition::NeedsYou { request: asked },
+            &ChatFacts::default(),
+        );
+        assert_eq!(
+            new.title, chat.title,
+            "the chat's title without a session's"
+        );
+        assert_eq!(
+            headline(&new.kind, &new.target).as_deref(),
+            Some("Codex has a plan for you to approve")
+        );
+        assert_eq!(headline(&new.kind, &json!({})), None, "an older one");
+        assert_eq!(
+            status_line(&new.kind, &new.target).as_deref(),
+            Some("Plan to approve · gpt-5.2")
+        );
+        let finished =
+            json!({ "agentName": "Claude Code", "model": "opus", "modelName": "Opus 5.5" });
+        assert_eq!(
+            status_line(FINISHED, &finished).as_deref(),
+            Some("Finished · Opus 5.5")
+        );
+        let default = json!({ "agentName": "Claude Code", "model": "default", "modelName": "Default (recommended)" });
+        assert_eq!(status_line(FINISHED, &default).as_deref(), Some("Finished"));
     }
 
     #[test]

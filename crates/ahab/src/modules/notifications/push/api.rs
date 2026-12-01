@@ -107,4 +107,8 @@ impl From<Delivery> for OutcomeDto {
 #[schema(as = PushTest)]
 pub struct TestDto {
     pub outcome: OutcomeDto,
+    /// Why it failed, as the push service or the network said:
+    /// "fcm.googleapis.com could not be found (DNS)".
+    #[serde(default)]
+    pub reason: Option<String>,
 }

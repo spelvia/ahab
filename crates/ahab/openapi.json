@@ -16724,7 +16724,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "For an agent's: a preview (its last message, its question, why it\nstopped)."
           },
           "createdAt": {
             "type": "string",
@@ -16736,6 +16737,14 @@
               "null"
             ],
             "description": "Unread ones of a group stand for it: a newer one replaces the older\n(a phone shows one notification per group)."
+          },
+          "headline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For an agent's, what happened, for where only text is shown (a\nsystem's notification): \"Claude Code finished\". The app's own card\nsays it with the agent's icon instead.",
+            "example": "Claude Code finished"
           },
           "id": {
             "type": "string",
@@ -16773,7 +16782,8 @@
           },
           "title": {
             "type": "string",
-            "example": "Claude Code finished"
+            "description": "For an agent's: its session's title.",
+            "example": "Fix the flaky test"
           }
         }
       },
@@ -18205,6 +18215,13 @@
         "properties": {
           "outcome": {
             "$ref": "#/components/schemas/PushOutcome"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed, as the push service or the network said:\n\"fcm.googleapis.com could not be found (DNS)\"."
           }
         }
       },
