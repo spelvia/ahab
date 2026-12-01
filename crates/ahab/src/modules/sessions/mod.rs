@@ -7,6 +7,7 @@ use crate::server::state::AppState;
 
 pub mod attachment;
 pub mod chat;
+pub mod import;
 pub mod reference;
 pub mod session;
 pub mod terminal;
@@ -14,6 +15,7 @@ pub mod terminal;
 pub use attachment::service::AttachmentService;
 pub use chat::model::{Chat, ChatState, ChatStatus, Transition, edited_files};
 pub use chat::service::{ChatService, ChatTransition};
+pub use import::service::ImportService;
 pub use session::model::{Session, SessionState};
 pub use session::service::SessionService;
 pub use terminal::service::TerminalService;
@@ -23,6 +25,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(session::http::routes())
         .merge(chat::http::routes())
+        .merge(import::http::routes())
         .merge(attachment::http::routes())
         .merge(terminal::http::routes())
 }
