@@ -78,13 +78,31 @@ object Notifier {
         val id = notification.optString("id")
         // One per group: a newer one of a chat replaces the older.
         val tag = notification.optString("groupKey").ifEmpty { id }
-        val body = notification.optString("body").takeIf { !notification.isNull("body") && it.isNotEmpty() }
+        val text = { key: String, from: JSONObject? ->
+            from?.optString(key)?.takeIf { from.has(key) && !from.isNull(key) && it.isNotEmpty() }
+        }
+        val target = notification.optJSONObject("target")
         val level = notification.optString("level")
+        // As the app's card: the title (an agent's session), then what
+        // happened ("Codex finished"), the preview, and where.
+        val headline = text("headline", notification)
+        val preview = text("body", notification)
+        val where = if (headline != null) {
+            listOfNotNull(text("projectName", target), text("machineName", target)).joinToString(" · ")
+        } else {
+            listOfNotNull(
+                text("projectName", target),
+                text("sessionTitle", target)?.takeIf { it != preview },
+            ).joinToString(" · ")
+        }.takeIf { it.isNotEmpty() }
+        val long = listOfNotNull(headline, preview).joinToString("\n").takeIf { it.isNotEmpty() }
         val built = NotificationCompat.Builder(context, TOLD)
             .setSmallIcon(R.drawable.ic_stat_ahab)
             .setContentTitle(notification.optString("title", "Ahab"))
-            .setContentText(body)
-            .setStyle(body?.let { NotificationCompat.BigTextStyle().bigText(it) })
+            .setContentText(headline ?: preview)
+            .setSubText(where)
+            .setStyle(long?.let { NotificationCompat.BigTextStyle().bigText(it) })
+            .setShowWhen(true)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(
