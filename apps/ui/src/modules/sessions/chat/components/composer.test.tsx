@@ -22,6 +22,16 @@ it("keeps the draft on a rejected send and clears it after acceptance", async ()
 	expect(box).toHaveValue("");
 });
 
+it("empties the box as soon as a message is sent, while it is on its way", async () => {
+	// Never settles: the send stays on its way.
+	const send = vi.fn<() => Promise<void>>(() => new Promise<void>(() => {}));
+	renderWithQuery(<Composer placeholder="Draft" onSend={send} />);
+	const box = screen.getByRole("textbox", { name: "Message" });
+	await userEvent.type(box, "On its way{Enter}");
+	expect(send).toHaveBeenCalledTimes(1);
+	expect(box).toHaveValue("");
+});
+
 it("restores typed text when the workbench reopens", async () => {
 	const send = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 	const composer = <Composer messageDraftKey="restore-draft" placeholder="Draft" onSend={send} />;

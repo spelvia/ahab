@@ -278,8 +278,12 @@ export function Composer({
 		if (!ready || disabled || pending || submitting.current) return;
 		submitting.current = true;
 		const edit = draftEdit.current;
+		// It leaves the box at once, as the conversation shows it sending;
+		// a failed send puts it back unless something new was typed.
+		const sent = text;
+		keepText("");
 		try {
-			const args = [text.trim(), ids, references, working ? how : undefined] as const;
+			const args = [sent.trim(), ids, references, working ? how : undefined] as const;
 			if (chosen) {
 				const values: Record<string, string> = {};
 				for (const arg of chosen.arguments ?? []) {
@@ -293,7 +297,6 @@ export function Composer({
 				});
 			} else await onSend(...args);
 			if (draftEdit.current === edit) {
-				keepText("");
 				saveSelection();
 				setDismissed(false);
 			}
@@ -301,7 +304,8 @@ export function Composer({
 				if (file.attachment) attachments?.remove(file.key);
 			}
 		} catch {
-			// The caller shows the failure. Keep the draft available to edit or retry.
+			// The caller shows the failure; the message comes back to edit or retry.
+			if (draftEdit.current === edit) keepText(sent);
 		} finally {
 			submitting.current = false;
 		}

@@ -1,7 +1,7 @@
 import { Bot, Brain, Sparkles } from "lucide-react";
 import { useState } from "react";
 
-import { AgentIcon, useAgents } from "@/modules/machines";
+import { AgentIcon, useAgents, useAgentUpdates } from "@/modules/machines";
 import { DropZone, useAttachments } from "@/modules/sessions/attachment";
 import {
 	readProjectCommands,
@@ -92,6 +92,10 @@ export function StartForm({
 	const agents = useAgents(machineId);
 	const attachments = useAttachments(offline ? undefined : projectId, draftKey);
 	const ready = (agents.data?.items ?? []).filter((agent) => agent.state === "ready");
+	// Which of them have a newer version out (the server checks at most hourly).
+	const updates = useAgentUpdates(machineId, !offline && ready.length > 0);
+	const newer = (id: string) =>
+		updates.data?.items.find((update) => update.agent === id && update.available)?.latest;
 	const [chosenAgent, setAgent] = useState<string>();
 	const agent =
 		chosenAgent ?? ready.find((item) => item.agent === lastAgent())?.agent ?? ready[0]?.agent;
@@ -175,7 +179,12 @@ export function StartForm({
 								value: item.agent,
 								label: item.label,
 								icon: <AgentIcon agent={item.agent} />,
-								note: item.version ?? undefined,
+								note: newer(item.agent)
+									? t("startForm.updateAvailable", {
+											version: item.version ?? "?",
+											latest: newer(item.agent) ?? "",
+										})
+									: (item.version ?? undefined),
 								description:
 									item.agent === "pi"
 										? t("startForm.agentDescription.pi")

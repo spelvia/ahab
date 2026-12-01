@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import {
+	LoaderCircle,
 	ArrowDown,
 	ArrowLeft,
 	Brain,
@@ -743,7 +744,6 @@ export function ChatView({
 										) : null}
 										{subagent.working ? (
 											<WorkingLine
-												entries={subagent.entries}
 												agent={nameOfAgentOr(byId.get(viewing ?? ""))}
 												since={subagent.turnStartedAt}
 											/>
@@ -807,13 +807,18 @@ export function ChatView({
 												<SignIn machine={data.machineId} agent={data.agent} />
 											)}
 										{pendingEcho && (
-											<p
-												role="status"
-												className="bg-muted ml-auto max-w-[90%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap"
-											>
-												{pendingEcho.text}{" "}
-												<span className="text-muted-foreground">{t("composer.sending")}</span>
-											</p>
+											// Sent, not yet echoed: the message as it will show,
+											// faded, with a spinner beside it.
+											<div role="status" className="flex items-end justify-end gap-2">
+												<LoaderCircle
+													aria-hidden
+													className="text-muted-foreground mb-2.5 size-3.5 shrink-0 motion-safe:animate-spin"
+												/>
+												<p className="bg-card text-heading max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm break-words whitespace-pre-wrap opacity-70">
+													{pendingEcho.text}
+												</p>
+												<span className="sr-only">{t("composer.sending")}</span>
+											</div>
 										)}
 										{unshown.map((request) => (
 											<RequestCard
@@ -825,17 +830,10 @@ export function ChatView({
 											/>
 										))}
 										{working && requests.length === 0 ? (
-											<WorkingLine
-												entries={conversation.entries}
-												agent={agentName}
-												since={conversation.turnStartedAt}
-											/>
+											<WorkingLine agent={agentName} since={conversation.turnStartedAt} />
 										) : sending ? (
 											// Sent, and the agent's turn not started yet: still a spinner.
-											<WorkingLine
-												agent={agentName}
-												label={t("workingLine.sending", { agent: agentName })}
-											/>
+											<WorkingLine agent={agentName} />
 										) : null}
 									</>
 								)}
