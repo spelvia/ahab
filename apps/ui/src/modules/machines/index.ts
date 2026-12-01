@@ -1,4 +1,11 @@
-export { AgentIcon, signInCommand, agentLabel, useAgents } from "@/modules/machines/agents";
+export {
+	AgentIcon,
+	AgentsHome,
+	signInCommand,
+	agentLabel,
+	useAgents,
+	useAgentUpdates,
+} from "@/modules/machines/agents";
 export {
 	Empty,
 	MachineAgentsPage,
@@ -15,4 +22,5 @@ export {
 	WaitingCount,
 } from "@/modules/machines/machine";
 export { MachineResources } from "@/modules/machines/metrics";
+export { useAhabUpdates, useUpdates } from "@/modules/machines/update";
 export { UsagePanel, usePlanUsage } from "@/modules/machines/usage";

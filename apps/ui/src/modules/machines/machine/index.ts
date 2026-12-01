@@ -1,4 +1,4 @@
-export { useMachines } from "@/modules/machines/machine/api";
+export { useMachine, useMachines } from "@/modules/machines/machine/api";
 export {
 	MachineStatusDot,
 	MachineStatusItem,

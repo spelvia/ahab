@@ -24,7 +24,11 @@ export function AgentUpdateLine({ machine, update }: { machine: Machine; update:
 	const { t } = useTranslation("machines");
 	const [asking, setAsking] = useState(false);
 	const run = useUpdateAgent(machine.id);
-	const result = run.data;
+	// The server tells an update running or done, so it shows after the page
+	// was left or reloaded too.
+	const running = run.isPending || update.run?.state === "running";
+	const result = run.data ?? update.run?.result ?? undefined;
+	const failure = run.error?.message ?? update.run?.error ?? undefined;
 	const method =
 		update.method === "native" || update.method === "unknown"
 			? t(`agentUpdate.method.${update.method}`)
@@ -69,10 +73,10 @@ export function AgentUpdateLine({ machine, update }: { machine: Machine; update:
 						size="xs"
 						variant="outline"
 						className="ml-auto"
-						disabled={!machine.online || run.isPending}
+						disabled={!machine.online || running}
 						onClick={() => setAsking(true)}
 					>
-						{run.isPending
+						{running
 							? t("agentUpdate.updating")
 							: t("agentUpdate.updateTo", { version: update.latest ?? "" })}
 					</Button>
@@ -83,7 +87,7 @@ export function AgentUpdateLine({ machine, update }: { machine: Machine; update:
 					{t("agentUpdate.elsewhere", { reason: update.reason ?? "", command: update.command })}
 				</p>
 			)}
-			{run.isPending && (
+			{running && (
 				<p className="text-muted-foreground text-xs" role="status">
 					<Trans
 						t={t}
@@ -93,9 +97,9 @@ export function AgentUpdateLine({ machine, update }: { machine: Machine; update:
 					/>
 				</p>
 			)}
-			{run.isError && (
+			{failure && (
 				<p role="alert" className="text-destructive text-xs">
-					{t("agentUpdate.failed", { message: run.error.message })}
+					{t("agentUpdate.failed", { message: failure })}
 				</p>
 			)}
 			{result && (
@@ -135,7 +139,7 @@ export function AgentUpdateLine({ machine, update }: { machine: Machine; update:
 					machine: machine.name,
 				})}
 				action={t("agentUpdate.update")}
-				pending={run.isPending}
+				pending={running}
 				onConfirm={() => {
 					setAsking(false);
 					run.mutate({ id: machine.id, agent: update.agent });
@@ -153,18 +157,19 @@ export function UpdateButton({ machine, update }: { machine: Machine; update: Ag
 	const { t } = useTranslation("machines");
 	const [asking, setAsking] = useState(false);
 	const run = useUpdateAgent(machine.id);
+	const running = run.isPending || update.run?.state === "running";
 	return (
 		<>
 			<Button
 				size="xs"
 				variant="outline"
-				disabled={!machine.online || run.isPending}
+				disabled={!machine.online || running}
 				onClick={(event) => {
 					event.stopPropagation();
 					setAsking(true);
 				}}
 			>
-				{run.isPending ? t("agentUpdate.updating") : t("agentUpdate.update")}
+				{running ? t("agentUpdate.updating") : t("agentUpdate.update")}
 			</Button>
 			<ConfirmDialog
 				open={asking}

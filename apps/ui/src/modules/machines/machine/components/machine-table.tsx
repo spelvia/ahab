@@ -7,6 +7,7 @@ import { RemoveConfirmation } from "@/modules/machines/machine/components/remove
 import { RenameForm } from "@/modules/machines/machine/components/rename-form";
 import { StatusDot } from "@/modules/machines/machine/components/status-dot";
 import { fullTime, platformOf, presence, statusOf } from "@/modules/machines/machine/model";
+import { useUpdates } from "@/modules/machines/update";
 import type { Machine } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 
@@ -53,6 +54,10 @@ export function MachineTable({ machines }: { machines: readonly Machine[] }) {
 }
 
 function MachineRow({ machine }: { machine: Machine }) {
+	// The release it would be updated to, when a newer one is out.
+	const target = useUpdates().data?.installations.find(
+		(row) => row.machineId === machine.id,
+	)?.target;
 	const { t } = useTranslation("machines");
 	const [mode, setMode] = useState<"view" | "rename" | "remove">("view");
 	const status = statusOf(machine);
@@ -94,7 +99,9 @@ function MachineRow({ machine }: { machine: Machine }) {
 									{machine.name}
 								</Link>
 								{machine.isLocal && (
-									<span className="pill pill-muted">{t("table.thisServer")}</span>
+									<span className="pill pill-muted">
+										{machine.serverOnly ? t("machineLayout.serverOnly") : t("table.thisServer")}
+									</span>
 								)}
 							</div>
 							{platform && (
@@ -106,10 +113,11 @@ function MachineRow({ machine }: { machine: Machine }) {
 			</td>
 			<td className="text-muted-foreground hidden py-3 pr-4 md:table-cell">{platform || "–"}</td>
 			<td className="py-3 pr-4">
-				<AgentSummary machineId={machine.id} />
+				{machine.serverOnly ? "–" : <AgentSummary machineId={machine.id} />}
 			</td>
 			<td className="text-muted-foreground hidden py-3 pr-4 lg:table-cell">
 				{machine.version ? <span className="font-mono text-xs">{machine.version}</span> : "–"}
+				{target ? <span className="text-primary font-mono text-xs"> → {target}</span> : null}
 			</td>
 			<td
 				className={

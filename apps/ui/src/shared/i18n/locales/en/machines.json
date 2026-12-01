@@ -113,7 +113,8 @@
 			"settings": "Settings"
 		},
 		"waiting": "This machine waits for approval. Approve it only if this check code matches the one <code>ahab setup</code> shows on the joining computer:",
-		"reject": "Reject"
+		"reject": "Reject",
+		"serverOnly": "Server only"
 	},
 	"overview": {
 		"glance": "At a glance",
@@ -470,6 +471,83 @@
 			"since": "since {{date}}",
 			"program": "Program",
 			"folder": "Folder"
+		}
+	},
+	"agentsHome": {
+		"title": "Agents on {{machine}}",
+		"check": "Check for newer versions",
+		"settings": "Settings",
+		"loading": "Looking for agents…",
+		"none": "No coding agent is installed on this machine.",
+		"checking": "Checking for updates…",
+		"upToDate": "Up to date",
+		"state": {
+			"notSignedIn": "Not signed in",
+			"unsupportedVersion": "Version not supported",
+			"error": "Not working",
+			"ready": "Ready",
+			"notInstalled": "Not installed"
+		},
+		"allFine_one": "Up to date: {{list}}",
+		"allFine_other": "All {{count}} up to date: {{list}}",
+		"moreNeed_one": "{{count}} more needs attention",
+		"moreNeed_other": "{{count}} more need attention",
+		"moreFine_one": "{{count}} more up to date",
+		"moreFine_other": "{{count}} more up to date",
+		"showAll": "Show all",
+		"showLess": "Show less",
+		"updating": "Updating to {{version}}…",
+		"updated": "Updated to {{version}}",
+		"failed": "Update failed",
+		"updateElsewhere": "Update outside Ahab"
+	},
+	"version": {
+		"title": "Version",
+		"description": "The Ahab it runs, the newest release on its channel, and its update.",
+		"loading": "Looking for the newest release…",
+		"role": {
+			"serverAndMachine": "Server and machine",
+			"server": "Server only",
+			"machine": "Machine"
+		},
+		"update": "Update to {{version}}",
+		"tryAgain": "Try again",
+		"updated": "Updated",
+		"upToDate": "Up to date",
+		"whenOnline": "It can be updated when it is back online.",
+		"unknown": "The newest release is not known: this server does not check for releases.",
+		"failed": "Update to {{version}} failed",
+		"whatsNewIn": "What's new in {{version}}",
+		"releasePage": "Its release page",
+		"noNotes": "This release has no notes.",
+		"channel": {
+			"stable": "Stable",
+			"preRelease": "Pre-release",
+			"stableHint": "Releases only.",
+			"preReleaseHint": "Release candidates too.",
+			"label": "Releases"
+		},
+		"dialog": {
+			"title": "Update {{name}}",
+			"whatsNew": "What's new",
+			"whatHappens": "What happens",
+			"download": "Downloads {{version}} and checks it.",
+			"downloadThrough": "Downloads {{version}} through the server and checks it.",
+			"restartServer": "Restarts the server. Agents running here pause, and go on when you write to them; this page reloads when it is back.",
+			"restartMachine": "Restarts Ahab on it. Agents running there pause, and go on when you write to them.",
+			"rollBack": "Goes back to {{version}} if the new version does not start.",
+			"notNow": "Not now"
+		},
+		"progress": {
+			"starting": "Starting the update to {{version}}…",
+			"preparing": "The server gets {{version}}…",
+			"downloading": "Downloading {{version}}…",
+			"verifying": "Checking its SHA-256 and that it starts…",
+			"installing": "Installing {{version}}…",
+			"restarting": "Restarting, and waiting for {{version}} to answer…",
+			"unknown": "Updating to {{version}}…",
+			"ofMb": "{{done}} of {{total}} MB",
+			"mb": "{{done}} MB"
 		}
 	}
 }
