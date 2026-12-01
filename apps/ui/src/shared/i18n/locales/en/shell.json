@@ -21,18 +21,34 @@
 			"unused_one": "{{count}} unused for 3 months",
 			"unused_other": "{{count}} unused for 3 months",
 			"plugins_one": "{{count}} plugin, {{enabled}} on",
-			"plugins_other": "{{count}} plugins, {{enabled}} on"
+			"plugins_other": "{{count}} plugins, {{enabled}} on",
+			"updates_one": "{{count}} update available",
+			"updates_other": "{{count}} updates available"
 		},
 		"about": {
 			"title": "About",
-			"intro": "The Ahab each part runs. Machines behind the server keep working; update them to use everything the server offers.",
+			"intro": "The Ahab the server and this app run, and what changed in each version.",
 			"server": "Server",
 			"desktopApp": "This app",
 			"phoneApp": "This phone app",
-			"machines": "Machines",
-			"noMachines": "No machines yet.",
-			"behind": "behind the server",
-			"unknown": "unknown"
+			"unknown": "unknown",
+			"changelog": "Changelog",
+			"changelogLoading": "Reading the release notes…",
+			"changelogFailed": "The release notes could not be read.",
+			"thisVersion": "this version",
+			"groupBy": "Group by",
+			"groupByRelease": "By release",
+			"groupByNone": "No grouping",
+			"sortBy": "Sort by",
+			"newestFirst": "Newest first",
+			"oldestFirst": "Oldest first",
+			"released": "released",
+			"candidatesOnly_one": "{{count}} release candidate, not released yet",
+			"candidatesOnly_other": "{{count}} release candidates, not released yet",
+			"candidate": "release candidate",
+			"release": "release",
+			"updatesAt": "Ahab is updated on each machine's page:",
+			"updatesLink": "Machines"
 		},
 		"groups": {
 			"ahab": "Ahab",
@@ -50,8 +66,6 @@
 			"plugins": "Plugins",
 			"features": "Features",
 			"appearance": "Appearance",
-			"editor": "Editor",
-			"agentEditor": "Agent editor",
 			"keyboard": "Keyboard"
 		}
 	},
@@ -119,7 +133,8 @@
 		"status": "Project status",
 		"sheet": "Project status",
 		"problems_one": "{{count}} problem",
-		"problems_other": "{{count}} problems"
+		"problems_other": "{{count}} problems",
+		"ahab": "Ahab"
 	},
 	"tabTooltip": {
 		"onMachine": "{{what}} — {{machine}}",
@@ -141,7 +156,8 @@
 			"label": "Open a window",
 			"title": "New agent session or terminal",
 			"agent": "New agent session",
-			"terminal": "New terminal"
+			"terminal": "New terminal",
+			"import": "Import sessions…"
 		}
 	},
 	"tab": {
@@ -238,6 +254,14 @@
 		"manageProjects": "Manage projects",
 		"machines": "Machines",
 		"features": "Features",
-		"keyboard": "Keyboard shortcuts"
+		"keyboard": "Keyboard shortcuts",
+		"importSessions": "Import sessions…"
+	},
+	"ahabVersion": {
+		"newerTitle": "Ahab {{version}} is out (this is {{current}}). Choose it to update.",
+		"failedTitle": "Ahab {{version}}. Could not check for newer releases ({{reason}}).",
+		"updating": "Updating to {{version}}…",
+		"updateFailed": "Update to {{version}} failed",
+		"openMachine": "Ahab {{version}}. Open the server's machine page."
 	}
 }
