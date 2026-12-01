@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Ahab API
  * A self-hostable control plane for human-led, agent-assisted software work.
- * OpenAPI spec version: 0.1.0-rc.1
+ * OpenAPI spec version: 0.1.0-rc.2
  */
 import {
   useMutation,
@@ -25,6 +25,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AhabRelease,
+  AhabReleaseParams,
   ListNotificationsParams,
   Notification,
   NotificationActivity,
@@ -751,3 +753,110 @@ export const useSendPluginNotification = <TError = ErrorType<Problem>,
       > => {
       return useMutation(getSendPluginNotificationMutationOptions(options), queryClient);
     }
+    export const getAhabReleaseUrl = (params?: AhabReleaseParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/updates/ahab?${stringifiedParams}` : `/api/v1/updates/ahab`
+}
+
+/**
+ * @summary This Ahab's version, and whether a newer release is out.
+ */
+export const ahabRelease = async (params?: AhabReleaseParams, options?: Parameters<typeof apiFetch>[1]): Promise<AhabRelease> => {
+
+  return apiFetch<AhabRelease>(getAhabReleaseUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAhabReleaseQueryKey = (params?: AhabReleaseParams,) => {
+    return [
+    `/api/v1/updates/ahab`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getAhabReleaseQueryOptions = <TData = Awaited<ReturnType<typeof ahabRelease>>, TError = ErrorType<Problem>>(params?: AhabReleaseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof ahabRelease>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAhabReleaseQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof ahabRelease>>> = ({ signal }) => ahabRelease(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof ahabRelease>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AhabReleaseQueryResult = NonNullable<Awaited<ReturnType<typeof ahabRelease>>>
+export type AhabReleaseQueryError = ErrorType<Problem>
+
+
+/** @summary This Ahab's version, and whether a newer release is out. */
+export function useAhabRelease<TData = Awaited<ReturnType<typeof ahabRelease>>, TError = ErrorType<Problem>>(
+ params: undefined |  AhabReleaseParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof ahabRelease>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof ahabRelease>>,
+          TError,
+          Awaited<ReturnType<typeof ahabRelease>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary This Ahab's version, and whether a newer release is out. */
+export function useAhabRelease<TData = Awaited<ReturnType<typeof ahabRelease>>, TError = ErrorType<Problem>>(
+ params?: AhabReleaseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof ahabRelease>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof ahabRelease>>,
+          TError,
+          Awaited<ReturnType<typeof ahabRelease>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary This Ahab's version, and whether a newer release is out. */
+export function useAhabRelease<TData = Awaited<ReturnType<typeof ahabRelease>>, TError = ErrorType<Problem>>(
+ params?: AhabReleaseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof ahabRelease>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary This Ahab's version, and whether a newer release is out. */
+export function useAhabRelease<TData = Awaited<ReturnType<typeof ahabRelease>>, TError = ErrorType<Problem>>(
+ params?: AhabReleaseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof ahabRelease>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAhabReleaseQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+

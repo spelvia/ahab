@@ -20,12 +20,13 @@ import { Route as SettingsAgentEditorRouteImport } from './routes/settings.agent
 import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
 import { Route as SettingsClientsRouteImport } from './routes/settings.clients'
 import { Route as SettingsEditorRouteImport } from './routes/settings.editor'
-import { Route as SettingsFeaturesRouteImport } from './routes/settings.features'
 import { Route as SettingsKeyboardRouteImport } from './routes/settings.keyboard'
 import { Route as SettingsNotificationsRouteImport } from './routes/settings.notifications'
 import { Route as SettingsProjectsRouteImport } from './routes/settings.projects'
 import { Route as PProjectIndexRouteImport } from './routes/p.$project.index'
 import { Route as SettingsClientsIdRouteImport } from './routes/settings.clients_.$id'
+import { Route as SettingsFeaturesIndexRouteImport } from './routes/settings.features.index'
+import { Route as SettingsFeaturesIdRouteImport } from './routes/settings.features.$id'
 import { Route as SettingsMachinesIndexRouteImport } from './routes/settings.machines.index'
 import { Route as SettingsMachinesIdRouteImport } from './routes/settings.machines.$id'
 import { Route as SettingsPluginsIndexRouteImport } from './routes/settings.plugins.index'
@@ -98,11 +99,6 @@ const SettingsEditorRoute = SettingsEditorRouteImport.update({
   path: '/editor',
   getParentRoute: () => SettingsRoute,
 } as any)
-const SettingsFeaturesRoute = SettingsFeaturesRouteImport.update({
-  id: '/features',
-  path: '/features',
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsKeyboardRoute = SettingsKeyboardRouteImport.update({
   id: '/keyboard',
   path: '/keyboard',
@@ -126,6 +122,16 @@ const PProjectIndexRoute = PProjectIndexRouteImport.update({
 const SettingsClientsIdRoute = SettingsClientsIdRouteImport.update({
   id: '/clients_/$id',
   path: '/clients/$id',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsFeaturesIndexRoute = SettingsFeaturesIndexRouteImport.update({
+  id: '/features/',
+  path: '/features/',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsFeaturesIdRoute = SettingsFeaturesIdRouteImport.update({
+  id: '/features/$id',
+  path: '/features/$id',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsMachinesIndexRoute = SettingsMachinesIndexRouteImport.update({
@@ -226,16 +232,17 @@ export interface FileRoutesByFullPath {
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/clients': typeof SettingsClientsRoute
   '/settings/editor': typeof SettingsEditorRoute
-  '/settings/features': typeof SettingsFeaturesRoute
   '/settings/keyboard': typeof SettingsKeyboardRoute
   '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/projects': typeof SettingsProjectsRoute
   '/settings/': typeof SettingsIndexRoute
   '/settings/clients/$id': typeof SettingsClientsIdRoute
+  '/settings/features/$id': typeof SettingsFeaturesIdRoute
   '/settings/machines/$id': typeof SettingsMachinesIdRouteWithChildren
   '/settings/plugins/$id': typeof SettingsPluginsIdRoute
   '/settings/projects/$id': typeof SettingsProjectsIdRouteWithChildren
   '/p/$project/': typeof PProjectIndexRoute
+  '/settings/features/': typeof SettingsFeaturesIndexRoute
   '/settings/machines/': typeof SettingsMachinesIndexRoute
   '/settings/plugins/': typeof SettingsPluginsIndexRoute
   '/p/$project/s/$session': typeof PProjectSSessionRoute
@@ -259,14 +266,15 @@ export interface FileRoutesByTo {
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/clients': typeof SettingsClientsRoute
   '/settings/editor': typeof SettingsEditorRoute
-  '/settings/features': typeof SettingsFeaturesRoute
   '/settings/keyboard': typeof SettingsKeyboardRoute
   '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/projects': typeof SettingsProjectsRoute
   '/settings': typeof SettingsIndexRoute
   '/settings/clients/$id': typeof SettingsClientsIdRoute
+  '/settings/features/$id': typeof SettingsFeaturesIdRoute
   '/settings/plugins/$id': typeof SettingsPluginsIdRoute
   '/p/$project': typeof PProjectIndexRoute
+  '/settings/features': typeof SettingsFeaturesIndexRoute
   '/settings/machines': typeof SettingsMachinesIndexRoute
   '/settings/plugins': typeof SettingsPluginsIndexRoute
   '/p/$project/s/$session': typeof PProjectSSessionRoute
@@ -293,16 +301,17 @@ export interface FileRoutesById {
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/clients': typeof SettingsClientsRoute
   '/settings/editor': typeof SettingsEditorRoute
-  '/settings/features': typeof SettingsFeaturesRoute
   '/settings/keyboard': typeof SettingsKeyboardRoute
   '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/projects': typeof SettingsProjectsRoute
   '/settings/': typeof SettingsIndexRoute
   '/settings/clients_/$id': typeof SettingsClientsIdRoute
+  '/settings/features/$id': typeof SettingsFeaturesIdRoute
   '/settings/machines/$id': typeof SettingsMachinesIdRouteWithChildren
   '/settings/plugins/$id': typeof SettingsPluginsIdRoute
   '/settings/projects_/$id': typeof SettingsProjectsIdRouteWithChildren
   '/p/$project/': typeof PProjectIndexRoute
+  '/settings/features/': typeof SettingsFeaturesIndexRoute
   '/settings/machines/': typeof SettingsMachinesIndexRoute
   '/settings/plugins/': typeof SettingsPluginsIndexRoute
   '/p/$project/s/$session': typeof PProjectSSessionRoute
@@ -330,16 +339,17 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/clients'
     | '/settings/editor'
-    | '/settings/features'
     | '/settings/keyboard'
     | '/settings/notifications'
     | '/settings/projects'
     | '/settings/'
     | '/settings/clients/$id'
+    | '/settings/features/$id'
     | '/settings/machines/$id'
     | '/settings/plugins/$id'
     | '/settings/projects/$id'
     | '/p/$project/'
+    | '/settings/features/'
     | '/settings/machines/'
     | '/settings/plugins/'
     | '/p/$project/s/$session'
@@ -363,14 +373,15 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/clients'
     | '/settings/editor'
-    | '/settings/features'
     | '/settings/keyboard'
     | '/settings/notifications'
     | '/settings/projects'
     | '/settings'
     | '/settings/clients/$id'
+    | '/settings/features/$id'
     | '/settings/plugins/$id'
     | '/p/$project'
+    | '/settings/features'
     | '/settings/machines'
     | '/settings/plugins'
     | '/p/$project/s/$session'
@@ -396,16 +407,17 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/clients'
     | '/settings/editor'
-    | '/settings/features'
     | '/settings/keyboard'
     | '/settings/notifications'
     | '/settings/projects'
     | '/settings/'
     | '/settings/clients_/$id'
+    | '/settings/features/$id'
     | '/settings/machines/$id'
     | '/settings/plugins/$id'
     | '/settings/projects_/$id'
     | '/p/$project/'
+    | '/settings/features/'
     | '/settings/machines/'
     | '/settings/plugins/'
     | '/p/$project/s/$session'
@@ -508,13 +520,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsEditorRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/settings/features': {
-      id: '/settings/features'
-      path: '/features'
-      fullPath: '/settings/features'
-      preLoaderRoute: typeof SettingsFeaturesRouteImport
-      parentRoute: typeof SettingsRoute
-    }
     '/settings/keyboard': {
       id: '/settings/keyboard'
       path: '/keyboard'
@@ -548,6 +553,20 @@ declare module '@tanstack/react-router' {
       path: '/clients/$id'
       fullPath: '/settings/clients/$id'
       preLoaderRoute: typeof SettingsClientsIdRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/features/': {
+      id: '/settings/features/'
+      path: '/features'
+      fullPath: '/settings/features/'
+      preLoaderRoute: typeof SettingsFeaturesIndexRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/features/$id': {
+      id: '/settings/features/$id'
+      path: '/features/$id'
+      fullPath: '/settings/features/$id'
+      preLoaderRoute: typeof SettingsFeaturesIdRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/machines/': {
@@ -709,15 +728,16 @@ interface SettingsRouteChildren {
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
   SettingsClientsRoute: typeof SettingsClientsRoute
   SettingsEditorRoute: typeof SettingsEditorRoute
-  SettingsFeaturesRoute: typeof SettingsFeaturesRoute
   SettingsKeyboardRoute: typeof SettingsKeyboardRoute
   SettingsNotificationsRoute: typeof SettingsNotificationsRoute
   SettingsProjectsRoute: typeof SettingsProjectsRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   SettingsClientsIdRoute: typeof SettingsClientsIdRoute
+  SettingsFeaturesIdRoute: typeof SettingsFeaturesIdRoute
   SettingsMachinesIdRoute: typeof SettingsMachinesIdRouteWithChildren
   SettingsPluginsIdRoute: typeof SettingsPluginsIdRoute
   SettingsProjectsIdRoute: typeof SettingsProjectsIdRouteWithChildren
+  SettingsFeaturesIndexRoute: typeof SettingsFeaturesIndexRoute
   SettingsMachinesIndexRoute: typeof SettingsMachinesIndexRoute
   SettingsPluginsIndexRoute: typeof SettingsPluginsIndexRoute
 }
@@ -728,15 +748,16 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAppearanceRoute: SettingsAppearanceRoute,
   SettingsClientsRoute: SettingsClientsRoute,
   SettingsEditorRoute: SettingsEditorRoute,
-  SettingsFeaturesRoute: SettingsFeaturesRoute,
   SettingsKeyboardRoute: SettingsKeyboardRoute,
   SettingsNotificationsRoute: SettingsNotificationsRoute,
   SettingsProjectsRoute: SettingsProjectsRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   SettingsClientsIdRoute: SettingsClientsIdRoute,
+  SettingsFeaturesIdRoute: SettingsFeaturesIdRoute,
   SettingsMachinesIdRoute: SettingsMachinesIdRouteWithChildren,
   SettingsPluginsIdRoute: SettingsPluginsIdRoute,
   SettingsProjectsIdRoute: SettingsProjectsIdRouteWithChildren,
+  SettingsFeaturesIndexRoute: SettingsFeaturesIndexRoute,
   SettingsMachinesIndexRoute: SettingsMachinesIndexRoute,
   SettingsPluginsIndexRoute: SettingsPluginsIndexRoute,
 }

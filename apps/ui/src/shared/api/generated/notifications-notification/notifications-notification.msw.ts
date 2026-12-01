@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Ahab API
  * A self-hostable control plane for human-led, agent-assisted software work.
- * OpenAPI spec version: 0.1.0-rc.1
+ * OpenAPI spec version: 0.1.0-rc.2
  */
 import {
   faker
@@ -23,6 +23,8 @@ import {
   NotificationLevel
 } from '../ahab.schemas';
 import type {
+  AhabRelease,
+  NewerRelease,
   Notification,
   NotificationActivity,
   NotificationCount,
@@ -49,6 +51,10 @@ export const getReadAllNotificationsResponseMock = (overrideResponse: Partial<Ex
 export const getReadNotificationResponseMock = (overrideResponse: Partial<Extract<Notification, object>> = {}): Notification => ({body: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', groupKey: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), id: faker.string.uuid(), kind: "sessions.finished", level: faker.helpers.arrayElement(Object.values(NotificationLevel)), projectId: faker.helpers.arrayElement([faker.string.uuid(), null]), readAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), source: faker.string.alpha({length: {min: 10, max: 20}}), target: {}, title: "Claude Code finished", ...overrideResponse})
 
 export const getSendPluginNotificationResponseMock = (overrideResponse: Partial<Extract<PluginNotificationSent, object>> = {}): PluginNotificationSent => ({id: faker.helpers.arrayElement([faker.string.uuid(), null]), ...overrideResponse})
+
+export const getAhabReleaseResponseNewerReleaseMock = (overrideResponse: Partial<NewerRelease> = {}): NewerRelease => ({...{url: faker.string.alpha({length: {min: 10, max: 20}}), version: "0.1.0-rc.3"}, ...overrideResponse});
+
+export const getAhabReleaseResponseMock = (overrideResponse: Partial<Extract<AhabRelease, object>> = {}): AhabRelease => ({checkFailed: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), checkedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), checking: faker.datatype.boolean(), newer: faker.helpers.arrayElement([{...getAhabReleaseResponseNewerReleaseMock()},null,]), version: "0.1.0-rc.2", ...overrideResponse})
 
 
 export const getNotificationActivityMockHandler = (overrideResponse?: NotificationActivity | ((info: Parameters<HttpResponseResolver>[0]) => Promise<NotificationActivity> | NotificationActivity), options?: RequestHandlerOptions) => {
@@ -146,6 +152,18 @@ export const getSendPluginNotificationMockHandler = (overrideResponse?: PluginNo
       })
   }, options)
 }
+
+export const getAhabReleaseMockHandler = (overrideResponse?: AhabRelease | ((info: Parameters<HttpResponseResolver>[0]) => Promise<AhabRelease> | AhabRelease), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/updates/ahab', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAhabReleaseResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
 export const getNotificationsNotificationMock = () => [
   getNotificationActivityMockHandler(),
   getGetNotificationSettingsMockHandler(),
@@ -154,5 +172,6 @@ export const getNotificationsNotificationMock = () => [
   getClearNotificationsMockHandler(),
   getReadAllNotificationsMockHandler(),
   getReadNotificationMockHandler(),
-  getSendPluginNotificationMockHandler()
+  getSendPluginNotificationMockHandler(),
+  getAhabReleaseMockHandler()
 ]

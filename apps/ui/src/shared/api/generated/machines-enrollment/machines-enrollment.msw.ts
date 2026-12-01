@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Ahab API
  * A self-hostable control plane for human-led, agent-assisted software work.
- * OpenAPI spec version: 0.1.0-rc.1
+ * OpenAPI spec version: 0.1.0-rc.2
  */
 import {
   faker
@@ -40,7 +40,7 @@ export const getListJoinCodesResponseMock = (overrideResponse: Partial<Extract<J
 
 export const getCreateJoinCodeResponseMock = (): CreatedJoinCode => ({...{createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', expiresAt: faker.date.past().toISOString().slice(0, 19) + 'Z', id: faker.string.uuid(), name: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])},...{code: "ABCD-EFGH", serverFingerprint: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), serverUrl: "https://ahab.example"},})
 
-export const getApproveMachineResponseMock = (overrideResponse: Partial<Extract<Machine, object>> = {}): Machine => ({approvedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), arch: "x86_64", checkCode: "K7-4QXM", createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', fingerprint: "SHA256:3q2+7wJ0nJ0b1dFqZb5mQx2s8z7mYgY3N2xg0c6Pq7A", id: faker.string.uuid(), isLocal: faker.datatype.boolean(), lastSeenAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), missingMethods: ["machine.metrics"], name: "alexs-laptop", online: faker.datatype.boolean(), os: "linux", outdated: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), state: faker.helpers.arrayElement(Object.values(MachineState)), version: "0.1.0", ...overrideResponse})
+export const getApproveMachineResponseMock = (overrideResponse: Partial<Extract<Machine, object>> = {}): Machine => ({approvedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), arch: "x86_64", checkCode: "K7-4QXM", createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', fingerprint: "SHA256:3q2+7wJ0nJ0b1dFqZb5mQx2s8z7mYgY3N2xg0c6Pq7A", id: faker.string.uuid(), isLocal: faker.datatype.boolean(), lastSeenAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), missingMethods: ["machine.metrics"], name: "alexs-laptop", online: faker.datatype.boolean(), os: "linux", outdated: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), serverOnly: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), state: faker.helpers.arrayElement(Object.values(MachineState)), version: "0.1.0", ...overrideResponse})
 
 
 export const getEnrollMockHandler = (overrideResponse?: Enrollment | ((info: Parameters<HttpResponseResolver<PathParams, EnrollRequest>>[0]) => Promise<Enrollment> | Enrollment), options?: RequestHandlerOptions) => {

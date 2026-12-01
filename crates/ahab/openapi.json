@@ -7,7 +7,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "version": "0.1.0-rc.1"
+    "version": "0.1.0-rc.2"
   },
   "paths": {
     "/api/v1/agent-defaults": {
@@ -2492,6 +2492,16 @@
           },
           "404": {
             "description": "`machine_not_found`, `agent_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`agent_updating`: an update of it runs already",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9444,6 +9454,95 @@
         }
       }
     },
+    "/api/v1/projects/{project}/agent-sessions/{agent}/{id}/turns": {
+      "get": {
+        "tags": [
+          "sessions.import"
+        ],
+        "summary": "A page of one of an agent's stored sessions in the project's folder, as\nthe chat events importing it would keep: to look at it first.",
+        "operationId": "list_agent_session_turns",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "The project's name or ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "description": "`claude-code`, `codex` or `pi`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The agent's own ID for the session",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "From a previous page's `nextCursor`; its start when not given.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of its history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSessionTurns"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `agent_session_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`machine_outdated`, `machine_request_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project}/agents/{agent}/commands": {
       "get": {
         "tags": [
@@ -9910,6 +10009,287 @@
         }
       }
     },
+    "/api/v1/projects/{project}/sessions/import": {
+      "get": {
+        "tags": [
+          "sessions.import"
+        ],
+        "summary": "Each ready agent's sessions in the project's folder, a page at a time,\nin the asked order, with those already in Ahab marked. The list is read\nfrom the agents once and kept for a few minutes; `refresh` reads it again.",
+        "operationId": "list_importable_sessions",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "The project's name or ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "query",
+            "description": "Only this agent's sessions; every agent's when not given.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`updated` (the default), `created` or `title`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What sessions are ordered by.",
+              "enum": [
+                "updated",
+                "created",
+                "title"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "`desc` (the default) or `asc`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many of each agent's sessions to skip.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many of each agent's sessions to show: 25 by default, at most 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "description": "List the sessions again instead of using the list Ahab read in the\nlast few minutes.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pending",
+            "in": "query",
+            "description": "Only the sessions not in Ahab yet; `total` counts only them too.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agents' sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportableSessions"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `folder_missing`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`machine_outdated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sessions.import"
+        ],
+        "summary": "Starts importing sessions into the project, in the background: each\nbecomes an ended session with its history, which continues the agent's\nown session when written to. Those already in Ahab are left out.",
+        "operationId": "import_sessions",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "The project's name or ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportSessions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The import, started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJob"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `folder_missing`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`import_running`, `machine_outdated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/sessions/import/{id}": {
+      "get": {
+        "tags": [
+          "sessions.import"
+        ],
+        "summary": "How far an import got: while it runs, and for an hour after.",
+        "operationId": "get_import",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "The project's name or ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The import's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJob"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `import_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/push-subscriptions": {
       "get": {
         "tags": [
@@ -10076,6 +10456,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PushKey"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/releases": {
+      "get": {
+        "tags": [
+          "platform.release"
+        ],
+        "summary": "What changed in each version up to this one: its release notes, the\nnewest first.",
+        "operationId": "list_releases",
+        "responses": {
+          "200": {
+            "description": "The release notes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseNotesList"
                 }
               }
             }
@@ -11152,6 +11553,316 @@
           }
         }
       }
+    },
+    "/api/v1/updates": {
+      "get": {
+        "tags": [
+          "machines.update"
+        ],
+        "summary": "Every computer running Ahab (the server's, then each machine), its\nversion, the release it would be updated to and how, and its update.",
+        "operationId": "list_updates",
+        "responses": {
+          "200": {
+            "description": "The installations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AhabUpdates"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/updates/ahab": {
+      "get": {
+        "tags": [
+          "notifications.notification"
+        ],
+        "summary": "This Ahab's version, and whether a newer release is out.",
+        "operationId": "ahab_release",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "description": "Ask for releases now instead of using the daily check's answer.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version and the newest release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AhabRelease"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`: releases could not be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/updates/ahab/archives/{version}/{name}": {
+      "get": {
+        "tags": [
+          "platform.release"
+        ],
+        "summary": "A release archive, downloaded once by the server and checked against its\nSHA-256: where machines download their updates from (with their own\ncredential), so they need no way out but to their server.",
+        "operationId": "release_archive",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The release, such as `0.1.0-rc.3`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The archive, such as `ahab-linux-x86_64.tar.gz`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archive",
+            "content": {
+              "application/gzip": {}
+            }
+          },
+          "404": {
+            "description": "`release_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`checksum_mismatch`, `update_check_off`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/updates/ahab/install": {
+      "get": {
+        "tags": [
+          "platform.release"
+        ],
+        "summary": "Whether this server can update itself from the web app, and how its\nlast update went.",
+        "operationId": "install_status",
+        "responses": {
+          "200": {
+            "description": "Whether it can, and the last update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AhabInstallStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "platform.release"
+        ],
+        "summary": "Installs the newest Ahab release on the server's computer and restarts\nAhab there, in the background; the old version comes back when the new\none does not start. Follow it with `GET /api/v1/updates/ahab/install`.",
+        "operationId": "install_update",
+        "responses": {
+          "202": {
+            "description": "The update started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AhabInstallStarted"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`update_running`, `update_unmanaged`: Ahab runs outside a systemd user service",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/updates/all": {
+      "post": {
+        "tags": [
+          "machines.update"
+        ],
+        "summary": "Updates everything that can be updated from here: the server first when\nit is behind (its machines follow once it runs the new version), else\nevery machine.",
+        "operationId": "update_all",
+        "responses": {
+          "202": {
+            "description": "What started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateAllStarted"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`update_running`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/updates/machines/{id}": {
+      "post": {
+        "tags": [
+          "machines.update"
+        ],
+        "summary": "Updates a machine to the newest release, in the background: the server\ndownloads and checks the archive, the machine installs it and restarts,\nand goes back to its version when the new one does not start.",
+        "operationId": "update_machine",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The machine's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Its update started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationUpdate"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`machine_not_found`, `release_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`machine_outdated`, `update_running`, `up_to_date`, `update_unmanaged`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/updates/machines/{id}/channel": {
+      "put": {
+        "tags": [
+          "machines.update"
+        ],
+        "summary": "Sets which releases a machine is updated to: `stable` (releases only)\nor `preRelease` (release candidates too); none follows the server's\n`[update] channel`.",
+        "operationId": "set_update_channel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The machine's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUpdateChannel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Its channel is set"
+          },
+          "404": {
+            "description": "`machine_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11871,6 +12582,45 @@
         ],
         "description": "What an agent asks for."
       },
+      "AgentSessionEvent": {
+        "type": "object",
+        "description": "One chat event of a stored session.",
+        "required": [
+          "event",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "object"
+          }
+        }
+      },
+      "AgentSessionTurns": {
+        "type": "object",
+        "description": "A page of one of the agent's stored sessions, as the chat events an\nimport would keep, oldest first.",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSessionEvent"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the next page starts; none after the last."
+          }
+        }
+      },
       "AgentState": {
         "type": "string",
         "description": "Whether an agent can be used on a machine.",
@@ -12023,6 +12773,17 @@
               "null"
             ],
             "description": "Why Ahab cannot update it, or why the latest version is unknown."
+          },
+          "run": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgentUpdateRun",
+                "description": "Its update now running, or the last one (kept for an hour): told by\nthe server, so it shows wherever the agent does, after a reload too."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -12040,6 +12801,57 @@
             }
           }
         }
+      },
+      "AgentUpdateRun": {
+        "type": "object",
+        "description": "An agent's update, running or done.",
+        "required": [
+          "state",
+          "startedAt"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it could not run, when it failed before the updater finished."
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgentUpdated",
+                "description": "What the updater did, once it finished."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AgentUpdateState"
+          }
+        }
+      },
+      "AgentUpdateState": {
+        "type": "string",
+        "description": "Where an agent's update is.",
+        "enum": [
+          "running",
+          "succeeded",
+          "failed"
+        ]
       },
       "AgentUpdated": {
         "type": "object",
@@ -12139,6 +12951,200 @@
             "items": {
               "$ref": "#/components/schemas/AgentUsage"
             }
+          }
+        }
+      },
+      "AhabInstall": {
+        "type": "object",
+        "description": "The last update of Ahab on this computer (`<data dir>/update.json`).",
+        "required": [
+          "state",
+          "from",
+          "to",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "downloaded": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "While downloading: the bytes so far, and of how many (when the\nserver said).",
+            "minimum": 0
+          },
+          "from": {
+            "type": "string",
+            "example": "0.1.0-rc.2"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What went wrong, or what to do next."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AhabInstallState"
+          },
+          "to": {
+            "type": "string",
+            "example": "0.1.0-rc.3"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AhabInstallStarted": {
+        "type": "object",
+        "description": "An update started from the web app.",
+        "required": [
+          "unit"
+        ],
+        "properties": {
+          "unit": {
+            "type": "string",
+            "description": "The systemd unit it runs in, for its logs."
+          }
+        }
+      },
+      "AhabInstallState": {
+        "type": "string",
+        "description": "Where updating Ahab on this computer is.",
+        "enum": [
+          "downloading",
+          "verifying",
+          "installing",
+          "restarting",
+          "done",
+          "failed",
+          "rolledBack",
+          "unknown"
+        ]
+      },
+      "AhabInstallStatus": {
+        "type": "object",
+        "description": "Whether this server can update itself from the web app, and its last\nupdate.",
+        "required": [
+          "canInstall"
+        ],
+        "properties": {
+          "canInstall": {
+            "type": "boolean",
+            "description": "Whether Update now works here: Ahab runs as a systemd user service."
+          },
+          "last": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AhabInstall",
+                "description": "The last update on this computer, running or done."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not, and what to do instead."
+          }
+        }
+      },
+      "AhabRelease": {
+        "type": "object",
+        "description": "This Ahab's version, and the newest release after it, if one is out.",
+        "required": [
+          "version",
+          "checking"
+        ],
+        "properties": {
+          "checkFailed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last check failed (GitHub could not be reached), until one\nsucceeds."
+          },
+          "checkedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When releases were last asked for; none before the first check."
+          },
+          "checking": {
+            "type": "boolean",
+            "description": "Whether this server checks for releases (`[update] check`)."
+          },
+          "newer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewerRelease",
+                "description": "The newest release after it, when the last check found one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "description": "The server's version.",
+            "example": "0.1.0-rc.2"
+          }
+        }
+      },
+      "AhabUpdates": {
+        "type": "object",
+        "description": "Every installation of Ahab this server knows, and their updates.",
+        "required": [
+          "installations"
+        ],
+        "properties": {
+          "checkFailed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why releases could not be read, if they could not."
+          },
+          "defaultChannel": {
+            "$ref": "#/components/schemas/UpdateChannel",
+            "description": "The channel of a machine that did not choose one (the server's\n`[update] channel`)."
+          },
+          "installations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Installation"
+            }
+          },
+          "newest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest release, as this server's computer sees it."
+          },
+          "newestUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its release page."
           }
         }
       },
@@ -14534,6 +15540,300 @@
           }
         }
       },
+      "ImportAgentState": {
+        "type": "string",
+        "description": "Whether an agent's sessions could be listed.",
+        "enum": [
+          "available",
+          "unsupported",
+          "failed"
+        ]
+      },
+      "ImportFailure": {
+        "type": "object",
+        "description": "A session that could not be imported.",
+        "required": [
+          "agent",
+          "id",
+          "message"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The agent's own ID for it."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportJob": {
+        "type": "object",
+        "description": "An import running in the background, and how far it got.",
+        "required": [
+          "id",
+          "projectId",
+          "total",
+          "imported",
+          "failed",
+          "finished"
+        ],
+        "properties": {
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportFailure"
+            }
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "imported": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many it imported so far.",
+            "minimum": 0
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportedSession"
+            },
+            "description": "The sessions it made so far."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many sessions it imports.",
+            "minimum": 0
+          }
+        }
+      },
+      "ImportSelection": {
+        "type": "object",
+        "description": "Which of an agent's sessions to import: all of them but `except`, or\nthose in `ids`.",
+        "required": [
+          "agent"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "all": {
+            "type": "boolean"
+          },
+          "except": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With `all`: the ones to leave out."
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Without `all`: the ones to import."
+          }
+        }
+      },
+      "ImportSessions": {
+        "type": "object",
+        "description": "Sessions to import into a project. Those already in Ahab are skipped.",
+        "required": [
+          "agents"
+        ],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportSelection"
+            }
+          }
+        }
+      },
+      "ImportableAgent": {
+        "type": "object",
+        "description": "One agent's sessions, a page of them.",
+        "required": [
+          "agent",
+          "state",
+          "history",
+          "total",
+          "importable",
+          "truncated",
+          "offset",
+          "sessions"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "`claude-code`, `codex`, `pi`, or an added agent."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "history": {
+            "type": "boolean",
+            "description": "Whether the sessions' history comes along."
+          },
+          "importable": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of them are not in Ahab yet.",
+            "minimum": 0
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its name, for agents that bring their own."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where this page starts.",
+            "minimum": 0
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportableSession"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/ImportAgentState"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many sessions it has in the project's folder (with `pending`,\nhow many of them are not in Ahab yet).",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether it has more than Ahab lists."
+          }
+        }
+      },
+      "ImportableSession": {
+        "type": "object",
+        "description": "A session an agent keeps.",
+        "required": [
+          "id",
+          "name",
+          "preview",
+          "createdAt",
+          "updatedAt",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Whether another program has it open now."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "description": "The agent's own ID for it."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it: its title, else its first message's first line; the\ntitle it gets when imported."
+          },
+          "preview": {
+            "type": "string",
+            "description": "Its first message."
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The Ahab session that has it already: imported, or started in Ahab."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ImportableSessions": {
+        "type": "object",
+        "description": "Each agent's sessions that could be imported into a project.",
+        "required": [
+          "agents",
+          "listedAt"
+        ],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportableAgent"
+            }
+          },
+          "listedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the agents' sessions were read."
+          }
+        }
+      },
+      "ImportedSession": {
+        "type": "object",
+        "description": "A session an import made from one of the agent's.",
+        "required": [
+          "agent",
+          "id",
+          "sessionId"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The agent's own ID for it."
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The Ahab session holding it now."
+          }
+        }
+      },
       "InstallPlugin": {
         "type": "object",
         "description": "What to install.",
@@ -14551,6 +15851,186 @@
             "$ref": "#/components/schemas/PluginSource"
           }
         }
+      },
+      "Installation": {
+        "type": "object",
+        "description": "One computer running Ahab.",
+        "required": [
+          "name",
+          "role",
+          "online",
+          "how"
+        ],
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/UpdateChannel",
+            "description": "Which releases it is updated to…"
+          },
+          "channelChosen": {
+            "type": "boolean",
+            "description": "…and whether it chose that, or follows the server's."
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to run instead, with `how: command`."
+          },
+          "how": {
+            "$ref": "#/components/schemas/InstallationHow"
+          },
+          "machineId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The machine, for machines (and the server's own daemon)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/InstallationRole"
+          },
+          "run": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InstallationUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The release it would be updated to, when one is newer."
+          },
+          "targetNotes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That release's notes (Markdown) and page, when they are known."
+          },
+          "targetUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "InstallationHow": {
+        "type": "string",
+        "description": "How an installation can be updated.",
+        "enum": [
+          "here",
+          "command",
+          "offline",
+          "upToDate",
+          "unknown"
+        ]
+      },
+      "InstallationRole": {
+        "type": "string",
+        "description": "What an installation of Ahab runs.",
+        "enum": [
+          "serverAndMachine",
+          "server",
+          "machine"
+        ]
+      },
+      "InstallationUpdate": {
+        "type": "object",
+        "description": "An installation's update, running or lately finished.",
+        "required": [
+          "state",
+          "to",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "downloaded": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "…and, downloading, the bytes so far and of how many.",
+            "minimum": 0
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it does now, or what went wrong."
+          },
+          "state": {
+            "$ref": "#/components/schemas/InstallationUpdateState"
+          },
+          "step": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InstallationUpdateStep",
+                "description": "While it runs: its step…"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "type": "string"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "InstallationUpdateState": {
+        "type": "string",
+        "description": "Where an update is.",
+        "enum": [
+          "running",
+          "done",
+          "failed"
+        ]
+      },
+      "InstallationUpdateStep": {
+        "type": "string",
+        "description": "Where a running update is.",
+        "enum": [
+          "preparing",
+          "downloading",
+          "verifying",
+          "installing",
+          "restarting",
+          "unknown"
+        ]
       },
       "InstalledPlugin": {
         "type": "object",
@@ -14853,6 +16333,10 @@
           "outdated": {
             "type": "boolean",
             "description": "Its connected daemon runs an older Ahab, without some of the methods\nthis server calls: what needs them fails with `machine_outdated`\nuntil it is updated. False while it is not connected."
+          },
+          "serverOnly": {
+            "type": "boolean",
+            "description": "The server alone, without a daemon: it runs no agents, projects or\ntools; its resources and updates are the server's."
           },
           "state": {
             "$ref": "#/components/schemas/MachineState"
@@ -15181,6 +16665,24 @@
           "file",
           "folder"
         ]
+      },
+      "NewerRelease": {
+        "type": "object",
+        "description": "A newer Ahab release.",
+        "required": [
+          "version",
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Its release page."
+          },
+          "version": {
+            "type": "string",
+            "example": "0.1.0-rc.3"
+          }
+        }
       },
       "NextChatModel": {
         "type": "object",
@@ -16760,6 +18262,44 @@
           }
         }
       },
+      "ReleaseNotes": {
+        "type": "object",
+        "description": "One version's release notes.",
+        "required": [
+          "version",
+          "notes",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "boolean",
+            "description": "Whether it is the version this server runs."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "version": {
+            "type": "string",
+            "example": "0.1.0-rc.2"
+          }
+        }
+      },
+      "ReleaseNotesList": {
+        "type": "object",
+        "description": "The notes of this version and every one before it, the newest first.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseNotes"
+            }
+          }
+        }
+      },
       "RenameClient": {
         "type": "object",
         "description": "A client's new name.",
@@ -17676,6 +19216,23 @@
           }
         }
       },
+      "SetUpdateChannel": {
+        "type": "object",
+        "description": "A machine's channel to set.",
+        "properties": {
+          "channel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateChannel",
+                "description": "None follows the server's `[update] channel`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "SettingField": {
         "type": "object",
         "description": "One setting of a section.",
@@ -18427,6 +19984,36 @@
           }
         }
       },
+      "UpdateAllStarted": {
+        "type": "object",
+        "description": "What Update all started.",
+        "required": [
+          "server",
+          "machines"
+        ],
+        "properties": {
+          "machines": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The machines that started updating now."
+          },
+          "server": {
+            "type": "boolean",
+            "description": "Whether the server updates first (the machines follow once it runs\nthe new version)."
+          }
+        }
+      },
+      "UpdateChannel": {
+        "type": "string",
+        "description": "Which releases a machine is updated to.",
+        "enum": [
+          "stable",
+          "preRelease"
+        ]
+      },
       "UpdateChat": {
         "type": "object",
         "description": "What to change about a chat; absent fields stay as they are.",
@@ -18656,6 +20243,10 @@
       "description": "Ahab's own settings, such as the editor's, per server and project"
     },
     {
+      "name": "platform.release",
+      "description": "Ahab's release notes, this version's and every earlier one's"
+    },
+    {
       "name": "machines.machine",
       "description": "Computers that run a daemon"
     },
@@ -18670,6 +20261,10 @@
     {
       "name": "machines.metrics",
       "description": "A machine's CPU, memory, disks and processes, live"
+    },
+    {
+      "name": "machines.update",
+      "description": "Updating Ahab on every computer that runs it"
     },
     {
       "name": "machines.usage",
@@ -18694,6 +20289,10 @@
     {
       "name": "sessions.chat",
       "description": "Chats: conversations with coding agents in a session"
+    },
+    {
+      "name": "sessions.import",
+      "description": "Importing the sessions coding agents keep on a project's machine"
     },
     {
       "name": "plugins.plugin",

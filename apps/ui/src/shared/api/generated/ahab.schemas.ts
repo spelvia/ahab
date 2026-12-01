@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Ahab API
  * A self-hostable control plane for human-led, agent-assisted software work.
- * OpenAPI spec version: 0.1.0-rc.1
+ * OpenAPI spec version: 0.1.0-rc.2
  */
 export type AddAgentEnv = {[key: string]: string};
 
@@ -365,6 +365,29 @@ export interface AgentRequest {
   turnId?: string | null;
 }
 
+export type AgentSessionEventEvent = { [key: string]: unknown };
+
+/**
+ * One chat event of a stored session.
+ */
+export interface AgentSessionEvent {
+  createdAt: string;
+  event: AgentSessionEventEvent;
+}
+
+/**
+ * A page of one of the agent's stored sessions, as the chat events an
+ * import would keep, oldest first.
+ */
+export interface AgentSessionTurns {
+  events: AgentSessionEvent[];
+  /**
+     * Where the next page starts; none after the last.
+     * @nullable
+     */
+  nextCursor?: string | null;
+}
+
 /**
  * Whether an agent can be used on a machine.
  */
@@ -416,6 +439,49 @@ export interface AgentStatusList {
 }
 
 /**
+ * What updating an agent did.
+ */
+export interface AgentUpdated {
+  /** @nullable */
+  after?: string | null;
+  agent: string;
+  /** @nullable */
+  before?: string | null;
+  /** The end of what the updater printed. */
+  output: string;
+  /** The updater finished without an error. */
+  success: boolean;
+}
+
+/**
+ * Where an agent's update is.
+ */
+export type AgentUpdateState = typeof AgentUpdateState[keyof typeof AgentUpdateState];
+
+
+export const AgentUpdateState = {
+  running: 'running',
+  succeeded: 'succeeded',
+  failed: 'failed',
+} as const;
+
+/**
+ * An agent's update, running or done.
+ */
+export interface AgentUpdateRun {
+  /**
+     * Why it could not run, when it failed before the updater finished.
+     * @nullable
+     */
+  error?: string | null;
+  /** @nullable */
+  finishedAt?: string | null;
+  result?: AgentUpdated | null;
+  startedAt: string;
+  state: AgentUpdateState;
+}
+
+/**
  * Whether a newer version of an agent is out, and whether Ahab can install
  * it on the machine.
  */
@@ -446,6 +512,7 @@ export interface AgentUpdate {
      * @nullable
      */
   reason?: string | null;
+  run?: AgentUpdateRun | null;
 }
 
 /**
@@ -453,21 +520,6 @@ export interface AgentUpdate {
  */
 export interface AgentUpdateList {
   items: AgentUpdate[];
-}
-
-/**
- * What updating an agent did.
- */
-export interface AgentUpdated {
-  /** @nullable */
-  after?: string | null;
-  agent: string;
-  /** @nullable */
-  before?: string | null;
-  /** The end of what the updater printed. */
-  output: string;
-  /** The updater finished without an error. */
-  success: boolean;
 }
 
 /**
@@ -534,6 +586,260 @@ export interface AgentUsage {
  */
 export interface AgentUsageList {
   items: AgentUsage[];
+}
+
+/**
+ * Where updating Ahab on this computer is.
+ */
+export type AhabInstallState = typeof AhabInstallState[keyof typeof AhabInstallState];
+
+
+export const AhabInstallState = {
+  downloading: 'downloading',
+  verifying: 'verifying',
+  installing: 'installing',
+  restarting: 'restarting',
+  done: 'done',
+  failed: 'failed',
+  rolledBack: 'rolledBack',
+  unknown: 'unknown',
+} as const;
+
+/**
+ * The last update of Ahab on this computer (`<data dir>/update.json`).
+ */
+export interface AhabInstall {
+  at: string;
+  /**
+     * While downloading: the bytes so far, and of how many (when the
+     * server said).
+     * @minimum 0
+     * @nullable
+     */
+  downloaded?: number | null;
+  from: string;
+  /**
+     * What went wrong, or what to do next.
+     * @nullable
+     */
+  message?: string | null;
+  state: AhabInstallState;
+  to: string;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  total?: number | null;
+}
+
+/**
+ * An update started from the web app.
+ */
+export interface AhabInstallStarted {
+  /** The systemd unit it runs in, for its logs. */
+  unit: string;
+}
+
+/**
+ * Whether this server can update itself from the web app, and its last
+ * update.
+ */
+export interface AhabInstallStatus {
+  /** Whether Update now works here: Ahab runs as a systemd user service. */
+  canInstall: boolean;
+  last?: AhabInstall | null;
+  /**
+     * Why not, and what to do instead.
+     * @nullable
+     */
+  reason?: string | null;
+}
+
+/**
+ * A newer Ahab release.
+ */
+export interface NewerRelease {
+  /** Its release page. */
+  url: string;
+  version: string;
+}
+
+/**
+ * This Ahab's version, and the newest release after it, if one is out.
+ */
+export interface AhabRelease {
+  /**
+     * Why the last check failed (GitHub could not be reached), until one
+     * succeeds.
+     * @nullable
+     */
+  checkFailed?: string | null;
+  /**
+     * When releases were last asked for; none before the first check.
+     * @nullable
+     */
+  checkedAt?: string | null;
+  /** Whether this server checks for releases (`[update] check`). */
+  checking: boolean;
+  newer?: NewerRelease | null;
+  /** The server's version. */
+  version: string;
+}
+
+/**
+ * Which releases a machine is updated to.
+ */
+export type UpdateChannel = typeof UpdateChannel[keyof typeof UpdateChannel];
+
+
+export const UpdateChannel = {
+  stable: 'stable',
+  preRelease: 'preRelease',
+} as const;
+
+/**
+ * How an installation can be updated.
+ */
+export type InstallationHow = typeof InstallationHow[keyof typeof InstallationHow];
+
+
+export const InstallationHow = {
+  here: 'here',
+  command: 'command',
+  offline: 'offline',
+  upToDate: 'upToDate',
+  unknown: 'unknown',
+} as const;
+
+/**
+ * What an installation of Ahab runs.
+ */
+export type InstallationRole = typeof InstallationRole[keyof typeof InstallationRole];
+
+
+export const InstallationRole = {
+  serverAndMachine: 'serverAndMachine',
+  server: 'server',
+  machine: 'machine',
+} as const;
+
+/**
+ * Where an update is.
+ */
+export type InstallationUpdateState = typeof InstallationUpdateState[keyof typeof InstallationUpdateState];
+
+
+export const InstallationUpdateState = {
+  running: 'running',
+  done: 'done',
+  failed: 'failed',
+} as const;
+
+/**
+ * Where a running update is.
+ */
+export type InstallationUpdateStep = typeof InstallationUpdateStep[keyof typeof InstallationUpdateStep];
+
+
+export const InstallationUpdateStep = {
+  preparing: 'preparing',
+  downloading: 'downloading',
+  verifying: 'verifying',
+  installing: 'installing',
+  restarting: 'restarting',
+  unknown: 'unknown',
+} as const;
+
+/**
+ * An installation's update, running or lately finished.
+ */
+export interface InstallationUpdate {
+  at: string;
+  /**
+     * …and, downloading, the bytes so far and of how many.
+     * @minimum 0
+     * @nullable
+     */
+  downloaded?: number | null;
+  /**
+     * What it does now, or what went wrong.
+     * @nullable
+     */
+  message?: string | null;
+  state: InstallationUpdateState;
+  step?: InstallationUpdateStep | null;
+  to: string;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  total?: number | null;
+}
+
+/**
+ * One computer running Ahab.
+ */
+export interface Installation {
+  /** Which releases it is updated to… */
+  channel?: UpdateChannel;
+  /** …and whether it chose that, or follows the server's. */
+  channelChosen?: boolean;
+  /**
+     * What to run instead, with `how: command`.
+     * @nullable
+     */
+  command?: string | null;
+  how: InstallationHow;
+  /**
+     * The machine, for machines (and the server's own daemon).
+     * @nullable
+     */
+  machineId?: string | null;
+  name: string;
+  online: boolean;
+  role: InstallationRole;
+  run?: InstallationUpdate | null;
+  /**
+     * The release it would be updated to, when one is newer.
+     * @nullable
+     */
+  target?: string | null;
+  /**
+     * That release's notes (Markdown) and page, when they are known.
+     * @nullable
+     */
+  targetNotes?: string | null;
+  /** @nullable */
+  targetUrl?: string | null;
+  /** @nullable */
+  version?: string | null;
+}
+
+/**
+ * Every installation of Ahab this server knows, and their updates.
+ */
+export interface AhabUpdates {
+  /**
+     * Why releases could not be read, if they could not.
+     * @nullable
+     */
+  checkFailed?: string | null;
+  /**
+     * The channel of a machine that did not choose one (the server's
+     * `[update] channel`).
+     */
+  defaultChannel?: UpdateChannel;
+  installations: Installation[];
+  /**
+     * The newest release, as this server's computer sees it.
+     * @nullable
+     */
+  newest?: string | null;
+  /**
+     * Its release page.
+     * @nullable
+     */
+  newestUrl?: string | null;
 }
 
 /**
@@ -1858,6 +2164,155 @@ export interface HomeFolder {
 }
 
 /**
+ * Whether an agent's sessions could be listed.
+ */
+export type ImportAgentState = typeof ImportAgentState[keyof typeof ImportAgentState];
+
+
+export const ImportAgentState = {
+  available: 'available',
+  unsupported: 'unsupported',
+  failed: 'failed',
+} as const;
+
+/**
+ * A session that could not be imported.
+ */
+export interface ImportFailure {
+  agent: string;
+  /** The agent's own ID for it. */
+  id: string;
+  message: string;
+}
+
+/**
+ * A session an import made from one of the agent's.
+ */
+export interface ImportedSession {
+  agent: string;
+  /** The agent's own ID for it. */
+  id: string;
+  /** The Ahab session holding it now. */
+  sessionId: string;
+}
+
+/**
+ * An import running in the background, and how far it got.
+ */
+export interface ImportJob {
+  failed: ImportFailure[];
+  finished: boolean;
+  id: string;
+  /**
+     * How many it imported so far.
+     * @minimum 0
+     */
+  imported: number;
+  projectId: string;
+  /** The sessions it made so far. */
+  sessions?: ImportedSession[];
+  /**
+     * How many sessions it imports.
+     * @minimum 0
+     */
+  total: number;
+}
+
+/**
+ * Which of an agent's sessions to import: all of them but `except`, or
+ * those in `ids`.
+ */
+export interface ImportSelection {
+  agent: string;
+  all?: boolean;
+  /** With `all`: the ones to leave out. */
+  except?: string[];
+  /** Without `all`: the ones to import. */
+  ids?: string[];
+}
+
+/**
+ * Sessions to import into a project. Those already in Ahab are skipped.
+ */
+export interface ImportSessions {
+  agents: ImportSelection[];
+}
+
+/**
+ * A session an agent keeps.
+ */
+export interface ImportableSession {
+  /** Whether another program has it open now. */
+  active: boolean;
+  createdAt: string;
+  /** The agent's own ID for it. */
+  id: string;
+  /** @nullable */
+  model?: string | null;
+  /**
+     * What to call it: its title, else its first message's first line; the
+     * title it gets when imported.
+     */
+  name: string;
+  /** Its first message. */
+  preview: string;
+  /**
+     * The Ahab session that has it already: imported, or started in Ahab.
+     * @nullable
+     */
+  sessionId?: string | null;
+  /** @nullable */
+  title?: string | null;
+  updatedAt: string;
+}
+
+/**
+ * One agent's sessions, a page of them.
+ */
+export interface ImportableAgent {
+  /** `claude-code`, `codex`, `pi`, or an added agent. */
+  agent: string;
+  /** @nullable */
+  error?: string | null;
+  /** Whether the sessions' history comes along. */
+  history: boolean;
+  /**
+     * How many of them are not in Ahab yet.
+     * @minimum 0
+     */
+  importable: number;
+  /**
+     * Its name, for agents that bring their own.
+     * @nullable
+     */
+  label?: string | null;
+  /**
+     * Where this page starts.
+     * @minimum 0
+     */
+  offset: number;
+  sessions: ImportableSession[];
+  state: ImportAgentState;
+  /**
+     * How many sessions it has in the project's folder (with `pending`,
+     * how many of them are not in Ahab yet).
+     * @minimum 0
+     */
+  total: number;
+  /** Whether it has more than Ahab lists. */
+  truncated: boolean;
+}
+
+/**
+ * Each agent's sessions that could be imported into a project.
+ */
+export interface ImportableSessions {
+  agents: ImportableAgent[];
+  /** When the agents' sessions were read. */
+  listedAt: string;
+}
+
+/**
  * Where a plugin was installed from.
  */
 export type PluginSource = typeof PluginSource[keyof typeof PluginSource];
@@ -2067,6 +2522,11 @@ export interface Machine {
      * until it is updated. False while it is not connected.
      */
   outdated?: boolean;
+  /**
+     * The server alone, without a daemon: it runs no agents, projects or
+     * tools; its resources and updates are the server's.
+     */
+  serverOnly?: boolean;
   state: MachineState;
   /**
      * The daemon's Ahab version.
@@ -3070,6 +3530,24 @@ export interface QueuedEdit {
 }
 
 /**
+ * One version's release notes.
+ */
+export interface ReleaseNotes {
+  /** Whether it is the version this server runs. */
+  current: boolean;
+  /** Markdown. */
+  notes: string;
+  version: string;
+}
+
+/**
+ * The notes of this version and every one before it, the newest first.
+ */
+export interface ReleaseNotesList {
+  items: ReleaseNotes[];
+}
+
+/**
  * A client's new name.
  */
 export interface RenameClient {
@@ -3568,6 +4046,13 @@ export interface SetProjectIcon {
   image?: string | null;
 }
 
+/**
+ * A machine's channel to set.
+ */
+export interface SetUpdateChannel {
+  channel?: UpdateChannel | null;
+}
+
 export type SettingFieldDefault = { [key: string]: unknown };
 
 export type SettingKind = typeof SettingKind[keyof typeof SettingKind];
@@ -3819,6 +4304,19 @@ export interface TurnDiagnosticsDto {
   fixed: CountsDto;
   new: CountsDto;
   turn: string;
+}
+
+/**
+ * What Update all started.
+ */
+export interface UpdateAllStarted {
+  /** The machines that started updating now. */
+  machines: string[];
+  /**
+     * Whether the server updates first (the machines follow once it runs
+     * the new version).
+     */
+  server: boolean;
 }
 
 /**
@@ -4301,6 +4799,11 @@ export type ListProblemsParams = {
   text?: string;
 };
 
+export type ListAgentSessionTurnsParams = {
+  /** From a previous page's `nextCursor`; its start when not given. */
+  cursor?: string;
+};
+
 export type SearchSessionsParams = {
   /** The words to find; each must appear (any case). */
   q: string;
@@ -4310,6 +4813,49 @@ export type SearchSessionsParams = {
    */
   limit?: number;
 };
+
+export type ListImportableSessionsParams = {
+  /** Only this agent's sessions; every agent's when not given. */
+  agent?: string;
+  /** What sessions are ordered by. */
+  sort?: ListImportableSessionsSort;
+  /** `desc` (the default) or `asc`. */
+  order?: ListImportableSessionsOrder;
+  /**
+   * How many of each agent's sessions to skip.
+   * @minimum 0
+   */
+  offset?: number;
+  /**
+   * How many of each agent's sessions to show: 25 by default, at most 200.
+   * @minimum 0
+   */
+  limit?: number;
+  /**
+   * List the sessions again instead of using the list Ahab read in the
+   * last few minutes.
+   */
+  refresh?: boolean;
+  /** Only the sessions not in Ahab yet; `total` counts only them too. */
+  pending?: boolean;
+};
+
+export type ListImportableSessionsSort = typeof ListImportableSessionsSort[keyof typeof ListImportableSessionsSort];
+
+
+export const ListImportableSessionsSort = {
+  updated: 'updated',
+  created: 'created',
+  title: 'title',
+} as const;
+
+export type ListImportableSessionsOrder = typeof ListImportableSessionsOrder[keyof typeof ListImportableSessionsOrder];
+
+
+export const ListImportableSessionsOrder = {
+  asc: 'asc',
+  desc: 'desc',
+} as const;
 
 export type GetSettingsParams = {
   /** A project's ID: its values, over the server's. */
@@ -4331,5 +4877,10 @@ export type ListTerminalsParams = {
 export type RemoveTerminalParams = {
   /** Stop it first if it runs; else a running one is refused. */
   stop?: boolean;
+};
+
+export type AhabReleaseParams = {
+  /** Ask for releases now instead of using the daily check's answer. */
+  refresh?: boolean;
 };
 
