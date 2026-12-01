@@ -165,8 +165,15 @@ async fn a_machine_is_updated_through_the_server_and_followed_until_it_is_back()
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
 
-    // It restarts, and comes back as the new version.
+    // It restarts, and comes back as the new version: its old connection
+    // ends before the new one opens, as when its process restarts.
     daemon.disconnect();
+    let machine = uuid::Uuid::parse_str(&id).unwrap();
+    server
+        .eventually("atlas is offline", |state| {
+            !state.presence.is_online(machine)
+        })
+        .await;
     let _back = connect(&server, &key, "9.9.9").await;
     let mut after = Value::Null;
     for _ in 0..100 {
