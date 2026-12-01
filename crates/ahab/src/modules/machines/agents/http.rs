@@ -105,6 +105,7 @@ pub async fn agent_updates(
     responses(
         (status = 200, description = "What the update did", body = AgentUpdatedDto),
         (status = 404, description = "`machine_not_found`, `agent_not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`agent_updating`: an update of it runs already", body = Problem, content_type = "application/problem+json"),
         (status = 503, description = "`machine_offline`, `machine_timeout`", body = Problem, content_type = "application/problem+json"),
     )
 )]

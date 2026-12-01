@@ -146,6 +146,36 @@ pub struct AgentUpdateDto {
     pub reason: Option<String>,
     #[serde(with = "crate::shared::time::rfc3339")]
     pub checked_at: OffsetDateTime,
+    /// Its update now running, or the last one (kept for an hour): told by
+    /// the server, so it shows wherever the agent does, after a reload too.
+    #[serde(default)]
+    pub run: Option<AgentUpdateRunDto>,
+}
+
+/// Where an agent's update is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AgentUpdateState)]
+pub enum AgentUpdateStateDto {
+    Running,
+    Succeeded,
+    Failed,
+}
+
+/// An agent's update, running or done.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AgentUpdateRun)]
+pub struct AgentUpdateRunDto {
+    pub state: AgentUpdateStateDto,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub started_at: OffsetDateTime,
+    #[serde(default, with = "crate::shared::time::rfc3339::option")]
+    pub finished_at: Option<OffsetDateTime>,
+    /// What the updater did, once it finished.
+    pub result: Option<AgentUpdatedDto>,
+    /// Why it could not run, when it failed before the updater finished.
+    pub error: Option<String>,
 }
 
 /// The agents on one machine that could be updated.

@@ -78,6 +78,20 @@ pub enum MachinesCommand {
         #[arg(long)]
         refresh: bool,
     },
+    /// Update Ahab. Alone, what each computer runs and could be updated to;
+    /// with a machine, update it there; `--all` updates every computer (the
+    /// server first, then its machines). `ahab update` updates this one.
+    Update {
+        /// The machine's name, ID or a unique start of its ID.
+        #[arg(conflicts_with = "all")]
+        machine: Option<String>,
+        /// Every computer that can be updated from here.
+        #[arg(long)]
+        all: bool,
+        /// Do not ask first.
+        #[arg(long, short)]
+        yes: bool,
+    },
     /// Remove a machine; it must join again to come back.
     #[command(visible_alias = "rm")]
     Remove {
@@ -179,6 +193,24 @@ pub async fn run(client: &Client, args: MachinesArgs) -> Result<(), Exit> {
             let machine = find(client, &machine).await?;
             crate::modules::machines::agents::cli::run(client, machine.id, &machine.name, refresh)
                 .await
+        }
+        MachinesCommand::Update { machine, all, yes } => {
+            if all {
+                return crate::modules::machines::update::cli::all(client, yes).await;
+            }
+            match machine {
+                Some(machine) => {
+                    let machine = find(client, &machine).await?;
+                    crate::modules::machines::update::cli::one(
+                        client,
+                        machine.id,
+                        &machine.name,
+                        yes,
+                    )
+                    .await
+                }
+                None => crate::modules::machines::update::cli::list(client).await,
+            }
         }
         MachinesCommand::Remove { machine, yes } => {
             let machine = find(client, &machine).await?;
@@ -359,6 +391,7 @@ mod tests {
             last_seen_at: is_local.then_some(time),
             outdated: false,
             missing_methods: Vec::new(),
+            server_only: false,
         }
     }
 

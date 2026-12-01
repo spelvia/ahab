@@ -179,6 +179,7 @@ pub async fn updates() -> AgentUpdateListDto {
                 command: plan.command,
                 reason: plan.reason.or(lookup),
                 checked_at: OffsetDateTime::now_utc(),
+                run: None,
             }
         });
     AgentUpdateListDto {

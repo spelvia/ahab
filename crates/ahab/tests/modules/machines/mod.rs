@@ -7,4 +7,5 @@ mod metrics;
 mod presence;
 mod protocol;
 mod ssh;
+mod update;
 mod usage;
