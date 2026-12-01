@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Ahab API
  * A self-hostable control plane for human-led, agent-assisted software work.
- * OpenAPI spec version: 0.1.0-rc.1
+ * OpenAPI spec version: 0.1.0-rc.2
  */
 import {
   useQuery

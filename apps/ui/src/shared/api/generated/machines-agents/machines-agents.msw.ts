@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Ahab API
  * A self-hostable control plane for human-led, agent-assisted software work.
- * OpenAPI spec version: 0.1.0-rc.1
+ * OpenAPI spec version: 0.1.0-rc.2
  */
 import {
   faker
@@ -19,7 +19,8 @@ import type {
 } from 'msw';
 
 import {
-  AgentState
+  AgentState,
+  AgentUpdateState
 } from '../ahab.schemas';
 import type {
   AddAgent,
@@ -27,6 +28,7 @@ import type {
   AgentCatalog,
   AgentStatusList,
   AgentUpdateList,
+  AgentUpdateRun,
   AgentUpdated
 } from '../ahab.schemas';
 
@@ -39,7 +41,11 @@ export const getAddAgentResponseMock = (overrideResponse: Partial<Extract<AddedA
 
 export const getRefreshAgentsResponseMock = (overrideResponse: Partial<Extract<AgentStatusList, object>> = {}): AgentStatusList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({account: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), agent: "claude-code", checkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', detail: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), label: "Claude Code", path: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), state: faker.helpers.arrayElement(Object.values(AgentState)), version: "2.1.322"})), ...overrideResponse})
 
-export const getAgentUpdatesResponseMock = (overrideResponse: Partial<Extract<AgentUpdateList, object>> = {}): AgentUpdateList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({agent: "codex", available: faker.datatype.boolean(), canUpdate: faker.datatype.boolean(), channel: faker.string.alpha({length: {min: 10, max: 20}}), checkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', command: "codex update", installed: "0.167.1", label: "Codex", latest: "0.169.0", method: "npm", reason: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])})), ...overrideResponse})
+export const getAgentUpdatesResponseAgentUpdatedMock = (overrideResponse: Partial<AgentUpdated> = {}): AgentUpdated => ({...{after: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), agent: faker.string.alpha({length: {min: 10, max: 20}}), before: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), output: faker.string.alpha({length: {min: 10, max: 20}}), success: faker.datatype.boolean()}, ...overrideResponse});
+
+export const getAgentUpdatesResponseAgentUpdateRunMock = (overrideResponse: Partial<AgentUpdateRun> = {}): AgentUpdateRun => ({...{error: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), finishedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), result: faker.helpers.arrayElement([{...getAgentUpdatesResponseAgentUpdatedMock()},null,]), startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', state: faker.helpers.arrayElement(Object.values(AgentUpdateState))}, ...overrideResponse});
+
+export const getAgentUpdatesResponseMock = (overrideResponse: Partial<Extract<AgentUpdateList, object>> = {}): AgentUpdateList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({agent: "codex", available: faker.datatype.boolean(), canUpdate: faker.datatype.boolean(), channel: faker.string.alpha({length: {min: 10, max: 20}}), checkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', command: "codex update", installed: "0.167.1", label: "Codex", latest: "0.169.0", method: "npm", reason: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), run: faker.helpers.arrayElement([{...getAgentUpdatesResponseAgentUpdateRunMock()},null,])})), ...overrideResponse})
 
 export const getUpdateAgentResponseMock = (overrideResponse: Partial<Extract<AgentUpdated, object>> = {}): AgentUpdated => ({after: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), agent: faker.string.alpha({length: {min: 10, max: 20}}), before: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), output: faker.string.alpha({length: {min: 10, max: 20}}), success: faker.datatype.boolean(), ...overrideResponse})
 
