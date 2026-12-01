@@ -50,6 +50,10 @@ pub struct MachineDto {
     #[serde(default)]
     #[schema(example = json!(["machine.metrics"]))]
     pub missing_methods: Vec<String>,
+    /// The server alone, without a daemon: it runs no agents, projects or
+    /// tools; its resources and updates are the server's.
+    #[serde(default)]
+    pub server_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -98,7 +102,16 @@ impl MachineDto {
             last_seen_at: machine.last_seen_at,
             outdated: false,
             missing_methods: Vec::new(),
+            server_only: false,
         }
+    }
+
+    /// The server alone: always online (it is the server).
+    #[must_use]
+    pub fn server_only(mut self) -> Self {
+        self.server_only = true;
+        self.online = true;
+        self
     }
 
     /// With what its connected daemon lacks (`Presence::missing_methods`).

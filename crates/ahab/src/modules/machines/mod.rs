@@ -10,6 +10,7 @@ pub mod identity;
 pub mod machine;
 pub mod metrics;
 pub mod presence;
+pub mod update;
 pub mod usage;
 
 pub use agents::model::{
@@ -22,6 +23,7 @@ pub use machine::model::{Fingerprint, Machine, MachineName, MachineState, Public
 pub use machine::service::MachineService;
 pub use metrics::service::MetricsService;
 pub use presence::service::{Channel, MachineEvent, Presence, is_shared, shared_error};
+pub use update::service::UpdateService;
 pub use usage::service::UsageService;
 
 /// Every route of this module, merged. The daemon connection is a WebSocket,
@@ -33,6 +35,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .merge(usage::http::routes())
         .merge(metrics::http::routes())
         .merge(enrollment::http::routes())
+        .merge(update::http::routes())
 }
 
 /// The daemon connection's route.

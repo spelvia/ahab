@@ -81,8 +81,19 @@ async fn agents_are_checked_for_updates_hourly_and_updated_on_request() {
         [serde_json::json!({ "agent": "codex" })]
     );
     // An update forgets the check, and detects the agents again.
-    server.get(&path).await;
+    let (_, after) = server.get(&path).await;
     assert_eq!(daemon.asked_for("agents.updates").len(), 2);
+    // The update is told with the agent, for whoever looks (a page
+    // reloaded meanwhile too).
+    let codex = after["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["agent"] == "codex")
+        .unwrap();
+    assert_eq!(codex["run"]["state"], "succeeded", "{after}");
+    assert_eq!(codex["run"]["result"]["after"], "0.2.0");
+    assert!(codex["run"]["finishedAt"].is_string());
     assert!(!daemon.asked_for("agents.detect").is_empty());
 
     let (status, _) = server

@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::modules::machines::agents::api::{
-    AddAgentDto, AddedToDetect, AgentCatalogDto, AgentUpdateListDto, AgentUpdatedDto,
-    CatalogAgentDto, DetectRequest, Detected, UpdateAgent,
+    AddAgentDto, AddedToDetect, AgentCatalogDto, AgentUpdateListDto, AgentUpdateRunDto,
+    AgentUpdateStateDto, AgentUpdatedDto, CatalogAgentDto, DetectRequest, Detected, UpdateAgent,
 };
 use crate::modules::machines::agents::model::{
-    AGENTS, AddedAgent, AgentStatus, CustomLaunch, harness, kind, registry_id,
+    AGENTS, AddedAgent, AgentState, AgentStatus, CustomLaunch, harness, kind, registry_id,
 };
 use crate::modules::machines::agents::store::{AddedAgentRepository, AgentRepository};
 use crate::modules::machines::machine::service::MachineService;
@@ -50,7 +50,17 @@ pub struct AgentService {
     updates: Mutex<HashMap<Uuid, (Instant, AgentUpdateListDto)>>,
     /// Registry agents' logos, fetched and cleaned, by URL.
     logos: Mutex<HashMap<String, String>>,
+    /// Each agent's update running now or finished in the last hour, by
+    /// machine and agent.
+    runs: Arc<Mutex<HashMap<(Uuid, String), AgentUpdateRunDto>>>,
 }
+
+/// How long a finished update is still told.
+const RUN_KEPT: Duration = Duration::from_hours(1);
+/// After an update, how often the agents are detected again while the
+/// updated one looks missing (an installer may still be putting it back).
+const SETTLE_TRIES: u32 = 6;
+const SETTLE_WAIT: Duration = Duration::from_secs(5);
 
 impl AgentService {
     pub fn new(
@@ -72,6 +82,7 @@ impl AgentService {
             clock,
             updates: Mutex::new(HashMap::new()),
             logos: Mutex::new(HashMap::new()),
+            runs: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -93,7 +104,7 @@ impl AgentService {
             && let Some((asked, list)) = &kept
             && asked.elapsed() < UPDATES_FRESH
         {
-            return Ok(list.clone());
+            return Ok(self.with_runs(machine, list.clone()));
         }
         let answer = match self
             .presence
@@ -106,7 +117,11 @@ impl AgentService {
             .await
         {
             Ok(answer) => answer,
-            Err(error) => return kept.map(|(_, list)| list).ok_or(error),
+            Err(error) => {
+                return kept
+                    .map(|(_, list)| self.with_runs(machine, list))
+                    .ok_or(error);
+            }
         };
         let list: AgentUpdateListDto = serde_json::from_value(answer).map_err(|error| {
             ServiceError::Internal(format!("unreadable agents.updates answer: {error}"))
@@ -115,13 +130,27 @@ impl AgentService {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(machine, (Instant::now(), list.clone()));
-        Ok(list)
+        Ok(self.with_runs(machine, list))
+    }
+
+    /// `list` with each agent's update running now or lately.
+    fn with_runs(&self, machine: Uuid, mut list: AgentUpdateListDto) -> AgentUpdateListDto {
+        let now = self.clock.now();
+        let kept = time::Duration::try_from(RUN_KEPT).unwrap_or(time::Duration::MAX);
+        let mut runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
+        runs.retain(|_, run| run.finished_at.is_none_or(|at| now - at < kept));
+        for item in &mut list.items {
+            item.run = runs.get(&(machine, item.agent.clone())).cloned();
+        }
+        list
     }
 
     /// Updates `agent` on `machine` with its own updater, then detects the
-    /// agents again and forgets the machine's update check.
+    /// agents again and forgets the machine's update check. The update runs
+    /// on its own: it goes on, and is told by [`Self::updates`], when the
+    /// caller stops waiting (a page left or reloaded).
     pub async fn update(
-        &self,
+        self: &Arc<Self>,
         machine: Uuid,
         agent: &str,
     ) -> Result<AgentUpdatedDto, ServiceError> {
@@ -132,6 +161,70 @@ impl AgentService {
                 message: format!("Ahab does not know the agent {agent}."),
             });
         }
+        let key = (machine, agent.to_owned());
+        {
+            let mut runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
+            if runs
+                .get(&key)
+                .is_some_and(|run| run.state == AgentUpdateStateDto::Running)
+            {
+                return Err(ServiceError::Conflict {
+                    code: "agent_updating",
+                    message: format!("{agent} is being updated on this machine already."),
+                });
+            }
+            runs.insert(
+                key.clone(),
+                AgentUpdateRunDto {
+                    state: AgentUpdateStateDto::Running,
+                    started_at: self.clock.now(),
+                    finished_at: None,
+                    result: None,
+                    error: None,
+                },
+            );
+        }
+        let service = Arc::clone(self);
+        let agent = agent.to_owned();
+        let work = tokio::spawn(async move {
+            let result = service.run_update(machine, &agent).await;
+            let mut runs = service.runs.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(run) = runs.get_mut(&key) {
+                run.finished_at = Some(service.clock.now());
+                match &result {
+                    Ok(updated) => {
+                        run.state = if updated.success {
+                            AgentUpdateStateDto::Succeeded
+                        } else {
+                            AgentUpdateStateDto::Failed
+                        };
+                        run.result = Some(updated.clone());
+                    }
+                    Err(error) => {
+                        run.state = AgentUpdateStateDto::Failed;
+                        run.error = Some(error.to_string());
+                    }
+                }
+            }
+            result
+        });
+        work.await
+            .map_err(|error| ServiceError::Internal(format!("the update stopped: {error}")))?
+    }
+
+    async fn run_update(
+        &self,
+        machine: Uuid,
+        agent: &str,
+    ) -> Result<AgentUpdatedDto, ServiceError> {
+        // Whether it was there before: only then is "not found" after the
+        // update an installer still at work.
+        let was_installed = self
+            .repo
+            .list(machine)
+            .await?
+            .iter()
+            .any(|status| status.agent == agent && status.state != AgentState::NotInstalled);
         let params = serde_json::to_value(UpdateAgent {
             agent: agent.to_owned(),
         })
@@ -147,8 +240,25 @@ impl AgentService {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&machine);
-        if let Err(error) = self.refresh(machine).await {
-            tracing::info!(%machine, %error, "cannot detect agents after an update");
+        // An installer may still be putting the agent back: until it is
+        // found again (or a few tries passed), detect again.
+        for attempt in 0..SETTLE_TRIES {
+            match self.refresh(machine).await {
+                Ok(found)
+                    if was_installed
+                        && found.iter().any(|status| {
+                            status.agent == agent && status.state == AgentState::NotInstalled
+                        })
+                        && attempt + 1 < SETTLE_TRIES =>
+                {
+                    tokio::time::sleep(SETTLE_WAIT).await;
+                }
+                Ok(_) => break,
+                Err(error) => {
+                    tracing::info!(%machine, %error, "cannot detect agents after an update");
+                    break;
+                }
+            }
         }
         Ok(updated)
     }

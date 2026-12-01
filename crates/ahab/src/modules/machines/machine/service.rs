@@ -12,6 +12,9 @@ use crate::shared::time::Clock;
 pub struct MachineService {
     repo: Arc<dyn MachineRepository>,
     clock: Arc<dyn Clock>,
+    /// The server runs without a daemon of its own (`daemon = false`): its
+    /// local machine stands for the server alone.
+    server_only: std::sync::atomic::AtomicBool,
 }
 
 fn not_found() -> ServiceError {
@@ -23,7 +26,34 @@ fn not_found() -> ServiceError {
 
 impl MachineService {
     pub fn new(repo: Arc<dyn MachineRepository>, clock: Arc<dyn Clock>) -> Self {
-        Self { repo, clock }
+        Self {
+            repo,
+            clock,
+            server_only: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    /// Registers a server without a daemon of its own as a machine, so it
+    /// is listed, updated and watched like the others: its local machine,
+    /// with this computer's facts, standing for the server alone.
+    pub async fn register_server_only(
+        &self,
+        public_key: PublicKey,
+        hostname: &str,
+        os: &str,
+        arch: &str,
+        version: &str,
+    ) -> Result<Machine, ServiceError> {
+        let machine = self.ensure_local(public_key, hostname).await?;
+        self.server_only
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.record_connection(machine.id, os, arch, version).await
+    }
+
+    /// Whether `machine` is the server alone: no daemon, so no agents,
+    /// projects or tools there.
+    pub fn is_server_only(&self, machine: &Machine) -> bool {
+        machine.is_local && self.server_only.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Every machine: the local one first, then by name.

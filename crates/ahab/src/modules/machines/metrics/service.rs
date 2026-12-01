@@ -25,7 +25,11 @@ impl MetricsService {
 
     /// `machine`'s CPU, memory, disks and processes now.
     pub async fn metrics(&self, machine: Uuid) -> Result<MachineMetricsDto, ServiceError> {
-        self.machines.get(machine).await?;
+        let found = self.machines.get(machine).await?;
+        if self.machines.is_server_only(&found) {
+            // No daemon to ask: the server measures its own computer.
+            return Ok(crate::modules::machines::metrics::daemon::metrics().await);
+        }
         let answer = self
             .presence
             .request(machine, "machine.metrics", serde_json::json!({}), TIMEOUT)

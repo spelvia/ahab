@@ -99,6 +99,9 @@ pub async fn remove_machine(
 /// A machine as the API shows it: whether it is connected, and what its
 /// daemon lacks.
 fn dto(state: &AppState, machine: &Machine) -> MachineDto {
+    if state.machines.is_server_only(machine) {
+        return MachineDto::new(machine, true).server_only();
+    }
     match state.presence.missing_methods(machine.id) {
         Some(missing) => MachineDto::new(machine, true).lacking(missing),
         None => MachineDto::new(machine, false),

@@ -124,7 +124,15 @@ async fn an_older_server_gains_clients_a_local_credential_and_a_first_run_link()
         .unwrap();
     assert_eq!(machines.status(), StatusCode::OK);
     let body: serde_json::Value = machines.json().await.unwrap();
-    assert_eq!(body["items"][0]["name"], "box");
+    // The old machine, beside this server (a server without a daemon is a
+    // machine of its own).
+    let names: Vec<&str> = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|machine| machine["name"].as_str())
+        .collect();
+    assert!(names.contains(&"box"), "{names:?}");
     let browser = http
         .get(format!("{base}/api/v1/machines"))
         .send()

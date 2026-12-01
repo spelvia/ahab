@@ -72,6 +72,7 @@ async fn creates_the_local_machine_from_the_hostname_once() {
             "lastSeenAt": null,
             "outdated": false,
             "missingMethods": [],
+            "serverOnly": false,
         })
     );
 }
