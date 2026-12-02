@@ -28,9 +28,9 @@ export function TaskChecklist({ task }: { task: Task }) {
 	const { pending, update } = useActions();
 	const [text, setText] = useState("");
 	return (
-		<section className="grid gap-2 border-t pt-3">
+		<section className="grid gap-2">
 			<div className="flex items-center gap-2">
-				<h3 className="text-sm font-semibold">{t("checklist.heading")}</h3>
+				<h3 className="text-heading text-sm font-semibold">{t("checklist.heading")}</h3>
 				<ChecklistProgress criteria={task.criteria} />
 			</div>
 			{task.criteria.length > 0 && (

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { columns } from "@/modules/tasks/task/model";
+import {
+	columns,
+	draftConflicts,
+	editDraft,
+	matchOptions,
+	moveActive,
+	neighbour,
+	pruneDraft,
+} from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 
 function task(
@@ -49,5 +57,79 @@ describe("columns", () => {
 	it("puts a status it does not know in To Do", () => {
 		const grouped = columns([task(1, "archived" as Task["status"], "V")]);
 		expect(grouped.todo.map((item) => item.number)).toEqual([1]);
+	});
+});
+
+describe("drafts", () => {
+	const saved = { title: "Fix the join", description: "" };
+
+	it("keeps the saved value it started from, and drops a field typed back", () => {
+		let draft = editDraft({}, "title", "Fix the join test", saved.title);
+		draft = editDraft(draft, "title", "Fix the join tests", "Fix the join (someone else)");
+		expect(draft.title).toEqual({ base: "Fix the join", value: "Fix the join tests" });
+		expect(editDraft(draft, "title", saved.title, saved.title)).toEqual({});
+	});
+
+	it("finds a conflict only when someone else saved a different value", () => {
+		const draft = editDraft({}, "description", "Mine", "");
+		expect(draftConflicts(draft, saved)).toEqual([]);
+		expect(draftConflicts(draft, { ...saved, description: "Theirs" })).toEqual(["description"]);
+		// They saved what I typed: nothing to choose.
+		expect(draftConflicts(draft, { ...saved, description: "Mine" })).toEqual([]);
+	});
+
+	it("forgets fields once they are saved, and keeps the same object otherwise", () => {
+		const draft = {
+			...editDraft({}, "title", "New", saved.title),
+			...editDraft({}, "description", "More", ""),
+		};
+		expect(pruneDraft(draft, saved)).toBe(draft);
+		expect(pruneDraft(draft, { title: "New", description: "" })).toEqual({
+			description: { base: "", value: "More" },
+		});
+	});
+});
+
+describe("neighbour", () => {
+	it("steps through the shown order and stops at either end", () => {
+		const order = ["a", "b", "c"];
+		expect(neighbour(order, "b", -1)).toBe("a");
+		expect(neighbour(order, "b", 1)).toBe("c");
+		expect(neighbour(order, "c", 1)).toBeUndefined();
+		expect(neighbour(order, "a", -1)).toBeUndefined();
+		expect(neighbour(order, "z", 1)).toBeUndefined();
+	});
+});
+
+describe("matchOptions", () => {
+	const options = [
+		{ label: "Refund flow" },
+		{ label: "Billing refunds" },
+		{ label: "Café menu" },
+		{ label: "Search" },
+	];
+
+	it("matches every word, ignoring case and accents, prefixes first", () => {
+		expect(matchOptions(options, "REF").map((option) => option.label)).toEqual([
+			"Refund flow",
+			"Billing refunds",
+		]);
+		expect(matchOptions(options, "cafe").map((option) => option.label)).toEqual(["Café menu"]);
+		expect(matchOptions(options, "refund bill").map((option) => option.label)).toEqual([
+			"Billing refunds",
+		]);
+		expect(matchOptions(options, "  ")).toHaveLength(4);
+	});
+});
+
+describe("moveActive", () => {
+	it("wraps with the arrows and jumps with Home and End", () => {
+		expect(moveActive(2, 3, "ArrowDown")).toBe(0);
+		expect(moveActive(0, 3, "ArrowUp")).toBe(2);
+		expect(moveActive(-1, 3, "ArrowDown")).toBe(0);
+		expect(moveActive(1, 3, "Home")).toBe(0);
+		expect(moveActive(1, 3, "End")).toBe(2);
+		expect(moveActive(1, 3, "a")).toBeUndefined();
+		expect(moveActive(0, 0, "ArrowDown")).toBeUndefined();
 	});
 });

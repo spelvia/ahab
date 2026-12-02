@@ -4,7 +4,7 @@
 		"count_one": "{{count}} task",
 		"count_other": "{{count}} tasks",
 		"views": "How to show the tasks",
-		"board": "Kanban",
+		"board": "Board",
 		"list": "List",
 		"newTask": "New task",
 		"loadFailed": "The tasks could not be loaded: {{message}}",
@@ -41,8 +41,7 @@
 		"created": "Created {{date}}"
 	},
 	"tab": {
-		"active": "Active Board",
-		"backlog": "Backlog",
+		"tasks": "Tasks",
 		"modules": "Modules"
 	},
 	"task": {
@@ -50,7 +49,7 @@
 		"statusFor": "Status of {{title}}",
 		"actions": "Actions for {{title}}",
 		"off": "Remove from board",
-		"on": "Add to Active Board",
+		"on": "Add to board",
 		"up": "Move up",
 		"down": "Move down",
 		"delete": "Delete task",
@@ -61,18 +60,14 @@
 		"description": "Description",
 		"save": "Save changes",
 		"discard": "Discard edits",
-		"stale": "Another edit changed the same field. Review the saved value below before choosing which version to keep.",
 		"status": "Status",
 		"priority": "Priority",
 		"subtasks": "Sub-tasks",
-		"addSubtask": "Add sub-task",
-		"parent": "Open parent task",
 		"history": "Activity",
 		"undo": "Undo latest change",
 		"agent": "Agent session",
 		"person": "Paired client",
 		"search": "Filter tasks",
-		"offOnly": "Show only tasks off the board",
 		"deleted": "Deleted tasks",
 		"restore": "Restore",
 		"moduleFilter": "Filter by Module",
@@ -214,5 +209,35 @@
 		"conflict": "The saved item now reads “{{text}}”.",
 		"edit": "Edit {{text}}",
 		"remove": "Remove {{text}}"
+	},
+	"chip": {
+		"label": "{{property}}: {{value}}",
+		"search": "Search {{property}}",
+		"noMatch": "Nothing matches",
+		"more": "+{{count}}"
+	},
+	"board": {
+		"property": "Board",
+		"on": "On board",
+		"off": "Off board",
+		"all": "All tasks",
+		"filter": "Show"
+	},
+	"panel": {
+		"back": "Back to the tasks",
+		"close": "Close the task",
+		"previous": "Previous task",
+		"next": "Next task",
+		"more": "More actions",
+		"parent": "Open the parent task, #{{number}} {{title}}",
+		"describe": "Add a description…",
+		"subtask": "Sub-task",
+		"link": "Link",
+		"addSubtask": "Add a sub-task",
+		"addLink": "Add a link",
+		"conflictTitle": "Someone else changed the title while you were editing it. Theirs reads:",
+		"conflictDescription": "Someone else changed the description while you were editing it. Theirs reads:",
+		"takeTheirs": "Take theirs",
+		"empty": "(empty)"
 	}
 }

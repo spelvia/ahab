@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
-import { TaskTypePicker } from "@/modules/tasks/organization";
 import { useCreateTask } from "@/modules/tasks/task/api";
+import { TypeChoice } from "@/modules/tasks/task/components/task-properties";
 import type { TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
@@ -99,7 +99,9 @@ export function TaskComposer({
 				</p>
 			)}
 			<div className="flex items-center gap-1.5">
-				<TaskTypePicker value={type} onChange={setType} />
+				<span className="mr-auto">
+					<TypeChoice value={type} onChange={setType} />
+				</span>
 				<Button type="submit" size="sm" disabled={create.isPending || !title.trim()}>
 					{create.isPending ? t("composer.adding") : t("composer.add")}
 				</Button>

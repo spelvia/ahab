@@ -11,19 +11,23 @@ import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 	const { t } = useTranslation("tasks");
-	const { open, childrenByParent } = useActions();
+	const { open, childrenByParent, selected } = useActions();
 	const drop = useDrop(task.status, task);
 	const children = childrenByParent.get(task.id) ?? [];
 	return (
 		<article
 			{...drop}
+			data-task-id={task.id}
+			data-selected={selected === task.id || undefined}
 			draggable
 			onDragStart={(e) => startDrag(e, task)}
 			aria-label={t("card.label", { number: task.number, title: task.title })}
-			className="data-[drop-active]:ring-primary bg-background hover:border-input rounded-md border p-2.5 data-[drop-active]:ring-1 data-[drop-active]:ring-inset"
+			className="data-[drop-active]:ring-primary bg-background hover:border-input data-[selected]:border-heading rounded-md border p-2.5 data-[drop-active]:ring-1 data-[drop-active]:ring-inset"
 		>
 			<button
 				type="button"
+				data-task-open
+				aria-current={selected === task.id || undefined}
 				onClick={() => open(task.id)}
 				className="text-heading block w-full text-left text-sm font-medium break-words hover:underline"
 			>

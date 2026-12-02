@@ -28,19 +28,23 @@ export function TaskList({ items, showBoard = false }: { items: Task[]; showBoar
 
 function TaskRow({ task, peers, showBoard }: { task: Task; peers: Task[]; showBoard: boolean }) {
 	const { t } = useTranslation("tasks");
-	const { open } = useActions();
+	const { open, selected } = useActions();
 	const drop = useDrop(task.status, task);
 	return (
 		<li
 			{...drop}
+			data-task-id={task.id}
+			data-selected={selected === task.id || undefined}
 			draggable
 			onDragStart={(e) => startDrag(e, task)}
-			className="data-[drop-active]:ring-primary hover:bg-accent/40 flex min-h-9 items-center gap-2 border-b px-2 data-[drop-active]:ring-1 data-[drop-active]:ring-inset sm:px-4"
+			className="data-[drop-active]:ring-primary hover:bg-accent/40 data-[selected]:bg-accent/70 flex min-h-9 items-center gap-2 border-b px-2 data-[drop-active]:ring-1 data-[drop-active]:ring-inset sm:px-4"
 		>
 			<TaskTypeIcon projectId={task.projectId} taskId={task.id} />
 			<span className="text-muted-foreground shrink-0 font-mono text-xs">#{task.number}</span>
 			<button
 				type="button"
+				data-task-open
+				aria-current={selected === task.id || undefined}
 				className="text-heading min-w-0 flex-1 truncate py-1 text-left text-sm hover:underline"
 				title={task.title}
 				onClick={() => open(task.id)}

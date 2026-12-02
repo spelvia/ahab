@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { onEvent } from "@/shared/api/events";
 import type { Task, TaskList, TaskPatch } from "@/shared/api/generated/ahab.schemas";
@@ -87,12 +87,33 @@ export function useTaskActions(projectId: string) {
 	};
 	const edit = usePatchTask({ mutation: { onSuccess: refresh, onError: failed } });
 	const revert = useUndoTask({ mutation: { onSuccess: refresh, onError: failed } });
+	// One change to a task at a time: a change made while the last is on its
+	// way (a title saved on blur, then a status picked) goes after it, on the
+	// revision it returned, instead of failing as a conflict with itself.
+	const queue = useRef(new Map<string, Promise<Task | undefined>>());
 	return {
 		update(task: Task, patch: Omit<TaskPatch, "revision">, after?: () => void) {
-			edit.mutate(
-				{ id: task.id, data: { ...patch, revision: task.revision } },
-				{ onSuccess: after },
-			);
+			const before = queue.current.get(task.id);
+			const run = (previous?: Task) =>
+				edit
+					.mutateAsync({
+						id: task.id,
+						data: {
+							...patch,
+							revision:
+								previous && previous.revision > task.revision ? previous.revision : task.revision,
+						},
+					})
+					.then((saved) => {
+						after?.();
+						return saved;
+					})
+					.catch(() => undefined);
+			const next = before ? before.then(run) : run();
+			queue.current.set(task.id, next);
+			void next.then(() => {
+				if (queue.current.get(task.id) === next) queue.current.delete(task.id);
+			});
 		},
 		undo(task: Task) {
 			revert.mutate({ id: task.id, data: { revision: task.revision } });

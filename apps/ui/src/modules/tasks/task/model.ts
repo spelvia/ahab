@@ -1,4 +1,4 @@
-import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
+import type { Task, TaskPriority, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 
 /** The board's columns, in order. */
 export const STATUSES = [
@@ -7,6 +7,15 @@ export const STATUSES = [
 	"inReview",
 	"done",
 ] as const satisfies readonly TaskStatus[];
+
+/** Priorities, lowest first. */
+export const PRIORITIES = [
+	"none",
+	"low",
+	"medium",
+	"high",
+	"urgent",
+] as const satisfies readonly TaskPriority[];
 
 /**
  * Sort keys compare by code point, as the server compares them: never with
@@ -27,4 +36,108 @@ export function columns(tasks: readonly Task[]): Record<TaskStatus, Task[]> {
 	}
 	for (const status of STATUSES) grouped[status].sort(byPlace);
 	return grouped;
+}
+
+/** What a person has typed into a task's title or description but not yet saved. */
+interface FieldDraft {
+	/** The saved value the draft started from. */
+	base: string;
+	value: string;
+}
+export type DraftField = "title" | "description";
+export type TaskDraft = Partial<Record<DraftField, FieldDraft>>;
+const DRAFT_FIELDS = ["title", "description"] as const satisfies readonly DraftField[];
+
+/** A draft after typing `value`: a field typed back to its saved value is no draft. */
+export function editDraft(
+	draft: TaskDraft,
+	field: DraftField,
+	value: string,
+	saved: string,
+): TaskDraft {
+	const next = { ...draft };
+	if (value === saved) delete next[field];
+	else next[field] = { base: draft[field]?.base ?? saved, value };
+	return next;
+}
+
+/**
+ * The fields someone else changed while this draft was open, to a value
+ * other than the draft's: saving them would overwrite that change unseen.
+ */
+export function draftConflicts(draft: TaskDraft, task: Pick<Task, DraftField>): DraftField[] {
+	return DRAFT_FIELDS.filter((field) => {
+		const entry = draft[field];
+		return entry !== undefined && entry.base !== task[field] && entry.value !== task[field];
+	});
+}
+
+/** A draft without the fields that now match what is saved (they were saved). */
+export function pruneDraft(draft: TaskDraft, task: Pick<Task, DraftField>): TaskDraft {
+	let next = draft;
+	for (const field of DRAFT_FIELDS) {
+		if (draft[field]?.value !== task[field]) continue;
+		if (next === draft) next = { ...draft };
+		delete next[field];
+	}
+	return next;
+}
+
+/** The task `step` places from `current` in `order`, or nothing past either end. */
+export function neighbour(
+	order: readonly string[],
+	current: string,
+	step: -1 | 1,
+): string | undefined {
+	const index = order.indexOf(current);
+	if (index < 0) return undefined;
+	return order[index + step];
+}
+
+/**
+ * The options whose label holds every word of `query`, those starting with
+ * it first; case and accents do not matter.
+ */
+export function matchOptions<Option extends { label: string }>(
+	options: readonly Option[],
+	query: string,
+): Option[] {
+	const words = fold(query).split(/\s+/).filter(Boolean);
+	if (!words.length) return [...options];
+	const found = options.filter((option) => {
+		const label = fold(option.label);
+		return words.every((word) => label.includes(word));
+	});
+	const start = words.join(" ");
+	return [
+		...found.filter((option) => fold(option.label).startsWith(start)),
+		...found.filter((option) => !fold(option.label).startsWith(start)),
+	];
+}
+
+function fold(text: string) {
+	return text
+		.normalize("NFD")
+		.replace(/\p{Diacritic}/gu, "")
+		.toLowerCase();
+}
+
+/**
+ * Where a list's active option goes for a key: arrows wrap, Home and End
+ * jump; `undefined` for any other key.
+ */
+export function moveActive(index: number, count: number, key: string): number | undefined {
+	if (!count) return undefined;
+	switch (key) {
+		case "ArrowDown":
+			return index < 0 ? 0 : (index + 1) % count;
+		case "ArrowUp":
+			return index <= 0 ? count - 1 : index - 1;
+		case "Home":
+			return 0;
+		case "End":
+			return count - 1;
+		default:
+			return undefined;
+	}
 }

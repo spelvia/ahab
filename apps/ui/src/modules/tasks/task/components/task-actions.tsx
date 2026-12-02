@@ -18,6 +18,8 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	items: Task[];
 	childrenByParent: Map<string, Task[]>;
 	open: (id: string) => void;
+	/** The task open in the panel, if any. */
+	selected: string | null;
 };
 export const TaskActionsContext = createContext<Actions | null>(null);
 export function useActions() {

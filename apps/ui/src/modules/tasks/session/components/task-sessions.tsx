@@ -1,4 +1,4 @@
-import { MessagesSquare, Unlink } from "lucide-react";
+import { Link2, MessagesSquare, Unlink } from "lucide-react";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 
 import { SettingsFields, useSettings } from "@/modules/platform";
@@ -27,6 +27,12 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/shared/ui/dialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
 
 const EMPTY_SESSIONS: Session[] = [];
 const SessionIndex = createContext<{
@@ -191,12 +197,14 @@ export function TaskPlanning({ projectId }: { projectId: string }) {
 	return <SessionDialog projectId={projectId} label={t("sessions.plan")} mode="plan" />;
 }
 
+/**
+ * The sessions linked to a task, with Unlink; nothing while there are none
+ * (the panel's action row starts or links one).
+ */
 export function TaskSessions({ projectId, task }: { projectId: string; task: Task }) {
 	const { t } = useTranslation("tasks");
-	const { byTask, sessions, error } = useSessionIndex();
+	const { byTask, error } = useSessionIndex();
 	const linked = byTask.get(task.id) ?? EMPTY_SESSIONS;
-	const ids = new Set(linked.map((session) => session.id));
-	const available = sessions.filter((session) => !ids.has(session.id));
 	const change = useLinkAction(projectId);
 	const settings = useSettings("tasks");
 	const actions = useTaskActions(projectId);
@@ -210,23 +218,32 @@ export function TaskSessions({ projectId, task }: { projectId: string; task: Tas
 				!session.waiting &&
 				!session.terminals.some((term) => term.state === "running"),
 		);
+	if (!linked.length && !error) return null;
 	return (
-		<section className="grid gap-2">
-			<h3 className="text-sm font-semibold">{t("sessions.heading")}</h3>
+		<section className="grid gap-1">
+			<h3 className="text-heading text-sm font-semibold">{t("sessions.heading")}</h3>
 			{linked.map((session) => (
-				<div key={session.id} className="flex items-center gap-2">
+				<div key={session.id} className="flex min-w-0 items-center gap-2">
 					<SessionDialog
 						projectId={projectId}
 						label={session.title}
 						sessionId={session.id}
 						mode="open"
 					/>
-					<span className="text-muted-foreground text-xs">{sessionState(session).label}</span>
+					<span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+						<i
+							aria-hidden
+							className={`size-2 shrink-0 rounded-full ${sessionState(session).dot}`}
+						/>
+						{sessionState(session).label}
+					</span>
 					<Button
 						type="button"
 						variant="ghost"
-						size="sm"
+						size="icon-xs"
+						className="ml-auto"
 						aria-label={t("sessions.unlink", { name: session.title })}
+						title={t("sessions.unlink", { name: session.title })}
 						disabled={change.isPending}
 						onClick={() => change.mutate({ task: task.id, session: session.id, link: false })}
 					>
@@ -239,46 +256,58 @@ export function TaskSessions({ projectId, task }: { projectId: string; task: Tas
 					{error.message}
 				</p>
 			)}
-			<div className="flex flex-wrap items-center gap-2">
-				<SessionDialog projectId={projectId} task={task} mode="start" label={t("sessions.start")} />
-				<SessionDialog
-					projectId={projectId}
-					task={task}
-					mode="refine"
-					label={t("sessions.refine")}
-				/>
-				{available.length > 0 && (
-					<select
-						aria-label={t("sessions.link")}
-						className="bg-background max-w-full rounded border px-2 py-1 text-sm"
-						disabled={change.isPending}
-						value=""
-						onChange={(event) =>
-							change.mutate({ task: task.id, session: event.target.value, link: true })
-						}
-					>
-						<option disabled value="">
-							{t("sessions.link")}
-						</option>
-						{available.map((session) => (
-							<option key={session.id} value={session.id}>
-								{session.title}
-							</option>
-						))}
-					</select>
-				)}
-				{suggest && (
-					<Button
-						variant="outline"
-						type="button"
-						size="sm"
-						onClick={() => actions.update(task, { status: "inReview" })}
-					>
-						{t("sessions.suggestReview")}
-					</Button>
-				)}
-			</div>
+			{suggest && (
+				<Button
+					variant="outline"
+					type="button"
+					size="sm"
+					className="justify-self-start"
+					onClick={() => actions.update(task, { status: "inReview" })}
+				>
+					{t("sessions.suggestReview")}
+				</Button>
+			)}
 		</section>
+	);
+}
+
+/** Starting, refining with, or linking a session: for the panel's action row. */
+export function TaskSessionActions({ projectId, task }: { projectId: string; task: Task }) {
+	const { t } = useTranslation("tasks");
+	const { byTask, sessions } = useSessionIndex();
+	const linked = byTask.get(task.id) ?? EMPTY_SESSIONS;
+	const ids = new Set(linked.map((session) => session.id));
+	const available = sessions.filter((session) => !ids.has(session.id));
+	const change = useLinkAction(projectId);
+	return (
+		<>
+			<SessionDialog projectId={projectId} task={task} mode="start" label={t("sessions.start")} />
+			<SessionDialog projectId={projectId} task={task} mode="refine" label={t("sessions.refine")} />
+			{available.length > 0 && (
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button type="button" size="sm" variant="ghost" disabled={change.isPending}>
+							<Link2 aria-hidden />
+							{t("sessions.link")}
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="start" className="max-h-72 w-64 overflow-y-auto">
+						{available.map((session) => (
+							<DropdownMenuItem
+								key={session.id}
+								onSelect={() => change.mutate({ task: task.id, session: session.id, link: true })}
+							>
+								<i
+									aria-hidden
+									className={`size-2 shrink-0 rounded-full ${sessionState(session).dot}`}
+								/>
+								<span className="min-w-0 flex-1 truncate">{session.title}</span>
+							</DropdownMenuItem>
+						))}
+					</DropdownMenuContent>
+				</DropdownMenu>
+			)}
+		</>
 	);
 }
 

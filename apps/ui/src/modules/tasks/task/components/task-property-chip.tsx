@@ -1,0 +1,252 @@
+import { cn } from "cn";
+import { Check, Search } from "lucide-react";
+import {
+	type KeyboardEvent,
+	type ReactNode,
+	type Ref,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+
+import { matchOptions, moveActive } from "@/modules/tasks/task/model";
+import { useTranslation } from "@/shared/i18n";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+
+export interface ChipOption {
+	value: string;
+	label: string;
+	icon?: ReactNode;
+	/** The group heading it sits under, such as a label group's name. */
+	group?: string;
+}
+
+/** Lists longer than this get a search field. */
+const SEARCH_FROM = 8;
+const TYPE_AHEAD_MS = 600;
+
+/**
+ * One of a task's properties as a quiet chip (icon and text, a hairline only
+ * on hover and focus) that opens its choices: arrows move, Enter picks, Esc
+ * closes, and long lists filter as you type. The same for every property:
+ * status, priority, Module, labels and the board.
+ */
+export function TaskPropertyChip({
+	property,
+	valueLabel,
+	options,
+	selected,
+	onSelect,
+	multiple = false,
+	disabled,
+	className,
+	triggerRef,
+	children,
+}: {
+	/** What the chip sets: "Status". */
+	property: string;
+	/** What it is set to, in words, for assistive technology: "In Review". */
+	valueLabel: string;
+	options: readonly ChipOption[];
+	selected: readonly string[];
+	/** Picks an option, or toggles it when `multiple`. */
+	onSelect: (value: string) => void;
+	/** Several can be picked; the list stays open between picks. */
+	multiple?: boolean;
+	disabled?: boolean;
+	className?: string;
+	triggerRef?: Ref<HTMLButtonElement>;
+	/** The chip's face: an icon and the value. */
+	children: ReactNode;
+}) {
+	const { t } = useTranslation("tasks");
+	const [open, setOpen] = useState(false);
+	return (
+		<Popover open={open} onOpenChange={setOpen}>
+			<PopoverTrigger
+				ref={triggerRef}
+				type="button"
+				disabled={disabled}
+				aria-label={t("chip.label", { property, value: valueLabel })}
+				title={t("chip.label", { property, value: valueLabel })}
+				aria-haspopup="listbox"
+				className={cn(
+					"text-foreground hover:border-border data-[state=open]:border-border focus-visible:border-input focus-visible:ring-ring/40 inline-flex h-6 max-w-48 min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 text-xs outline-none focus-visible:ring-2 disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+					className,
+				)}
+			>
+				{children}
+			</PopoverTrigger>
+			<PopoverContent align="start" className="w-60 p-1" aria-label={property}>
+				<ChipOptions
+					property={property}
+					options={options}
+					selected={selected}
+					multiple={multiple}
+					onSelect={(value) => {
+						onSelect(value);
+						if (!multiple) setOpen(false);
+					}}
+				/>
+			</PopoverContent>
+		</Popover>
+	);
+}
+
+function ChipOptions({
+	property,
+	options,
+	selected,
+	multiple,
+	onSelect,
+}: {
+	property: string;
+	options: readonly ChipOption[];
+	selected: readonly string[];
+	multiple: boolean;
+	onSelect: (value: string) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const id = useId();
+	const searchable = options.length >= SEARCH_FROM;
+	const [query, setQuery] = useState("");
+	const shown = useMemo(
+		() => (searchable ? matchOptions(options, query) : [...options]),
+		[options, query, searchable],
+	);
+	const [active, setActive] = useState(() =>
+		Math.max(
+			0,
+			options.findIndex((option) => selected.includes(option.value)),
+		),
+	);
+	const list = useRef<HTMLDivElement>(null);
+	const typed = useRef({ text: "", at: 0 });
+	const current = shown[Math.min(active, shown.length - 1)];
+	const optionId = (value: string) => `${id}-${value}`;
+	const activeId = current ? optionId(current.value) : undefined;
+
+	useEffect(() => {
+		if (activeId)
+			list.current
+				?.querySelector(`[id="${CSS.escape(activeId)}"]`)
+				?.scrollIntoView?.({ block: "nearest" });
+	}, [activeId]);
+
+	function onKeyDown(event: KeyboardEvent) {
+		const next = moveActive(Math.min(active, shown.length - 1), shown.length, event.key);
+		if (next !== undefined) {
+			event.preventDefault();
+			setActive(next);
+			return;
+		}
+		if (event.key === "Enter" || (event.key === " " && !searchable)) {
+			event.preventDefault();
+			if (current) onSelect(current.value);
+			return;
+		}
+		// Without a search field, typing jumps to the first option it starts.
+		if (
+			!searchable &&
+			event.key.length === 1 &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.altKey
+		) {
+			const now = event.timeStamp;
+			const text =
+				now - typed.current.at < TYPE_AHEAD_MS ? typed.current.text + event.key : event.key;
+			typed.current = { text, at: now };
+			const found = shown.findIndex((option) =>
+				option.label.toLowerCase().startsWith(text.toLowerCase()),
+			);
+			if (found >= 0) setActive(found);
+		}
+	}
+
+	const groups: { name?: string; options: ChipOption[] }[] = [];
+	for (const option of shown) {
+		const last = groups.at(-1);
+		if (last && last.name === option.group) last.options.push(option);
+		else groups.push({ name: option.group, options: [option] });
+	}
+	const renderOption = (option: ChipOption) => {
+		const chosen = selected.includes(option.value);
+		return (
+			<div
+				key={option.value}
+				id={optionId(option.value)}
+				role="option"
+				aria-selected={chosen}
+				data-active={option === current || undefined}
+				onMouseDown={(event) => event.preventDefault()}
+				onMouseMove={() => setActive(shown.indexOf(option))}
+				onClick={() => onSelect(option.value)}
+				className="data-[active]:bg-accent data-[active]:text-accent-foreground flex h-8 cursor-default items-center gap-2 rounded-sm px-2 text-sm select-none [&_svg]:size-4 [&_svg]:shrink-0"
+			>
+				{option.icon ? (
+					<span className="text-muted-foreground inline-flex shrink-0">{option.icon}</span>
+				) : null}
+				<span className="min-w-0 flex-1 truncate">{option.label}</span>
+				{chosen ? <Check aria-hidden className="text-foreground" /> : null}
+			</div>
+		);
+	};
+
+	return (
+		<>
+			{searchable ? (
+				<label className="border-border mb-1 flex h-8 items-center gap-1.5 border-b px-2">
+					<Search aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+					<input
+						autoFocus
+						role="combobox"
+						aria-expanded
+						aria-controls={`${id}-list`}
+						aria-autocomplete="list"
+						aria-activedescendant={activeId}
+						aria-label={t("chip.search", { property })}
+						placeholder={t("chip.search", { property })}
+						value={query}
+						onChange={(event) => {
+							setQuery(event.target.value);
+							setActive(0);
+						}}
+						onKeyDown={onKeyDown}
+						className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none"
+					/>
+				</label>
+			) : null}
+			<div
+				ref={list}
+				id={`${id}-list`}
+				role="listbox"
+				aria-label={property}
+				aria-multiselectable={multiple || undefined}
+				aria-activedescendant={searchable ? undefined : activeId}
+				tabIndex={searchable ? -1 : 0}
+				autoFocus={!searchable}
+				onKeyDown={searchable ? undefined : onKeyDown}
+				className="max-h-72 overflow-y-auto outline-none"
+			>
+				{groups.map((group) =>
+					group.name ? (
+						<div key={group.options[0]?.value} role="group" aria-label={group.name}>
+							<div aria-hidden className="text-muted-foreground px-2 pt-2 pb-1 text-xs font-medium">
+								{group.name}
+							</div>
+							{group.options.map(renderOption)}
+						</div>
+					) : (
+						group.options.map(renderOption)
+					),
+				)}
+				{!shown.length ? (
+					<p className="text-muted-foreground px-2 py-1.5 text-sm">{t("chip.noMatch")}</p>
+				) : null}
+			</div>
+		</>
+	);
+}

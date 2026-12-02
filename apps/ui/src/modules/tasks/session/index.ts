@@ -1,6 +1,7 @@
 export {
 	TaskPlanning,
 	TaskSessions,
+	TaskSessionActions,
 	TaskSessionStates,
 	TaskSessionProvider,
 	SessionTaskPicker,
