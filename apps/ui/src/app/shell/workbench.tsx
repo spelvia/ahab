@@ -1,4 +1,4 @@
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ArrowLeft, ChevronDown, PanelLeft, PanelRight, Search, Settings } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -114,6 +114,7 @@ export function WorkbenchPage({
 }) {
 	const { t } = useTranslation("shell");
 	const navigate = useNavigate();
+	const router = useRouter();
 	const phone = useIsPhone();
 	const projects = useProjects();
 	const projectQuery = useProject(reference);
@@ -308,10 +309,33 @@ export function WorkbenchPage({
 			tiles.open(sessionTab({ id: routeSession, title: routeTitle }));
 	}, [routeSession, routeTitle, tiles]);
 
+	// A task open in the Tasks panel is in the address: replaced as it
+	// changes, pushed when it opens on a phone, so Back closes it.
+	const pushedTask = useRef(false);
 	const dismissTaskLink = useCallback(() => {
 		if (tasksReady) setScreen("work");
-		if (data) void navigate({ to: "/p/$project", params: { project: data.id }, replace: true });
-	}, [data, navigate, tasksReady]);
+		if (pushedTask.current) {
+			pushedTask.current = false;
+			router.history.back();
+		} else if (data)
+			void navigate({ to: "/p/$project", params: { project: data.id }, replace: true });
+	}, [data, navigate, router, tasksReady]);
+	const showTask = useCallback(
+		(number: number, push: boolean) => {
+			if (!data) return;
+			if (push) pushedTask.current = true;
+			void navigate({
+				to: "/p/$project/t/$number",
+				params: { project: data.id, number: String(number) },
+				replace: !push,
+			});
+		},
+		[data, navigate],
+	);
+	useEffect(() => {
+		// Back on a phone already left the task's address.
+		if (!taskNumber) pushedTask.current = false;
+	}, [taskNumber]);
 	const routeProject = data?.id;
 	useEffect(() => {
 		if (taskNumber && tasksReady && routeProject && tiles) {
@@ -435,6 +459,7 @@ export function WorkbenchPage({
 			project,
 			linkedTaskNumber: tasksReady ? taskNumber : undefined,
 			onDismissTaskLink: dismissTaskLink,
+			onShowTask: showTask,
 			onOpenFile: openFromWindow,
 			onOpenFileDiff: on.git ? openFileDiff : undefined,
 			onBrowse: () => show("files"),
@@ -454,6 +479,7 @@ export function WorkbenchPage({
 			tasksReady,
 			taskNumber,
 			dismissTaskLink,
+			showTask,
 			openFileDiff,
 			phone,
 			project,

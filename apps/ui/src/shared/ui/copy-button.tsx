@@ -6,7 +6,15 @@ import { Button } from "@/shared/ui/button";
 import { copyText } from "@/shared/ui/clipboard";
 
 /** Copies `text`, and says for two seconds whether it worked. */
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({
+	text,
+	label,
+	className,
+}: {
+	text: string;
+	label: string;
+	className?: string;
+}) {
 	const { t } = useTranslation();
 	const [result, setResult] = useState<"copied" | "failed">();
 	useEffect(() => {
@@ -27,6 +35,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 			type="button"
 			variant="ghost"
 			size="icon-xs"
+			className={className}
 			aria-label={description}
 			title={description}
 			onClick={() => void copyText(text).then((ok) => setResult(ok ? "copied" : "failed"))}

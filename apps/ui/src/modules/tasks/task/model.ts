@@ -141,3 +141,35 @@ export function moveActive(index: number, count: number, key: string): number | 
 			return undefined;
 	}
 }
+
+/** A board column's narrowest width, which the panel beside the board leaves for each. */
+const BOARD_COLUMN = 168;
+/** The board's rules and the panel's border, between the columns and the panel. */
+const BOARD_GAPS = 8;
+const PANEL_MIN = 380;
+const PANEL_MAX = 720;
+
+export interface PanelLayout {
+	/**
+	 * `beside` the tasks; `over` them from the right, leaving a strip of
+	 * them in view; or covering the `full` window.
+	 */
+	mode: "beside" | "over" | "full";
+	width: number;
+}
+
+/**
+ * Where the task panel goes in a Tasks window `window` pixels wide: beside
+ * the tasks from 760px (on the Board, only while all four columns keep
+ * their width), over them from the right from 560px, else the whole window.
+ */
+export function panelLayout(window: number, board: boolean): PanelLayout {
+	if (window < 560) return { mode: "full", width: window };
+	if (window >= 760) {
+		const width = board
+			? Math.min(PANEL_MAX, window - STATUSES.length * BOARD_COLUMN - BOARD_GAPS)
+			: Math.min(PANEL_MAX, Math.max(PANEL_MIN, window / 2));
+		if (width >= PANEL_MIN) return { mode: "beside", width: Math.floor(width) };
+	}
+	return { mode: "over", width: Math.max(PANEL_MIN, window - 240) };
+}

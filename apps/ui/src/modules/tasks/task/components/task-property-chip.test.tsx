@@ -58,6 +58,10 @@ describe("TaskPropertyChip", () => {
 		await user.click(screen.getByRole("button", { name: "Status: To Do" }));
 		await user.keyboard("d{Enter}");
 		expect(onSelect).toHaveBeenCalledWith("done");
+		// A space while typing ahead is part of the text.
+		await user.click(screen.getByRole("button", { name: "Status: To Do" }));
+		await user.keyboard("in r{Enter}");
+		expect(onSelect).toHaveBeenLastCalledWith("inReview");
 	});
 
 	it("filters a long list as you type and stays open for several picks", async () => {

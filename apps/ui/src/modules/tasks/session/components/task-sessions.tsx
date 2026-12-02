@@ -201,7 +201,16 @@ export function TaskPlanning({ projectId }: { projectId: string }) {
  * The sessions linked to a task, with Unlink; nothing while there are none
  * (the panel's action row starts or links one).
  */
-export function TaskSessions({ projectId, task }: { projectId: string; task: Task }) {
+export function TaskSessions({
+	projectId,
+	task,
+	headingId,
+}: {
+	projectId: string;
+	task: Task;
+	/** The heading's id, where focus goes when the control that had it goes. */
+	headingId?: string;
+}) {
 	const { t } = useTranslation("tasks");
 	const { byTask, error } = useSessionIndex();
 	const linked = byTask.get(task.id) ?? EMPTY_SESSIONS;
@@ -220,10 +229,12 @@ export function TaskSessions({ projectId, task }: { projectId: string; task: Tas
 		);
 	if (!linked.length && !error) return null;
 	return (
-		<section className="grid gap-1">
-			<h3 className="text-heading text-sm font-semibold">{t("sessions.heading")}</h3>
+		<section className="grid grid-cols-1 gap-1">
+			<h3 id={headingId} tabIndex={-1} className="text-heading text-sm font-semibold outline-none">
+				{t("sessions.heading")}
+			</h3>
 			{linked.map((session) => (
-				<div key={session.id} className="flex min-w-0 items-center gap-2">
+				<div key={session.id} className="-ml-2.5 flex min-w-0 items-center gap-2">
 					<SessionDialog
 						projectId={projectId}
 						label={session.title}

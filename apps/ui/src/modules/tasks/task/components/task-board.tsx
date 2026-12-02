@@ -61,7 +61,7 @@ function Column({
 		<section
 			{...drop}
 			aria-labelledby={heading}
-			className="data-[drop-active]:ring-primary flex min-w-44 flex-1 basis-0 snap-start flex-col border-r last:border-r-0 data-[drop-active]:ring-1 data-[drop-active]:ring-inset max-sm:min-w-[85%]"
+			className="data-[drop-active]:ring-primary flex min-w-42 flex-1 basis-0 snap-start flex-col border-r last:border-r-0 data-[drop-active]:ring-1 data-[drop-active]:ring-inset max-sm:min-w-[85%]"
 		>
 			<header className="flex h-10 shrink-0 items-center gap-2 px-3">
 				<StatusIcon status={status} />

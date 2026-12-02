@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import {
+	ChevronDown,
 	Columns3,
 	List,
 	Plus,
@@ -38,17 +39,22 @@ import { TaskBoard } from "@/modules/tasks/task/components/task-board";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
 import { TaskDetails, type TaskDrafts } from "@/modules/tasks/task/components/task-details";
 import { TaskList } from "@/modules/tasks/task/components/task-list";
-import { columns, neighbour, STATUSES } from "@/modules/tasks/task/model";
+import { columns, neighbour, panelLayout, STATUSES } from "@/modules/tasks/task/model";
 import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
+import { usePhone } from "@/shared/media";
 import { rememberTaskView, type TaskView, taskView } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
-import { Picker } from "@/shared/ui/picker";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
+	DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
 
 const EMPTY_TASKS: Task[] = [];
 const renderList = (list: Task[]) => <TaskList items={list} showBoard />;
-/** Narrower than this, the panel covers the window instead of sitting beside the tasks. */
-const PANEL_BESIDE = 760;
 
 type Tab = "tasks" | "modules";
 /** Until the Filter menu comes: which tasks the List shows by board membership. */
@@ -58,10 +64,14 @@ export function TasksWindow({
 	projectId,
 	linkedNumber,
 	onDismissLink,
+	onShowTask,
 }: {
 	projectId: string;
+	/** The task number in the address, if any. */
 	linkedNumber?: string;
 	onDismissLink?: () => void;
+	/** Puts the open task in the address; only for the address's project. */
+	onShowTask?: (number: number, push: boolean) => void;
 }) {
 	const { t } = useTranslation("tasks");
 	useTaskUpdates(projectId);
@@ -85,7 +95,8 @@ export function TasksWindow({
 	const frame = useRef<HTMLDivElement>(null);
 	const main = useRef<HTMLDivElement>(null);
 	const opener = useRef<HTMLElement | null>(null);
-	const wide = useWidth(frame) >= PANEL_BESIDE;
+	const width = useWidth(frame);
+	const phone = usePhone();
 	const order = useShownOrder(main);
 
 	// A task's link opens it in the panel, in the List when it is off the board.
@@ -97,24 +108,33 @@ export function TasksWindow({
 	const [followed, setFollowed] = useState<string>();
 	if (linkedId !== followed) {
 		setFollowed(linkedId);
-		if (linkedId) {
+		// A task opened here is in the address already; one from outside comes forward.
+		if (linkedId && linkedId !== selected) {
 			setTab("tasks");
 			setTrash(false);
 			setSelected(linkedId);
 			if (linkedOff && view === "board") setView("list");
 		}
 	}
+	// Back on a phone takes the task out of the address: the panel closes.
+	const [addressed, setAddressed] = useState(Boolean(linkedNumber));
+	if (addressed !== Boolean(linkedNumber)) {
+		setAddressed(Boolean(linkedNumber));
+		if (!linkedNumber && onShowTask && phone) setSelected(null);
+	}
 
 	const selectedTask = selected ? items.find((item) => item.id === selected) : undefined;
 	const open = useCallback(
 		(id: string) => {
-			if (linkedNumber) onDismissLink?.();
+			const task = items.find((item) => item.id === id);
+			if (onShowTask && task) onShowTask(task.number, phone && !selected);
+			else if (linkedNumber) onDismissLink?.();
 			const active = document.activeElement;
 			if (active instanceof HTMLElement && !active.closest("[data-task-panel]"))
 				opener.current = active;
 			setSelected(id);
 		},
-		[linkedNumber, onDismissLink],
+		[items, linkedNumber, onDismissLink, onShowTask, phone, selected],
 	);
 	const close = useCallback(() => {
 		if (linkedNumber) onDismissLink?.();
@@ -290,6 +310,8 @@ export function TasksWindow({
 		));
 
 	const panelOpen = Boolean(selectedTask);
+	const layout = panelLayout(width, tab === "tasks" && !trash && view === "board");
+	const covered = panelOpen && layout.mode === "full";
 	return (
 		<TaskOrganizationProvider projectId={projectId}>
 			<TaskSessionProvider projectId={projectId}>
@@ -312,7 +334,7 @@ export function TasksWindow({
 						className="bg-background relative flex h-full min-h-0 flex-col"
 					>
 						<div
-							inert={panelOpen && !wide}
+							inert={covered}
 							className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-1.5"
 						>
 							<nav aria-label={t("task.navigation")} className="flex shrink-0 items-center gap-1">
@@ -374,17 +396,7 @@ export function TasksWindow({
 										/>
 									</label>
 									{view === "list" && (
-										<Picker
-											label={t("board.filter")}
-											value={boardFilter}
-											onChange={(value) => setBoardFilter(value as BoardFilter)}
-											icon={<SquareKanban />}
-											options={[
-												{ value: "all", label: t("board.all"), icon: <SquareKanban /> },
-												{ value: "on", label: t("board.on"), icon: <SquareKanban /> },
-												{ value: "off", label: t("board.off"), icon: <SquareDashedKanban /> },
-											]}
-										/>
+										<BoardFilterMenu value={boardFilter} onChange={setBoardFilter} />
 									)}
 									{(org.data?.modules.length ?? 0) > 0 && (
 										<select
@@ -426,19 +438,16 @@ export function TasksWindow({
 								</>
 							)}
 						</div>
-						<div className="flex min-h-0 flex-1">
-							<div
-								ref={main}
-								inert={panelOpen && !wide}
-								className="min-h-0 min-w-0 flex-1 overflow-auto"
-							>
+						{/* Over the tasks, the panel starts under the toolbar; covering them, at the top. */}
+						<div className={cn("flex min-h-0 flex-1", layout.mode === "over" && "relative")}>
+							<div ref={main} inert={covered} className="min-h-0 min-w-0 flex-1 overflow-auto">
 								{content}
 							</div>
 							{selectedTask && (
 								<TaskDetails
 									task={selectedTask}
 									drafts={drafts}
-									overlay={!wide}
+									layout={layout}
 									previous={neighbour(order, selectedTask.id, -1)}
 									next={neighbour(order, selectedTask.id, 1)}
 									close={close}
@@ -544,5 +553,46 @@ function StatusGroup({
 			<TaskList items={items} showBoard />
 			{children}
 		</section>
+	);
+}
+
+/** Until the Filter menu: the List's tasks by board membership, one choice of three. */
+function BoardFilterMenu({
+	value,
+	onChange,
+}: {
+	value: BoardFilter;
+	onChange: (value: BoardFilter) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const choices = [
+		["all", SquareKanban],
+		["on", SquareKanban],
+		["off", SquareDashedKanban],
+	] as const;
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				aria-label={t("chip.label", { property: t("board.filter"), value: t(`board.${value}`) })}
+				className="text-muted-foreground hover:text-foreground hover:bg-accent data-[state=open]:bg-accent focus-visible:ring-ring flex h-7 items-center gap-1.5 rounded-md px-2 text-xs outline-none focus-visible:ring-2 [&_svg]:size-3.5"
+			>
+				{value === "off" ? <SquareDashedKanban /> : <SquareKanban />}
+				{t(`board.${value}`)}
+				<ChevronDown className="opacity-60" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start">
+				<DropdownMenuRadioGroup
+					value={value}
+					onValueChange={(next) => onChange(next as BoardFilter)}
+				>
+					{choices.map(([choice, Icon]) => (
+						<DropdownMenuRadioItem key={choice} value={choice}>
+							<Icon />
+							{t(`board.${choice}`)}
+						</DropdownMenuRadioItem>
+					))}
+				</DropdownMenuRadioGroup>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }

@@ -95,6 +95,18 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	).toBeVisible();
 	await page.getByRole("button", { name: title, exact: true }).click();
 	const details = page.getByRole("complementary", { name: "Task #3" });
+	// The open task is in the address.
+	await expect(page).toHaveURL(/\/t\/3$/);
+	// Sub-tasks are added one after another; focus stays in the field.
+	await details.getByRole("button", { name: "Add a sub-task" }).click();
+	const subtask = details.getByRole("textbox", { name: "New task in To Do" });
+	await subtask.fill("Run it on SQLite");
+	await subtask.press("Enter");
+	await expect(details.getByRole("button", { name: "Task 4: Run it on SQLite" })).toBeVisible();
+	await expect(subtask).toBeFocused();
+	await expect(subtask).toHaveValue("");
+	await subtask.press("Escape");
+	await expect(details.getByRole("button", { name: "Add a sub-task" })).toBeFocused();
 	await expect(page.getByRole("button", { name: title, exact: true })).toHaveAttribute(
 		"aria-current",
 		"true",
@@ -113,10 +125,10 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await actions.press("Enter");
 	await page.getByRole("menuitem", { name: "Remove from board" }).press("Enter");
 	await page.getByRole("button", { name: "Show: All tasks" }).click();
-	await page.getByRole("menuitem", { name: "On board" }).click();
+	await page.getByRole("menuitemradio", { name: "On board" }).click();
 	await expect(page.getByRole("button", { name: title, exact: true })).toHaveCount(0);
 	await page.getByRole("button", { name: "Show: On board" }).click();
-	await page.getByRole("menuitem", { name: "Off board" }).click();
+	await page.getByRole("menuitemradio", { name: "Off board" }).click();
 	await expect(status).toHaveValue("inProgress");
 	await expect(
 		page.getByRole("button", { name: "Fix the flaky join test", exact: true }),

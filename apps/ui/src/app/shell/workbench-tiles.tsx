@@ -45,6 +45,8 @@ import {
 export interface WorkbenchContext {
 	linkedTaskNumber?: string;
 	onDismissTaskLink?: () => void;
+	/** Put the task open in the Tasks panel in the address (`push` adds a history entry). */
+	onShowTask?: (number: number, push: boolean) => void;
 	project?: Project;
 	onBrowse: () => void;
 	onCommand: () => void;
@@ -232,14 +234,16 @@ export function tasksTab(projectId: string): Tab {
 
 /** The Tasks window of the project it was opened in. */
 function TasksPanel({ params }: IDockviewPanelProps<{ projectId: string }>) {
-	const { project, linkedTaskNumber, onDismissTaskLink } = useContext(Workbench);
+	const { project, linkedTaskNumber, onDismissTaskLink, onShowTask } = useContext(Workbench);
 	const projectId = params.projectId ?? project?.id;
 	if (!projectId) return null;
+	const routed = projectId === project?.id;
 	return (
 		<TasksWindow
 			projectId={projectId}
-			linkedNumber={projectId === project?.id ? linkedTaskNumber : undefined}
+			linkedNumber={routed ? linkedTaskNumber : undefined}
 			onDismissLink={onDismissTaskLink}
+			onShowTask={routed ? onShowTask : undefined}
 		/>
 	);
 }

@@ -70,10 +70,9 @@ export function TaskPropertyChip({
 				type="button"
 				disabled={disabled}
 				aria-label={t("chip.label", { property, value: valueLabel })}
-				title={t("chip.label", { property, value: valueLabel })}
 				aria-haspopup="listbox"
 				className={cn(
-					"text-foreground hover:border-border data-[state=open]:border-border focus-visible:border-input focus-visible:ring-ring/40 inline-flex h-6 max-w-48 min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 text-xs outline-none focus-visible:ring-2 disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+					"text-foreground hover:border-border data-[state=open]:border-border focus-visible:border-input focus-visible:ring-ring/40 inline-flex h-6 max-w-48 pointer-coarse:h-8 pointer-coarse:min-w-8 min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 text-xs outline-none focus-visible:ring-2 disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
 					className,
 				)}
 			>
@@ -142,7 +141,12 @@ function ChipOptions({
 			setActive(next);
 			return;
 		}
-		if (event.key === "Enter" || (event.key === " " && !searchable)) {
+		// While typing ahead, a space is part of what is typed ("in r").
+		const typing =
+			!searchable &&
+			typed.current.text !== "" &&
+			event.timeStamp - typed.current.at < TYPE_AHEAD_MS;
+		if (event.key === "Enter" || (event.key === " " && !searchable && !typing)) {
 			event.preventDefault();
 			if (current) onSelect(current.value);
 			return;

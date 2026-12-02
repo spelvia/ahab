@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { DropdownMenu as Primitive } from "radix-ui";
 import type * as React from "react";
 
@@ -46,6 +46,32 @@ export function DropdownMenuItem({
 			)}
 			{...props}
 		/>
+	);
+}
+
+/** One choice of several (`menuitemradio`), ticked when chosen. */
+export const DropdownMenuRadioGroup = Primitive.RadioGroup;
+
+export function DropdownMenuRadioItem({
+	className,
+	children,
+	...props
+}: React.ComponentProps<typeof Primitive.RadioItem>) {
+	return (
+		<Primitive.RadioItem
+			className={cn(
+				"relative flex cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-none select-none",
+				"focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+				"[&_svg]:text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0",
+				className,
+			)}
+			{...props}
+		>
+			{children}
+			<Primitive.ItemIndicator className="absolute right-2 inline-flex">
+				<Check className="text-foreground" />
+			</Primitive.ItemIndicator>
+		</Primitive.RadioItem>
 	);
 }
 

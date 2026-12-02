@@ -39,6 +39,7 @@ export function TaskComposer({
 	useEffect(() => field.current?.focus(), []);
 
 	const submit = (close: boolean) => {
+		if (create.isPending) return;
 		const text = title.trim();
 		if (!text) {
 			if (close) onClose();
@@ -76,7 +77,9 @@ export function TaskComposer({
 				title={t("composer.keys")}
 				aria-invalid={create.isError || undefined}
 				aria-describedby={`task-composer-hint-${status}`}
-				disabled={create.isPending}
+				// Read-only, not disabled, while it adds: focus stays for the next one.
+				readOnly={create.isPending}
+				aria-busy={create.isPending || undefined}
 				onChange={(event) => setTitle(event.target.value)}
 				onKeyDown={(event) => {
 					if (event.key === "Escape") {

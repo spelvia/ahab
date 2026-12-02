@@ -65,8 +65,6 @@
 		"subtasks": "Sub-tasks",
 		"history": "Activity",
 		"undo": "Undo latest change",
-		"agent": "Agent session",
-		"person": "Paired client",
 		"search": "Filter tasks",
 		"deleted": "Deleted tasks",
 		"restore": "Restore",
@@ -83,29 +81,6 @@
 		"medium": "Medium",
 		"high": "High",
 		"urgent": "Urgent"
-	},
-	"event": {
-		"created": "Created",
-		"edited": "Edited",
-		"deleted": "Deleted",
-		"restored": "Restored",
-		"undone": "Undid change",
-		"linked": "Linked session",
-		"unlinked": "Unlinked session"
-	},
-	"field": {
-		"title": "Title",
-		"description": "Description",
-		"onBoard": "Board membership",
-		"deleted": "Deletion",
-		"sortKey": "Position",
-		"status": "Status",
-		"priority": "Priority",
-		"module": "Module",
-		"labels": "Labels",
-		"sessions": "Sessions",
-		"links": "Links",
-		"criteria": "Done when"
 	},
 	"organization": {
 		"module": "Module",
@@ -239,5 +214,31 @@
 		"conflictDescription": "Someone else changed the description while you were editing it. Theirs reads:",
 		"takeTheirs": "Take theirs",
 		"empty": "(empty)"
+	},
+	"history": {
+		"created": "Created the task",
+		"deleted": "Deleted the task",
+		"restored": "Restored the task",
+		"linked": "Linked a session",
+		"unlinked": "Unlinked a session",
+		"edited": "Changed {{fields}}",
+		"editedSome": "Changed the task",
+		"undone": "Undid the change to {{fields}}",
+		"undoneSome": "Undid a change",
+		"byAgent": "by an agent",
+		"field": {
+			"title": "the title",
+			"description": "the description",
+			"status": "the status",
+			"priority": "the priority",
+			"onBoard": "board membership",
+			"sortKey": "the position",
+			"module": "the Module",
+			"labels": "the labels",
+			"criteria": "Done when",
+			"links": "the links",
+			"sessions": "the sessions",
+			"deleted": "deletion"
+		}
 	}
 }

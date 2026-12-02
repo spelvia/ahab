@@ -7,6 +7,7 @@ import {
 	matchOptions,
 	moveActive,
 	neighbour,
+	panelLayout,
 	pruneDraft,
 } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
@@ -131,5 +132,25 @@ describe("moveActive", () => {
 		expect(moveActive(1, 3, "End")).toBe(2);
 		expect(moveActive(1, 3, "a")).toBeUndefined();
 		expect(moveActive(0, 0, "ArrowDown")).toBeUndefined();
+	});
+});
+
+describe("panelLayout", () => {
+	it("sits beside a list at half the window, between 380 and 720", () => {
+		expect(panelLayout(1000, false)).toEqual({ mode: "beside", width: 500 });
+		expect(panelLayout(780, false)).toEqual({ mode: "beside", width: 390 });
+		expect(panelLayout(2000, false)).toEqual({ mode: "beside", width: 720 });
+	});
+
+	it("leaves the board its four columns, or goes over it", () => {
+		expect(panelLayout(1400, true)).toEqual({ mode: "beside", width: 720 });
+		expect(panelLayout(1100, true)).toEqual({ mode: "beside", width: 420 });
+		expect(panelLayout(1000, true)).toEqual({ mode: "over", width: 760 });
+	});
+
+	it("goes over the tasks from the right below 760, and covers them below 560", () => {
+		expect(panelLayout(700, false)).toEqual({ mode: "over", width: 460 });
+		expect(panelLayout(600, true)).toEqual({ mode: "over", width: 380 });
+		expect(panelLayout(390, false)).toEqual({ mode: "full", width: 390 });
 	});
 });

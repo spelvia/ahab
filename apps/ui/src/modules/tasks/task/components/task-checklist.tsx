@@ -28,20 +28,22 @@ export function TaskChecklist({ task }: { task: Task }) {
 	const { pending, update } = useActions();
 	const [text, setText] = useState("");
 	return (
-		<section className="grid gap-2">
+		<section className="grid grid-cols-1 gap-2">
 			<div className="flex items-center gap-2">
-				<h3 className="text-heading text-sm font-semibold">{t("checklist.heading")}</h3>
+				<h3 tabIndex={-1} className="text-heading text-sm font-semibold outline-none">
+					{t("checklist.heading")}
+				</h3>
 				<ChecklistProgress criteria={task.criteria} />
 			</div>
 			{task.criteria.length > 0 && (
-				<ul className="divide-y">
+				<ul className="grid grid-cols-1 divide-y">
 					{task.criteria.map((item) => (
 						<ChecklistItem key={item.id} task={task} item={item} />
 					))}
 				</ul>
 			)}
 			<form
-				className="flex items-center gap-2"
+				className="flex flex-wrap items-center gap-2"
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (!text.trim() || pending) return;
@@ -55,7 +57,7 @@ export function TaskChecklist({ task }: { task: Task }) {
 					value={text}
 					readOnly={pending}
 					onChange={(event) => setText(event.target.value)}
-					className="bg-background h-8 min-w-0 flex-1 rounded border px-2 text-sm"
+					className="bg-background placeholder:text-muted-foreground h-8 min-w-40 flex-1 rounded border px-2 text-sm"
 				/>
 				<Button size="sm" type="submit" variant="outline" disabled={!text.trim() || pending}>
 					<Plus />
@@ -72,7 +74,7 @@ function ChecklistItem({ task, item }: { task: Task; item: TaskCriterion }) {
 	const [draft, setDraft] = useState<{ base: string; text: string } | null>(null);
 	const conflict = draft && draft.base !== item.text && draft.text !== item.text;
 	return (
-		<li className="flex min-h-8 items-start gap-2 py-1">
+		<li className="flex min-h-8 min-w-0 items-start gap-2 py-1">
 			<input
 				type="checkbox"
 				className="accent-primary mt-1.5 size-4 shrink-0"
@@ -87,6 +89,7 @@ function ChecklistItem({ task, item }: { task: Task; item: TaskCriterion }) {
 			/>
 			{draft ? (
 				<form
+					data-focus-fallback={`checklist-edit-${item.id}`}
 					className="grid min-w-0 flex-1 gap-1.5"
 					onSubmit={(event) => {
 						event.preventDefault();
@@ -117,7 +120,7 @@ function ChecklistItem({ task, item }: { task: Task; item: TaskCriterion }) {
 							{t("checklist.conflict", { text: item.text })}
 						</p>
 					)}
-					<div className="flex gap-2">
+					<div className="flex flex-wrap gap-2">
 						<Button size="sm" type="submit" disabled={!draft.text.trim() || pending || !!conflict}>
 							{t("task.save")}
 						</Button>
@@ -145,6 +148,7 @@ function ChecklistItem({ task, item }: { task: Task; item: TaskCriterion }) {
 					</span>
 					<button
 						type="button"
+						id={`checklist-edit-${item.id}`}
 						className="text-muted-foreground hover:bg-accent grid size-7 shrink-0 place-items-center rounded"
 						aria-label={t("checklist.edit", { text: item.text })}
 						disabled={pending}

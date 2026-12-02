@@ -12,15 +12,15 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { TaskExternalLinks } from "@/modules/tasks/integration";
+import { TaskModuleTag, TaskTypeIcon, useTaskOrganization } from "@/modules/tasks/organization";
 import { TaskSessionActions, TaskSessions } from "@/modules/tasks/session";
 import { useTaskHistory } from "@/modules/tasks/task/api";
-import { useActions } from "@/modules/tasks/task/components/task-actions";
+import { TaskMenu, useActions } from "@/modules/tasks/task/components/task-actions";
 import { TaskChecklist } from "@/modules/tasks/task/components/task-checklist";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
-import { TaskList } from "@/modules/tasks/task/components/task-list";
 import {
 	BoardChip,
 	OrganizationChips,
@@ -29,13 +29,14 @@ import {
 } from "@/modules/tasks/task/components/task-properties";
 import {
 	type DraftField,
+	type PanelLayout,
 	type TaskDraft,
 	draftConflicts,
 	editDraft,
 	pruneDraft,
 } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
-import { formatDate, formatNumber, useTranslation } from "@/shared/i18n";
+import { formatDate, formatList, formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { CopyButton } from "@/shared/ui/copy-button";
 import {
@@ -59,15 +60,15 @@ export type TaskDrafts = Map<string, TaskDraft>;
 export function TaskDetails({
 	task,
 	drafts,
-	overlay,
+	layout,
 	previous,
 	next,
 	close,
 }: {
 	task: Task;
 	drafts: TaskDrafts;
-	/** It covers the window rather than sitting beside the tasks. */
-	overlay: boolean;
+	/** Beside the tasks, over them, or covering the window, and how wide. */
+	layout: PanelLayout;
 	/** The tasks before and after it, in the order they are shown. */
 	previous?: string;
 	next?: string;
@@ -76,11 +77,13 @@ export function TaskDetails({
 	const { t } = useTranslation("tasks");
 	const { open } = useActions();
 	const root = useRef<HTMLElement>(null);
+	const full = layout.mode === "full";
 	useEffect(() => {
 		// Focus comes in when the panel opens, not each time it changes task.
 		if (!root.current?.contains(document.activeElement))
 			root.current?.focus({ preventScroll: true });
 	}, []);
+	useFocusRescue(root);
 	return (
 		<aside
 			ref={root}
@@ -99,14 +102,18 @@ export function TaskDetails({
 				event.preventDefault();
 				close();
 			}}
+			style={full ? undefined : { width: layout.width }}
 			className={cn(
-				"bg-background flex min-h-0 flex-col outline-none",
-				overlay ? "absolute inset-0 z-20" : "w-1/2 max-w-[720px] min-w-[380px] shrink-0 border-l",
+				"bg-background flex min-h-0 min-w-0 flex-col outline-none",
+				layout.mode === "full" && "absolute inset-0 z-20",
+				layout.mode === "over" &&
+					"absolute inset-y-0 right-0 z-20 max-w-full border-l shadow-[-8px_0_24px_-8px_rgb(0_0_0/0.35)]",
+				layout.mode === "beside" && "shrink-0 border-l",
 			)}
 		>
-			<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
-				{overlay ? (
-					<IconButton label={t("panel.back")} onClick={close}>
+			<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
+				{full ? (
+					<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
 						<ArrowLeft />
 					</IconButton>
 				) : null}
@@ -116,21 +123,28 @@ export function TaskDetails({
 				<CopyButton
 					text={new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href}
 					label={t("task.linkLabel")}
+					className={COARSE}
 				/>
 				<div className="ml-auto flex items-center gap-0.5">
 					<IconButton
 						label={t("panel.previous")}
+						className={COARSE}
 						disabled={!previous}
 						onClick={() => previous && open(previous)}
 					>
 						<ChevronUp />
 					</IconButton>
-					<IconButton label={t("panel.next")} disabled={!next} onClick={() => next && open(next)}>
+					<IconButton
+						label={t("panel.next")}
+						className={COARSE}
+						disabled={!next}
+						onClick={() => next && open(next)}
+					>
 						<ChevronDown />
 					</IconButton>
 					<PanelMenu task={task} close={close} />
-					{overlay ? null : (
-						<IconButton label={t("panel.close")} onClick={close}>
+					{full ? null : (
+						<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
 							<X />
 						</IconButton>
 					)}
@@ -154,7 +168,7 @@ function PanelMenu({ task, close }: { task: Task; close: () => void }) {
 					disabled={pending}
 					aria-label={t("task.actions", { title: task.title })}
 					title={t("panel.more")}
-					className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-6 shrink-0 place-items-center rounded outline-none focus-visible:ring-2 disabled:opacity-40 [&_svg]:size-3.5"
+					className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-6 shrink-0 place-items-center rounded outline-none focus-visible:ring-2 disabled:opacity-40 pointer-coarse:size-8 [&_svg]:size-3.5"
 				>
 					<Ellipsis />
 				</button>
@@ -175,6 +189,65 @@ function PanelMenu({ task, close }: { task: Task; close: () => void }) {
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
+}
+
+/** Header icons take a finger's width on touch screens. */
+const COARSE = "pointer-coarse:size-8";
+
+/**
+ * Focus never drops to the page when what held it goes (a form closes, a
+ * button disappears or is disabled): it moves to the element named by the
+ * nearest `data-focus-fallback` around it (an id), else its section's
+ * heading, else the panel.
+ */
+function useFocusRescue(root: RefObject<HTMLElement | null>) {
+	useEffect(() => {
+		const panel = root.current;
+		if (!panel) return;
+		let last: HTMLElement | null = null;
+		let fallback: string | null = null;
+		let heading: HTMLElement | null = null;
+		const remember = (element: EventTarget | null) => {
+			if (!(element instanceof HTMLElement) || element === panel) return;
+			last = element;
+			fallback = last.closest("[data-focus-fallback]")?.getAttribute("data-focus-fallback") ?? null;
+			heading = last.closest("section")?.querySelector<HTMLElement>("h3[tabindex]") ?? null;
+		};
+		const focusin = (event: FocusEvent) => remember(event.target);
+		// A menu's trigger keeps no focus while its menu is open; it is still
+		// where focus belongs when the menu closes.
+		const press = (event: PointerEvent) =>
+			remember(
+				event.target instanceof Element
+					? event.target.closest("button, a[href], input, textarea, [tabindex]")
+					: null,
+			);
+		const rescue = () => {
+			const active = document.activeElement;
+			if (!last || (active && active !== document.body)) return;
+			if (last.isConnected && !last.matches(":disabled")) return;
+			last = null;
+			for (const target of [fallback ? document.getElementById(fallback) : null, heading, panel]) {
+				if (!target?.isConnected) continue;
+				target.focus();
+				if (document.activeElement === target) return;
+			}
+		};
+		const observer = new MutationObserver(rescue);
+		observer.observe(panel, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ["disabled"],
+		});
+		panel.addEventListener("focusin", focusin);
+		panel.addEventListener("pointerdown", press);
+		return () => {
+			observer.disconnect();
+			panel.removeEventListener("focusin", focusin);
+			panel.removeEventListener("pointerdown", press);
+		};
+	}, [root]);
 }
 
 /** Grows a text field with what it holds, so it never scrolls inside the panel. */
@@ -262,10 +335,17 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const descriptionField = useAutoGrow();
 	const parent = task.parentId ? items.find((item) => item.id === task.parentId) : undefined;
 	const children = items.filter((item) => item.parentId === task.id);
+	const id = useId();
+	const ids = {
+		title: `${id}-title`,
+		subtask: `${id}-subtask`,
+		link: `${id}-link`,
+		sessions: `${id}-sessions`,
+	};
 
 	return (
-		<div className="grid gap-6 p-6">
-			<div className="grid gap-3">
+		<div className="grid grid-cols-1 gap-6 p-6 max-sm:p-4">
+			<div className="grid grid-cols-1 gap-3">
 				{parent ? (
 					<button
 						type="button"
@@ -279,10 +359,13 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					</button>
 				) : null}
 				{conflicts.includes("title") ? (
-					<Conflict field="title" saved={task.title} resolve={resolve} />
+					<div data-focus-fallback={ids.title}>
+						<Conflict field="title" saved={task.title} resolve={resolve} />
+					</div>
 				) : null}
 				<textarea
 					ref={titleField}
+					id={ids.title}
 					rows={1}
 					aria-label={t("task.title")}
 					maxLength={200}
@@ -291,9 +374,10 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					aria-invalid={!title.trim() || undefined}
 					onChange={(event) => edit("title", event.target.value.replace(/\n/g, " "))}
 					onKeyDown={(event) => {
+						// Enter saves and stays: a title has one line.
 						if (event.key === "Enter" && !event.nativeEvent.isComposing) {
 							event.preventDefault();
-							event.currentTarget.blur();
+							if (title.trim()) save("title");
 						}
 					}}
 					onBlur={() => {
@@ -310,12 +394,15 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					<BoardChip task={task} />
 				</div>
 			</div>
-			<div className="grid gap-2">
+			<div className="grid grid-cols-1 gap-2">
 				{conflicts.includes("description") ? (
-					<Conflict field="description" saved={task.description} resolve={resolve} />
+					<div data-focus-fallback={`${id}-description`}>
+						<Conflict field="description" saved={task.description} resolve={resolve} />
+					</div>
 				) : null}
 				<textarea
 					ref={descriptionField}
+					id={`${id}-description`}
 					rows={3}
 					aria-label={t("task.description")}
 					placeholder={t("panel.describe")}
@@ -328,50 +415,89 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 			</div>
 			<TaskChecklist task={task} />
 			{children.length > 0 || subtask ? (
-				<section className="grid gap-2">
-					<h3 className="text-heading text-sm font-semibold">{t("task.subtasks")}</h3>
-					{children.length > 0 && (
-						<div className="-mx-2 border-t sm:-mx-4">
-							<TaskList items={children} />
-						</div>
-					)}
+				<section className="grid grid-cols-1 gap-2">
+					<h3 tabIndex={-1} className="text-heading text-sm font-semibold outline-none">
+						{t("task.subtasks")}
+					</h3>
+					{children.length > 0 && <Subtasks parent={task} items={children} />}
 					{subtask ? (
-						<TaskComposer
-							projectId={task.projectId}
-							parentId={task.id}
-							onBoard={task.onBoard}
-							status="todo"
-							onClose={() => setSubtask(false)}
-						/>
+						<div data-focus-fallback={ids.subtask}>
+							<TaskComposer
+								projectId={task.projectId}
+								parentId={task.id}
+								onBoard={task.onBoard}
+								status="todo"
+								onClose={() => setSubtask(false)}
+							/>
+						</div>
 					) : null}
 				</section>
 			) : null}
-			<TaskExternalLinks
-				projectId={task.projectId}
-				taskId={task.id}
-				adding={addingLink}
-				onAddingChange={setAddingLink}
-			/>
-			<TaskSessions projectId={task.projectId} task={task} />
-			<div className="-mx-2 flex flex-wrap items-center gap-1">
+			<div data-focus-fallback={ids.link} className="contents">
+				<TaskExternalLinks
+					projectId={task.projectId}
+					taskId={task.id}
+					adding={addingLink}
+					onAddingChange={setAddingLink}
+				/>
+			</div>
+			<TaskSessions projectId={task.projectId} task={task} headingId={ids.sessions} />
+			<div className="-mx-2.5 flex flex-wrap items-center gap-1">
 				{subtask ? null : (
-					<Button size="sm" variant="ghost" onClick={() => setSubtask(true)}>
+					<Button id={ids.subtask} size="sm" variant="ghost" onClick={() => setSubtask(true)}>
 						<Plus aria-hidden />
 						<span aria-hidden>{t("panel.subtask")}</span>
 						<span className="sr-only">{t("panel.addSubtask")}</span>
 					</Button>
 				)}
 				{addingLink ? null : (
-					<Button size="sm" variant="ghost" onClick={() => setAddingLink(true)}>
+					<Button id={ids.link} size="sm" variant="ghost" onClick={() => setAddingLink(true)}>
 						<Plus aria-hidden />
 						<span aria-hidden>{t("panel.link")}</span>
 						<span className="sr-only">{t("panel.addLink")}</span>
 					</Button>
 				)}
-				<TaskSessionActions projectId={task.projectId} task={task} />
+				<div className="contents" data-focus-fallback={ids.sessions}>
+					<TaskSessionActions projectId={task.projectId} task={task} />
+				</div>
 			</div>
 			<Activity task={task} />
 		</div>
+	);
+}
+
+/** A task's sub-tasks, each with its status; its Module only when not the parent's. */
+function Subtasks({ parent, items }: { parent: Task; items: Task[] }) {
+	const { t } = useTranslation("tasks");
+	const { open } = useActions();
+	const assignments = useTaskOrganization(parent.projectId).data?.assignments;
+	const moduleOf = (id: string) => assignments?.find((row) => row.taskId === id)?.moduleId ?? null;
+	const parentModule = moduleOf(parent.id);
+	return (
+		<ul className="grid grid-cols-1 border-t">
+			{items.map((task) => (
+				<li key={task.id} className="flex min-h-9 min-w-0 items-center gap-2 border-b">
+					<TaskTypeIcon taskId={task.id} />
+					<span className="text-muted-foreground shrink-0 font-mono text-xs">#{task.number}</span>
+					<button
+						type="button"
+						onClick={() => open(task.id)}
+						title={task.title}
+						aria-label={t("card.label", { number: task.number, title: task.title })}
+						className="text-heading focus-visible:ring-ring min-w-0 flex-1 truncate rounded py-1 text-left text-sm outline-none hover:underline focus-visible:ring-2"
+					>
+						{task.title}
+					</button>
+					{moduleOf(task.id) !== parentModule ? (
+						<span className="max-w-28 min-w-0 shrink">
+							<TaskModuleTag taskId={task.id} />
+						</span>
+					) : null}
+					<StatusChip task={task} />
+					<TaskMenu task={task} peers={items} />
+				</li>
+			))}
+		</ul>
 	);
 }
 
@@ -412,9 +538,12 @@ function Activity({ task }: { task: Task }) {
 	const events = history.data ?? [];
 	const latest = events[0];
 	const undoable = latest && (latest.fields.length > 0 || latest.kind === "created");
+	const blocked = pending || latest?.revision !== task.revision;
+	const toggle = `task-activity-toggle-${task.id}`;
 	return (
-		<section className="grid gap-2 border-t pt-4">
+		<section className="grid grid-cols-1 gap-2 border-t pt-4">
 			<button
+				id={toggle}
 				type="button"
 				aria-expanded={expanded}
 				aria-controls={`task-activity-${task.id}`}
@@ -436,34 +565,41 @@ function Activity({ task }: { task: Task }) {
 				) : null}
 			</button>
 			{expanded ? (
-				<div id={`task-activity-${task.id}`} className="grid gap-2">
+				<div
+					id={`task-activity-${task.id}`}
+					data-focus-fallback={toggle}
+					className="grid grid-cols-1 gap-2"
+				>
 					{history.error && (
 						<p role="alert" className="text-destructive text-xs">
 							{history.error.message}
 						</p>
 					)}
 					{undoable ? (
+						// Never disabled while it works: focus stays on it.
 						<Button
 							size="sm"
 							variant="outline"
-							className="justify-self-start"
-							disabled={pending || latest.revision !== task.revision}
-							onClick={() => undo(task)}
+							className="justify-self-start aria-disabled:opacity-50"
+							aria-disabled={blocked || undefined}
+							onClick={() => {
+								if (!blocked) undo(task);
+							}}
 						>
 							{t("task.undo")}
 						</Button>
 					) : null}
-					<ol className="text-muted-foreground grid gap-1 text-xs">
+					<ol className="grid gap-1.5 text-xs">
 						{events.map((event) => (
-							<li key={event.revision} className="flex flex-wrap items-baseline gap-x-2">
-								<span className="text-foreground">{t(eventKey(event.kind))}</span>
-								{event.fields.length > 0 && (
-									<span>{event.fields.map((field) => t(fieldKey(field))).join(", ")}</span>
-								)}
-								<span title={event.actor.id ?? undefined}>
-									{event.actor.kind === "session" ? t("task.agent") : t("task.person")}
-								</span>
-								<time dateTime={event.at} className="ml-auto tabular-nums">
+							<li key={event.revision} className="flex min-w-0 items-baseline gap-x-2">
+								<span className="text-foreground min-w-0">{describe(event, t)}</span>
+								{event.actor.kind === "session" ? (
+									<span className="text-muted-foreground shrink-0">{t("history.byAgent")}</span>
+								) : null}
+								<time
+									dateTime={event.at}
+									className="text-muted-foreground ml-auto shrink-0 tabular-nums"
+								>
 									{formatDate(event.at, {
 										month: "short",
 										day: "numeric",
@@ -480,36 +616,47 @@ function Activity({ task }: { task: Task }) {
 	);
 }
 
-const eventKeys = {
-	linked: "event.linked",
-	unlinked: "event.unlinked",
-	created: "event.created",
-	edited: "event.edited",
-	deleted: "event.deleted",
-	restored: "event.restored",
-	undone: "event.undone",
-} as const;
-const fieldKeys = {
-	criteria: "field.criteria",
-	links: "field.links",
-	sessions: "field.sessions",
-	module: "field.module",
-	labels: "field.labels",
-	title: "field.title",
-	description: "field.description",
-	onBoard: "field.onBoard",
-	deleted: "field.deleted",
-	sortKey: "field.sortKey",
-	status: "field.status",
-	priority: "field.priority",
-} as const;
-function eventKey(value: string) {
-	return Object.hasOwn(eventKeys, value)
-		? eventKeys[value as keyof typeof eventKeys]
-		: "event.edited";
-}
-function fieldKey(value: string) {
-	return Object.hasOwn(fieldKeys, value)
-		? fieldKeys[value as keyof typeof fieldKeys]
-		: "event.edited";
+const FIELDS = [
+	"title",
+	"description",
+	"status",
+	"priority",
+	"onBoard",
+	"sortKey",
+	"module",
+	"labels",
+	"criteria",
+	"links",
+	"sessions",
+	"deleted",
+] as const;
+
+/** An activity line in words: "Changed status and priority". */
+function describe(
+	event: { kind: string; fields: string[] },
+	t: ReturnType<typeof useTranslation<"tasks">>["t"],
+): string {
+	const fields = formatList(
+		event.fields
+			.filter((field): field is (typeof FIELDS)[number] =>
+				(FIELDS as readonly string[]).includes(field),
+			)
+			.map((field) => t(`history.field.${field}`)),
+	);
+	switch (event.kind) {
+		case "created":
+			return t("history.created");
+		case "deleted":
+			return t("history.deleted");
+		case "restored":
+			return t("history.restored");
+		case "linked":
+			return t("history.linked");
+		case "unlinked":
+			return t("history.unlinked");
+		case "undone":
+			return fields ? t("history.undone", { fields }) : t("history.undoneSome");
+		default:
+			return fields ? t("history.edited", { fields }) : t("history.editedSome");
+	}
 }
