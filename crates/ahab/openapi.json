@@ -10860,6 +10860,108 @@
         }
       }
     },
+    "/api/v1/projects/{project}/tasks": {
+      "get": {
+        "tags": [
+          "tasks.task"
+        ],
+        "summary": "A project's tasks that are not deleted, by status and in each status's\norder.",
+        "operationId": "list_tasks",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "The project's name or ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tasks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tasks.task"
+        ],
+        "summary": "Adds a task to a project, at the end of its status.",
+        "operationId": "create_task",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "The project's name or ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `task_parent_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/push-subscriptions": {
       "get": {
         "tags": [
@@ -11778,6 +11880,49 @@
           },
           "422": {
             "description": "`validation_failed`: an unknown field or a value that does not fit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}": {
+      "get": {
+        "tags": [
+          "tasks.task"
+        ],
+        "summary": "One task, deleted or not.",
+        "operationId": "get_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The task's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`task_not_found`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14932,6 +15077,55 @@
               "null"
             ],
             "description": "Else the first message, shortened."
+          }
+        }
+      },
+      "CreateTask": {
+        "type": "object",
+        "description": "A new task; only the title is required.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Markdown."
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Makes it a sub-task of this task, in the same project."
+          },
+          "priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskPriority"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskStatus",
+                "description": "To Do unless given; the task goes at the end of it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "Fix the flaky join test"
           }
         }
       },
@@ -20417,6 +20611,163 @@
           }
         }
       },
+      "Task": {
+        "type": "object",
+        "description": "A piece of work in a project, on its board.",
+        "required": [
+          "id",
+          "projectId",
+          "number",
+          "title",
+          "description",
+          "criteria",
+          "status",
+          "typeId",
+          "priority",
+          "sortKey",
+          "revision",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/TaskActor"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskCriterion"
+            },
+            "description": "\"Done when\"."
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was deleted; deleted tasks can be restored for a while."
+          },
+          "description": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Per project, never reused: `#42`.",
+            "example": 42
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The task it is a sub-task of."
+          },
+          "priority": {
+            "$ref": "#/components/schemas/TaskPriority"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Raised on every change."
+          },
+          "sortKey": {
+            "type": "string",
+            "description": "Its place within its status: tasks sort by this key as text."
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "title": {
+            "type": "string",
+            "example": "Fix the flaky join test"
+          },
+          "typeId": {
+            "type": "string",
+            "description": "A built-in type's key (`task`, `bug`…) or a custom type's ID.",
+            "example": "task"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskActor": {
+        "type": "object",
+        "description": "Who did something: a person, through a paired client, or an agent in a\nsession.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The client's or the session's ID."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`person` or `session`; others may come later.",
+            "example": "person"
+          }
+        }
+      },
+      "TaskCriterion": {
+        "type": "object",
+        "description": "One \"done when\" item.",
+        "required": [
+          "id",
+          "text",
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "example": "The join test passes 50 runs in a row"
+          }
+        }
+      },
+      "TaskList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "description": "By status, then in each status's order."
+          }
+        }
+      },
       "TaskOutput": {
         "type": "object",
         "description": "A page of a background task's output, as the agent keeps it.",
@@ -20449,6 +20800,26 @@
             "type": "string"
           }
         }
+      },
+      "TaskPriority": {
+        "type": "string",
+        "enum": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "urgent"
+        ]
+      },
+      "TaskStatus": {
+        "type": "string",
+        "description": "Where a task is on the board.",
+        "enum": [
+          "todo",
+          "inProgress",
+          "inReview",
+          "done"
+        ]
       },
       "Terminal": {
         "type": "object",
@@ -21283,6 +21654,10 @@
     {
       "name": "tools.setting",
       "description": "Which language tools run, where and how they start, per machine and project"
+    },
+    {
+      "name": "tasks.task",
+      "description": "Tasks: each project's board of work, in four statuses"
     },
     {
       "name": "notifications.notification",

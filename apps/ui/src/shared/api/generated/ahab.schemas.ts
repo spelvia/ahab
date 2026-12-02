@@ -1567,6 +1567,49 @@ export interface CreateSession {
   title?: string | null;
 }
 
+export type TaskPriority = typeof TaskPriority[keyof typeof TaskPriority];
+
+
+export const TaskPriority = {
+  none: 'none',
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  urgent: 'urgent',
+} as const;
+
+/**
+ * Where a task is on the board.
+ */
+export type TaskStatus = typeof TaskStatus[keyof typeof TaskStatus];
+
+
+export const TaskStatus = {
+  todo: 'todo',
+  inProgress: 'inProgress',
+  inReview: 'inReview',
+  done: 'done',
+} as const;
+
+/**
+ * A new task; only the title is required.
+ */
+export interface CreateTask {
+  /**
+     * Markdown.
+     * @nullable
+     */
+  description?: string | null;
+  /**
+     * Makes it a sub-task of this task, in the same project.
+     * @nullable
+     */
+  parentId?: string | null;
+  priority?: TaskPriority | null;
+  status?: TaskStatus | null;
+  title: string;
+}
+
 /**
  * A token for a script.
  */
@@ -4393,6 +4436,70 @@ export interface StartTerminal {
      * @nullable
      */
   title?: string | null;
+}
+
+/**
+ * Who did something: a person, through a paired client, or an agent in a
+ * session.
+ */
+export interface TaskActor {
+  /**
+     * The client's or the session's ID.
+     * @nullable
+     */
+  id?: string | null;
+  /** `person` or `session`; others may come later. */
+  kind: string;
+}
+
+/**
+ * One "done when" item.
+ */
+export interface TaskCriterion {
+  done: boolean;
+  id: string;
+  text: string;
+}
+
+/**
+ * A piece of work in a project, on its board.
+ */
+export interface Task {
+  createdAt: string;
+  createdBy: TaskActor;
+  /** "Done when". */
+  criteria: TaskCriterion[];
+  /**
+     * When it was deleted; deleted tasks can be restored for a while.
+     * @nullable
+     */
+  deletedAt?: string | null;
+  /** Markdown. */
+  description: string;
+  id: string;
+  /** Per project, never reused: `#42`. */
+  number: number;
+  /**
+     * The task it is a sub-task of.
+     * @nullable
+     */
+  parentId?: string | null;
+  priority: TaskPriority;
+  projectId: string;
+  /** Raised on every change. */
+  revision: number;
+  /** Its place within its status: tasks sort by this key as text. */
+  sortKey: string;
+  status: TaskStatus;
+  title: string;
+  /** A built-in type's key (`task`, `bug`…) or a custom type's ID. */
+  typeId: string;
+  updatedAt: string;
+}
+
+export interface TaskList {
+  /** By status, then in each status's order. */
+  items: Task[];
 }
 
 /**
