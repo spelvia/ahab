@@ -14,6 +14,7 @@ import {
 	Info,
 	Layers,
 	MessageSquare,
+	RefreshCw,
 	Search,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -22,6 +23,7 @@ import {
 	useBranches,
 	useGitActions,
 	useInfo,
+	useRefreshGit,
 	useSummary,
 	useWorktrees,
 } from "@/modules/projects/git/api";
@@ -390,13 +392,16 @@ export function BranchesSection({
 			count={local.length}
 			icon={<GitBranch />}
 			actions={
-				<BranchViewMenu
-					view={view}
-					onChange={(next) => {
-						rememberGitBranchView(next);
-						setView(next);
-					}}
-				/>
+				<span className="flex items-center">
+					<RefreshButton projectId={project.id} size="sm" />
+					<BranchViewMenu
+						view={view}
+						onChange={(next) => {
+							rememberGitBranchView(next);
+							setView(next);
+						}}
+					/>
+				</span>
 			}
 		>
 			<div className="flex flex-col gap-0.5 px-2 pb-2">
@@ -805,6 +810,33 @@ function AboutPart({ title, children }: { title: string; children: ReactNode }) 
 			<h3 className="text-muted-foreground mb-1 text-xs font-medium">{title}</h3>
 			{children}
 		</div>
+	);
+}
+
+/** Asks Git again for everything in the panel, turning while it does. */
+export function RefreshButton({
+	projectId,
+	size = "md",
+}: {
+	projectId: string;
+	size?: "sm" | "md";
+}) {
+	const { t } = useTranslation("projects");
+	const { refresh, refreshing } = useRefreshGit(projectId);
+	return (
+		<button
+			type="button"
+			onClick={refresh}
+			disabled={refreshing}
+			aria-label={t("gitPanel.refresh")}
+			title={t("gitPanel.refresh")}
+			className={cn(
+				"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 disabled:opacity-100",
+				size === "md" ? "size-8 [&_svg]:size-4" : "size-6 [&_svg]:size-3.5",
+			)}
+		>
+			<RefreshCw className={cn(refreshing && "animate-spin")} />
+		</button>
 	);
 }
 

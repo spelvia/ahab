@@ -18,6 +18,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useSummary } from "@/modules/projects/git/api";
+import { RefreshButton } from "@/modules/projects/git/components/repository-detail";
 import {
 	type RepositoryCard,
 	type RepositoryNode,
@@ -153,6 +154,7 @@ export function RepositoryList({
 						className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none"
 					/>
 				</label>
+				<RefreshButton projectId={project.id} />
 				<ViewOptions
 					label={t("gitPanel.viewOptions")}
 					choices={[

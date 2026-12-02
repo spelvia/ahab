@@ -738,6 +738,7 @@
 		"byChanges": "Most changes",
 		"noMatch": "No repository matches.",
 		"viewOptions": "View options",
+		"refresh": "Refresh",
 		"showAs": "Show as",
 		"asTree": "Folders",
 		"asList": "List",

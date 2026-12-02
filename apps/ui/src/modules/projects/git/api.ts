@@ -1,5 +1,5 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
 import type { GitCompareParams, GitDiffParams } from "@/shared/api/generated/ahab.schemas";
 import {
@@ -46,7 +46,12 @@ import { onResume, retryDelay } from "@/shared/api/resume";
  */
 export function useRepositories(projectId: string | undefined, enabled = true) {
 	return useGitRepositories(projectId ?? "", {
-		query: { enabled: enabled && Boolean(projectId), staleTime: 30_000, retry: false },
+		query: {
+			enabled: enabled && Boolean(projectId),
+			staleTime: 30_000,
+			refetchInterval: 60_000,
+			retry: false,
+		},
 	});
 }
 
@@ -88,7 +93,7 @@ export function useIsWatched(projectId: string | undefined, repository?: string)
  */
 export function useGitWatch(projectId: string, repository: string | undefined, enabled: boolean) {
 	const refresh = useInvalidate(
-		...["status", "diff", "branches", "stashes"].map(
+		...["status", "diff", "branches", "stashes", "summary", "worktrees", "info"].map(
 			(part) => `/projects/${projectId}/git/${part}`,
 		),
 	);
@@ -176,7 +181,7 @@ export function useGitStatus(
 
 export function useBranches(projectId: string, repository?: string, enabled = true) {
 	return useGeneratedBranches(projectId, repository ? { repository } : undefined, {
-		query: { enabled, retry: false },
+		query: { enabled, staleTime: 10_000, refetchInterval: GLANCE, retry: false },
 	});
 }
 
@@ -231,6 +236,24 @@ export function useDiff(projectId: string, params: GitDiffParams) {
 	return useGeneratedDiff(projectId, params, {
 		query: { refetchInterval: live ? (isWatched ? WATCHED : SHOWN) : false, retry: false },
 	});
+}
+
+/**
+ * Asking again, by hand, for everything about this project's Git: what
+ * the panel's refresh button does, `refreshing` until every answer is in.
+ */
+export function useRefreshGit(projectId: string) {
+	const client = useQueryClient();
+	const [refreshing, setRefreshing] = useState(false);
+	const refresh = () => {
+		setRefreshing(true);
+		void client
+			.invalidateQueries({
+				predicate: (query) => String(query.queryKey[0]).includes(`/projects/${projectId}/git/`),
+			})
+			.finally(() => setRefreshing(false));
+	};
+	return { refresh, refreshing };
 }
 
 /** After any change, everything about this project's Git is asked again. */
