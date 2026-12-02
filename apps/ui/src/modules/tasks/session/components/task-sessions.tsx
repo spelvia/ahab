@@ -74,31 +74,72 @@ function useSessionIndex() {
 	return index;
 }
 
-export function TaskSessionStates({ taskId }: { taskId: string }) {
+/** How many sessions are linked to a task. */
+export function useTaskSessionCount(taskId: string) {
+	return useSessionIndex().byTask.get(taskId)?.length ?? 0;
+}
+
+/** The linked session that speaks for a task: one that needs you, else one working, else the first. */
+function useLeadSession(taskId: string) {
 	const { t } = useTranslation("tasks");
 	const linked = useSessionIndex().byTask.get(taskId) ?? EMPTY_SESSIONS;
-	if (!linked.length) return null;
-	// Keep a slim row even when several sessions work on one task.
 	const lead =
 		linked.find((s) => s.waiting || s.state === "needsYou") ??
 		linked.find((s) => s.state === "working") ??
 		linked[0];
-	if (!lead) return null;
-	const state = sessionState(lead);
 	const summary = linked
 		.map((session) =>
 			t("sessions.stateOf", { name: session.title, state: sessionState(session).label }),
 		)
 		.join("\n");
+	return { lead, linked, summary };
+}
+
+/**
+ * A task's linked sessions as one state, as the sessions list shows it (a
+ * dot and a word). `working` shows it only while the lead session works:
+ * a card says "Needs you" on its first line instead, and idle says nothing.
+ */
+export function TaskSessionStates({
+	taskId,
+	only = "any",
+}: {
+	taskId: string;
+	only?: "any" | "working";
+}) {
+	const { t } = useTranslation("tasks");
+	const { lead, linked, summary } = useLeadSession(taskId);
+	if (!lead) return null;
+	const state = sessionState(lead);
+	if (only === "working" && (state.waiting || lead.state !== "working")) return null;
 	return (
 		<span
 			title={summary}
 			aria-label={summary}
-			className="text-muted-foreground flex max-w-24 min-w-0 shrink items-center gap-1 text-xs"
+			className="text-muted-foreground flex max-w-28 min-w-0 shrink items-center gap-1 text-xs"
 		>
 			<i aria-hidden className={`size-2 shrink-0 rounded-full ${state.dot}`} />
-			<span className="hidden truncate sm:inline">{state.label}</span>
+			<span className={state.waiting ? "text-warning truncate font-medium" : "truncate"}>
+				{state.label}
+			</span>
 			{linked.length > 1 && <span>{t("sessions.more", { count: linked.length - 1 })}</span>}
+		</span>
+	);
+}
+
+/** "Needs you" with the amber dot, as the sessions list says it, while a linked session waits; else nothing. */
+export function TaskSessionNeedsYou({ taskId }: { taskId: string }) {
+	const { lead, summary } = useLeadSession(taskId);
+	const state = lead ? sessionState(lead) : undefined;
+	if (!state?.waiting) return null;
+	return (
+		<span
+			title={summary}
+			aria-label={summary}
+			className="text-warning flex min-w-0 items-center gap-1 text-xs font-medium"
+		>
+			<i aria-hidden className={`size-2 shrink-0 rounded-full ${state.dot}`} />
+			<span className="truncate">{state.label}</span>
 		</span>
 	);
 }

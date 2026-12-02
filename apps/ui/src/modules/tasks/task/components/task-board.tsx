@@ -1,9 +1,12 @@
-import { Plus } from "lucide-react";
+import { cn } from "cn";
+import { ChevronsLeftRight, ChevronsRightLeft, Plus } from "lucide-react";
+import { useState } from "react";
 
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { useDrop } from "@/modules/tasks/task/components/task-actions";
 import { TaskCard } from "@/modules/tasks/task/components/task-card";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
+import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
 import { STATUSES } from "@/modules/tasks/task/model";
 import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
@@ -24,18 +27,36 @@ export function TaskBoard({
 	composing: TaskStatus | null;
 	onCompose: (status: TaskStatus | null) => void;
 }) {
+	const [folded, setFolded] = useState<ReadonlySet<TaskStatus>>(new Set());
+	const fold = (status: TaskStatus, closed: boolean) =>
+		setFolded((current) => {
+			const next = new Set(current);
+			if (closed) next.add(status);
+			else next.delete(status);
+			return next;
+		});
 	return (
 		<div className="flex h-full min-h-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain">
-			{STATUSES.map((status) => (
-				<Column
-					key={status}
-					projectId={projectId}
-					status={status}
-					tasks={columns[status]}
-					composing={composing === status}
-					onCompose={(open) => onCompose(open ? status : null)}
-				/>
-			))}
+			{STATUSES.map((status) =>
+				folded.has(status) ? (
+					<FoldedColumn
+						key={status}
+						status={status}
+						count={columns[status].length}
+						onExpand={() => fold(status, false)}
+					/>
+				) : (
+					<Column
+						key={status}
+						projectId={projectId}
+						status={status}
+						tasks={columns[status]}
+						composing={composing === status}
+						onCompose={(open) => onCompose(open ? status : null)}
+						onCollapse={() => fold(status, true)}
+					/>
+				),
+			)}
 		</div>
 	);
 }
@@ -46,25 +67,46 @@ function Column({
 	tasks,
 	composing,
 	onCompose,
+	onCollapse,
 }: {
 	projectId: string;
 	status: TaskStatus;
 	tasks: Task[];
 	composing: boolean;
 	onCompose: (open: boolean) => void;
+	onCollapse: () => void;
 }) {
 	const { t } = useTranslation("tasks");
 	const drop = useDrop(status);
+	const { size } = useTaskDisplay();
 	const name = t(`status.${status}`);
 	const heading = `task-column-${status}`;
 	return (
 		<section
 			{...drop}
 			aria-labelledby={heading}
-			className="data-[drop-active]:ring-primary flex min-w-42 flex-1 basis-0 snap-start flex-col border-r last:border-r-0 data-[drop-active]:ring-1 data-[drop-active]:ring-inset max-sm:min-w-[85%]"
+			className={cn(
+				"data-[drop-active]:ring-primary flex min-w-42 flex-1 basis-0 snap-start flex-col border-r last:border-r-0 data-[drop-active]:ring-1 data-[drop-active]:ring-inset",
+				size === "regular" ? null : "min-w-[85%]",
+			)}
 		>
-			<header className="flex h-10 shrink-0 items-center gap-2 px-3">
-				<StatusIcon status={status} />
+			<header className="group/column flex h-10 shrink-0 items-center gap-2 px-3">
+				<button
+					type="button"
+					onClick={onCollapse}
+					aria-label={t("column.collapse", { status: name })}
+					title={t("column.collapse", { status: name })}
+					className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring -ml-1 grid size-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
+				>
+					<StatusIcon
+						status={status}
+						className="group-focus-within/column:hidden group-hover/column:hidden"
+					/>
+					<ChevronsRightLeft
+						aria-hidden
+						className="hidden size-4 group-focus-within/column:block group-hover/column:block"
+					/>
+				</button>
 				<h3 id={heading} className="text-heading text-sm font-semibold">
 					{name}
 				</h3>
@@ -116,6 +158,47 @@ function Column({
 					</button>
 				)}
 			</div>
+		</section>
+	);
+}
+
+/** A collapsed column: a 40px strip with its name upright and its count; still a drop target. */
+function FoldedColumn({
+	status,
+	count,
+	onExpand,
+}: {
+	status: TaskStatus;
+	count: number;
+	onExpand: () => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const drop = useDrop(status);
+	const name = t(`status.${status}`);
+	return (
+		<section
+			{...drop}
+			aria-label={name}
+			className="data-[drop-active]:ring-primary flex w-10 shrink-0 snap-start flex-col items-center gap-2 border-r py-2 last:border-r-0 data-[drop-active]:ring-1 data-[drop-active]:ring-inset"
+		>
+			<button
+				type="button"
+				onClick={onExpand}
+				aria-expanded={false}
+				aria-label={t("column.expand", { status: name })}
+				title={t("column.expand", { status: name })}
+				className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-6 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
+			>
+				<ChevronsLeftRight aria-hidden className="size-4" />
+			</button>
+			<StatusIcon status={status} />
+			<h3 className="text-heading text-sm font-semibold [writing-mode:vertical-rl]">{name}</h3>
+			<span
+				className="text-muted-foreground text-xs tabular-nums"
+				aria-label={t("column.count", { count, status: name })}
+			>
+				{formatNumber(count)}
+			</span>
 		</section>
 	);
 }

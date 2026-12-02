@@ -35,6 +35,20 @@ function closePanel(page: Page) {
 		.click();
 }
 
+/** Sets a row's status through its status chip. */
+async function setStatus(page: Page, title: string, status: string) {
+	await rowOf(page, title)
+		.getByRole("button", { name: /^Status: / })
+		.click();
+	await page.getByRole("listbox", { name: "Status" }).getByRole("option", { name: status }).click();
+}
+
+function rowOf(page: Page, title: string) {
+	return page
+		.getByRole("listitem")
+		.filter({ has: page.getByRole("button", { name: title, exact: true }) });
+}
+
 function openTasks(page: Page) {
 	return page
 		.getByRole("navigation", { name: "Left views" })
@@ -73,9 +87,15 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 
 	const title = "Check the migration on Postgres";
 	await page.getByRole("radio", { name: "List" }).click();
-	await page.getByRole("button", { name: "New task", exact: true }).click();
-	await page.getByRole("textbox", { name: "New task in To Do" }).fill(title);
-	await page.getByRole("textbox", { name: "New task in To Do" }).press("Shift+Enter");
+	// The quick add at the end of To Do: Enter adds another, Escape closes.
+	const todo = page.getByRole("region", { name: "To Do" });
+	await todo.getByRole("button", { name: "New task", exact: true }).click();
+	const quick = todo.getByRole("textbox", { name: "New task in To Do" });
+	await quick.fill(title);
+	await quick.press("Enter");
+	await expect(quick).toBeFocused();
+	await quick.press("Escape");
+	await expect(quick).toHaveCount(0);
 	// The List shows every task, and created there it starts off the board.
 	await expect(
 		page.getByRole("button", { name: "Fix the flaky join test", exact: true }),
@@ -86,8 +106,7 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await page.getByRole("radio", { name: "Board" }).click();
 	await expect(board.getByRole("button", { name: title, exact: true })).toBeVisible();
 	await page.getByRole("radio", { name: "List" }).click();
-	const status = page.getByRole("combobox", { name: `Status of ${title}` });
-	await status.selectOption({ label: "In Progress" });
+	await setStatus(page, title, "In Progress");
 	await expect(
 		page
 			.getByRole("region", { name: "In Progress" })
@@ -129,7 +148,9 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await expect(page.getByRole("button", { name: title, exact: true })).toHaveCount(0);
 	await page.getByRole("button", { name: "Show: On board" }).click();
 	await page.getByRole("menuitemradio", { name: "Off board" }).click();
-	await expect(status).toHaveValue("inProgress");
+	await expect(
+		rowOf(page, title).getByRole("button", { name: "Status: In Progress" }),
+	).toBeVisible();
 	await expect(
 		page.getByRole("button", { name: "Fix the flaky join test", exact: true }),
 	).toHaveCount(0);
@@ -218,27 +239,39 @@ test("a typed task belongs to its Module, off the board", async ({ page }) => {
 	await dialog.getByLabel("Name", { exact: true }).fill("Issue import");
 	await dialog.getByLabel("Description", { exact: true }).fill("Bring in chosen issues");
 	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	// Saving opens the Module's page; its breadcrumb leads back to the list.
 	await expect(page.getByRole("heading", { name: "Issue import" })).toBeVisible();
+	await page
+		.getByRole("navigation", { name: "Breadcrumb" })
+		.getByRole("button", { name: "Modules" })
+		.click();
+	await page.getByRole("button", { name: /^Issue import/ }).click();
+	await expect(page.getByRole("heading", { name: "Issue import" })).toBeVisible();
+	// The page keeps to its Module; the filter says so and cannot be removed.
+	await expect(page.getByText("Module: Issue import", { exact: true })).toBeVisible();
 
 	const title = "Identify duplicates";
-	await page.getByRole("button", { name: "New task", exact: true }).click();
+	await page
+		.getByRole("region", { name: "To Do" })
+		.getByRole("button", { name: "New task", exact: true })
+		.click();
 	await page.getByRole("button", { name: "Type: No type" }).click();
 	await page.getByRole("listbox", { name: "Type" }).getByRole("option", { name: type }).click();
 	const field = page.getByRole("textbox", { name: "New task in To Do" });
 	await field.fill(title);
 	await field.press("Shift+Enter");
-	await expect(page.getByText("0 of 1 done", { exact: true })).toBeVisible();
-	await page.getByRole("combobox", { name: `Status of ${title}` }).selectOption({ label: "Done" });
-	await expect(page.getByText("1 of 1 done", { exact: true })).toBeVisible();
+	await expect(page.getByRole("img", { name: "0 of 1 done" })).toBeVisible();
+	// A Module's own page does not repeat the Module on its tasks.
+	await expect(rowOf(page, title).getByRole("button", { name: /^Module:/ })).toHaveCount(0);
+	await setStatus(page, title, "Done");
+	await expect(page.getByRole("img", { name: "1 of 1 done" })).toBeVisible();
 	await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
 	await page.getByRole("radio", { name: "Board" }).click();
 	await expect(page.getByRole("button", { name: title, exact: true })).toHaveCount(0);
 	await page.getByRole("radio", { name: "List" }).click();
 	await page.getByRole("combobox", { name: "Filter by label" }).selectOption({ label: type });
-	const row = page
-		.getByRole("listitem")
-		.filter({ has: page.getByRole("button", { name: title, exact: true }) });
-	await expect(row.getByTitle("Issue import")).toBeVisible();
+	const row = rowOf(page, title);
+	await expect(row.getByRole("button", { name: "Module: Issue import" })).toBeVisible();
 	await expect(row.getByTitle(type)).toBeVisible();
 	await row.getByRole("button", { name: title, exact: true }).click();
 	const panel = page.getByRole("complementary", { name: "Task #1" });
@@ -311,9 +344,12 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 		await page.getByRole("menuitem", { name: session.title }).click();
 		await expect(details.getByRole("button", { name: session.title, exact: true })).toBeVisible();
 		await closePanel(page);
-		await expect(card.getByTitle(session.title)).toHaveText(/running/i);
+		// A row shows its session's state whatever it is.
+		await page.getByRole("radio", { name: "List" }).click();
+		const row = rowOf(page, title);
+		await expect(row.getByTitle(session.title)).toHaveText(/running/i);
 		await page.request.post(`/api/v1/terminals/${session.terminal.id}/kill`);
-		await expect(card.getByTitle(session.title)).toHaveText(/exit/i);
+		await expect(row.getByTitle(session.title)).toHaveText(/exit/i);
 		await page.goto(`/p/${project}/s/${session.id}`);
 		await page.getByRole("button", { name: "Linked tasks", exact: true }).click();
 		const linked = page.getByRole("dialog");
@@ -323,9 +359,9 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 		await expect(linked.getByRole("button", { name: `Unlink ${title}` })).toBeVisible();
 		await linked.getByRole("button", { name: "Close", exact: true }).click();
 		await openTasks(page);
-		await expect(card.getByTitle(session.title)).toHaveText(/exit/i);
+		await expect(row.getByTitle(session.title)).toHaveText(/exit/i);
 		await cli("delete", ref);
-		await expect(card).toHaveCount(0);
+		await expect(row).toHaveCount(0);
 	} finally {
 		await page.request.delete(`/api/v1/terminals/${session.terminal.id}?stop=true`);
 	}
@@ -368,8 +404,9 @@ for (const fixture of issueExports) {
 		async function upload() {
 			await page.getByRole("button", { name: "Import issues", exact: true }).click();
 			await dialog
-				.getByRole("combobox", { name: "Source", exact: true })
-				.selectOption({ label: fixture.source });
+				.getByRole("radiogroup", { name: "Source" })
+				.getByRole("radio", { name: fixture.source })
+				.click();
 			if (fixture.source === "Jira")
 				await dialog
 					.getByRole("textbox", { name: "Jira site address" })

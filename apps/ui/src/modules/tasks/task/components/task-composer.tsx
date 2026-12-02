@@ -1,5 +1,6 @@
 import { cn } from "cn";
-import { useEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import { useCreateTask } from "@/modules/tasks/task/api";
 import { TypeChoice } from "@/modules/tasks/task/components/task-properties";
@@ -20,6 +21,7 @@ export function TaskComposer({
 	status,
 	onClose,
 	className,
+	row = false,
 }: {
 	projectId: string;
 	onBoard?: boolean;
@@ -28,15 +30,18 @@ export function TaskComposer({
 	status: TaskStatus;
 	onClose: () => void;
 	className?: string;
+	/** A list's quick add: one line, the height of a row. */
+	row?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
 	const [title, setTitle] = useState("");
 	const [type, setType] = useState<string | null>(null);
 	const field = useRef<HTMLTextAreaElement>(null);
+	const line = useRef<HTMLInputElement>(null);
 	const create = useCreateTask(projectId);
 	const statusName = t(`status.${status}`);
 
-	useEffect(() => field.current?.focus(), []);
+	useEffect(() => (field.current ?? line.current)?.focus(), []);
 
 	const submit = (close: boolean) => {
 		if (create.isPending) return;
@@ -54,11 +59,56 @@ export function TaskComposer({
 				onSuccess: () => {
 					setTitle("");
 					if (close) onClose();
-					else field.current?.focus();
+					else (field.current ?? line.current)?.focus();
 				},
 			},
 		);
 	};
+
+	const keys = (event: KeyboardEvent) => {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			onClose();
+		} else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+			event.preventDefault();
+			submit(event.shiftKey);
+		}
+	};
+	if (row)
+		return (
+			<form
+				className={cn("flex h-10 min-w-0 items-center gap-2 border-b pr-2 pl-9", className)}
+				onSubmit={(event) => {
+					event.preventDefault();
+					submit(false);
+				}}
+			>
+				<Plus aria-hidden className="text-muted-foreground size-4 shrink-0" />
+				<input
+					ref={line}
+					value={title}
+					aria-label={t("composer.label", { status: statusName })}
+					placeholder={t("composer.placeholder")}
+					title={t("composer.keys")}
+					aria-invalid={create.isError || undefined}
+					aria-describedby={`task-composer-hint-${status}`}
+					readOnly={create.isPending}
+					aria-busy={create.isPending || undefined}
+					onChange={(event) => setTitle(event.target.value)}
+					onKeyDown={keys}
+					className="text-heading placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none"
+				/>
+				<span id={`task-composer-hint-${status}`} className="sr-only">
+					{t("composer.hint")}
+				</span>
+				{create.isError ? (
+					<span role="alert" className="text-destructive max-w-48 truncate text-xs">
+						{create.error.message}
+					</span>
+				) : null}
+				<TypeChoice value={type} onChange={setType} />
+			</form>
+		);
 
 	return (
 		<form
@@ -81,15 +131,7 @@ export function TaskComposer({
 				readOnly={create.isPending}
 				aria-busy={create.isPending || undefined}
 				onChange={(event) => setTitle(event.target.value)}
-				onKeyDown={(event) => {
-					if (event.key === "Escape") {
-						event.preventDefault();
-						onClose();
-					} else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-						event.preventDefault();
-						submit(event.shiftKey);
-					}
-				}}
+				onKeyDown={keys}
 				className="text-heading placeholder:text-muted-foreground block w-full resize-none bg-transparent px-1 text-sm leading-5 outline-none"
 			/>
 			{create.isError ? (

@@ -34,12 +34,12 @@ import {
 	useTasks,
 	useTaskUpdates,
 } from "@/modules/tasks/task/api";
-import { TaskActionsContext, useDrop } from "@/modules/tasks/task/components/task-actions";
+import { TaskActionsContext } from "@/modules/tasks/task/components/task-actions";
 import { TaskBoard } from "@/modules/tasks/task/components/task-board";
-import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
 import { TaskDetails, type TaskDrafts } from "@/modules/tasks/task/components/task-details";
-import { TaskList } from "@/modules/tasks/task/components/task-list";
-import { columns, neighbour, panelLayout, STATUSES } from "@/modules/tasks/task/model";
+import { type TaskDisplay, TaskDisplayContext } from "@/modules/tasks/task/components/task-display";
+import { TaskGroups } from "@/modules/tasks/task/components/task-groups";
+import { columns, DEFAULT_PROPERTIES, neighbour, panelLayout } from "@/modules/tasks/task/model";
 import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { usePhone } from "@/shared/media";
@@ -54,7 +54,6 @@ import {
 } from "@/shared/ui/dropdown-menu";
 
 const EMPTY_TASKS: Task[] = [];
-const renderList = (list: Task[]) => <TaskList items={list} showBoard />;
 
 type Tab = "tasks" | "modules";
 /** Until the Filter menu comes: which tasks the List shows by board membership. */
@@ -191,9 +190,19 @@ export function TasksWindow({
 			(!label || assignments.get(item.id)?.labelIds.includes(label)),
 	);
 	const boardColumns = columns(filtered.filter((item) => item.onBoard));
-	const listGroups = columns(
-		filtered.filter((item) => boardFilter === "all" || item.onBoard === (boardFilter === "on")),
+	const listed = filtered.filter(
+		(item) => boardFilter === "all" || item.onBoard === (boardFilter === "on"),
 	);
+	const display = useMemo<TaskDisplay>(
+		() => ({
+			properties: DEFAULT_PROPERTIES,
+			hideModule: false,
+			digits: String(items.reduce((most, item) => Math.max(most, item.number), 0)).length,
+			size: width < 360 ? "tiny" : width < 560 ? "narrow" : "regular",
+		}),
+		[items, width],
+	);
+	const moduleDisplay = useMemo(() => ({ ...display, hideModule: true }), [display]);
 
 	function choose(next: Tab) {
 		setTab(next);
@@ -205,19 +214,6 @@ export function TasksWindow({
 		rememberTaskView(projectId, next);
 		setComposing(null);
 	};
-	const create = (moduleId?: string) => (
-		<TaskComposer
-			key={moduleId}
-			projectId={projectId}
-			status="todo"
-			// From the Board: on it. From a Module: off it. From the List: on it
-			// only while the List shows the board's tasks.
-			onBoard={moduleId ? false : view === "board" || boardFilter === "on"}
-			moduleId={moduleId}
-			onClose={() => setComposing(null)}
-		/>
-	);
-
 	let content: ReactNode;
 	if (tasks.isError)
 		content = (
@@ -239,22 +235,20 @@ export function TasksWindow({
 			<ModulesView
 				projectId={projectId}
 				tasks={items}
-				renderTasks={renderList}
-				renderCreate={(moduleId) =>
-					composing ? (
-						<div className="p-2">{create(moduleId)}</div>
-					) : (
-						<Button
-							size="sm"
-							variant="outline"
-							className="m-2 self-start"
-							onClick={() => setComposing("todo")}
-						>
-							<Plus />
-							{t("window.newTask")}
-						</Button>
-					)
-				}
+				renderModule={(module) => (
+					<TaskDisplayContext.Provider value={moduleDisplay}>
+						<TaskGroups
+							key={module.id}
+							projectId={projectId}
+							tasks={items.filter((item) => assignments.get(item.id)?.moduleId === module.id)}
+							// From a Module: in it, off the board.
+							onBoard={false}
+							moduleId={module.id}
+							composing={composing !== null}
+							onCompose={(shown) => setComposing(shown ? "todo" : null)}
+						/>
+					</TaskDisplayContext.Provider>
+				)}
 			/>
 		);
 	else if (trash)
@@ -290,24 +284,16 @@ export function TasksWindow({
 			/>
 		);
 	else
-		content = STATUSES.map((status) => (
-			<StatusGroup key={status} status={status} items={listGroups[status]}>
-				{status === "todo" &&
-					(composing ? (
-						<div className="max-w-2xl p-2">{create()}</div>
-					) : (
-						<Button
-							variant="ghost"
-							size="sm"
-							className="my-1 ml-2"
-							onClick={() => setComposing("todo")}
-						>
-							<Plus />
-							{t("column.add")}
-						</Button>
-					))}
-			</StatusGroup>
-		));
+		content = (
+			<TaskGroups
+				projectId={projectId}
+				tasks={listed}
+				// From the List: on the board only while it shows the board's tasks.
+				onBoard={boardFilter === "on"}
+				composing={composing !== null}
+				onCompose={(shown) => setComposing(shown ? "todo" : null)}
+			/>
+		);
 
 	const panelOpen = Boolean(selectedTask);
 	const layout = panelLayout(width, tab === "tasks" && !trash && view === "board");
@@ -316,156 +302,158 @@ export function TasksWindow({
 		<TaskOrganizationProvider projectId={projectId}>
 			<TaskSessionProvider projectId={projectId}>
 				<TaskActionsContext.Provider value={context}>
-					<div
-						ref={frame}
-						data-task-window
-						onDragEndCapture={() => setDropTarget(null)}
-						onKeyDown={(event) => {
-							// Esc from the tasks (not from a field) closes the panel too.
-							if (
-								event.key === "Escape" &&
-								panelOpen &&
-								!event.defaultPrevented &&
-								!isTextField(event.target) &&
-								main.current?.contains(event.target as Node)
-							)
-								close();
-						}}
-						className="bg-background relative flex h-full min-h-0 flex-col"
-					>
+					<TaskDisplayContext.Provider value={display}>
 						<div
-							inert={covered}
-							className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-1.5"
+							ref={frame}
+							data-task-window
+							onDragEndCapture={() => setDropTarget(null)}
+							onKeyDown={(event) => {
+								// Esc from the tasks (not from a field) closes the panel too.
+								if (
+									event.key === "Escape" &&
+									panelOpen &&
+									!event.defaultPrevented &&
+									!isTextField(event.target) &&
+									main.current?.contains(event.target as Node)
+								)
+									close();
+							}}
+							className="bg-background relative flex h-full min-h-0 flex-col"
 						>
-							<nav aria-label={t("task.navigation")} className="flex shrink-0 items-center gap-1">
-								{(["tasks", "modules"] as const).map((id) => (
-									<button
-										type="button"
-										key={id}
-										aria-current={tab === id ? "page" : undefined}
-										onClick={() => choose(id)}
-										className={cn(
-											"focus-visible:ring-ring h-8 shrink-0 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2",
-											tab === id
-												? "text-heading bg-accent"
-												: "text-muted-foreground hover:text-heading",
-										)}
-									>
-										{t(`tab.${id}`)}
-									</button>
-								))}
-							</nav>
-							{tab === "tasks" && (
-								<>
-									<div
-										role="radiogroup"
-										aria-label={t("window.views")}
-										className="flex shrink-0 rounded-md border p-0.5"
-									>
-										{(
-											[
-												["board", Columns3],
-												["list", List],
-											] as const
-										).map(([v, Icon]) => (
-											<button
-												type="button"
-												key={v}
-												role="radio"
-												aria-checked={view === v}
-												onClick={() => switchView(v)}
-												className={cn(
-													"focus-visible:ring-ring flex h-7 items-center gap-1 rounded px-2 text-xs outline-none focus-visible:ring-2",
-													view === v ? "bg-accent text-heading" : "text-muted-foreground",
-												)}
-											>
-												<Icon className="size-3.5" />
-												{t(`window.${v}`)}
-											</button>
-										))}
-									</div>
-									<label className="text-muted-foreground flex h-8 min-w-24 flex-1 items-center gap-1.5 rounded-md border px-2">
-										<Search className="size-3.5 shrink-0" />
-										<input
-											type="search"
-											value={query}
-											aria-label={t("task.search")}
-											placeholder={t("task.search")}
-											onChange={(e) => setQuery(e.target.value)}
-											className="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-xs outline-none"
-										/>
-									</label>
-									{view === "list" && (
-										<BoardFilterMenu value={boardFilter} onChange={setBoardFilter} />
-									)}
-									{(org.data?.modules.length ?? 0) > 0 && (
-										<select
-											aria-label={t("task.moduleFilter")}
-											className="bg-background h-8 max-w-36 rounded border px-1 text-xs"
-											value={moduleFilter}
-											onChange={(e) => setModuleId(e.target.value)}
-										>
-											<option value="">{t("task.allModules")}</option>
-											{org.data?.modules.map((module) => (
-												<option key={module.id} value={module.id}>
-													{module.name}
-												</option>
-											))}
-										</select>
-									)}
-									<TaskLabelFilter projectId={projectId} value={label} onChange={setLabel} />
-									<TaskPlanning projectId={projectId} />
-									<TaskIssueImport projectId={projectId} />
-									<button
-										type="button"
-										aria-pressed={trash}
-										aria-label={t("task.deleted")}
-										title={t("task.deleted")}
-										className={cn(
-											"text-muted-foreground hover:text-foreground focus-visible:ring-ring grid size-8 place-items-center rounded-md outline-none focus-visible:ring-2",
-											trash && "bg-accent text-foreground",
-										)}
-										onClick={() => setTrash(!trash)}
-									>
-										<Trash2 className="size-4" />
-									</button>
-									{!trash && (
-										<Button size="sm" onClick={() => setComposing("todo")}>
-											<Plus />
-											<span>{t("window.newTask")}</span>
-										</Button>
-									)}
-								</>
-							)}
-						</div>
-						{/* Over the tasks, the panel starts under the toolbar; covering them, at the top. */}
-						<div className={cn("flex min-h-0 flex-1", layout.mode === "over" && "relative")}>
-							<div ref={main} inert={covered} className="min-h-0 min-w-0 flex-1 overflow-auto">
-								{content}
-							</div>
-							{selectedTask && (
-								<TaskDetails
-									task={selectedTask}
-									drafts={drafts}
-									layout={layout}
-									previous={neighbour(order, selectedTask.id, -1)}
-									next={neighbour(order, selectedTask.id, 1)}
-									close={close}
-								/>
-							)}
-						</div>
-						{linkedNumber && tasks.isSuccess && !linked ? (
 							<div
-								role="alert"
-								className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-sm"
+								inert={covered}
+								className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-1.5"
 							>
-								<span>{t("task.linkMissing")}</span>
-								<Button variant="ghost" size="sm" onClick={close}>
-									{t("task.linkDismiss")}
-								</Button>
+								<nav aria-label={t("task.navigation")} className="flex shrink-0 items-center gap-1">
+									{(["tasks", "modules"] as const).map((id) => (
+										<button
+											type="button"
+											key={id}
+											aria-current={tab === id ? "page" : undefined}
+											onClick={() => choose(id)}
+											className={cn(
+												"focus-visible:ring-ring h-8 shrink-0 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2",
+												tab === id
+													? "text-heading bg-accent"
+													: "text-muted-foreground hover:text-heading",
+											)}
+										>
+											{t(`tab.${id}`)}
+										</button>
+									))}
+								</nav>
+								{tab === "tasks" && (
+									<>
+										<div
+											role="radiogroup"
+											aria-label={t("window.views")}
+											className="flex shrink-0 rounded-md border p-0.5"
+										>
+											{(
+												[
+													["board", Columns3],
+													["list", List],
+												] as const
+											).map(([v, Icon]) => (
+												<button
+													type="button"
+													key={v}
+													role="radio"
+													aria-checked={view === v}
+													onClick={() => switchView(v)}
+													className={cn(
+														"focus-visible:ring-ring flex h-7 items-center gap-1 rounded px-2 text-xs outline-none focus-visible:ring-2",
+														view === v ? "bg-accent text-heading" : "text-muted-foreground",
+													)}
+												>
+													<Icon className="size-3.5" />
+													{t(`window.${v}`)}
+												</button>
+											))}
+										</div>
+										<label className="text-muted-foreground flex h-8 min-w-24 flex-1 items-center gap-1.5 rounded-md border px-2">
+											<Search className="size-3.5 shrink-0" />
+											<input
+												type="search"
+												value={query}
+												aria-label={t("task.search")}
+												placeholder={t("task.search")}
+												onChange={(e) => setQuery(e.target.value)}
+												className="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-xs outline-none"
+											/>
+										</label>
+										{view === "list" && (
+											<BoardFilterMenu value={boardFilter} onChange={setBoardFilter} />
+										)}
+										{(org.data?.modules.length ?? 0) > 0 && (
+											<select
+												aria-label={t("task.moduleFilter")}
+												className="bg-background h-8 max-w-36 rounded border px-1 text-xs"
+												value={moduleFilter}
+												onChange={(e) => setModuleId(e.target.value)}
+											>
+												<option value="">{t("task.allModules")}</option>
+												{org.data?.modules.map((module) => (
+													<option key={module.id} value={module.id}>
+														{module.name}
+													</option>
+												))}
+											</select>
+										)}
+										<TaskLabelFilter projectId={projectId} value={label} onChange={setLabel} />
+										<TaskPlanning projectId={projectId} />
+										<TaskIssueImport projectId={projectId} />
+										<button
+											type="button"
+											aria-pressed={trash}
+											aria-label={t("task.deleted")}
+											title={t("task.deleted")}
+											className={cn(
+												"text-muted-foreground hover:text-foreground focus-visible:ring-ring grid size-8 place-items-center rounded-md outline-none focus-visible:ring-2",
+												trash && "bg-accent text-foreground",
+											)}
+											onClick={() => setTrash(!trash)}
+										>
+											<Trash2 className="size-4" />
+										</button>
+										{!trash && (
+											<Button size="sm" onClick={() => setComposing("todo")}>
+												<Plus />
+												<span>{t("window.newTask")}</span>
+											</Button>
+										)}
+									</>
+								)}
 							</div>
-						) : null}
-					</div>
+							{/* Over the tasks, the panel starts under the toolbar; covering them, at the top. */}
+							<div className={cn("flex min-h-0 flex-1", layout.mode === "over" && "relative")}>
+								<div ref={main} inert={covered} className="min-h-0 min-w-0 flex-1 overflow-auto">
+									{content}
+								</div>
+								{selectedTask && (
+									<TaskDetails
+										task={selectedTask}
+										drafts={drafts}
+										layout={layout}
+										previous={neighbour(order, selectedTask.id, -1)}
+										next={neighbour(order, selectedTask.id, 1)}
+										close={close}
+									/>
+								)}
+							</div>
+							{linkedNumber && tasks.isSuccess && !linked ? (
+								<div
+									role="alert"
+									className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-sm"
+								>
+									<span>{t("task.linkMissing")}</span>
+									<Button variant="ghost" size="sm" onClick={close}>
+										{t("task.linkDismiss")}
+									</Button>
+								</div>
+							) : null}
+						</div>
+					</TaskDisplayContext.Provider>
 				</TaskActionsContext.Provider>
 			</TaskSessionProvider>
 		</TaskOrganizationProvider>
@@ -530,33 +518,6 @@ function useShownOrder(element: RefObject<HTMLElement | null>) {
 	return order;
 }
 
-function StatusGroup({
-	status,
-	items,
-	children,
-}: {
-	status: TaskStatus;
-	items: Task[];
-	children: ReactNode;
-}) {
-	const { t } = useTranslation("tasks");
-	const drop = useDrop(status);
-	return (
-		<section
-			{...drop}
-			className="data-[drop-active]:bg-accent/50"
-			aria-label={t(`status.${status}`)}
-		>
-			<h3 className="bg-muted/40 border-b px-4 py-1.5 text-xs font-semibold">
-				{t(`status.${status}`)} <span className="text-muted-foreground">{items.length}</span>
-			</h3>
-			<TaskList items={items} showBoard />
-			{children}
-		</section>
-	);
-}
-
-/** Until the Filter menu: the List's tasks by board membership, one choice of three. */
 function BoardFilterMenu({
 	value,
 	onChange,

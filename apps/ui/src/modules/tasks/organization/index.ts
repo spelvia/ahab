@@ -12,4 +12,7 @@ export {
 	TaskModuleTag,
 	TaskLabelFilter,
 } from "@/modules/tasks/organization/components/task-fields";
-export { TaskOrganizationProvider } from "@/modules/tasks/organization/components/organization-provider";
+export {
+	TaskOrganizationProvider,
+	useTaskMarkers,
+} from "@/modules/tasks/organization/components/organization-provider";

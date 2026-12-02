@@ -1,8 +1,8 @@
+import { cn } from "cn";
 import { ArrowDown, ArrowUp, Ellipsis, ListMinus, ListPlus, Trash2 } from "lucide-react";
 import { createContext, useContext, useState, type DragEvent } from "react";
 
 import type { useTaskActions } from "@/modules/tasks/task/api";
-import { STATUSES } from "@/modules/tasks/task/model";
 import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import {
@@ -10,6 +10,7 @@ import {
 	DropdownMenuTrigger,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuSeparator,
 } from "@/shared/ui/dropdown-menu";
 
 type Actions = ReturnType<typeof useTaskActions> & {
@@ -59,39 +60,16 @@ export function useDrop(status: TaskStatus, before?: Task) {
 	};
 }
 
-export function StatusSelect({ task }: { task: Task }) {
-	const { t } = useTranslation("tasks");
-	const { update, pending } = useActions();
-	return (
-		<select
-			aria-label={t("task.statusFor", { title: task.title })}
-			value={task.status}
-			aria-disabled={pending}
-			data-task-status={task.id}
-			onChange={(e) => {
-				if (pending) return;
-				const region =
-					e.currentTarget.closest('[role="dialog"]') ??
-					e.currentTarget.closest("[data-task-window]");
-				update(task, { status: e.target.value as TaskStatus }, () =>
-					requestAnimationFrame(() => {
-						if (document.activeElement === document.body)
-							region?.querySelector<HTMLSelectElement>(`[data-task-status="${task.id}"]`)?.focus();
-					}),
-				);
-			}}
-			className="bg-background text-foreground h-7 max-w-28 shrink-0 rounded border px-1 text-xs"
-		>
-			{STATUSES.map((status) => (
-				<option key={status} value={status}>
-					{t(`status.${status}`)}
-				</option>
-			))}
-		</select>
-	);
-}
-
-export function TaskMenu({ task, peers }: { task: Task; peers: Task[] }) {
+/** A task's actions behind ⋯; `className` places and reveals the trigger. */
+export function TaskMenu({
+	task,
+	peers,
+	className,
+}: {
+	task: Task;
+	peers: Task[];
+	className?: string;
+}) {
 	const { t } = useTranslation("tasks");
 	const { update, pending } = useActions();
 	const [menuOpen, setMenuOpen] = useState(false);
@@ -104,7 +82,10 @@ export function TaskMenu({ task, peers }: { task: Task; peers: Task[] }) {
 					type="button"
 					disabled={pending}
 					aria-label={t("task.actions", { title: task.title })}
-					className="text-muted-foreground hover:bg-accent grid size-7 shrink-0 place-items-center rounded"
+					className={cn(
+						"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-6 shrink-0 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:size-8",
+						className,
+					)}
 				>
 					<Ellipsis className="size-4" />
 				</button>
@@ -130,6 +111,7 @@ export function TaskMenu({ task, peers }: { task: Task; peers: Task[] }) {
 					<ArrowDown />
 					{t("task.down")}
 				</DropdownMenuItem>
+				<DropdownMenuSeparator />
 				<DropdownMenuItem variant="destructive" onSelect={() => update(task, { deleted: true })}>
 					<Trash2 />
 					{t("task.delete")}

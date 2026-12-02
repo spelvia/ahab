@@ -3,6 +3,8 @@ export {
 	TaskSessions,
 	TaskSessionActions,
 	TaskSessionStates,
+	TaskSessionNeedsYou,
+	useTaskSessionCount,
 	TaskSessionProvider,
 	SessionTaskPicker,
 	TaskSessionSettings,

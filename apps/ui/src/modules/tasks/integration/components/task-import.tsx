@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Import } from "lucide-react";
 import { useState } from "react";
 
@@ -87,24 +88,33 @@ export function TaskIssueImport({ projectId }: { projectId: string }) {
 						className="flex min-h-0 flex-col"
 					>
 						<DialogBody>
-							<label className="grid gap-1 text-xs">
-								{t("integration.provider")}
-								<select
-									className={field}
-									value={provider}
-									onChange={(e) => {
-										setProvider(e.target.value as Provider);
-										setFile(null);
-										setError("");
-									}}
-								>
-									{(["github", "gitlab", "jira"] as const).map((p) => (
-										<option key={p} value={p}>
-											{t(`integration.${p}`)}
-										</option>
-									))}
-								</select>
-							</label>
+							<div
+								role="radiogroup"
+								aria-label={t("integration.provider")}
+								className="flex w-fit rounded-md border p-0.5"
+							>
+								{(["github", "gitlab", "jira"] as const).map((p) => (
+									<button
+										key={p}
+										type="button"
+										role="radio"
+										aria-checked={provider === p}
+										onClick={() => {
+											setProvider(p);
+											setFile(null);
+											setError("");
+										}}
+										className={cn(
+											"focus-visible:ring-ring h-7 rounded px-3 text-sm outline-none focus-visible:ring-2",
+											provider === p
+												? "bg-accent text-heading"
+												: "text-muted-foreground hover:text-foreground",
+										)}
+									>
+										{t(`integration.${p}`)}
+									</button>
+								))}
+							</div>
 							<p className="text-muted-foreground text-sm">{t(`integration.help.${provider}`)}</p>
 							{provider === "github" ? (
 								<code className="bg-muted rounded px-2 py-1.5 font-mono text-xs break-words select-all">

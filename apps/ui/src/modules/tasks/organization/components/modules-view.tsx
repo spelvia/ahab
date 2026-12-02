@@ -1,10 +1,10 @@
-import { ArrowLeft, ChevronRight, Layers, Plus } from "lucide-react";
+import { ChevronRight, Ellipsis, Layers, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { useTaskOrganization, useEditOrganization } from "@/modules/tasks/organization/api";
 import { fieldClass } from "@/modules/tasks/organization/components/task-fields";
 import type { Task, TaskModule } from "@/shared/api/generated/ahab.schemas";
-import { useTranslation } from "@/shared/i18n";
+import { formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/confirm-dialog";
 import {
@@ -15,23 +15,35 @@ import {
 	DialogFooter,
 	DialogTitle,
 } from "@/shared/ui/dialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
 
+type Progress = { total: number; done: number };
+
+/**
+ * The project's Modules, each with its progress; a Module opens its page:
+ * its description and progress, then its tasks (`renderModule`).
+ */
 export function ModulesView({
 	projectId,
 	tasks,
-	renderTasks,
-	renderCreate,
+	renderModule,
 }: {
 	projectId: string;
 	tasks: Task[];
-	renderTasks: (tasks: Task[]) => ReactNode;
-	renderCreate: (id: string) => ReactNode;
+	/** A Module's tasks, as the Tasks list shows them. */
+	renderModule: (module: TaskModule) => ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
 	const org = useTaskOrganization(projectId);
 	const [selected, select] = useState<string>();
 	const [edit, setEdit] = useState<TaskModule | "new">();
-	const [remove, setRemove] = useState(false);
+	const [removing, setRemoving] = useState<TaskModule>();
 	const change = useEditOrganization(projectId);
 	if (org.isError)
 		return (
@@ -41,7 +53,7 @@ export function ModulesView({
 		);
 	if (!org.data) return <p className="p-4 text-sm">{t("organization.loading")}</p>;
 	const members = new Map(org.data.assignments.map((row) => [row.taskId, row.moduleId]));
-	const counts = new Map<string, { total: number; done: number }>();
+	const counts = new Map<string, Progress>();
 	for (const task of tasks) {
 		const module = members.get(task.id);
 		if (!module || task.deletedAt) continue;
@@ -50,44 +62,59 @@ export function ModulesView({
 		if (task.status === "done") count.done++;
 		counts.set(module, count);
 	}
-	const progress = (id: string) =>
-		t("organization.progress", counts.get(id) ?? { total: 0, done: 0 });
+	const progress = (id: string) => counts.get(id) ?? { total: 0, done: 0 };
 	const current = org.data.modules.find((item) => item.id === selected);
 	return (
-		<section className="flex h-full min-h-0 flex-col overflow-auto">
+		<section className="flex min-h-full flex-col">
 			{current ? (
 				<>
-					<div className="space-y-2 border-b px-4 py-3">
-						<Button size="xs" variant="ghost" onClick={() => select(undefined)}>
-							<ArrowLeft />
-							{t("organization.modules")}
-						</Button>
-						<div className="flex flex-wrap items-center gap-2">
-							<h3 className="text-heading min-w-0 flex-1 font-semibold break-words">
+					<div className="grid gap-2 border-b px-4 py-3">
+						<nav
+							aria-label={t("organization.breadcrumb")}
+							className="text-muted-foreground flex min-w-0 items-center gap-1 text-sm"
+						>
+							<button
+								type="button"
+								onClick={() => select(undefined)}
+								className="hover:text-foreground focus-visible:ring-ring shrink-0 rounded outline-none hover:underline focus-visible:ring-2"
+							>
+								{t("organization.modules")}
+							</button>
+							<ChevronRight aria-hidden className="size-3.5 shrink-0" />
+							<span aria-current="page" className="text-foreground truncate">
+								{current.name}
+							</span>
+						</nav>
+						<div className="flex min-w-0 items-center gap-3">
+							<h3 className="text-heading min-w-0 flex-1 text-base font-semibold break-words">
 								{current.name}
 							</h3>
-							<span className="text-muted-foreground text-xs">{progress(current.id)}</span>
-							<Button variant="ghost" size="xs" onClick={() => setEdit(current)}>
-								{t("organization.edit")}
-							</Button>
+							<ProgressBar progress={progress(current.id)} />
+							<ModuleMenu module={current} onEdit={setEdit} onRemove={setRemoving} />
 						</div>
 						{current.description ? (
-							<p className="text-muted-foreground text-sm break-words whitespace-pre-wrap">
+							<p className="text-muted-foreground max-w-prose text-sm break-words whitespace-pre-wrap">
 								{current.description}
 							</p>
 						) : null}
+						<div className="flex">
+							<span
+								className="text-foreground inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-xs"
+								title={t("organization.fixedFilter")}
+							>
+								<Layers aria-hidden className="text-muted-foreground size-3.5" />
+								{t("organization.moduleFilter", { name: current.name })}
+							</span>
+						</div>
 					</div>
-					{renderCreate(current.id)}
-					<div className="min-h-0 flex-1">
-						{renderTasks(
-							tasks.filter((task) => members.get(task.id) === current.id && !task.deletedAt),
-						)}
-					</div>
+					<div className="min-h-0 flex-1">{renderModule(current)}</div>
 				</>
 			) : (
 				<>
-					<header className="flex items-center gap-2 border-b px-4 py-2">
-						<h3 className="text-heading flex-1 font-semibold">{t("organization.modules")}</h3>
+					<header className="flex h-11 items-center gap-2 border-b px-4">
+						<h3 className="text-heading flex-1 text-sm font-semibold">
+							{t("organization.modules")}
+						</h3>
 						<Button size="sm" onClick={() => setEdit("new")}>
 							<Plus />
 							{t("organization.newModule")}
@@ -95,24 +122,34 @@ export function ModulesView({
 					</header>
 					{!org.data.modules.length ? (
 						<p className="text-muted-foreground p-4 text-sm">{t("organization.emptyModules")}</p>
-					) : null}
-					{org.data.modules.map((module) => (
-						<button
-							type="button"
-							className="hover:bg-accent/50 flex min-h-11 w-full items-center gap-3 border-b px-4 text-left"
-							key={module.id}
-							onClick={() => select(module.id)}
-						>
-							<Layers className="text-muted-foreground size-4 shrink-0" />
-							<span className="text-heading min-w-0 flex-1 truncate text-sm font-medium">
-								{module.name}
-							</span>
-							<span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-								{progress(module.id)}
-							</span>
-							<ChevronRight className="text-muted-foreground size-3.5" />
-						</button>
-					))}
+					) : (
+						<ul>
+							{org.data.modules.map((module) => (
+								<li
+									key={module.id}
+									className="group/module hover:bg-accent/40 focus-within:bg-accent/40 flex h-12 min-w-0 items-center gap-3 border-b px-4"
+								>
+									<Layers aria-hidden className="text-muted-foreground size-4 shrink-0" />
+									<button
+										type="button"
+										onClick={() => select(module.id)}
+										className="focus-visible:ring-ring flex min-w-0 flex-1 items-baseline gap-3 rounded text-left outline-none focus-visible:ring-2"
+									>
+										<span className="text-heading shrink-0 truncate text-sm font-semibold hover:underline">
+											{module.name}
+										</span>
+										{module.description ? (
+											<span className="text-muted-foreground min-w-0 truncate text-sm">
+												{module.description}
+											</span>
+										) : null}
+									</button>
+									<ProgressBar progress={progress(module.id)} />
+									<ModuleMenu module={module} onEdit={setEdit} onRemove={setRemoving} />
+								</li>
+							))}
+						</ul>
+					)}
 				</>
 			)}
 			{edit ? (
@@ -125,8 +162,8 @@ export function ModulesView({
 						setEdit(undefined);
 					}}
 					remove={() => {
+						if (edit !== "new") setRemoving(edit);
 						setEdit(undefined);
-						setRemove(true);
 					}}
 					save={(name, description) =>
 						change.mutate(
@@ -145,30 +182,87 @@ export function ModulesView({
 					}
 				/>
 			) : null}
-			{current ? (
-				<ConfirmDialog
-					open={remove}
-					onOpenChange={setRemove}
-					title={t("organization.deleteModule")}
-					description={t("organization.deleteModuleDescription", { name: current.name })}
-					action={t("organization.remove")}
-					destructive
-					pending={change.isPending}
-					error={change.error?.message}
-					onConfirm={() =>
-						change.mutate(
-							{ kind: "removeModule", id: current.id },
-							{
-								onSuccess: () => {
-									setRemove(false);
-									select(undefined);
-								},
+			<ConfirmDialog
+				open={Boolean(removing)}
+				onOpenChange={(open) => {
+					if (!open) setRemoving(undefined);
+				}}
+				title={t("organization.deleteModule")}
+				description={t("organization.deleteModuleDescription", { name: removing?.name ?? "" })}
+				action={t("organization.remove")}
+				destructive
+				pending={change.isPending}
+				error={change.error?.message}
+				onConfirm={() =>
+					removing &&
+					change.mutate(
+						{ kind: "removeModule", id: removing.id },
+						{
+							onSuccess: () => {
+								if (selected === removing.id) select(undefined);
+								setRemoving(undefined);
 							},
-						)
-					}
-				/>
-			) : null}
+						},
+					)
+				}
+			/>
 		</section>
+	);
+}
+
+/** Done of total: a 64px neutral bar and the numbers. */
+function ProgressBar({ progress }: { progress: Progress }) {
+	const { t } = useTranslation("tasks");
+	const share = progress.total ? progress.done / progress.total : 0;
+	return (
+		<span
+			className="flex shrink-0 items-center gap-2"
+			role="img"
+			aria-label={t("organization.progress", progress)}
+		>
+			<span aria-hidden className="bg-border h-1 w-16 overflow-hidden rounded-full">
+				<span
+					className="bg-heading block h-full rounded-full"
+					style={{ width: `${Math.round(share * 100)}%` }}
+				/>
+			</span>
+			<span aria-hidden className="text-muted-foreground w-12 text-right text-xs tabular-nums">
+				{formatNumber(progress.done)} / {formatNumber(progress.total)}
+			</span>
+		</span>
+	);
+}
+
+function ModuleMenu({
+	module,
+	onEdit,
+	onRemove,
+}: {
+	module: TaskModule;
+	onEdit: (module: TaskModule) => void;
+	onRemove: (module: TaskModule) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				aria-label={t("organization.actions", { name: module.name })}
+				className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-6 shrink-0 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:size-8"
+			>
+				<Ellipsis className="size-4" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent>
+				<DropdownMenuItem onSelect={() => onEdit(module)}>
+					<Pencil />
+					{t("organization.edit")}
+				</DropdownMenuItem>
+				<DropdownMenuSeparator />
+				<DropdownMenuItem variant="destructive" onSelect={() => onRemove(module)}>
+					<Trash2 />
+					{t("organization.remove")}
+				</DropdownMenuItem>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
 

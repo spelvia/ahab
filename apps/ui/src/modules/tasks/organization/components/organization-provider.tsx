@@ -6,6 +6,8 @@ import type { TaskLabel, TaskModule } from "@/shared/api/generated/ahab.schemas"
 interface TaskMarkers {
 	type?: TaskLabel;
 	module?: TaskModule;
+	/** Its labels outside the Type group. */
+	labels: TaskLabel[];
 }
 const MarkerContext = createContext<ReadonlyMap<string, TaskMarkers>>(new Map());
 
@@ -28,11 +30,17 @@ export function TaskOrganizationProvider({
 				.filter((label) => label.groupId === catalog.typeGroupId)
 				.map((label) => [label.id, label]),
 		);
+		const others = new Map(
+			catalog?.labels
+				.filter((label) => label.groupId !== catalog.typeGroupId)
+				.map((label) => [label.id, label]),
+		);
 		for (const assignment of org.assignments) {
 			const type = assignment.labelIds.find((id) => types.has(id));
 			result.set(assignment.taskId, {
 				type: type ? types.get(type) : undefined,
 				module: assignment.moduleId ? modules.get(assignment.moduleId) : undefined,
+				labels: assignment.labelIds.flatMap((id) => others.get(id) ?? []),
 			});
 		}
 		return result;

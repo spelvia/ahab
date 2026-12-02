@@ -6,6 +6,8 @@ import {
 	editDraft,
 	matchOptions,
 	moveActive,
+	fittingChips,
+	nestTasks,
 	neighbour,
 	panelLayout,
 	pruneDraft,
@@ -152,5 +154,39 @@ describe("panelLayout", () => {
 		expect(panelLayout(700, false)).toEqual({ mode: "over", width: 460 });
 		expect(panelLayout(600, true)).toEqual({ mode: "over", width: 380 });
 		expect(panelLayout(390, false)).toEqual({ mode: "full", width: 390 });
+	});
+});
+
+describe("nestTasks", () => {
+	const parent = task(1, "todo", "a");
+	const child = task(2, "todo", "b", { parentId: "id-1" });
+	const grandchild = task(3, "todo", "c", { parentId: "id-2" });
+	const elsewhere = task(4, "todo", "d", { parentId: "id-9" });
+	const all = [parent, child, grandchild, elsewhere, task(9, "done", "e")];
+
+	it("puts sub-tasks under their parent and marks those whose parent is elsewhere", () => {
+		const rows = nestTasks([elsewhere, grandchild, child, parent], all);
+		expect(rows.map((row) => [row.task.number, row.depth, row.children, row.parentNumber])).toEqual(
+			[
+				[4, 0, 0, 9],
+				[1, 0, 1, undefined],
+				[2, 1, 1, undefined],
+				[3, 2, 0, undefined],
+			],
+		);
+	});
+
+	it("hides what is under a collapsed parent", () => {
+		const rows = nestTasks([parent, child, grandchild], all, new Set(["id-1"]));
+		expect(rows.map((row) => row.task.number)).toEqual([1]);
+		expect(rows[0]?.children).toBe(1);
+	});
+});
+
+describe("fittingChips", () => {
+	it("shows them all when they fit, else as many as leave room for +N", () => {
+		expect(fittingChips([40, 40, 40], 136, 4, 28)).toBe(3);
+		expect(fittingChips([40, 40, 40], 120, 4, 28)).toBe(2);
+		expect(fittingChips([40, 40, 40], 30, 4, 28)).toBe(0);
 	});
 });

@@ -173,3 +173,107 @@ export function panelLayout(window: number, board: boolean): PanelLayout {
 	}
 	return { mode: "over", width: Math.max(PANEL_MIN, window - 240) };
 }
+
+/** What rows and cards can show besides the title and status. */
+type TaskProperty =
+	| "priority"
+	| "type"
+	| "labels"
+	| "module"
+	| "subtasks"
+	| "criteria"
+	| "sessions"
+	| "onBoard";
+export type TaskProperties = Record<TaskProperty, boolean>;
+/** Until the Display menu: every property shows. */
+export const DEFAULT_PROPERTIES: TaskProperties = {
+	priority: true,
+	type: true,
+	labels: true,
+	module: true,
+	subtasks: true,
+	criteria: true,
+	sessions: true,
+	onBoard: true,
+};
+
+/** A list row: a task, how deep it sits under its parents, and what it shows of them. */
+export interface TaskRowEntry {
+	task: Task;
+	depth: number;
+	/** It has sub-tasks in this list (they follow it unless collapsed). */
+	children: number;
+	/** Its parent's number, when the parent is not in this list. */
+	parentNumber?: number;
+}
+
+/**
+ * A list's rows: each sub-task under its parent when both are in the list
+ * (unless the parent is collapsed), else at its own place marked with its
+ * parent's number. Order otherwise as given.
+ */
+export function nestTasks(
+	tasks: readonly Task[],
+	all: readonly Task[],
+	collapsed: ReadonlySet<string> = new Set(),
+): TaskRowEntry[] {
+	const here = new Set(tasks.map((task) => task.id));
+	const children = new Map<string, Task[]>();
+	for (const task of tasks) {
+		if (!task.parentId || !here.has(task.parentId)) continue;
+		const siblings = children.get(task.parentId);
+		if (siblings) siblings.push(task);
+		else children.set(task.parentId, [task]);
+	}
+	const numbers = new Map(all.map((task) => [task.id, task.number]));
+	const rows: TaskRowEntry[] = [];
+	const seen = new Set<string>();
+	const visit = (task: Task, depth: number) => {
+		// A cycle (which the server prevents) must not loop here.
+		if (seen.has(task.id)) return;
+		seen.add(task.id);
+		const below = children.get(task.id) ?? [];
+		rows.push({
+			task,
+			depth,
+			children: below.length,
+			parentNumber: depth === 0 && task.parentId ? numbers.get(task.parentId) : undefined,
+		});
+		if (collapsed.has(task.id)) {
+			for (const child of below) markSeen(child);
+			return;
+		}
+		for (const child of below) visit(child, depth + 1);
+	};
+	const markSeen = (task: Task) => {
+		seen.add(task.id);
+		for (const child of children.get(task.id) ?? []) markSeen(child);
+	};
+	for (const task of tasks) if (!task.parentId || !here.has(task.parentId)) visit(task, 0);
+	// Anything left sits in a cycle: shown flat rather than lost.
+	for (const task of tasks) if (!seen.has(task.id)) visit(task, 0);
+	return rows;
+}
+
+/**
+ * How many chips of `widths` fit in `space` pixels with `gap` between
+ * them, keeping room for a "+N" chip `more` wide when some do not fit.
+ */
+export function fittingChips(
+	widths: readonly number[],
+	space: number,
+	gap: number,
+	more: number,
+): number {
+	const total =
+		widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1);
+	if (total <= space) return widths.length;
+	let used = more;
+	let count = 0;
+	for (const width of widths) {
+		if (used + gap + width > space) break;
+		used += gap + width;
+		count++;
+	}
+	return count;
+}
