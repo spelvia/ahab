@@ -9,4 +9,5 @@ pub mod platform;
 pub mod plugins;
 pub mod projects;
 pub mod sessions;
+pub mod tasks;
 pub mod tools;

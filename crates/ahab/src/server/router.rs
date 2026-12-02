@@ -55,6 +55,7 @@ use crate::server::web::{self, WebApp};
         (name = "tools.lsp", description = "The language servers each machine runs, their logs and restarting"),
         (name = "tools.problems", description = "Problems: diagnostics per project, check commands, project totals and what agent turns changed"),
         (name = "tools.setting", description = "Which language tools run, where and how they start, per machine and project"),
+        (name = "tasks.task", description = "Tasks: each project's board of work, in four statuses"),
         (name = "notifications.notification", description = "Notifications: the inbox, reading and clearing them, and the server's settings"),
         (name = "notifications.push", description = "Web Push: browsers that get notifications while Ahab is closed"),
     ),
@@ -75,6 +76,7 @@ fn api() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(crate::modules::machines::routes())
         .merge(crate::modules::projects::routes())
         .merge(crate::modules::sessions::routes())
+        .merge(crate::modules::tasks::routes())
         .merge(crate::modules::plugins::routes())
         .merge(crate::modules::clients::routes())
         .merge(crate::modules::tools::routes())

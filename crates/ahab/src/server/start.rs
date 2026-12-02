@@ -50,6 +50,8 @@ use crate::modules::sessions::terminal::store::DbTerminalRepository;
 use crate::modules::sessions::{
     AttachmentService, ChatService, ImportService, SessionService, TerminalService,
 };
+use crate::modules::tasks::TaskService;
+use crate::modules::tasks::task::store::DbTaskRepository;
 use crate::modules::tools::activity::store::DbActivityRepository;
 use crate::modules::tools::problems::store::DbProblemRepository;
 use crate::modules::tools::setting::store::DbToolSettingRepository;
@@ -132,6 +134,11 @@ pub fn build_state_with(
     let sessions = Arc::new(SessionService::new(
         Arc::new(DbSessionRepository::new(db.clone())),
         Arc::clone(&chat_repo),
+        Arc::clone(&projects),
+        Arc::clone(&clock),
+    ));
+    let tasks = Arc::new(TaskService::new(
+        Arc::new(DbTaskRepository::new(db.clone())),
         Arc::clone(&projects),
         Arc::clone(&clock),
     ));
@@ -288,6 +295,7 @@ pub fn build_state_with(
         metrics,
         sessions,
         chats,
+        tasks,
         updates: Arc::new(crate::modules::machines::UpdateService::new(
             Arc::clone(&machines),
             Arc::clone(&presence),

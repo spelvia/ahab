@@ -1,0 +1,207 @@
+//! The tasks API's request and response types.
+
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::modules::tasks::task::model::{Actor, Criterion, Priority, Task, TaskStatus};
+
+/// Where a task is on the board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TaskStatus)]
+pub enum TaskStatusDto {
+    Todo,
+    InProgress,
+    InReview,
+    Done,
+}
+
+impl From<TaskStatus> for TaskStatusDto {
+    fn from(status: TaskStatus) -> Self {
+        match status {
+            TaskStatus::Todo => Self::Todo,
+            TaskStatus::InProgress => Self::InProgress,
+            TaskStatus::InReview => Self::InReview,
+            TaskStatus::Done => Self::Done,
+        }
+    }
+}
+
+impl From<TaskStatusDto> for TaskStatus {
+    fn from(status: TaskStatusDto) -> Self {
+        match status {
+            TaskStatusDto::Todo => Self::Todo,
+            TaskStatusDto::InProgress => Self::InProgress,
+            TaskStatusDto::InReview => Self::InReview,
+            TaskStatusDto::Done => Self::Done,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TaskPriority)]
+pub enum PriorityDto {
+    None,
+    Low,
+    Medium,
+    High,
+    Urgent,
+}
+
+impl From<Priority> for PriorityDto {
+    fn from(priority: Priority) -> Self {
+        match priority {
+            Priority::None => Self::None,
+            Priority::Low => Self::Low,
+            Priority::Medium => Self::Medium,
+            Priority::High => Self::High,
+            Priority::Urgent => Self::Urgent,
+        }
+    }
+}
+
+impl From<PriorityDto> for Priority {
+    fn from(priority: PriorityDto) -> Self {
+        match priority {
+            PriorityDto::None => Self::None,
+            PriorityDto::Low => Self::Low,
+            PriorityDto::Medium => Self::Medium,
+            PriorityDto::High => Self::High,
+            PriorityDto::Urgent => Self::Urgent,
+        }
+    }
+}
+
+/// Who did something: a person, through a paired client, or an agent in a
+/// session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TaskActor)]
+pub struct ActorDto {
+    /// `person` or `session`; others may come later.
+    #[schema(example = "person")]
+    pub kind: String,
+    /// The client's or the session's ID.
+    pub id: Option<Uuid>,
+}
+
+impl From<Actor> for ActorDto {
+    fn from(actor: Actor) -> Self {
+        Self {
+            kind: actor.kind().to_owned(),
+            id: actor.id(),
+        }
+    }
+}
+
+/// One "done when" item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TaskCriterion)]
+pub struct CriterionDto {
+    pub id: Uuid,
+    #[schema(example = "The join test passes 50 runs in a row")]
+    pub text: String,
+    pub done: bool,
+}
+
+impl From<&Criterion> for CriterionDto {
+    fn from(criterion: &Criterion) -> Self {
+        Self {
+            id: criterion.id,
+            text: criterion.text.clone(),
+            done: criterion.done,
+        }
+    }
+}
+
+/// A piece of work in a project, on its board.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = Task)]
+pub struct TaskDto {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    /// Per project, never reused: `#42`.
+    #[schema(example = 42)]
+    pub number: i64,
+    /// The task it is a sub-task of.
+    pub parent_id: Option<Uuid>,
+    #[schema(example = "Fix the flaky join test")]
+    pub title: String,
+    /// Markdown.
+    pub description: String,
+    /// "Done when".
+    pub criteria: Vec<CriterionDto>,
+    pub status: TaskStatusDto,
+    /// A built-in type's key (`task`, `bug`…) or a custom type's ID.
+    #[schema(example = "task")]
+    pub type_id: String,
+    pub priority: PriorityDto,
+    /// Its place within its status: tasks sort by this key as text.
+    pub sort_key: String,
+    /// Raised on every change.
+    pub revision: i64,
+    pub created_by: ActorDto,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub updated_at: OffsetDateTime,
+    /// When it was deleted; deleted tasks can be restored for a while.
+    #[serde(default, with = "crate::shared::time::rfc3339::option")]
+    pub deleted_at: Option<OffsetDateTime>,
+}
+
+impl From<&Task> for TaskDto {
+    fn from(task: &Task) -> Self {
+        Self {
+            id: task.id,
+            project_id: task.project_id,
+            number: task.number,
+            parent_id: task.parent_id,
+            title: task.title.clone(),
+            description: task.description.clone(),
+            criteria: task.criteria.iter().map(CriterionDto::from).collect(),
+            status: task.status.into(),
+            type_id: task.type_id.clone(),
+            priority: task.priority.into(),
+            sort_key: task.sort_key.clone(),
+            revision: task.revision,
+            created_by: task.created_by.into(),
+            created_at: task.created_at,
+            updated_at: task.updated_at,
+            deleted_at: task.deleted_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TaskList)]
+pub struct TaskListDto {
+    /// By status, then in each status's order.
+    pub items: Vec<TaskDto>,
+}
+
+/// A new task; only the title is required.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = CreateTask)]
+pub struct CreateTaskDto {
+    #[schema(example = "Fix the flaky join test")]
+    pub title: String,
+    /// Markdown.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// To Do unless given; the task goes at the end of it.
+    #[serde(default)]
+    pub status: Option<TaskStatusDto>,
+    /// Makes it a sub-task of this task, in the same project.
+    #[serde(default)]
+    pub parent_id: Option<Uuid>,
+    #[serde(default)]
+    pub priority: Option<PriorityDto>,
+}

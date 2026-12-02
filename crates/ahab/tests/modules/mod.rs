@@ -7,4 +7,5 @@ mod platform;
 mod plugins;
 mod projects;
 mod sessions;
+mod tasks;
 mod tools;

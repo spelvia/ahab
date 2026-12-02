@@ -23,13 +23,14 @@ use std::path::{Path, PathBuf};
 
 /// The modules, and the modules each may use. A new module goes here, after
 /// the ones it uses.
-const MODULES: [(&str, &[&str]); 8] = [
+const MODULES: [(&str, &[&str]); 9] = [
     ("platform", &[]),
     ("clients", &[]),
     ("machines", &["platform"]),
     ("projects", &["platform", "machines"]),
     ("sessions", &["machines", "projects"]),
     ("plugins", &["machines", "projects"]),
+    ("tasks", &["projects", "sessions"]),
     ("tools", &["machines", "projects", "sessions", "plugins"]),
     (
         "notifications",

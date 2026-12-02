@@ -13,6 +13,7 @@ use crate::modules::projects::{
 use crate::modules::sessions::{
     AttachmentService, ChatService, ImportService, SessionService, TerminalService,
 };
+use crate::modules::tasks::TaskService;
 use crate::modules::tools::{
     LanguageServerService, ProblemService, RepositoryActivityService, ToolService,
     ToolSettingService,
@@ -44,6 +45,8 @@ pub struct AppState {
     pub layouts: Arc<LayoutService>,
     pub sessions: Arc<SessionService>,
     pub chats: Arc<ChatService>,
+    /// Tasks: each project's board.
+    pub tasks: Arc<TaskService>,
     /// Updating Ahab on the server's computer from the web app.
     pub installs: Arc<crate::modules::platform::InstallService>,
     /// Updating Ahab everywhere: the server's computer and each machine.
