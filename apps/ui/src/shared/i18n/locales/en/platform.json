@@ -63,7 +63,9 @@
 			"tabSize": "Tab size",
 			"chatWhileWorking": "Messages sent while the agent works",
 			"chatVim": "Vim key bindings in the chat composer",
-			"worktreeLevels": "Worktrees above the project"
+			"worktreeLevels": "Worktrees above the project",
+			"startInProgress": "Move started tasks to In Progress",
+			"suggestReview": "Suggest In Review"
 		},
 		"choices": {
 			"off": "Off",

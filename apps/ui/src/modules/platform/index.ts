@@ -6,6 +6,7 @@ export {
 	AppearancePage,
 	type ChatDelivery,
 	SettingsFields,
+	useSettings,
 	useChatSettings,
 	useEditorSettings,
 } from "@/modules/platform/setting";

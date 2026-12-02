@@ -142,6 +142,13 @@ pub fn build_state_with(
         Arc::clone(&projects),
         Arc::clone(&clock),
     ));
+    let task_links = Arc::new(crate::modules::tasks::TaskLinks::new(
+        Arc::new(crate::modules::tasks::session::store::DbLinks(db.clone())),
+        Arc::clone(&tasks),
+        Arc::clone(&projects),
+        Arc::clone(&sessions),
+        Arc::clone(&clock),
+    ));
     let files = Arc::new(FileService::new(
         Arc::clone(&projects),
         Arc::clone(&machines),
@@ -156,6 +163,10 @@ pub fn build_state_with(
         Arc::clone(&presence),
         Arc::clone(&clock),
     ));
+    let features = Arc::new(FeatureService::new(
+        Arc::new(DbFeatureRepository::new(db.clone())),
+        Arc::clone(&clock),
+    ));
     let chats = Arc::new(ChatService::new(
         chat_repo,
         Arc::clone(&projects),
@@ -165,6 +176,7 @@ pub fn build_state_with(
         Arc::clone(&files),
         Arc::clone(&clock),
         Arc::new(DbModelCacheRepository::new(db.clone())),
+        Arc::clone(&features),
     ));
     let terminals = Arc::new(TerminalService::new(
         Arc::new(DbTerminalRepository::new(db.clone())),
@@ -230,10 +242,6 @@ pub fn build_state_with(
         Arc::clone(&notifications),
         Arc::clone(&clock),
     ));
-    let features = Arc::new(FeatureService::new(
-        Arc::new(DbFeatureRepository::new(db.clone())),
-        Arc::clone(&clock),
-    ));
     let core_settings = Arc::new(CoreSettingService::new(
         Arc::new(DbCoreSettingRepository::new(db.clone())),
         Arc::clone(&clock),
@@ -295,7 +303,24 @@ pub fn build_state_with(
         metrics,
         sessions,
         chats,
+        task_references: Arc::new(crate::modules::tasks::ReferenceService::new(
+            Arc::new(crate::modules::tasks::integration::store::DbReferences(
+                db.clone(),
+            )),
+            Arc::clone(&tasks),
+            Arc::clone(&projects),
+            Arc::clone(&clock),
+        )),
         tasks,
+        session_origin: task_links.clone(),
+        task_links,
+        task_organization: Arc::new(crate::modules::tasks::OrganizationService::new(
+            Arc::new(
+                crate::modules::tasks::organization::store::DbOrganizationRepository(db.clone()),
+            ),
+            Arc::clone(&projects),
+            Arc::clone(&clock),
+        )),
         updates: Arc::new(crate::modules::machines::UpdateService::new(
             Arc::clone(&machines),
             Arc::clone(&presence),

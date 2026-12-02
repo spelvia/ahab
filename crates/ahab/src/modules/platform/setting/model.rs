@@ -197,7 +197,26 @@ pub const GIT: Section = Section {
     }],
 };
 
-pub const SECTIONS: &[Section] = &[EDITOR, GIT];
+pub const TASKS: Section = Section {
+    id: "tasks",
+    name: "Tasks",
+    fields: &[
+        Field {
+            name: "startInProgress",
+            description: "Move To Do tasks to In Progress when a session starts from them.",
+            kind: Kind::Boolean(true),
+            per_project: false,
+        },
+        Field {
+            name: "suggestReview",
+            description: "Show a review action when linked sessions finish working.",
+            kind: Kind::Boolean(true),
+            per_project: false,
+        },
+    ],
+};
+
+pub const SECTIONS: &[Section] = &[EDITOR, GIT, TASKS];
 
 pub fn find(id: &str) -> Option<&'static Section> {
     SECTIONS.iter().find(|section| section.id == id)

@@ -11,9 +11,10 @@ export function useFeatures() {
 }
 
 /** Whether each core feature is on; all are while they load. */
-export function useFeatureFlags(): (id: CoreFeature["id"]) => boolean {
+export function useFeatureFlags(): (id: CoreFeature["id"], whileLoading?: boolean) => boolean {
 	const { data } = useFeatures();
-	return (id) => data?.items.find((feature) => feature.id === id)?.enabled ?? true;
+	return (id, whileLoading = true) =>
+		data?.items.find((feature) => feature.id === id)?.enabled ?? whileLoading;
 }
 
 /** Switches a feature on or off, for everyone. */

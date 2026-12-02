@@ -69,6 +69,7 @@ export function Composer({
 	attachments,
 	draftKey,
 	messageDraftKey = draftKey,
+	initialMessage = "",
 	onOpenFile,
 	onType,
 	queue,
@@ -79,6 +80,7 @@ export function Composer({
 	review,
 }: {
 	placeholder: string;
+	initialMessage?: string;
 	commandChat?: string;
 	projectId?: string;
 	commandPlacement?: "above" | "below";
@@ -142,7 +144,9 @@ export function Composer({
 	const chat = useChatSettings();
 	const [reviewing, setReviewing] = useState(false);
 	const [text, setText] = useState(() =>
-		messageDraftKey ? (composerDraft<string>(messageDraftKey, "text") ?? "") : "",
+		messageDraftKey
+			? (composerDraft<string>(messageDraftKey, "text") ?? initialMessage)
+			: initialMessage,
 	);
 	const keepText = (value: string) => {
 		setText(value);

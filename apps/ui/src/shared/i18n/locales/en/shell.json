@@ -218,7 +218,9 @@
 			"title": "Open folder",
 			"description": "Opens the folder's project, or creates one named after it.",
 			"action": "Open"
-		}
+		},
+		"tasksOff": "Tasks is disabled on this server.",
+		"dismissTaskLink": "Dismiss"
 	},
 	"commands": {
 		"groups": {

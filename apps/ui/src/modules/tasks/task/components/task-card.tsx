@@ -1,25 +1,51 @@
-import { SquareCheck } from "lucide-react";
-
+import { TaskModuleTag, TaskTypeIcon } from "@/modules/tasks/organization";
+import { TaskSessionStates } from "@/modules/tasks/session";
+import {
+	TaskMenu,
+	useActions,
+	startDrag,
+	useDrop,
+} from "@/modules/tasks/task/components/task-actions";
+import { ChecklistProgress } from "@/modules/tasks/task/components/task-checklist";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
-
-/**
- * A task on the board: its title, then a line of facts (type, number; later
- * priority, sub-tasks, labels and its sessions' state).
- */
-export function TaskCard({ task }: { task: Task }) {
+export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 	const { t } = useTranslation("tasks");
+	const { open, childrenByParent } = useActions();
+	const drop = useDrop(task.status, task);
+	const children = childrenByParent.get(task.id) ?? [];
 	return (
 		<article
+			{...drop}
+			draggable
+			onDragStart={(e) => startDrag(e, task)}
 			aria-label={t("card.label", { number: task.number, title: task.title })}
-			className="bg-background hover:border-input rounded-md border px-3 py-2.5 transition-colors duration-150"
+			className="data-[drop-active]:ring-primary bg-background hover:border-input rounded-md border p-2.5 data-[drop-active]:ring-1 data-[drop-active]:ring-inset"
 		>
-			<p className="text-heading line-clamp-4 text-sm font-medium text-pretty break-words">
+			<button
+				type="button"
+				onClick={() => open(task.id)}
+				className="text-heading block w-full text-left text-sm font-medium break-words hover:underline"
+			>
 				{task.title}
-			</p>
-			<div className="text-muted-foreground mt-2 flex items-center gap-1.5 text-xs">
-				<SquareCheck aria-label={t("card.type")} className="size-3.5" />
-				<span className="font-mono tabular-nums">#{task.number}</span>
+			</button>
+			<div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+				<TaskTypeIcon projectId={task.projectId} taskId={task.id} />
+				<span className="font-mono">#{task.number}</span>
+				<TaskModuleTag projectId={task.projectId} taskId={task.id} />
+				{children.length > 0 && (
+					<span>
+						{t("task.progress", {
+							done: children.filter((item) => item.status === "done").length,
+							total: children.length,
+						})}
+					</span>
+				)}
+				<ChecklistProgress criteria={task.criteria} />
+				<TaskSessionStates taskId={task.id} />
+				<span className="ml-auto">
+					<TaskMenu task={task} peers={peers} />
+				</span>
 			</div>
 		</article>
 	);

@@ -14,6 +14,10 @@ use crate::modules::sessions::reference::api::ReferenceDto;
 /// first message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartChat {
+    #[serde(default, rename = "taskToken", skip_serializing_if = "Option::is_none")]
+    pub task_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<CommandInvocation>,
     /// How to start an added (ACP) agent; absent for Stubb's own.
@@ -155,6 +159,10 @@ pub struct AgentHistoryDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResumeChat {
+    #[serde(default, rename = "taskToken", skip_serializing_if = "Option::is_none")]
+    pub task_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<CommandInvocation>,
     /// How to start an added (ACP) agent; absent for Stubb's own.

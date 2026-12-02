@@ -1,0 +1,284 @@
+use super::api::{TaskExternalLink, TaskImportResult, TaskIssueSource, TaskReferences};
+use super::model::Issue;
+use crate::modules::tasks::task::{
+    model::{DEFAULT_TYPE, Priority},
+    store::{NewEvent, insert_in},
+};
+use crate::modules::tasks::{Actor, Task};
+use crate::shared::{
+    database::{Db, RowExt, json_text, unknown_format},
+    error::RepoError,
+    time::to_unix_micros,
+};
+use async_trait::async_trait;
+use serde_json::json;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub enum LinkChange {
+    Add(TaskExternalLink),
+    Remove(Uuid),
+    Undo,
+}
+
+pub enum ChangeResult {
+    Applied,
+    Unrelated,
+    Stale,
+}
+
+#[async_trait]
+pub trait ReferenceRepository: Send + Sync {
+    async fn references(&self, task: Uuid) -> Result<TaskReferences, RepoError>;
+    async fn change(
+        &self,
+        task: &Task,
+        revision: i64,
+        change: LinkChange,
+        actor: Actor,
+        now: OffsetDateTime,
+    ) -> Result<ChangeResult, RepoError>;
+    async fn import(
+        &self,
+        project: Uuid,
+        provider: &str,
+        issues: Vec<Issue>,
+        actor: Actor,
+        now: OffsetDateTime,
+    ) -> Result<TaskImportResult, RepoError>;
+}
+pub struct DbReferences(pub Db);
+#[async_trait]
+impl ReferenceRepository for DbReferences {
+    async fn references(&self, task: Uuid) -> Result<TaskReferences, RepoError> {
+        let mut links = Vec::new();
+        for row in sqlx::query(
+            "SELECT id, kind, target, data, data_format FROM task_links
+             WHERE task_id=$1
+             AND kind IN ('branch', 'pullRequest')
+             ORDER BY created_at, id",
+        )
+        .bind(task.to_string())
+        .fetch_all(&self.0)
+        .await?
+        {
+            links.push(read_link(&row)?);
+        }
+        let source = sqlx::query("SELECT provider,url FROM task_issue_sources WHERE task_id=$1")
+            .bind(task.to_string())
+            .fetch_optional(&self.0)
+            .await?
+            .map(|r| {
+                Ok::<_, RepoError>(TaskIssueSource {
+                    provider: r.value("provider")?,
+                    url: r.value("url")?,
+                })
+            })
+            .transpose()?;
+        Ok(TaskReferences { links, source })
+    }
+    async fn change(
+        &self,
+        task: &Task,
+        revision: i64,
+        mut change: LinkChange,
+        actor: Actor,
+        now: OffsetDateTime,
+    ) -> Result<ChangeResult, RepoError> {
+        let id = task.id.to_string();
+        let now = to_unix_micros(now);
+        let mut tx = self.0.begin().await?;
+        if sqlx::query("UPDATE tasks SET id=id WHERE id=$1 AND revision=$2 AND deleted_at IS NULL")
+            .bind(&id)
+            .bind(revision)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            == 0
+        {
+            return Ok(ChangeResult::Stale);
+        }
+        let undo = matches!(change, LinkChange::Undo);
+        if undo {
+            let row =
+                sqlx::query("SELECT data,data_format FROM task_events WHERE task_id=$1 AND seq=$2")
+                    .bind(&id)
+                    .bind(revision)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if row.format("data")? != 1 {
+                return Err(unknown_format("data", row.format("data")?));
+            }
+            let data: serde_json::Value = row.json("data")?;
+            let Some(prior) = data.get("referenceBefore") else {
+                return Ok(ChangeResult::Unrelated);
+            };
+            change = serde_json::from_value(prior.clone())
+                .map_err(|e| RepoError::InvalidData(e.to_string()))?;
+        }
+        let inverse = match change {
+            LinkChange::Add(link) => {
+                let data = json_text(&json!({"repository":link.repository}))?;
+                let added = sqlx::query(
+                    "INSERT INTO task_links (id, task_id, kind, target, data, data_format,
+                     created_by_kind, created_by_id, created_at)
+                     VALUES ($1, $2, $3, $4, $5, 1, $6, $7, $8)
+                     ON CONFLICT DO NOTHING",
+                )
+                .bind(link.id.to_string())
+                .bind(&id)
+                .bind(link.kind)
+                .bind(link.target)
+                .bind(data)
+                .bind(actor.kind())
+                .bind(actor.id().map(|id| id.to_string()))
+                .bind(now)
+                .execute(&mut *tx)
+                .await?;
+                if added.rows_affected() == 0 {
+                    return Ok(ChangeResult::Applied);
+                }
+                LinkChange::Remove(link.id)
+            }
+            LinkChange::Remove(link) => {
+                let row = sqlx::query(
+                    "DELETE FROM task_links
+                     WHERE task_id=$1
+                     AND id=$2
+                     AND kind IN ('branch', 'pullRequest')
+                     RETURNING id, kind, target, data, data_format",
+                )
+                .bind(&id)
+                .bind(link.to_string())
+                .fetch_optional(&mut *tx)
+                .await?;
+                let Some(row) = row else {
+                    return Ok(ChangeResult::Applied);
+                };
+                LinkChange::Add(read_link(&row)?)
+            }
+            LinkChange::Undo => {
+                return Err(RepoError::InvalidData(
+                    "Invalid stored reference change.".into(),
+                ));
+            }
+        };
+        sqlx::query("UPDATE tasks SET revision=$1,updated_at=$2 WHERE id=$3")
+            .bind(revision + 1)
+            .bind(now)
+            .bind(&id)
+            .execute(&mut *tx)
+            .await?;
+        let data = json_text(&json!({"referenceBefore":inverse,"fields":["links"]}))?;
+        sqlx::query(
+            "INSERT INTO task_events(task_id, seq, kind, actor_kind, actor_id, data,
+             data_format, created_at)
+             VALUES($1, $2, $3, $4, $5, $6, 1, $7)",
+        )
+        .bind(&id)
+        .bind(revision + 1)
+        .bind(if undo { "undone" } else { "edited" })
+        .bind(actor.kind())
+        .bind(actor.id().map(|id| id.to_string()))
+        .bind(data)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(ChangeResult::Applied)
+    }
+    async fn import(
+        &self,
+        project: Uuid,
+        provider: &str,
+        issues: Vec<Issue>,
+        actor: Actor,
+        now: OffsetDateTime,
+    ) -> Result<TaskImportResult, RepoError> {
+        let mut tx = self.0.begin().await?;
+        // Acquire the same project counter lock used for task numbering, before checking URLs.
+        sqlx::query(
+            "INSERT INTO task_counters(project_id, next_number)
+             VALUES ($1, 1) ON CONFLICT(project_id) DO NOTHING",
+        )
+        .bind(project.to_string())
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("UPDATE task_counters SET next_number=next_number WHERE project_id=$1")
+            .bind(project.to_string())
+            .execute(&mut *tx)
+            .await?;
+        let mut result = TaskImportResult {
+            created: 0,
+            skipped: 0,
+        };
+        for issue in issues {
+            if sqlx::query("SELECT task_id FROM task_issue_sources WHERE project_id=$1 AND url=$2")
+                .bind(project.to_string())
+                .bind(&issue.url)
+                .fetch_optional(&mut *tx)
+                .await?
+                .is_some()
+            {
+                result.skipped += 1;
+                continue;
+            }
+            let mut task = Task {
+                id: Uuid::now_v7(),
+                project_id: project,
+                number: 0,
+                on_board: false,
+                parent_id: None,
+                title: issue.title,
+                description: issue.description,
+                criteria: Vec::new(),
+                status: issue.status,
+                type_id: DEFAULT_TYPE.into(),
+                priority: Priority::None,
+                sort_key: String::new(),
+                revision: 1,
+                created_by: actor,
+                created_at: now,
+                updated_at: now,
+                deleted_at: None,
+            };
+            let event = NewEvent {
+                kind: "created",
+                actor,
+                at: now,
+                data: json!({"source":provider,"url":issue.url}),
+            };
+            insert_in(&mut tx, &mut task, &event, None, None).await?;
+            sqlx::query(
+                "INSERT INTO task_issue_sources(project_id, task_id, provider, url)
+                 VALUES($1, $2, $3, $4)",
+            )
+            .bind(project.to_string())
+            .bind(task.id.to_string())
+            .bind(provider)
+            .bind(issue.url)
+            .execute(&mut *tx)
+            .await?;
+            result.created += 1;
+        }
+        tx.commit().await?;
+        Ok(result)
+    }
+}
+
+fn read_link(row: &sqlx::any::AnyRow) -> Result<TaskExternalLink, RepoError> {
+    if row.format("data")? != 1 {
+        return Err(unknown_format("data", row.format("data")?));
+    }
+    let info: serde_json::Value = row.json("data")?;
+    Ok(TaskExternalLink {
+        id: row.uuid("id")?,
+        kind: row.value("kind")?,
+        target: row.value("target")?,
+        repository: info
+            .get("repository")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned),
+    })
+}

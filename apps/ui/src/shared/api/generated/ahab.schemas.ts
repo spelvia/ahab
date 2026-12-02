@@ -1560,6 +1560,8 @@ export interface CreateSession {
      * @nullable
      */
   folderId?: string | null;
+  /** @nullable */
+  taskId?: string | null;
   /**
      * Else the first message, shortened.
      * @nullable
@@ -1600,6 +1602,10 @@ export interface CreateTask {
      * @nullable
      */
   description?: string | null;
+  /** @nullable */
+  moduleId?: string | null;
+  /** @nullable */
+  onBoard?: boolean | null;
   /**
      * Makes it a sub-task of this task, in the same project.
      * @nullable
@@ -1608,6 +1614,8 @@ export interface CreateTask {
   priority?: TaskPriority | null;
   status?: TaskStatus | null;
   title: string;
+  /** @nullable */
+  typeLabelId?: string | null;
 }
 
 /**
@@ -1687,6 +1695,28 @@ export interface CreatedToken {
   /** Send it as `Authorization: Bearer <token>`, or set `AHAB_TOKEN`. */
   token: string;
 }
+
+/**
+ * An edit to one completion criterion. Items retain their IDs when renamed
+ * or checked so delayed edits can never target a different item by position.
+ */
+export type CriterionChange = {
+  action: 'add';
+  text: string;
+} | {
+  action: 'edit';
+  item: string;
+  text: string;
+} | {
+  action: 'check';
+  item: string;
+} | {
+  action: 'uncheck';
+  item: string;
+} | {
+  action: 'remove';
+  item: string;
+};
 
 /**
  * How a message sent while the agent works reaches it.
@@ -4314,6 +4344,19 @@ export interface SetProjectIcon {
   image?: string | null;
 }
 
+export interface SetTaskLabel {
+  /** @nullable */
+  revision?: number | null;
+  selected: boolean;
+}
+
+export interface SetTaskModule {
+  /** @nullable */
+  moduleId?: string | null;
+  /** @nullable */
+  revision?: number | null;
+}
+
 /**
  * A machine's channel to set.
  */
@@ -4479,6 +4522,7 @@ export interface Task {
   id: string;
   /** Per project, never reused: `#42`. */
   number: number;
+  onBoard?: boolean;
   /**
      * The task it is a sub-task of.
      * @nullable
@@ -4497,9 +4541,113 @@ export interface Task {
   updatedAt: string;
 }
 
+export interface TaskActivity {
+  actor: TaskActor;
+  at: string;
+  fields: string[];
+  kind: string;
+  revision: number;
+}
+
+export interface TaskAssignment {
+  labelIds: string[];
+  /** @nullable */
+  moduleId?: string | null;
+  taskId: string;
+}
+
+export interface TaskExternalLink {
+  id: string;
+  kind: string;
+  /** @nullable */
+  repository?: string | null;
+  target: string;
+}
+
+export interface TaskExternalLinkInput {
+  /** branch or pullRequest. */
+  kind: string;
+  /**
+     * Project-relative checkout path; empty for the project root.
+     * @nullable
+     */
+  repository?: string | null;
+  target: string;
+}
+
+export interface TaskGroupInput {
+  name: string;
+}
+
+export interface TaskImportResult {
+  /** @minimum 0 */
+  created: number;
+  /** @minimum 0 */
+  skipped: number;
+}
+
+export interface TaskIssueImport {
+  content: string;
+  /** github (JSON), gitlab (CSV), or jira (CSV). */
+  provider: string;
+  /**
+     * Base URL of Jira, including its context path, for exports without issue URLs.
+     * @nullable
+     */
+  site?: string | null;
+}
+
+export interface TaskIssueSource {
+  provider: string;
+  url: string;
+}
+
+export interface TaskLabel {
+  /** @nullable */
+  groupId?: string | null;
+  icon: string;
+  id: string;
+  name: string;
+}
+
+export interface TaskLabelGroup {
+  id: string;
+  name: string;
+}
+
+export interface TaskLabelCatalog {
+  groups: TaskLabelGroup[];
+  labels: TaskLabel[];
+  typeGroupId: string;
+}
+
+export interface TaskLabelInput {
+  /** @nullable */
+  groupId?: string | null;
+  /** @nullable */
+  icon?: string | null;
+  name: string;
+}
+
 export interface TaskList {
   /** By status, then in each status's order. */
   items: Task[];
+}
+
+export interface TaskModule {
+  description: string;
+  id: string;
+  name: string;
+}
+
+export interface TaskModuleInput {
+  description?: string;
+  name: string;
+}
+
+export interface TaskOrganization {
+  assignments: TaskAssignment[];
+  modules: TaskModule[];
 }
 
 /**
@@ -4517,6 +4665,35 @@ export interface TaskOutput {
   nextCursor?: string | null;
   taskId: string;
   text: string;
+}
+
+export interface TaskPatch {
+  /** @nullable */
+  atEnd?: boolean | null;
+  /** @nullable */
+  beforeId?: string | null;
+  criterion?: CriterionChange | null;
+  /** @nullable */
+  deleted?: boolean | null;
+  /** @nullable */
+  description?: string | null;
+  /** @nullable */
+  onBoard?: boolean | null;
+  priority?: TaskPriority | null;
+  revision: number;
+  status?: TaskStatus | null;
+  /** @nullable */
+  title?: string | null;
+}
+
+export interface TaskReferences {
+  links: TaskExternalLink[];
+  source?: TaskIssueSource | null;
+}
+
+export interface TaskSessionLink {
+  sessionId: string;
+  taskId: string;
 }
 
 /**
@@ -4636,6 +4813,10 @@ export interface TurnDiagnosticsDto {
   fixed: CountsDto;
   new: CountsDto;
   turn: string;
+}
+
+export interface UndoTask {
+  revision: number;
 }
 
 /**

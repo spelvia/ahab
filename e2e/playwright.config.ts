@@ -1,8 +1,12 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig, devices } from "@playwright/test";
 
 // `make e2e` prepares what the server needs: a fresh config and data folder
 // (it removes the old one), the binary and the built UI.
 const port = Number(process.env.AHAB_E2E_PORT ?? 8191);
+// The detached terminal host can start with a different working directory.
+const dataDir = fileURLToPath(new URL("../target/e2e", import.meta.url));
 const baseUrl = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -26,8 +30,8 @@ export default defineConfig({
 		timeout: 60_000,
 		env: {
 			...(process.env as Record<string, string>),
-			AHAB_CONFIG_DIR: "target/e2e",
-			AHAB_DATA_DIR: "target/e2e",
+			AHAB_CONFIG_DIR: dataDir,
+			AHAB_DATA_DIR: dataDir,
 			AHAB_LISTEN_ADDR: `127.0.0.1:${port}`,
 			RUST_LOG: "info",
 		},

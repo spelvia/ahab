@@ -417,6 +417,50 @@ end of its ID). Sessions started here appear in the web app, and the other way
 round, terminals included (their state is `running` or `exited`). `ahab
 session` works as well as `ahab sessions`.
 
+## Project tasks
+
+With Tasks enabled under **Settings → Features → Tasks**, use a project name
+or ID to work with the same tasks as the web app. A new task starts in To Do.
+Add `--on-board` to put it on the Active Board immediately. The Backlog
+includes every task in the project.
+
+```sh
+ahab tasks --project app
+ahab tasks --project app create "Review the import"
+ahab tasks --project app create "Check duplicate issues" --parent 12
+ahab tasks --project app edit 12 --description "Check how we handle duplicate issues." --on-board true
+ahab tasks --project app move 12 inProgress
+ahab tasks --project app checklist 12 add --text "Repeated imports keep one task per issue."
+ahab tasks --project app labels
+ahab tasks --project app label 12 Bug
+ahab tasks --project app link 12 --session <session-id>
+```
+
+Use a task number such as `12` or its UUID. Status values are `todo`,
+`inProgress`, `inReview` and `done`. Use `--before <number>` with
+`move` to choose a position within the destination status. For scripts,
+`ahab --json tasks --project app get 12` returns the task and its
+revision. Use the item IDs in `criteria` with `checklist 12 check --item <item-id>`
+to tick a completion criterion. Pass the revision with `--revision` when you
+edit a task or checklist, move a task or delete one. A stale revision reports
+a conflict. Deleted tasks can be restored in the
+Backlog.
+
+An Ahab chat with task access receives its project and session IDs, the
+server address and a chat-scoped credential. In its shell, `ahab tasks`
+lists the project's tasks, and `ahab tasks link 12` links the chat's own
+session. The task's activity records changes made by the session.
+
+Ahab also registers its task tools with the Claude Code and Codex
+providers when the chat has task access. These tools use the chat's
+credential over MCP. Pi and added ACP agents use the CLI.
+
+For an MCP client, configure a standard-input/output server using
+`ahab mcp --project app`. The client can read, create, edit, move, delete
+and link tasks. It can also update their checklists and assign labels. The process uses the same server and authentication
+settings as the CLI. A launcher inside an Ahab chat can inherit the
+chat's environment and run `ahab mcp` directly.
+
 ## Language tools
 
 Language servers, linters, formatters and check commands run on each

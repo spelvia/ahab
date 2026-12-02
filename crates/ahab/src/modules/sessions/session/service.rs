@@ -15,6 +15,20 @@ use crate::modules::sessions::session::store::SessionRepository;
 use crate::shared::error::ServiceError;
 use crate::shared::time::Clock;
 
+/// The feature that initiated a session can reserve its association before the
+/// daemon receives the first message, then confirm it after a chat exists.
+#[async_trait::async_trait]
+pub trait SessionStartOrigin: Send + Sync {
+    async fn validate(&self, origin: Uuid, project: Uuid) -> Result<(), ServiceError>;
+    async fn attach(&self, origin: Uuid, session: Uuid) -> Result<(), ServiceError>;
+    async fn finish(
+        &self,
+        origin: Uuid,
+        session: Uuid,
+        mark_started: bool,
+    ) -> Result<(), ServiceError>;
+}
+
 pub struct SessionService {
     repo: Arc<dyn SessionRepository>,
     chats: Arc<dyn ChatRepository>,

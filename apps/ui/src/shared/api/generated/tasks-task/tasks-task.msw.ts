@@ -25,16 +25,39 @@ import {
 import type {
   CreateTask,
   Task,
-  TaskList
+  TaskActivity,
+  TaskList,
+  TaskPatch,
+  UndoTask
 } from '../ahab.schemas';
 
 
-export const getListTasksResponseMock = (overrideResponse: Partial<Extract<TaskList, object>> = {}): TaskList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', createdBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, criteria: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({done: faker.datatype.boolean(), id: faker.string.uuid(), text: "The join test passes 50 runs in a row"})), deletedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), number: 42, parentId: faker.helpers.arrayElement([faker.string.uuid(), null]), priority: faker.helpers.arrayElement(Object.values(TaskPriority)), projectId: faker.string.uuid(), revision: faker.number.int(), sortKey: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(Object.values(TaskStatus)), title: "Fix the flaky join test", typeId: "task", updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z'})), ...overrideResponse})
+export const getDeletedTasksResponseMock = (overrideResponse: Partial<Extract<TaskList, object>> = {}): TaskList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', createdBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, criteria: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({done: faker.datatype.boolean(), id: faker.string.uuid(), text: "The join test passes 50 runs in a row"})), deletedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), number: 42, onBoard: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), parentId: faker.helpers.arrayElement([faker.string.uuid(), null]), priority: faker.helpers.arrayElement(Object.values(TaskPriority)), projectId: faker.string.uuid(), revision: faker.number.int(), sortKey: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(Object.values(TaskStatus)), title: "Fix the flaky join test", typeId: "task", updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z'})), ...overrideResponse})
 
-export const getCreateTaskResponseMock = (overrideResponse: Partial<Extract<Task, object>> = {}): Task => ({createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', createdBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, criteria: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({done: faker.datatype.boolean(), id: faker.string.uuid(), text: "The join test passes 50 runs in a row"})), deletedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), number: 42, parentId: faker.helpers.arrayElement([faker.string.uuid(), null]), priority: faker.helpers.arrayElement(Object.values(TaskPriority)), projectId: faker.string.uuid(), revision: faker.number.int(), sortKey: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(Object.values(TaskStatus)), title: "Fix the flaky join test", typeId: "task", updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
+export const getListTasksResponseMock = (overrideResponse: Partial<Extract<TaskList, object>> = {}): TaskList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', createdBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, criteria: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({done: faker.datatype.boolean(), id: faker.string.uuid(), text: "The join test passes 50 runs in a row"})), deletedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), number: 42, onBoard: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), parentId: faker.helpers.arrayElement([faker.string.uuid(), null]), priority: faker.helpers.arrayElement(Object.values(TaskPriority)), projectId: faker.string.uuid(), revision: faker.number.int(), sortKey: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(Object.values(TaskStatus)), title: "Fix the flaky join test", typeId: "task", updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z'})), ...overrideResponse})
 
-export const getGetTaskResponseMock = (overrideResponse: Partial<Extract<Task, object>> = {}): Task => ({createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', createdBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, criteria: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({done: faker.datatype.boolean(), id: faker.string.uuid(), text: "The join test passes 50 runs in a row"})), deletedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), number: 42, parentId: faker.helpers.arrayElement([faker.string.uuid(), null]), priority: faker.helpers.arrayElement(Object.values(TaskPriority)), projectId: faker.string.uuid(), revision: faker.number.int(), sortKey: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(Object.values(TaskStatus)), title: "Fix the flaky join test", typeId: "task", updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
+export const getCreateTaskResponseMock = (overrideResponse: Partial<Extract<Task, object>> = {}): Task => ({createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', createdBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, criteria: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({done: faker.datatype.boolean(), id: faker.string.uuid(), text: "The join test passes 50 runs in a row"})), deletedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), number: 42, onBoard: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), parentId: faker.helpers.arrayElement([faker.string.uuid(), null]), priority: faker.helpers.arrayElement(Object.values(TaskPriority)), projectId: faker.string.uuid(), revision: faker.number.int(), sortKey: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(Object.values(TaskStatus)), title: "Fix the flaky join test", typeId: "task", updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
 
+export const getGetTaskResponseMock = (overrideResponse: Partial<Extract<Task, object>> = {}): Task => ({createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', createdBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, criteria: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({done: faker.datatype.boolean(), id: faker.string.uuid(), text: "The join test passes 50 runs in a row"})), deletedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), number: 42, onBoard: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), parentId: faker.helpers.arrayElement([faker.string.uuid(), null]), priority: faker.helpers.arrayElement(Object.values(TaskPriority)), projectId: faker.string.uuid(), revision: faker.number.int(), sortKey: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(Object.values(TaskStatus)), title: "Fix the flaky join test", typeId: "task", updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
+
+export const getPatchTaskResponseMock = (overrideResponse: Partial<Extract<Task, object>> = {}): Task => ({createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', createdBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, criteria: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({done: faker.datatype.boolean(), id: faker.string.uuid(), text: "The join test passes 50 runs in a row"})), deletedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), number: 42, onBoard: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), parentId: faker.helpers.arrayElement([faker.string.uuid(), null]), priority: faker.helpers.arrayElement(Object.values(TaskPriority)), projectId: faker.string.uuid(), revision: faker.number.int(), sortKey: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(Object.values(TaskStatus)), title: "Fix the flaky join test", typeId: "task", updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
+
+export const getTaskHistoryResponseMock = (overrideResponse?: TaskActivity[]): TaskActivity[] => (overrideResponse ?? Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({actor: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, at: faker.date.past().toISOString().slice(0, 19) + 'Z', fields: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), kind: faker.string.alpha({length: {min: 10, max: 20}}), revision: faker.number.int()})))
+
+export const getUndoTaskResponseMock = (overrideResponse: Partial<Extract<Task, object>> = {}): Task => ({createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', createdBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, criteria: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({done: faker.datatype.boolean(), id: faker.string.uuid(), text: "The join test passes 50 runs in a row"})), deletedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), number: 42, onBoard: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), parentId: faker.helpers.arrayElement([faker.string.uuid(), null]), priority: faker.helpers.arrayElement(Object.values(TaskPriority)), projectId: faker.string.uuid(), revision: faker.number.int(), sortKey: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(Object.values(TaskStatus)), title: "Fix the flaky join test", typeId: "task", updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
+
+
+export const getDeletedTasksMockHandler = (overrideResponse?: TaskList | ((info: Parameters<HttpResponseResolver<{ project: string }>>[0]) => Promise<TaskList> | TaskList), options?: RequestHandlerOptions) => {
+  return http.get<{ project: string }>('*/api/v1/projects/:project/deleted-tasks', async (info: Parameters<HttpResponseResolver<{ project: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getDeletedTasksResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
 
 export const getListTasksMockHandler = (overrideResponse?: TaskList | ((info: Parameters<HttpResponseResolver<{ project: string }>>[0]) => Promise<TaskList> | TaskList), options?: RequestHandlerOptions) => {
   return http.get<{ project: string }>('*/api/v1/projects/:project/tasks', async (info: Parameters<HttpResponseResolver<{ project: string }>>[0]) => {
@@ -71,8 +94,48 @@ export const getGetTaskMockHandler = (overrideResponse?: Task | ((info: Paramete
       })
   }, options)
 }
+
+export const getPatchTaskMockHandler = (overrideResponse?: Task | ((info: Parameters<HttpResponseResolver<{ id: string }, TaskPatch>>[0]) => Promise<Task> | Task), options?: RequestHandlerOptions) => {
+  return http.patch<{ id: string }, TaskPatch>('*/api/v1/tasks/:id', async (info: Parameters<HttpResponseResolver<{ id: string }, TaskPatch>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getPatchTaskResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getTaskHistoryMockHandler = (overrideResponse?: TaskActivity[] | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<TaskActivity[]> | TaskActivity[]), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/tasks/:id/history', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getTaskHistoryResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getUndoTaskMockHandler = (overrideResponse?: Task | ((info: Parameters<HttpResponseResolver<{ id: string }, UndoTask>>[0]) => Promise<Task> | Task), options?: RequestHandlerOptions) => {
+  return http.post<{ id: string }, UndoTask>('*/api/v1/tasks/:id/undo', async (info: Parameters<HttpResponseResolver<{ id: string }, UndoTask>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getUndoTaskResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
 export const getTasksTaskMock = () => [
+  getDeletedTasksMockHandler(),
   getListTasksMockHandler(),
   getCreateTaskMockHandler(),
-  getGetTaskMockHandler()
+  getGetTaskMockHandler(),
+  getPatchTaskMockHandler(),
+  getTaskHistoryMockHandler(),
+  getUndoTaskMockHandler()
 ]

@@ -28,7 +28,10 @@ import type {
   CreateTask,
   Problem,
   Task,
-  TaskList
+  TaskActivity,
+  TaskList,
+  TaskPatch,
+  UndoTask
 } from '../ahab.schemas.ts';
 
 import { apiFetch } from '../../fetch.ts';
@@ -73,6 +76,99 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getDeletedTasksUrl = (project: string,) => {
+
+
+
+
+  return `/api/v1/projects/${project}/deleted-tasks`
+}
+
+export const deletedTasks = async (project: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskList> => {
+
+  return apiFetch<TaskList>(getDeletedTasksUrl(project),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletedTasksQueryKey = (project: string,) => {
+    return [
+    `/api/v1/projects/${project}/deleted-tasks`
+    ] as const;
+    }
+
+
+export const getDeletedTasksQueryOptions = <TData = Awaited<ReturnType<typeof deletedTasks>>, TError = ErrorType<unknown>>(project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof deletedTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDeletedTasksQueryKey(project);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof deletedTasks>>> = ({ signal }) => deletedTasks(project, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: project !== null && project !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof deletedTasks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DeletedTasksQueryResult = NonNullable<Awaited<ReturnType<typeof deletedTasks>>>
+export type DeletedTasksQueryError = ErrorType<unknown>
+
+
+export function useDeletedTasks<TData = Awaited<ReturnType<typeof deletedTasks>>, TError = ErrorType<unknown>>(
+ project: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof deletedTasks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deletedTasks>>,
+          TError,
+          Awaited<ReturnType<typeof deletedTasks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDeletedTasks<TData = Awaited<ReturnType<typeof deletedTasks>>, TError = ErrorType<unknown>>(
+ project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof deletedTasks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deletedTasks>>,
+          TError,
+          Awaited<ReturnType<typeof deletedTasks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDeletedTasks<TData = Awaited<ReturnType<typeof deletedTasks>>, TError = ErrorType<unknown>>(
+ project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof deletedTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDeletedTasks<TData = Awaited<ReturnType<typeof deletedTasks>>, TError = ErrorType<unknown>>(
+ project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof deletedTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDeletedTasksQueryOptions(project,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 export const getListTasksUrl = (project: string,) => {
 
@@ -359,3 +455,232 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>, TError =
 
 
 
+export const getPatchTaskUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${id}`
+}
+
+export const patchTask = async (id: string,
+    taskPatch: TaskPatch, options?: Parameters<typeof apiFetch>[1]): Promise<Task> => {
+
+  return apiFetch<Task>(getPatchTaskUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(taskPatch)
+  }
+);}
+
+
+
+
+
+export const getPatchTaskMutationKey = () => ['patchTask'] as const;
+
+export const getPatchTaskMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchTask>>, TError,PatchTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof patchTask>>, TError,PatchTaskMutationVariables, TContext> => {
+
+const mutationKey = getPatchTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof patchTask>>, PatchTaskMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  patchTask(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PatchTaskMutationResult = NonNullable<Awaited<ReturnType<typeof patchTask>>>
+    export type PatchTaskMutationBody = TaskPatch
+    export type PatchTaskMutationError = ErrorType<Problem>
+    export type PatchTaskMutationVariables = {id: string;data: TaskPatch}
+
+    export const usePatchTask = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchTask>>, TError,PatchTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof patchTask>>,
+        TError,
+        PatchTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPatchTaskMutationOptions(options), queryClient);
+    }
+    export const getTaskHistoryUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${id}/history`
+}
+
+export const taskHistory = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskActivity[]> => {
+
+  return apiFetch<TaskActivity[]>(getTaskHistoryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getTaskHistoryQueryKey = (id: string,) => {
+    return [
+    `/api/v1/tasks/${id}/history`
+    ] as const;
+    }
+
+
+export const getTaskHistoryQueryOptions = <TData = Awaited<ReturnType<typeof taskHistory>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTaskHistoryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof taskHistory>>> = ({ signal }) => taskHistory(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof taskHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TaskHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof taskHistory>>>
+export type TaskHistoryQueryError = ErrorType<unknown>
+
+
+export function useTaskHistory<TData = Awaited<ReturnType<typeof taskHistory>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof taskHistory>>,
+          TError,
+          Awaited<ReturnType<typeof taskHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTaskHistory<TData = Awaited<ReturnType<typeof taskHistory>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof taskHistory>>,
+          TError,
+          Awaited<ReturnType<typeof taskHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTaskHistory<TData = Awaited<ReturnType<typeof taskHistory>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTaskHistory<TData = Awaited<ReturnType<typeof taskHistory>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTaskHistoryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getUndoTaskUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${id}/undo`
+}
+
+export const undoTask = async (id: string,
+    undoTaskBody: UndoTask, options?: Parameters<typeof apiFetch>[1]): Promise<Task> => {
+
+  return apiFetch<Task>(getUndoTaskUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(undoTaskBody)
+  }
+);}
+
+
+
+
+
+export const getUndoTaskMutationKey = () => ['undoTask'] as const;
+
+export const getUndoTaskMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoTask>>, TError,UndoTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof undoTask>>, TError,UndoTaskMutationVariables, TContext> => {
+
+const mutationKey = getUndoTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof undoTask>>, UndoTaskMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  undoTask(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UndoTaskMutationResult = NonNullable<Awaited<ReturnType<typeof undoTask>>>
+    export type UndoTaskMutationBody = UndoTask
+    export type UndoTaskMutationError = ErrorType<Problem>
+    export type UndoTaskMutationVariables = {id: string;data: UndoTask}
+
+    export const useUndoTask = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoTask>>, TError,UndoTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof undoTask>>,
+        TError,
+        UndoTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUndoTaskMutationOptions(options), queryClient);
+    }

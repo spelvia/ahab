@@ -33,6 +33,7 @@ import { Route as SettingsPluginsIndexRouteImport } from './routes/settings.plug
 import { Route as SettingsPluginsIdRouteImport } from './routes/settings.plugins.$id'
 import { Route as SettingsProjectsIdRouteImport } from './routes/settings.projects_.$id'
 import { Route as PProjectSSessionRouteImport } from './routes/p.$project.s.$session'
+import { Route as PProjectTNumberRouteImport } from './routes/p.$project.t.$number'
 import { Route as SettingsMachinesIdIndexRouteImport } from './routes/settings.machines.$id.index'
 import { Route as SettingsMachinesIdAgentsRouteImport } from './routes/settings.machines.$id.agents'
 import { Route as SettingsMachinesIdEnvironmentRouteImport } from './routes/settings.machines.$id.environment'
@@ -164,6 +165,11 @@ const PProjectSSessionRoute = PProjectSSessionRouteImport.update({
   path: '/s/$session',
   getParentRoute: () => PProjectRoute,
 } as any)
+const PProjectTNumberRoute = PProjectTNumberRouteImport.update({
+  id: '/t/$number',
+  path: '/t/$number',
+  getParentRoute: () => PProjectRoute,
+} as any)
 const SettingsMachinesIdIndexRoute = SettingsMachinesIdIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -246,6 +252,7 @@ export interface FileRoutesByFullPath {
   '/settings/machines/': typeof SettingsMachinesIndexRoute
   '/settings/plugins/': typeof SettingsPluginsIndexRoute
   '/p/$project/s/$session': typeof PProjectSSessionRoute
+  '/p/$project/t/$number': typeof PProjectTNumberRoute
   '/settings/machines/$id/agents': typeof SettingsMachinesIdAgentsRoute
   '/settings/machines/$id/environment': typeof SettingsMachinesIdEnvironmentRoute
   '/settings/machines/$id/lsps': typeof SettingsMachinesIdLspsRoute
@@ -278,6 +285,7 @@ export interface FileRoutesByTo {
   '/settings/machines': typeof SettingsMachinesIndexRoute
   '/settings/plugins': typeof SettingsPluginsIndexRoute
   '/p/$project/s/$session': typeof PProjectSSessionRoute
+  '/p/$project/t/$number': typeof PProjectTNumberRoute
   '/settings/machines/$id/agents': typeof SettingsMachinesIdAgentsRoute
   '/settings/machines/$id/environment': typeof SettingsMachinesIdEnvironmentRoute
   '/settings/machines/$id/lsps': typeof SettingsMachinesIdLspsRoute
@@ -315,6 +323,7 @@ export interface FileRoutesById {
   '/settings/machines/': typeof SettingsMachinesIndexRoute
   '/settings/plugins/': typeof SettingsPluginsIndexRoute
   '/p/$project/s/$session': typeof PProjectSSessionRoute
+  '/p/$project/t/$number': typeof PProjectTNumberRoute
   '/settings/machines/$id/agents': typeof SettingsMachinesIdAgentsRoute
   '/settings/machines/$id/environment': typeof SettingsMachinesIdEnvironmentRoute
   '/settings/machines/$id/lsps': typeof SettingsMachinesIdLspsRoute
@@ -353,6 +362,7 @@ export interface FileRouteTypes {
     | '/settings/machines/'
     | '/settings/plugins/'
     | '/p/$project/s/$session'
+    | '/p/$project/t/$number'
     | '/settings/machines/$id/agents'
     | '/settings/machines/$id/environment'
     | '/settings/machines/$id/lsps'
@@ -385,6 +395,7 @@ export interface FileRouteTypes {
     | '/settings/machines'
     | '/settings/plugins'
     | '/p/$project/s/$session'
+    | '/p/$project/t/$number'
     | '/settings/machines/$id/agents'
     | '/settings/machines/$id/environment'
     | '/settings/machines/$id/lsps'
@@ -421,6 +432,7 @@ export interface FileRouteTypes {
     | '/settings/machines/'
     | '/settings/plugins/'
     | '/p/$project/s/$session'
+    | '/p/$project/t/$number'
     | '/settings/machines/$id/agents'
     | '/settings/machines/$id/environment'
     | '/settings/machines/$id/lsps'
@@ -611,6 +623,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectSSessionRouteImport
       parentRoute: typeof PProjectRoute
     }
+    '/p/$project/t/$number': {
+      id: '/p/$project/t/$number'
+      path: '/t/$number'
+      fullPath: '/p/$project/t/$number'
+      preLoaderRoute: typeof PProjectTNumberRouteImport
+      parentRoute: typeof PProjectRoute
+    }
     '/settings/machines/$id/': {
       id: '/settings/machines/$id/'
       path: '/'
@@ -769,11 +788,13 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 interface PProjectRouteChildren {
   PProjectIndexRoute: typeof PProjectIndexRoute
   PProjectSSessionRoute: typeof PProjectSSessionRoute
+  PProjectTNumberRoute: typeof PProjectTNumberRoute
 }
 
 const PProjectRouteChildren: PProjectRouteChildren = {
   PProjectIndexRoute: PProjectIndexRoute,
   PProjectSSessionRoute: PProjectSSessionRoute,
+  PProjectTNumberRoute: PProjectTNumberRoute,
 }
 
 const PProjectRouteWithChildren = PProjectRoute._addFileChildren(

@@ -117,6 +117,16 @@ pub fn forget(paths: &Paths, server: &str) -> Result<Option<Login>, String> {
 
 /// The credential to send to `server`, and where it came from.
 pub fn find(server: &str, env: &config::Env<'_>) -> Option<(String, Source)> {
+    if env("AHAB_CHAT").as_deref() == Some("1") {
+        // A provider may filter sensitive environment variables. A scoped
+        // chat command must never fall back to the operator's login.
+        if env("AHAB_SERVER").is_none_or(|own| server_key(&own) != server_key(server)) {
+            return None;
+        }
+        return env("AHAB_TOKEN")
+            .filter(|token| token.starts_with("ahab_chat_"))
+            .map(|token| (token, Source::Token));
+    }
     if let Some(token) = env("AHAB_TOKEN") {
         return Some((token.trim().to_owned(), Source::Token));
     }
@@ -221,6 +231,36 @@ mod tests {
             server_key("HTTPS://Ahab.Example/x/"),
             "https://ahab.example"
         );
+    }
+
+    #[test]
+    fn chat_commands_never_borrow_a_login_or_forward_their_token_to_another_host() {
+        let local = "http://127.0.0.1:8180";
+        let dir = tempfile::tempdir().unwrap();
+        let base = env_in(dir.path(), None);
+        write_private(
+            &local_file(&Paths::resolve(&base).unwrap()),
+            "full-local-token",
+        )
+        .unwrap();
+        let scoped = |name: &str| match name {
+            "AHAB_CHAT" => Some("1".to_owned()),
+            "AHAB_SERVER" => Some(local.to_owned()),
+            other => base(other),
+        };
+        assert_eq!(find(local, &scoped), None);
+        let token = |name: &str| {
+            if name == "AHAB_TOKEN" {
+                Some("ahab_chat_test".to_owned())
+            } else {
+                scoped(name)
+            }
+        };
+        assert_eq!(
+            find(local, &token),
+            Some(("ahab_chat_test".to_owned(), Source::Token))
+        );
+        assert_eq!(find("https://other.invalid", &token), None);
     }
 
     #[test]

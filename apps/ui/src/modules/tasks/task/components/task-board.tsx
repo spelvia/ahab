@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
+import { useDrop } from "@/modules/tasks/task/components/task-actions";
 import { TaskCard } from "@/modules/tasks/task/components/task-card";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
 import { STATUSES } from "@/modules/tasks/task/model";
@@ -53,12 +54,14 @@ function Column({
 	onCompose: (open: boolean) => void;
 }) {
 	const { t } = useTranslation("tasks");
+	const drop = useDrop(status);
 	const name = t(`status.${status}`);
 	const heading = `task-column-${status}`;
 	return (
 		<section
+			{...drop}
 			aria-labelledby={heading}
-			className="flex min-w-44 flex-1 basis-0 snap-start flex-col border-r last:border-r-0 max-sm:min-w-[85%]"
+			className="data-[drop-active]:ring-primary flex min-w-44 flex-1 basis-0 snap-start flex-col border-r last:border-r-0 data-[drop-active]:ring-1 data-[drop-active]:ring-inset max-sm:min-w-[85%]"
 		>
 			<header className="flex h-10 shrink-0 items-center gap-2 px-3">
 				<StatusIcon status={status} />
@@ -71,7 +74,7 @@ function Column({
 				>
 					{formatNumber(tasks.length)}
 				</span>
-				{composing ? null : (
+				{composing || status !== "todo" ? null : (
 					<button
 						type="button"
 						onClick={() => onCompose(true)}
@@ -88,7 +91,7 @@ function Column({
 					<ol className="space-y-1.5">
 						{tasks.map((task) => (
 							<li key={task.id}>
-								<TaskCard task={task} />
+								<TaskCard task={task} peers={tasks} />
 							</li>
 						))}
 					</ol>
@@ -102,7 +105,7 @@ function Column({
 						onClose={() => onCompose(false)}
 						className={tasks.length ? "mt-1.5" : undefined}
 					/>
-				) : (
+				) : status !== "todo" ? null : (
 					<button
 						type="button"
 						onClick={() => onCompose(true)}

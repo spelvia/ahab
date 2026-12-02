@@ -1,5 +1,6 @@
 export {
 	useSession,
+	useCreateSession,
 	useSessions,
 	useSessionUpdates,
 	useUnarchiveSession,

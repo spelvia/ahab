@@ -21,7 +21,7 @@ const SETTINGS: Record<string, () => ReactNode> = {
  * belong to it (Sessions: the agent editor; Files: the file editor; Git:
  * worktrees and comparing).
  */
-export function FeaturePage({ id }: { id: string }) {
+export function FeaturePage({ id, children }: { id: string; children?: ReactNode }) {
 	const { t } = useTranslation("platform");
 	const features = useFeatures();
 	const feature = features.data?.items.find((item) => item.id === id);
@@ -35,7 +35,7 @@ export function FeaturePage({ id }: { id: string }) {
 				<span className="text-foreground">{feature?.name ?? id}</span>
 			</nav>
 			{feature ? (
-				<Detail feature={feature} />
+				<Detail feature={feature}>{children}</Detail>
 			) : features.isPending ? null : (
 				<p className="text-muted-foreground text-sm">{t("features.detail.notFound")}</p>
 			)}
@@ -43,7 +43,7 @@ export function FeaturePage({ id }: { id: string }) {
 	);
 }
 
-function Detail({ feature }: { feature: CoreFeature }) {
+function Detail({ feature, children }: { feature: CoreFeature; children?: ReactNode }) {
 	const { t } = useTranslation("platform");
 	const state = useFeatureOn(feature);
 	const settings = SETTINGS[feature.id];
@@ -59,10 +59,14 @@ function Detail({ feature }: { feature: CoreFeature }) {
 				</div>
 				<FeatureSwitch feature={feature} state={state} />
 			</header>
-			{!state.on && settings ? (
+			{!state.on && (settings || children) ? (
 				<p className="text-muted-foreground text-sm">{t("features.detail.off")}</p>
 			) : null}
-			{settings ? (
+			{children ? (
+				state.on ? (
+					children
+				) : null
+			) : settings ? (
 				settings()
 			) : (
 				<p className="text-muted-foreground text-sm">{t("features.detail.noSettings")}</p>

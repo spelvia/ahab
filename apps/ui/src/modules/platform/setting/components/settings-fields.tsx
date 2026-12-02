@@ -19,6 +19,8 @@ const LABELS = [
 	"chatWhileWorking",
 	"chatVim",
 	"worktreeLevels",
+	"startInProgress",
+	"suggestReview",
 ] as const;
 
 const CHOICES = ["off", "afterDelay", "onFocusChange", "queue", "interrupt"] as const;

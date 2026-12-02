@@ -67,10 +67,12 @@ export function StartForm({
 	machineName,
 	offline,
 	placeholder,
+	initialMessage,
 	pending,
 	error,
 	autoFocus = true,
 	draftKey,
+	clearReferencesOnStart = !draftKey,
 	onOpenFile,
 	onStart,
 }: {
@@ -80,11 +82,14 @@ export function StartForm({
 	machineName: string;
 	offline?: boolean;
 	placeholder?: string;
+	initialMessage?: string;
 	pending?: boolean;
 	error?: string;
 	autoFocus?: boolean;
 	/** The New session window's context draft (New session with this). */
 	draftKey?: string;
+	/** Also clear the submitted references when this is a standalone draft. */
+	clearReferencesOnStart?: boolean;
 	onOpenFile?: (path: string, line?: number) => void;
 	onStart: (start: ChatStart) => void | Promise<unknown>;
 }) {
@@ -125,6 +130,7 @@ export function StartForm({
 			onReferences={draftKey ? (references) => draftStore.add(draftKey, references) : undefined}
 		>
 			<Composer
+				initialMessage={initialMessage}
 				autoFocus={autoFocus}
 				commandChat={agent && !offline ? JSON.stringify([projectId, agent]) : undefined}
 				projectId={projectId}
@@ -160,7 +166,11 @@ export function StartForm({
 						attachments: attached,
 						...(references.length ? { references: references.map(toWire) } : {}),
 					});
-					if (!draftKey) draftStore.clear(`first:${projectId}`);
+					if (clearReferencesOnStart)
+						draftStore.remove(
+							draftKey ?? `first:${projectId}`,
+							references.map((reference) => reference.id),
+						);
 				}}
 				settingsIcon={agent ? <AgentIcon agent={agent} /> : undefined}
 				settingsSummary={[

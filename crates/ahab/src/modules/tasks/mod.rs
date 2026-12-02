@@ -5,12 +5,22 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::server::state::AppState;
 
+pub mod integration;
+pub use integration::service::ReferenceService;
+pub mod organization;
+pub mod session;
 pub mod task;
+pub use organization::service::OrganizationService;
+pub use session::service::TaskLinks;
 
 pub use task::model::{Actor, Task, TaskStatus};
 pub use task::service::TaskService;
 
 /// Every route of this module, merged.
 pub fn routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().merge(task::http::routes())
+    OpenApiRouter::new()
+        .merge(task::http::routes())
+        .merge(session::http::routes())
+        .merge(organization::http::routes())
+        .merge(integration::http::routes())
 }

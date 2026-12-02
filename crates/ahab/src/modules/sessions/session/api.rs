@@ -133,6 +133,8 @@ pub struct SessionListDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = CreateSession)]
 pub struct CreateSessionDto {
+    #[serde(default, rename = "taskId")]
+    pub task_id: Option<Uuid>,
     /// Else the first message, shortened.
     pub title: Option<String>,
     pub chat: StartChatDto,

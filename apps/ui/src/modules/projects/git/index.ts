@@ -7,4 +7,10 @@ export { CompareView } from "@/modules/projects/git/components/compare-view";
 export { type Comparison, comparisonKey } from "@/modules/projects/git/model";
 export { useUnsentCount } from "@/modules/projects/git/hooks";
 export { useProjectRepository } from "@/modules/projects/git/hooks";
-export { projectFileDiff, GLANCE, useGitStatus, useRepositories } from "@/modules/projects/git/api";
+export {
+	projectFileDiff,
+	GLANCE,
+	useGitStatus,
+	useRepositories,
+	useBranches,
+} from "@/modules/projects/git/api";

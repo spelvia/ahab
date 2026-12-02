@@ -4,6 +4,7 @@ import { createContext, forwardRef, useContext, useEffect, useMemo } from "react
 
 import { WindowTab } from "@/app/shell/window-tabs";
 import { AgentsHome } from "@/modules/machines";
+import { useFeatureFlags } from "@/modules/platform";
 import { PluginWindow, useContributions } from "@/modules/plugins";
 import {
 	type Comparison,
@@ -29,7 +30,7 @@ import {
 	touchChatTarget,
 	useSession,
 } from "@/modules/sessions";
-import { TasksWindow } from "@/modules/tasks";
+import { SessionTaskPicker, TasksWindow } from "@/modules/tasks";
 import type { Session, SessionFolder, Project } from "@/shared/api/generated/ahab.schemas";
 import { i18n, useTranslation } from "@/shared/i18n";
 import {
@@ -42,6 +43,8 @@ import {
 
 /** What windows and empty tiles need; Dockview renders them in its own tree. */
 export interface WorkbenchContext {
+	linkedTaskNumber?: string;
+	onDismissTaskLink?: () => void;
 	project?: Project;
 	onBrowse: () => void;
 	onCommand: () => void;
@@ -117,6 +120,7 @@ export function newSessionTab(folder?: SessionFolder, draftKey?: string): Tab {
  */
 function SessionPanel({ api, containerApi, params }: IDockviewPanelProps<{ sessionId: string }>) {
 	const session = useSession(params.sessionId);
+	const enabled = useFeatureFlags();
 	const { project, phone, terminals, onOpenFile, onOpenFileDiff } = useContext(Workbench);
 	const chatIn =
 		session.data && session.data.chats.length > 0 && !session.data.archivedAt
@@ -131,19 +135,28 @@ function SessionPanel({ api, containerApi, params }: IDockviewPanelProps<{ sessi
 		return () => watching.dispose();
 	}, [api, chatIn, params.sessionId]);
 	return (
-		<SessionView
-			sessionId={params.sessionId}
-			project={project}
-			phone={phone}
-			terminals={terminals}
-			onOpenFile={onOpenFile}
-			onOpenFileDiff={onOpenFileDiff}
-			onGone={() => api.close()}
-			onActivity={() => {
-				const panel = containerApi.getPanel(api.id);
-				if (panel) keepOpen(panel);
-			}}
-		/>
+		<div className="flex h-full min-h-0 flex-col">
+			{session.data && enabled("tasks") && (
+				<div className="flex justify-end border-b px-2">
+					<SessionTaskPicker projectId={session.data.projectId} sessionId={session.data.id} />
+				</div>
+			)}
+			<div className="min-h-0 flex-1">
+				<SessionView
+					sessionId={params.sessionId}
+					project={project}
+					phone={phone}
+					terminals={terminals}
+					onOpenFile={onOpenFile}
+					onOpenFileDiff={onOpenFileDiff}
+					onGone={() => api.close()}
+					onActivity={() => {
+						const panel = containerApi.getPanel(api.id);
+						if (panel) keepOpen(panel);
+					}}
+				/>
+			</div>
+		</div>
 	);
 }
 
@@ -219,10 +232,16 @@ export function tasksTab(projectId: string): Tab {
 
 /** The Tasks window of the project it was opened in. */
 function TasksPanel({ params }: IDockviewPanelProps<{ projectId: string }>) {
-	const { project } = useContext(Workbench);
+	const { project, linkedTaskNumber, onDismissTaskLink } = useContext(Workbench);
 	const projectId = params.projectId ?? project?.id;
 	if (!projectId) return null;
-	return <TasksWindow projectId={projectId} />;
+	return (
+		<TasksWindow
+			projectId={projectId}
+			linkedNumber={projectId === project?.id ? linkedTaskNumber : undefined}
+			onDismissLink={onDismissTaskLink}
+		/>
+	);
 }
 
 /** A comparison's window. */

@@ -196,6 +196,19 @@ machine, the command line needs its own login once: run
 `ahab login <server address>` there. Until then, client commands exit with
 code `2` and say so.
 
+## Task access from an agent chat
+
+With Tasks enabled, a new or resumed chat receives a credential for its
+project's tasks. It can read the project's tasks, apply edits and link
+its own session. The activity history identifies the session responsible
+for each change. Read-only projects and chat modes limit this credential
+to reads. Paired clients manage the server-wide label definitions.
+
+The server checks the chat and its session on each request. Closing the
+chat or archiving the session ends access. Resuming the chat issues a fresh
+credential. Disabling Tasks blocks task requests from agents and paired
+clients alike. The server stores only a digest of the chat credential.
+
 ## Limits
 
 - Until sandboxing, agents run

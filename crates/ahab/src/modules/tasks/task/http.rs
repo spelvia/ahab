@@ -8,16 +8,20 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
-use crate::modules::tasks::task::api::{CreateTaskDto, TaskDto, TaskListDto};
+use crate::modules::tasks::task::api::{
+    ActivityDto, CreateTaskDto, TaskDto, TaskListDto, TaskPatchDto, UndoTaskDto,
+};
 use crate::modules::tasks::task::model::Actor;
-use crate::modules::tasks::task::service::NewTask;
+use crate::modules::tasks::task::service::{NewTask, TaskPatch};
 use crate::server::error::{ApiError, Problem};
 use crate::server::extract::{Caller, JsonBody, PathParams};
 use crate::server::state::AppState;
 
 /// Who is asking, as the tasks record it.
-fn actor(caller: &Caller) -> Actor {
-    Actor::Person(caller.client().map(|client| client.id))
+pub(crate) fn actor(caller: &Caller) -> Actor {
+    caller
+        .task_session()
+        .map_or_else(|| Actor::Person(caller.client_id()), Actor::Session)
 }
 
 /// A project's tasks that are not deleted, by status and in each status's
@@ -63,11 +67,18 @@ pub async fn create_task(
     JsonBody(body): JsonBody<CreateTaskDto>,
 ) -> Result<(StatusCode, Json<TaskDto>), ApiError> {
     let project = state.projects.find(&project).await?;
+    state
+        .task_organization
+        .validate_creation(project.id, body.module_id, body.type_label_id)
+        .await?;
     let task = state
         .tasks
         .create(
             project.id,
             NewTask {
+                module_id: body.module_id,
+                type_label_id: body.type_label_id,
+                on_board: body.on_board,
                 title: &body.title,
                 description: body.description.as_deref(),
                 status: body.status.map(Into::into),
@@ -101,5 +112,140 @@ pub async fn get_task(
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_tasks, create_task))
-        .routes(routes!(get_task))
+        .routes(routes!(get_task, patch_task))
+        .routes(routes!(task_history))
+        .routes(routes!(undo_task))
+        .routes(routes!(deleted_tasks))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/tasks/{id}",
+    tag = "tasks.task",
+    params(("id" = Uuid,Path)),
+    request_body = TaskPatchDto,
+    responses(
+        (status = 200, description = "Updated task", body = TaskDto),
+        (status = 409, description = "The task changed or the operation conflicts", body = Problem),
+    )
+)]
+pub async fn patch_task(
+    State(state): State<AppState>,
+    caller: Caller,
+    PathParams(id): PathParams<Uuid>,
+    JsonBody(body): JsonBody<TaskPatchDto>,
+) -> Result<Json<TaskDto>, ApiError> {
+    let patch = TaskPatch {
+        criterion: body.criterion,
+        revision: body.revision,
+        title: body.title,
+        description: body.description,
+        priority: body.priority.map(Into::into),
+        status: body.status.map(Into::into),
+        on_board: body.on_board,
+        deleted: body.deleted,
+        before_id: body.before_id,
+        at_end: body.at_end.unwrap_or(false),
+    };
+    Ok(Json(TaskDto::from(
+        &state.tasks.patch(id, patch, actor(&caller)).await?,
+    )))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/tasks/{id}/history",
+    tag = "tasks.task",
+    params(("id" = Uuid,Path)),
+    responses(
+        (status = 200, description = "Activity, newest first", body = Vec<ActivityDto>),
+    )
+)]
+pub async fn task_history(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<Vec<ActivityDto>>, ApiError> {
+    Ok(Json(
+        state
+            .tasks
+            .history(id)
+            .await?
+            .into_iter()
+            .map(|event| ActivityDto {
+                revision: event.seq,
+                kind: event.kind,
+                actor: event.actor.into(),
+                at: event.at,
+                fields: event
+                    .data
+                    .get("fields")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default(),
+            })
+            .collect(),
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/tasks/{id}/undo",
+    tag = "tasks.task",
+    params(("id" = Uuid,Path)),
+    request_body = UndoTaskDto,
+    responses(
+        (status = 200, description = "Updated task", body = TaskDto),
+        (status = 409, description = "The task changed or the operation conflicts", body = Problem),
+    )
+)]
+pub async fn undo_task(
+    State(state): State<AppState>,
+    caller: Caller,
+    PathParams(id): PathParams<Uuid>,
+    JsonBody(body): JsonBody<UndoTaskDto>,
+) -> Result<Json<TaskDto>, ApiError> {
+    let old = state.tasks.get(id).await?;
+    let actor = actor(&caller);
+    if state
+        .task_links
+        .try_undo(&old, body.revision, actor)
+        .await?
+        || state
+            .task_organization
+            .try_undo(&old, body.revision, actor)
+            .await?
+        || state
+            .task_references
+            .try_undo(&old, body.revision, actor)
+            .await?
+    {
+        return Ok(Json(TaskDto::from(&state.tasks.get(id).await?)));
+    }
+    Ok(Json(TaskDto::from(
+        &state.tasks.undo(id, body.revision, actor).await?,
+    )))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{project}/deleted-tasks",
+    tag = "tasks.task",
+    params(("project" = String,Path)),
+    responses(
+        (status = 200, description = "Deleted tasks", body = TaskListDto),
+    )
+)]
+pub async fn deleted_tasks(
+    State(state): State<AppState>,
+    PathParams(project): PathParams<String>,
+) -> Result<Json<TaskListDto>, ApiError> {
+    let project = state.projects.find(&project).await?;
+    Ok(Json(TaskListDto {
+        items: state
+            .tasks
+            .deleted(project.id)
+            .await?
+            .iter()
+            .map(TaskDto::from)
+            .collect(),
+    }))
 }

@@ -123,6 +123,8 @@ impl From<&Criterion> for CriterionDto {
 #[serde(rename_all = "camelCase")]
 #[schema(as = Task)]
 pub struct TaskDto {
+    #[serde(default = "default_on_board")]
+    pub on_board: bool,
     pub id: Uuid,
     pub project_id: Uuid,
     /// Per project, never reused: `#42`.
@@ -158,6 +160,7 @@ pub struct TaskDto {
 impl From<&Task> for TaskDto {
     fn from(task: &Task) -> Self {
         Self {
+            on_board: task.on_board,
             id: task.id,
             project_id: task.project_id,
             number: task.number,
@@ -191,6 +194,9 @@ pub struct TaskListDto {
 #[serde(rename_all = "camelCase")]
 #[schema(as = CreateTask)]
 pub struct CreateTaskDto {
+    pub module_id: Option<Uuid>,
+    pub type_label_id: Option<Uuid>,
+    pub on_board: Option<bool>,
     #[schema(example = "Fix the flaky join test")]
     pub title: String,
     /// Markdown.
@@ -204,4 +210,41 @@ pub struct CreateTaskDto {
     pub parent_id: Option<Uuid>,
     #[serde(default)]
     pub priority: Option<PriorityDto>,
+}
+
+fn default_on_board() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TaskPatch)]
+pub struct TaskPatchDto {
+    pub criterion: Option<crate::modules::tasks::task::model::CriterionChange>,
+    pub revision: i64,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub status: Option<TaskStatusDto>,
+    pub priority: Option<PriorityDto>,
+    pub on_board: Option<bool>,
+    pub deleted: Option<bool>,
+    pub before_id: Option<Uuid>,
+    pub at_end: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = UndoTask)]
+pub struct UndoTaskDto {
+    pub revision: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = TaskActivity)]
+pub struct ActivityDto {
+    pub revision: i64,
+    pub kind: String,
+    pub actor: ActorDto,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub at: OffsetDateTime,
+    pub fields: Vec<String>,
 }

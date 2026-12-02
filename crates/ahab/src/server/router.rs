@@ -55,6 +55,8 @@ use crate::server::web::{self, WebApp};
         (name = "tools.lsp", description = "The language servers each machine runs, their logs and restarting"),
         (name = "tools.problems", description = "Problems: diagnostics per project, check commands, project totals and what agent turns changed"),
         (name = "tools.setting", description = "Which language tools run, where and how they start, per machine and project"),
+        (name = "tasks.integration", description = "Branches, PRs and external issue imports"),
+        (name = "tasks.organization", description = "Task Modules and labels"),
         (name = "tasks.task", description = "Tasks: each project's board of work, in four statuses"),
         (name = "notifications.notification", description = "Notifications: the inbox, reading and clearing them, and the server's settings"),
         (name = "notifications.push", description = "Web Push: browsers that get notifications while Ahab is closed"),
@@ -68,7 +70,14 @@ use crate::server::web::{self, WebApp};
 )]
 struct ApiDoc;
 
-fn api() -> (Router<AppState>, utoipa::openapi::OpenApi) {
+fn api(state: Option<&AppState>) -> (Router<AppState>, utoipa::openapi::OpenApi) {
+    let mut tasks = crate::modules::tasks::routes();
+    if let Some(state) = state {
+        tasks = tasks.route_layer(axum::middleware::from_fn_with_state(
+            Arc::clone(&state.features),
+            require_tasks,
+        ));
+    }
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(crate::server::health::routes())
         .merge(crate::modules::platform::routes())
@@ -76,7 +85,7 @@ fn api() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(crate::modules::machines::routes())
         .merge(crate::modules::projects::routes())
         .merge(crate::modules::sessions::routes())
-        .merge(crate::modules::tasks::routes())
+        .merge(tasks)
         .merge(crate::modules::plugins::routes())
         .merge(crate::modules::clients::routes())
         .merge(crate::modules::tools::routes())
@@ -85,13 +94,13 @@ fn api() -> (Router<AppState>, utoipa::openapi::OpenApi) {
 
 /// The `OpenAPI` document, as served at `/api/v1/openapi.json`.
 pub fn openapi() -> utoipa::openapi::OpenApi {
-    api().1
+    api(None).1
 }
 
 /// The whole HTTP application: the API, its documentation, and the web app
 /// as `web` says.
 pub fn router(state: AppState, web: &WebApp) -> Router {
-    let (api_routes, openapi) = api();
+    let (api_routes, openapi) = api(Some(&state));
     let openapi_json = openapi.clone();
 
     let allowed_hosts = Arc::clone(&state.allowed_hosts);
@@ -158,6 +167,29 @@ impl MakeRequestId for MakeRequestUuidV7 {
         HeaderValue::from_str(&Uuid::now_v7().to_string())
             .ok()
             .map(RequestId::new)
+    }
+}
+
+async fn require_tasks(
+    axum::extract::State(features): axum::extract::State<
+        Arc<crate::modules::platform::FeatureService>,
+    >,
+    request: Request,
+    next: axum::middleware::Next,
+) -> Result<axum::response::Response, ApiError> {
+    if features
+        .list()
+        .await?
+        .iter()
+        .any(|(feature, on)| feature.id == "tasks" && *on)
+    {
+        Ok(next.run(request).await)
+    } else {
+        Err(crate::shared::error::ServiceError::Forbidden {
+            code: "feature_disabled",
+            message: "Tasks is disabled in Settings → Features.".to_owned(),
+        }
+        .into())
     }
 }
 

@@ -1,0 +1,120 @@
+//! Exercise the actual CLI and stdio transport against one isolated server.
+use std::process::Stdio;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::process::{ChildStdin, ChildStdout, Command};
+
+use crate::support::TestServer;
+
+async fn write(input: &mut ChildStdin, value: Value) {
+    input
+        .write_all(format!("{value}\n").as_bytes())
+        .await
+        .unwrap();
+    input.flush().await.unwrap();
+}
+
+async fn reply(output: &mut Lines<BufReader<ChildStdout>>, id: i32) -> Value {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let line = output.next_line().await.unwrap().unwrap();
+            let msg: Value = serde_json::from_str(&line).unwrap();
+            if msg["id"] == id {
+                assert!(msg.get("error").is_none(), "{msg}");
+                return msg["result"].clone();
+            }
+        }
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_cli_and_stdio_tools_share_state_and_honour_the_feature_switch() {
+    let server = TestServer::start().await;
+    let project = server.stored_project("app").await;
+    let command = || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .env_remove("AHAB_CHAT")
+            .env("AHAB_SERVER", &server.url)
+            .env("AHAB_PROJECT", &project)
+            .env("AHAB_TOKEN", &server.credential)
+            .kill_on_drop(true);
+        command
+    };
+    let created = command()
+        .args(["--json", "tasks", "create", "Review import"])
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        created.status.success(),
+        "{}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    let task: Value = serde_json::from_slice(&created.stdout).unwrap();
+    let mut mcp = command()
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = mcp.stdin.take().unwrap();
+    let mut output = BufReader::new(mcp.stdout.take().unwrap()).lines();
+    write(&mut input,json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ahab-test","version":"1"}}})).await;
+    let hello = reply(&mut output, 1).await;
+    assert!(hello["capabilities"]["tools"].is_object());
+    write(
+        &mut input,
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+    )
+    .await;
+    write(&mut input,json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get","arguments":{"task":"#1"}}})).await;
+    let got = reply(&mut output, 2).await;
+    let record: Value = serde_json::from_str(got["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(record["id"], task["id"]);
+    let criterion = command()
+        .args([
+            "--json",
+            "tasks",
+            "checklist",
+            "1",
+            "add",
+            "--text",
+            "Review duplicates",
+            "--revision",
+            "1",
+        ])
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        criterion.status.success(),
+        "{}",
+        String::from_utf8_lossy(&criterion.stderr)
+    );
+    let task: Value = serde_json::from_slice(&criterion.stdout).unwrap();
+    let item = task["criteria"][0]["id"].as_str().unwrap();
+    write(&mut input,json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"checklist","arguments":{"task":"1","action":"check","item":item,"revision":2}}})).await;
+    let got = reply(&mut output, 9).await;
+    let record: Value = serde_json::from_str(got["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(record["criteria"][0]["done"], true);
+    let (status, problem) = server
+        .put("/features/tasks", json!({"enabled":false}))
+        .await;
+    assert!(status.is_success(), "{problem}");
+    write(
+        &mut input,
+        json!({"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}),
+    )
+    .await;
+    assert_eq!(reply(&mut output, 3).await["tools"], json!([]));
+    drop(input);
+    tokio::time::timeout(Duration::from_secs(5), mcp.wait())
+        .await
+        .unwrap()
+        .unwrap();
+}

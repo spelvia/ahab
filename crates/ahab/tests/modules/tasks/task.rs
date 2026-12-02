@@ -106,3 +106,108 @@ async fn a_task_needs_a_title_and_a_known_project() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
     assert_eq!(refused["code"], "task_not_found");
 }
+
+#[tokio::test]
+async fn board_membership_is_independent_of_status_and_changes_are_reversible() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let task = create(&server, json!({"title":"Unscheduled", "onBoard":false})).await;
+    let id = task["id"].as_str().unwrap();
+    let path = format!("/tasks/{id}");
+    assert_eq!(task["onBoard"], false);
+    let (status, added) = server
+        .patch(
+            &path,
+            json!({"revision":1,"onBoard":true,"status":"inProgress"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    assert_eq!(added["onBoard"], true);
+    let (status, stale) = server
+        .patch(&path, json!({"revision":1,"description":"lost change"}))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+    let (_, removed) = server
+        .patch(&path, json!({"revision":2,"onBoard":false}))
+        .await;
+    assert_eq!(removed["status"], "inProgress");
+    let (_, history) = server.get(&format!("{path}/history")).await;
+    assert_eq!(history[0]["fields"], json!(["onBoard"]));
+    let (_, undone) = server
+        .post(&format!("{path}/undo"), json!({"revision":3}))
+        .await;
+    assert_eq!(undone["onBoard"], true);
+    let (_, deleted) = server
+        .patch(&path, json!({"revision":4,"deleted":true}))
+        .await;
+    assert!(deleted["deletedAt"].is_string());
+    let (_, list) = server.get("/projects/app/tasks").await;
+    assert_eq!(list["items"], json!([]));
+    let (_, trash) = server.get("/projects/app/deleted-tasks").await;
+    assert_eq!(trash["items"][0]["id"], id);
+    let (_, restored) = server
+        .patch(&path, json!({"revision":5,"deleted":false}))
+        .await;
+    assert!(restored["deletedAt"].is_null());
+    assert_eq!(restored["status"], "inProgress");
+}
+
+#[tokio::test]
+async fn moves_require_a_sibling_in_the_destination_status() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let first = create(&server, json!({"title":"First"})).await;
+    let second = create(&server, json!({"title":"Second"})).await;
+    let path = format!("/tasks/{}", second["id"].as_str().unwrap());
+    let (status, _) = server
+        .patch(
+            &path,
+            json!({"revision":1,"status":"done","beforeId":first["id"]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, moved) = server
+        .patch(&path, json!({"revision":1,"beforeId":first["id"]}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert!(moved["sortKey"].as_str().unwrap() < first["sortKey"].as_str().unwrap());
+}
+
+#[tokio::test]
+async fn checklist_items_keep_their_ids_and_support_conflict_checked_undo() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let task = create(&server, json!({"title":"Import acceptance"})).await;
+    let path = format!("/tasks/{}", task["id"].as_str().unwrap());
+    let edit = |revision: i64, criterion: Value| {
+        server.patch(&path, json!({"revision":revision,"criterion":criterion}))
+    };
+    let (status, problem) = edit(1, json!({"action":"add","text":"  "})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{problem}");
+    let (status, added) = edit(1, json!({"action":"add","text":"Imports deduplicate"})).await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let item = &added["criteria"][0]["id"];
+    assert!(item.is_string());
+    let (status, checked) = edit(2, json!({"action":"check","item":item})).await;
+    assert_eq!(status, StatusCode::OK, "{checked}");
+    assert_eq!(checked["criteria"][0]["done"], true);
+    let (status, _) = edit(2, json!({"action":"remove","item":item})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, renamed) = edit(
+        3,
+        json!({"action":"edit","item":item,"text":"Retries keep earlier edits"}),
+    )
+    .await;
+    assert_eq!(renamed["criteria"][0]["id"], *item);
+    let (_, removed) = edit(4, json!({"action":"remove","item":item})).await;
+    assert_eq!(removed["criteria"], json!([]));
+    let (status, restored) = server
+        .post(&format!("{path}/undo"), json!({"revision":5}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    assert_eq!(restored["criteria"], renamed["criteria"]);
+    let (_, history) = server.get(&format!("{path}/history")).await;
+    assert_eq!(history[0]["fields"], json!(["criteria"]));
+    let (_, read) = server.get(&path).await;
+    assert_eq!(read["criteria"], renamed["criteria"]);
+}

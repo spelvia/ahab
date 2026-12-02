@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { columns, topLevelCount } from "@/modules/tasks/task/model";
+import { columns } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 
 function task(
@@ -31,7 +31,7 @@ function task(
 }
 
 describe("columns", () => {
-	it("groups top-level tasks by status, each in sort-key order by code point", () => {
+	it("groups tasks by status, each in sort-key order by code point", () => {
 		// "Z" < "a" by code point, but not by locale.
 		const grouped = columns([
 			task(1, "todo", "a"),
@@ -40,7 +40,7 @@ describe("columns", () => {
 			task(4, "todo", "V", { parentId: "id-1" }),
 			task(5, "inReview", "V", { deletedAt: "2026-12-02T11:00:00Z" }),
 		]);
-		expect(grouped.todo.map((item) => item.number)).toEqual([2, 1]);
+		expect(grouped.todo.map((item) => item.number)).toEqual([4, 2, 1]);
 		expect(grouped.done.map((item) => item.number)).toEqual([3]);
 		expect(grouped.inProgress).toEqual([]);
 		expect(grouped.inReview).toEqual([]);
@@ -49,11 +49,5 @@ describe("columns", () => {
 	it("puts a status it does not know in To Do", () => {
 		const grouped = columns([task(1, "archived" as Task["status"], "V")]);
 		expect(grouped.todo.map((item) => item.number)).toEqual([1]);
-	});
-
-	it("counts top-level tasks only", () => {
-		expect(topLevelCount([task(1, "todo", "V"), task(2, "todo", "W", { parentId: "id-1" })])).toBe(
-			1,
-		);
 	});
 });

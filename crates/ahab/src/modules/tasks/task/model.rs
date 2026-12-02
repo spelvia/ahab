@@ -9,6 +9,7 @@ use crate::shared::error::{DomainError, FieldError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
+    pub on_board: bool,
     pub id: Uuid,
     pub project_id: Uuid,
     /// Per project, never reused: `#42`.
@@ -42,6 +43,69 @@ pub struct Criterion {
     pub id: Uuid,
     pub text: String,
     pub done: bool,
+}
+
+/// An edit to one completion criterion. Items retain their IDs when renamed
+/// or checked so delayed edits can never target a different item by position.
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize, utoipa::ToSchema)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum CriterionChange {
+    Add { text: String },
+    Edit { item: Uuid, text: String },
+    Check { item: Uuid },
+    Uncheck { item: Uuid },
+    Remove { item: Uuid },
+}
+
+impl CriterionChange {
+    pub fn apply(self, criteria: &mut Vec<Criterion>) -> Result<(), DomainError> {
+        fn text(value: &str) -> Result<String, DomainError> {
+            let value = value.trim();
+            if value.is_empty() || value.chars().count() > 1000 {
+                return Err(DomainError::Invalid(vec![FieldError::new(
+                    "criterion.text",
+                    "Use between 1 and 1000 characters.",
+                )]));
+            }
+            Ok(value.to_owned())
+        }
+        let find = |id| {
+            criteria.iter().position(|row| row.id == id).ok_or_else(|| {
+                DomainError::Invalid(vec![FieldError::new(
+                    "criterion.item",
+                    "This checklist item no longer exists.",
+                )])
+            })
+        };
+        match self {
+            Self::Add { text: value } => {
+                if criteria.len() >= 200 {
+                    return Err(DomainError::Invalid(vec![FieldError::new(
+                        "criterion",
+                        "Use at most 200 completion criteria.",
+                    )]));
+                }
+                criteria.push(Criterion {
+                    id: Uuid::now_v7(),
+                    text: text(&value)?,
+                    done: false,
+                });
+            }
+            Self::Edit { item, text: value } => {
+                let index = find(item)?;
+                criteria[index].text = text(&value)?;
+            }
+            Self::Check { item } | Self::Uncheck { item } => {
+                let index = find(item)?;
+                criteria[index].done = matches!(self, Self::Check { .. });
+            }
+            Self::Remove { item } => {
+                let index = find(item)?;
+                criteria.remove(index);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Where a task is on the board.

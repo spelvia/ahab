@@ -324,11 +324,20 @@ pub enum Caller {
         /// Turns true when the client is revoked.
         revoked: watch::Receiver<bool>,
     },
+    TaskSession(Uuid),
     Machine(Uuid),
     Nobody,
 }
 
 impl Caller {
+    pub fn task_session(&self) -> Option<Uuid> {
+        if let Self::TaskSession(session) = self {
+            Some(*session)
+        } else {
+            None
+        }
+    }
+
     /// The client making the request.
     pub fn client(&self) -> Option<&Client> {
         match self {
@@ -530,6 +539,14 @@ pub async fn guard(State(state): State<AppState>, mut request: Request, next: Ne
     let Some(secret) = credential(request.headers()) else {
         return not_paired();
     };
+    if secret.starts_with("ahab_chat_") {
+        let caller = match task_caller(&state, &secret, &method, &path).await {
+            Ok(caller) => caller,
+            Err(error) => return error.into_response(),
+        };
+        request.extensions_mut().insert(caller);
+        return next.run(request).await;
+    }
     if machine_route(&method, &path)
         && let Some(machine) = state.presence.machine_for_token(&secret)
     {
@@ -549,6 +566,53 @@ pub async fn guard(State(state): State<AppState>, mut request: Request, next: Ne
     request.extensions_mut().insert(caller.clone());
     let response = next.run(request).await;
     end_streams_on_revoke(response, caller)
+}
+
+/// Chat credentials can only reach the task collection of their project,
+/// individual tasks in that project, and the link to their own session.
+async fn task_caller(
+    state: &AppState,
+    secret: &str,
+    method: &Method,
+    path: &str,
+) -> Result<Caller, ApiError> {
+    let refused = || {
+        ApiError::forbidden(
+            "task_scope_required",
+            "This credential is limited to its chat’s project tasks.",
+        )
+    };
+    let chat = state.chats.task_caller(secret).await?.ok_or_else(refused)?;
+    let project = state.projects.get(chat.project_id).await?;
+    if method != Method::GET
+        && (project.mode == crate::modules::projects::ProjectMode::ReadOnly
+            || matches!(chat.mode.as_deref(), Some("readOnly" | "plan")))
+    {
+        return Err(refused());
+    }
+    let parts: Vec<_> = path
+        .strip_prefix("/api/v1/")
+        .unwrap_or("")
+        .split('/')
+        .collect();
+    match (method.as_str(), parts.as_slice()) {
+        ("GET", ["task-label-catalog"]) => {}
+        ("GET" | "POST", ["projects", id, "tasks"])
+            if id.parse::<Uuid>().ok() == Some(chat.project_id) => {}
+        ("GET" | "PATCH", ["tasks", id]) | ("PUT", ["tasks", id, "sessions" | "labels", _]) => {
+            if let ["tasks", _, "sessions", session] = parts.as_slice()
+                && session.parse::<Uuid>().ok() != Some(chat.session_id)
+            {
+                return Err(refused());
+            }
+            let task = state.tasks.get(id.parse().map_err(|_| refused())?).await?;
+            if task.project_id != chat.project_id {
+                return Err(refused());
+            }
+        }
+        _ => return Err(refused()),
+    }
+    Ok(Caller::TaskSession(chat.session_id))
 }
 
 /// A streamed answer (server-sent events, a search) ends when its client is

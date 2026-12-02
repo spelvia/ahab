@@ -1,0 +1,159 @@
+import { Import } from "lucide-react";
+import { useState } from "react";
+
+import { useImportIssues } from "@/modules/tasks/integration/api";
+import { ApiError } from "@/shared/api/fetch";
+import { useTranslation } from "@/shared/i18n";
+import { Button } from "@/shared/ui/button";
+import {
+	Dialog,
+	DialogBody,
+	DialogHeader,
+	DialogContent,
+	DialogFooter,
+	DialogTitle,
+} from "@/shared/ui/dialog";
+import { toast } from "@/shared/ui/toast";
+
+const field =
+	"border-input bg-background focus-visible:ring-ring rounded-md border px-2 py-1.5 text-sm focus-visible:ring-2";
+type Provider = "github" | "gitlab" | "jira";
+export function TaskIssueImport({ projectId }: { projectId: string }) {
+	const { t } = useTranslation("tasks");
+	const [open, setOpen] = useState(false);
+	const [provider, setProvider] = useState<Provider>("github");
+	const [site, setSite] = useState("");
+	const [file, setFile] = useState<File | null>(null);
+	const [reading, setReading] = useState(false);
+	const [error, setError] = useState("");
+	const change = useImportIssues(projectId);
+	function close() {
+		if (reading || change.isPending) return;
+		setOpen(false);
+		setFile(null);
+		setError("");
+		change.reset();
+	}
+	async function submit() {
+		if (!file || reading || change.isPending) return;
+		if (file.size > 1_000_000) {
+			setError(t("integration.fileSize"));
+			return;
+		}
+		setReading(true);
+		setError("");
+		try {
+			const content = await file.text();
+			const result = await change.mutateAsync({
+				project: projectId,
+				data: { provider, content, site: provider === "jira" ? site : undefined },
+			});
+			toast(t("integration.imported", { created: result.created, skipped: result.skipped }));
+			setFile(null);
+			setOpen(false);
+		} catch (reason) {
+			setError(
+				reason instanceof ApiError
+					? (reason.body?.errors?.[0]?.message ?? reason.message)
+					: reason instanceof Error
+						? reason.message
+						: t("integration.failed"),
+			);
+		} finally {
+			setReading(false);
+		}
+	}
+	return (
+		<>
+			<Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+				<Import />
+				{t("integration.import")}
+			</Button>
+			<Dialog
+				open={open}
+				onOpenChange={(next) => {
+					if (!next) close();
+				}}
+			>
+				<DialogContent size="md">
+					<DialogHeader>
+						<DialogTitle>{t("integration.import")}</DialogTitle>
+					</DialogHeader>
+					<form
+						onSubmit={(e) => {
+							e.preventDefault();
+							void submit();
+						}}
+						className="flex min-h-0 flex-col"
+					>
+						<DialogBody>
+							<label className="grid gap-1 text-xs">
+								{t("integration.provider")}
+								<select
+									className={field}
+									value={provider}
+									onChange={(e) => {
+										setProvider(e.target.value as Provider);
+										setFile(null);
+										setError("");
+									}}
+								>
+									{(["github", "gitlab", "jira"] as const).map((p) => (
+										<option key={p} value={p}>
+											{t(`integration.${p}`)}
+										</option>
+									))}
+								</select>
+							</label>
+							<p className="text-muted-foreground text-sm">{t(`integration.help.${provider}`)}</p>
+							{provider === "github" ? (
+								<code className="bg-muted rounded px-2 py-1.5 font-mono text-xs break-words select-all">
+									gh issue list --state all --limit 250 --json title,body,state,url &gt; issues.json
+								</code>
+							) : null}
+							{provider === "jira" ? (
+								<label className="grid gap-1 text-xs">
+									{t("integration.site")}
+									<input
+										className={field}
+										type="url"
+										placeholder="https://example.atlassian.net"
+										value={site}
+										onChange={(e) => setSite(e.target.value)}
+									/>
+								</label>
+							) : null}
+							<label className="grid gap-1 text-xs">
+								{t("integration.file")}
+								<input
+									required
+									key={provider}
+									className={field}
+									type="file"
+									accept={provider === "github" ? ".json,application/json" : ".csv,text/csv"}
+									onChange={(e) => {
+										setFile(e.target.files?.[0] ?? null);
+										setError("");
+									}}
+								/>
+							</label>
+							{error ? (
+								<p role="alert" className="text-destructive text-sm">
+									{error}
+								</p>
+							) : null}
+						</DialogBody>
+						<DialogFooter>
+							<Button type="button" variant="ghost" disabled={reading} onClick={close}>
+								{t("organization.cancel")}
+							</Button>
+							<Button disabled={!file || reading || change.isPending}>
+								{t("integration.import")}
+							</Button>
+						</DialogFooter>
+					</form>
+				</DialogContent>
+			</Dialog>
+		</>
+	);
+}

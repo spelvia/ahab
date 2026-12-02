@@ -664,6 +664,12 @@ pub async fn handle(
         }
         "chats.start" | "chats.startCommand" => {
             let params: StartChat = parse(params)?;
+            let variables = chat_environment(
+                params.session,
+                params.task_token,
+                params.project,
+                &state.server,
+            );
             let message = message(state, &params.message, params.attachments.clone()).await?;
             let (cwd, read_only) = state
                 .grants
@@ -687,6 +693,7 @@ pub async fn handle(
                     vec![state.attachments.readable_root()],
                     params.added.as_ref(),
                     emit,
+                    &variables,
                 )
                 .await
                 .map_err(WireError::from)?;
@@ -799,6 +806,12 @@ pub async fn handle(
         }
         "chats.resume" | "chats.resumeCommand" => {
             let params: ResumeChat = parse(params)?;
+            let variables = chat_environment(
+                params.session,
+                params.task_token,
+                params.project,
+                &state.server,
+            );
             let message = message(state, &params.message, params.attachments.clone()).await?;
             let (cwd, read_only) = state
                 .grants
@@ -822,6 +835,7 @@ pub async fn handle(
                     params.command.as_ref(),
                     params.added.as_ref(),
                     chat_emit(state),
+                    &variables,
                 )
                 .await
                 .map_err(WireError::from)?;
@@ -1132,7 +1146,25 @@ where
         .and_then(to_value)
 }
 
-/// A message for an agent: the text, with its attachments resolved.
+/// The server-issued scope of this particular chat.
+fn chat_environment(
+    session: Option<uuid::Uuid>,
+    token: Option<String>,
+    project: uuid::Uuid,
+    server: &str,
+) -> Vec<(String, String)> {
+    let (Some(session), Some(token)) = (session, token) else {
+        return Vec::new();
+    };
+    vec![
+        ("AHAB_PROJECT".into(), project.to_string()),
+        ("AHAB_SESSION".into(), session.to_string()),
+        ("AHAB_SERVER".into(), server.to_owned()),
+        ("AHAB_CHAT".into(), "1".into()),
+        ("AHAB_TOKEN".into(), token),
+    ]
+}
+
 async fn message(
     state: &Arc<DaemonState>,
     text: &str,

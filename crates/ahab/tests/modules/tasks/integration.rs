@@ -1,0 +1,104 @@
+use crate::support::TestServer;
+use reqwest::StatusCode;
+use serde_json::json;
+
+#[tokio::test]
+async fn issue_imports_preserve_local_changes_and_deduplicate_concurrent_retries() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let input = json!({"provider":"github","content":json!([{"title":"Build","body":"First","state":"CLOSED","url":"https://code.example/o/r/issues/15"}]).to_string()});
+    let path = "/projects/app/issue-imports";
+    let (a, b) = tokio::join!(server.post(path, input.clone()), server.post(path, input));
+    assert_eq!(a.0, StatusCode::OK, "{}", a.1);
+    assert_eq!(b.0, StatusCode::OK, "{}", b.1);
+    assert_eq!(
+        a.1["created"].as_u64().unwrap() + b.1["created"].as_u64().unwrap(),
+        1
+    );
+    let list = server.get("/projects/app/tasks").await.1;
+    let task = &list["items"][0];
+    assert_eq!(task["status"], "done");
+    assert_eq!(task["onBoard"], false);
+    assert_eq!(task["number"], 1);
+    let id = task["id"].as_str().unwrap();
+    let refs = format!("/tasks/{id}/references");
+    assert_eq!(server.get(&refs).await.1["source"]["provider"], "github");
+    for link in [
+        json!({"kind":"branch","target":"feature/import","repository":"ui"}),
+        json!({"kind":"branch","target":"feature/import","repository":"ui"}),
+        json!({"kind":"pullRequest","target":"https://code.example/o/r/-/merge_requests/12"}),
+    ] {
+        assert_eq!(server.post(&refs, link).await.0, StatusCode::NO_CONTENT);
+    }
+    for link in [
+        json!({"kind":"pullRequest","target":"https://user:token@code.example/o/r/pull/42"}),
+        json!({"kind":"pullRequest","target":"javascript:void(0)"}),
+        json!({"kind":"branch","target":"foo..bar"}),
+        json!({"kind":"branch","target":"some","repository":"../elsewhere"}),
+    ] {
+        assert_eq!(
+            server.post(&refs, link).await.0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    let links = server.get(&refs).await.1["links"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(links.len(), 2);
+    assert_eq!(
+        server
+            .delete(&format!("{refs}/{}", links[0]["id"].as_str().unwrap()))
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        server.get(&refs).await.1["links"].as_array().unwrap().len(),
+        1
+    );
+    let revision = server.get(&format!("/tasks/{id}")).await.1["revision"]
+        .as_i64()
+        .unwrap();
+    let (status, body) = server
+        .post(&format!("/tasks/{id}/undo"), json!({"revision":revision}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        server.get(&refs).await.1["links"].as_array().unwrap().len(),
+        2
+    );
+    let (status,result)=server.post(path,json!({"provider":"gitlab","content":"Title,Description,State,URL\r\nGitLab issue,\"Why,\nnow\",Open,https://gitlab.example/g/p/-/issues/7\r\n"})).await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    assert_eq!(result["created"], 1);
+    let (status,result)=server.post(path,json!({"provider":"jira","site":"https://tracker.example/jira/","content":"Summary,Issue key,Status\nJira issue,AHAB-16,In Review\n"})).await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    let (status,_)=server.post(path,json!({"provider":"jira","site":"https://tracker.example","content":"Summary,Issue key\nWould create,AHAB-91\nInvalid,../bad"})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let list = server.get("/projects/app/tasks").await.1;
+    assert_eq!(list["items"].as_array().unwrap().len(), 3);
+    assert!(
+        list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["description"] == "Why,\nnow")
+    );
+    let jira = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["title"] == "Jira issue")
+        .unwrap();
+    assert_eq!(jira["status"], "inReview");
+    assert_eq!(
+        server
+            .get(&format!(
+                "/tasks/{}/references",
+                jira["id"].as_str().unwrap()
+            ))
+            .await
+            .1["source"]["url"],
+        "https://tracker.example/jira/browse/AHAB-16"
+    );
+}

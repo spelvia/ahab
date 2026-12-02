@@ -28,6 +28,7 @@ use crate::modules::plugins::plugin::cli::{self as plugins, PluginsArgs};
 use crate::modules::projects::project::cli::{self as projects, OpenArgs, ProjectsArgs};
 use crate::modules::sessions::session::cli::{self as sessions, SessionsArgs};
 use crate::modules::sessions::terminal;
+use crate::modules::tasks::task::cli::{self as tasks, TasksArgs};
 use crate::modules::tools::problems::cli::{self as problems, CheckArgs, ProblemsArgs};
 use crate::modules::tools::registry::cli::{self as lsp, LspArgs};
 
@@ -137,6 +138,13 @@ enum Command {
     /// Sessions: work with an agent in a project. Alone, it lists them.
     #[command(visible_alias = "session")]
     Sessions(SessionsArgs),
+    /// A project’s tasks, board membership, and session links.
+    Tasks(TasksArgs),
+    /// Serve task tools over the Model Context Protocol on standard input and output.
+    Mcp {
+        #[arg(long, env = "AHAB_PROJECT")]
+        project: String,
+    },
     /// Plugins: what extends Ahab. Alone, it lists them.
     #[command(visible_alias = "plugin")]
     Plugins(PluginsArgs),
@@ -311,6 +319,20 @@ pub fn run() -> ExitCode {
                 .unwrap_or_else(|| config::local_server_url(&config::process_env));
             client(&server, cli.json, |client| async move {
                 projects::run(&client, command).await
+            })
+        }
+        Command::Mcp { project } => {
+            let server = cli
+                .server
+                .unwrap_or_else(|| config::local_server_url(&config::process_env));
+            client(&server, true, |client| tasks::serve(client, project))
+        }
+        Command::Tasks(command) => {
+            let server = cli
+                .server
+                .unwrap_or_else(|| config::local_server_url(&config::process_env));
+            client(&server, cli.json, |client| async move {
+                tasks::run(&client, command).await
             })
         }
         Command::Sessions(command) => {

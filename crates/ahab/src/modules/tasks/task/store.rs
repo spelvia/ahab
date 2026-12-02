@@ -7,7 +7,9 @@ use sqlx::any::AnyRow;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::modules::tasks::task::model::{Actor, Criterion, Priority, Task, TaskStatus};
+use crate::modules::tasks::task::model::{
+    Actor, Criterion, LONG_KEY, Priority, Task, TaskStatus, key_between, spread_keys,
+};
 use crate::shared::database::{Db, RowExt, assembled, json_text, unknown_format};
 use crate::shared::error::RepoError;
 use crate::shared::time::to_unix_micros;
@@ -23,13 +25,107 @@ pub trait TaskRepository: Send + Sync {
     async fn by_number(&self, project: Uuid, number: i64) -> Result<Option<Task>, RepoError>;
     /// A project's tasks that are not deleted, in status and sort order.
     async fn list_for_project(&self, project: Uuid) -> Result<Vec<Task>, RepoError>;
-    /// The last key in a status of a project, deleted tasks included.
-    async fn last_key(
+    async fn insert(
         &self,
-        project: Uuid,
-        status: TaskStatus,
-    ) -> Result<Option<String>, RepoError>;
-    async fn insert(&self, task: &mut Task, event: &NewEvent) -> Result<(), RepoError>;
+        task: &mut Task,
+        event: &NewEvent,
+        module_id: Option<Uuid>,
+        type_label_id: Option<Uuid>,
+    ) -> Result<(), RepoError>;
+    async fn save(
+        &self,
+        task: &mut Task,
+        event: &NewEvent,
+        place: Placement,
+    ) -> Result<bool, RepoError>;
+    async fn history(&self, id: Uuid) -> Result<Vec<History>, RepoError>;
+    async fn deleted(&self, project: Uuid) -> Result<Vec<Task>, RepoError>;
+}
+
+pub struct History {
+    pub seq: i64,
+    pub kind: String,
+    pub actor: Actor,
+    pub at: OffsetDateTime,
+    pub data: Value,
+}
+
+async fn set_board(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    task: &Task,
+) -> Result<(), RepoError> {
+    let sql = if task.on_board {
+        "DELETE FROM tasks_off_board WHERE task_id = $1"
+    } else {
+        "INSERT INTO tasks_off_board(task_id) VALUES($1) ON CONFLICT(task_id) DO NOTHING"
+    };
+    sqlx::query(sql)
+        .bind(task.id.to_string())
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Placement {
+    Keep,
+    Before(Uuid),
+    End,
+    Restore,
+}
+
+/// With the project counter locked, allocate the key from the actual neighbours.
+/// Rows created concurrently by older releases can have equal keys. Re-space
+/// such columns (and long fractional keys) without changing their visible order.
+async fn placement_key(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    task: &Task,
+    before: Option<Uuid>,
+) -> Result<Option<String>, RepoError> {
+    let rows = sqlx::query(
+        "SELECT id,sort_key,number FROM tasks WHERE project_id=$1 AND status=$2 AND id<>$3 AND \
+             deleted_at IS NULL",
+    )
+    .bind(task.project_id.to_string())
+    .bind(task.status.as_str())
+    .bind(task.id.to_string())
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut keys = rows
+        .iter()
+        .map(|row| {
+            Ok((
+                row.value::<String>("sort_key")?,
+                row.value::<i64>("number")?,
+                row.uuid("id")?,
+            ))
+        })
+        .collect::<Result<Vec<_>, RepoError>>()?;
+    keys.sort_unstable();
+    let index = match before {
+        Some(id) => match keys.iter().position(|(_, _, peer)| *peer == id) {
+            Some(pos) => pos,
+            None => return Ok(None),
+        },
+        None => keys.len(),
+    };
+    if keys.iter().any(|(key, _, _)| key.len() > LONG_KEY)
+        || keys.windows(2).any(|pair| pair[0].0 == pair[1].0)
+    {
+        let compact = spread_keys(keys.len());
+        for ((key, _, id), replacement) in keys.iter_mut().zip(compact) {
+            sqlx::query("UPDATE tasks SET sort_key=$1 WHERE id=$2")
+                .bind(&replacement)
+                .bind(id.to_string())
+                .execute(&mut **tx)
+                .await?;
+            *key = replacement;
+        }
+    }
+    Ok(Some(key_between(
+        index.checked_sub(1).map(|pos| keys[pos].0.as_str()),
+        keys.get(index).map(|row| row.0.as_str()),
+    )))
 }
 
 /// Something that happened to a task, to append to its history.
@@ -40,6 +136,8 @@ pub struct NewEvent {
     pub data: Value,
     pub at: OffsetDateTime,
 }
+
+const BOARD_FIELD: &str = "CASE WHEN EXISTS (SELECT 1 FROM tasks_off_board b WHERE b.task_id = tasks.id) THEN 0 ELSE 1 END AS on_board";
 
 const COLUMNS: &str = "id, project_id, number, parent_id, title, description, criteria, \
     criteria_format, status, type_id, priority, sort_key, revision, created_by_kind, \
@@ -77,6 +175,7 @@ fn to_task(row: &AnyRow) -> Result<Task, RepoError> {
         format => return Err(unknown_format("criteria", format)),
     };
     Ok(Task {
+        on_board: row.flag("on_board")?,
         id: row.uuid("id")?,
         project_id: row.uuid("project_id")?,
         number: row.value("number")?,
@@ -103,7 +202,7 @@ fn to_task(row: &AnyRow) -> Result<Task, RepoError> {
 impl TaskRepository for DbTaskRepository {
     async fn get(&self, id: Uuid) -> Result<Option<Task>, RepoError> {
         sqlx::query(assembled(format!(
-            "SELECT {COLUMNS} FROM tasks WHERE id = $1"
+            "SELECT {COLUMNS}, {BOARD_FIELD} FROM tasks WHERE id = $1"
         )))
         .bind(id.to_string())
         .fetch_optional(&self.db)
@@ -115,7 +214,7 @@ impl TaskRepository for DbTaskRepository {
 
     async fn by_number(&self, project: Uuid, number: i64) -> Result<Option<Task>, RepoError> {
         sqlx::query(assembled(format!(
-            "SELECT {COLUMNS} FROM tasks WHERE project_id = $1 AND number = $2"
+            "SELECT {COLUMNS}, {BOARD_FIELD} FROM tasks WHERE project_id = $1 AND number = $2"
         )))
         .bind(project.to_string())
         .bind(number)
@@ -128,7 +227,7 @@ impl TaskRepository for DbTaskRepository {
 
     async fn list_for_project(&self, project: Uuid) -> Result<Vec<Task>, RepoError> {
         sqlx::query(assembled(format!(
-            "SELECT {COLUMNS} FROM tasks WHERE project_id = $1 AND deleted_at IS NULL"
+            "SELECT {COLUMNS}, {BOARD_FIELD} FROM tasks WHERE project_id = $1 AND deleted_at IS NULL"
         )))
         .bind(project.to_string())
         .fetch_all(&self.db)
@@ -142,83 +241,105 @@ impl TaskRepository for DbTaskRepository {
         })
     }
 
-    async fn last_key(
-        &self,
-        project: Uuid,
-        status: TaskStatus,
-    ) -> Result<Option<String>, RepoError> {
-        // Keys compare by bytes; Postgres would compare them by its
-        // collation, so the largest is found here, not with MAX().
-        let rows = sqlx::query("SELECT sort_key FROM tasks WHERE project_id = $1 AND status = $2")
+    async fn deleted(&self, project: Uuid) -> Result<Vec<Task>, RepoError> {
+        sqlx::query(assembled(format!("SELECT {COLUMNS}, {BOARD_FIELD} FROM tasks WHERE project_id=$1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC")))
             .bind(project.to_string())
-            .bind(status.as_str())
-            .fetch_all(&self.db)
-            .await?;
-        let mut last: Option<String> = None;
-        for row in &rows {
-            let key: String = row.value("sort_key")?;
-            if last
-                .as_ref()
-                .is_none_or(|last| key.as_bytes() > last.as_bytes())
-            {
-                last = Some(key);
-            }
-        }
-        Ok(last)
+            .fetch_all(&self.db).await?.iter()
+            .map(to_task)
+            .collect()
     }
 
-    async fn insert(&self, task: &mut Task, event: &NewEvent) -> Result<(), RepoError> {
-        let project = task.project_id.to_string();
-        let mut tx = self.db.begin().await?;
-        // The counter row is made on a project's first task; raising it
-        // first holds it until the transaction ends.
+    async fn history(&self, id: Uuid) -> Result<Vec<History>, RepoError> {
         sqlx::query(
-            "INSERT INTO task_counters (project_id, next_number) VALUES ($1, 1) \
-             ON CONFLICT (project_id) DO NOTHING",
+            "SELECT seq,kind,actor_kind,actor_id,data,data_format,created_at \
+             FROM task_events WHERE task_id=$1 ORDER BY seq DESC",
         )
-        .bind(project.clone())
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query("UPDATE task_counters SET next_number = next_number + 1 WHERE project_id = $1")
-            .bind(project.clone())
+        .bind(id.to_string())
+        .fetch_all(&self.db)
+        .await?
+        .iter()
+        .map(|row| {
+            if row.format("data")? != EVENT_FORMAT {
+                return Err(unknown_format("data", row.format("data")?));
+            }
+            Ok(History {
+                seq: row.value("seq")?,
+                kind: row.value("kind")?,
+                actor: Actor::parse(
+                    &row.value::<String>("actor_kind")?,
+                    row.opt_uuid("actor_id")?,
+                ),
+                at: row.time("created_at")?,
+                data: row.json("data")?,
+            })
+        })
+        .collect()
+    }
+
+    async fn save(
+        &self,
+        task: &mut Task,
+        event: &NewEvent,
+        place: Placement,
+    ) -> Result<bool, RepoError> {
+        let mut tx = self.db.begin().await?;
+        // Acquire locks in the same order as creation. All writers allocating
+        // a position observe the previous writer's committed order.
+        sqlx::query("UPDATE task_counters SET next_number=next_number WHERE project_id=$1")
+            .bind(task.project_id.to_string())
             .execute(&mut *tx)
             .await?;
-        let row = sqlx::query(
-            "SELECT next_number - 1 AS number FROM task_counters WHERE project_id = $1",
+        match place {
+            Placement::End | Placement::Before(_) => {
+                let before = if let Placement::Before(id) = place {
+                    Some(id)
+                } else {
+                    None
+                };
+                let Some(key) = placement_key(&mut tx, task, before).await? else {
+                    return Ok(false);
+                };
+                task.sort_key = key;
+            }
+            Placement::Keep => {
+                let row = sqlx::query("SELECT sort_key FROM tasks WHERE id=$1")
+                    .bind(task.id.to_string())
+                    .fetch_one(&mut *tx)
+                    .await?;
+                task.sort_key = row.value("sort_key")?;
+            }
+            Placement::Restore => {}
+        }
+        let changed = sqlx::query(
+            "UPDATE tasks SET \
+             title=$1,description=$2,status=$3,priority=$4,sort_key=$5,revision=$6,updated_at=$7,deleted_at=$8,criteria=$11,criteria_format=$12 \
+             WHERE id=$9 AND revision=$10",
         )
-        .bind(project.clone())
-        .fetch_one(&mut *tx)
-        .await?;
-        task.number = row.value("number")?;
-        sqlx::query(assembled(format!(
-            "INSERT INTO tasks ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, \
-             $11, $12, $13, $14, $15, $16, $17, $18)"
-        )))
-        .bind(task.id.to_string())
-        .bind(project)
-        .bind(task.number)
-        .bind(task.parent_id.map(|id| id.to_string()))
-        .bind(task.title.clone())
-        .bind(task.description.clone())
-        .bind(json_text(&task.criteria)?)
-        .bind(CRITERIA_FORMAT)
-        .bind(task.status.as_str())
-        .bind(task.type_id.clone())
-        .bind(task.priority.as_str())
-        .bind(task.sort_key.clone())
-        .bind(task.revision)
-        .bind(task.created_by.kind())
-        .bind(task.created_by.id().map(|id| id.to_string()))
-        .bind(to_unix_micros(task.created_at))
-        .bind(to_unix_micros(task.updated_at))
-        .bind(task.deleted_at.map(to_unix_micros))
-        .execute(&mut *tx)
-        .await?;
+            .bind(&task.title)
+            .bind(&task.description)
+            .bind(task.status.as_str())
+            .bind(task.priority.as_str())
+            .bind(&task.sort_key)
+            .bind(task.revision)
+            .bind(to_unix_micros(task.updated_at))
+            .bind(task.deleted_at.map(to_unix_micros))
+            .bind(task.id.to_string())
+            .bind(task.revision-1)
+            .bind(json_text(&task.criteria)?)
+            .bind(CRITERIA_FORMAT)
+            .execute(&mut *tx).await?;
+        if changed.rows_affected() == 0 {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+        set_board(&mut tx, task).await?;
         sqlx::query(
-            "INSERT INTO task_events (task_id, seq, kind, actor_kind, actor_id, data, \
-             data_format, created_at) VALUES ($1, 1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO \
+             task_events(task_id,seq,kind,actor_kind,actor_id,data,data_format,created_at) \
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
         )
         .bind(task.id.to_string())
+        .bind(task.revision)
         .bind(event.kind)
         .bind(event.actor.kind())
         .bind(event.actor.id().map(|id| id.to_string()))
@@ -228,6 +349,98 @@ impl TaskRepository for DbTaskRepository {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        Ok(true)
+    }
+
+    async fn insert(
+        &self,
+        task: &mut Task,
+        event: &NewEvent,
+        module_id: Option<Uuid>,
+        type_label_id: Option<Uuid>,
+    ) -> Result<(), RepoError> {
+        let mut tx = self.db.begin().await?;
+        insert_in(&mut tx, task, event, module_id, type_label_id).await?;
+        tx.commit().await?;
         Ok(())
     }
+}
+
+/// Persist a task and its first event inside its caller's transaction.
+pub(crate) async fn insert_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    task: &mut Task,
+    event: &NewEvent,
+    module_id: Option<Uuid>,
+    type_label_id: Option<Uuid>,
+) -> Result<(), RepoError> {
+    let project = task.project_id.to_string();
+    // The counter row is made on a project's first task; raising it
+    // first holds it until the transaction ends.
+    sqlx::query(
+        "INSERT INTO task_counters (project_id, next_number) VALUES ($1, 1) \
+             ON CONFLICT (project_id) DO NOTHING",
+    )
+    .bind(project.clone())
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("UPDATE task_counters SET next_number = next_number + 1 WHERE project_id = $1")
+        .bind(project.clone())
+        .execute(&mut **tx)
+        .await?;
+    let row =
+        sqlx::query("SELECT next_number - 1 AS number FROM task_counters WHERE project_id = $1")
+            .bind(project.clone())
+            .fetch_one(&mut **tx)
+            .await?;
+    task.number = row.value("number")?;
+    task.sort_key = placement_key(tx, task, None)
+        .await?
+        .ok_or_else(|| RepoError::InvalidData("Missing end position".into()))?;
+    sqlx::query(assembled(format!(
+        "INSERT INTO tasks ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, \
+             $11, $12, $13, $14, $15, $16, $17, $18)"
+    )))
+    .bind(task.id.to_string())
+    .bind(project)
+    .bind(task.number)
+    .bind(task.parent_id.map(|id| id.to_string()))
+    .bind(task.title.clone())
+    .bind(task.description.clone())
+    .bind(json_text(&task.criteria)?)
+    .bind(CRITERIA_FORMAT)
+    .bind(task.status.as_str())
+    .bind(task.type_id.clone())
+    .bind(task.priority.as_str())
+    .bind(task.sort_key.clone())
+    .bind(task.revision)
+    .bind(task.created_by.kind())
+    .bind(task.created_by.id().map(|id| id.to_string()))
+    .bind(to_unix_micros(task.created_at))
+    .bind(to_unix_micros(task.updated_at))
+    .bind(task.deleted_at.map(to_unix_micros))
+    .execute(&mut **tx)
+    .await?;
+    crate::modules::tasks::organization::store::assign_on_create(
+        tx,
+        task,
+        module_id,
+        type_label_id,
+    )
+    .await?;
+    set_board(tx, task).await?;
+    sqlx::query(
+        "INSERT INTO task_events (task_id, seq, kind, actor_kind, actor_id, data, \
+             data_format, created_at) VALUES ($1, 1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(task.id.to_string())
+    .bind(event.kind)
+    .bind(event.actor.kind())
+    .bind(event.actor.id().map(|id| id.to_string()))
+    .bind(json_text(&event.data)?)
+    .bind(EVENT_FORMAT)
+    .bind(to_unix_micros(event.at))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }

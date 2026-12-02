@@ -1878,3 +1878,201 @@ async fn an_old_daemon_answers_permissions_only() {
     assert_eq!(status, StatusCode::ACCEPTED);
     assert_eq!(daemon.asked_for("chats.respond")[0]["decision"], "deny");
 }
+
+#[tokio::test]
+async fn a_chat_credential_only_changes_its_projects_tasks_and_expires_on_close() {
+    let setup = Setup::new().await;
+    let chat = setup.start().await;
+    let launch = setup.daemon.asked_for("chats.start").pop().unwrap();
+    let token = launch["taskToken"].as_str().unwrap();
+    let client = reqwest::Client::new();
+    let list = setup.url(&format!("/projects/{}/tasks", setup.project));
+    let created = client
+        .post(&list)
+        .bearer_auth(token)
+        .json(&json!({"title":"From the chat"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let task: Value = created.json().await.unwrap();
+    assert_eq!(
+        task["createdBy"],
+        json!({"kind":"session","id":launch["session"]})
+    );
+    let other = setup.server.stored_project("other").await;
+    let (_, foreign_task) = setup
+        .post(
+            &format!("/projects/{other}/tasks"),
+            json!({"title":"Separate project"}),
+        )
+        .await;
+    for path in [
+        "/features".to_owned(),
+        format!("/projects/{other}/tasks"),
+        format!("/tasks/{}", foreign_task["id"].as_str().unwrap()),
+    ] {
+        assert_eq!(
+            client
+                .get(setup.url(&path))
+                .bearer_auth(token)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    let status = setup
+        .post(&format!("/chats/{chat}/close"), json!({}))
+        .await
+        .0;
+    assert_eq!(status, StatusCode::OK);
+    let status_of = |bearer: String| {
+        let request = client.get(&list).bearer_auth(bearer);
+        async move { request.send().await.unwrap().status() }
+    };
+    assert_eq!(status_of(token.to_owned()).await, StatusCode::FORBIDDEN);
+    let status = setup
+        .post(
+            &format!("/chats/{chat}/messages"),
+            json!({"text":"Continue"}),
+        )
+        .await
+        .0;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let resumed = setup.daemon.asked_for("chats.resume").pop().unwrap();
+    assert_eq!(
+        status_of(resumed["taskToken"].as_str().unwrap().to_owned()).await,
+        StatusCode::OK
+    );
+    assert_eq!(status_of(token.to_owned()).await, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn starting_from_a_task_links_the_session_and_honours_the_status_setting() {
+    let setup = Setup::new().await;
+    for (enabled, expected) in [(true, "inProgress"), (false, "todo")] {
+        let (status, settings) = setup
+            .server
+            .patch("/settings/tasks", json!({"startInProgress":enabled}))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{settings}");
+        let (status, task) = setup
+            .post(
+                "/projects/app/tasks",
+                json!({"title":"Check the join","onBoard":false}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{task}");
+        let id = task["id"].as_str().unwrap();
+        let (status, session) = setup
+            .post(
+                "/projects/app/sessions",
+                json!({"taskId":id,"chat":{"agent":"claude-code","message":"Check the join"}}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{session}");
+        let links = setup.get("/projects/app/task-sessions").await;
+        assert!(
+            links
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|link| link["sessionId"] == session["id"] && link["taskId"] == id)
+        );
+        let current = setup.get(&format!("/tasks/{id}")).await;
+        assert_eq!(current["status"], expected);
+        assert_eq!(current["onBoard"], false);
+        let history = setup.get(&format!("/tasks/{id}/history")).await;
+        assert!(
+            history
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|event| event["kind"] == "linked" && event["actor"]["id"] == session["id"])
+        );
+    }
+}
+
+#[tokio::test]
+async fn chat_cli_assigns_an_existing_type_without_managing_definitions() {
+    let setup = Setup::new().await;
+    setup.start().await;
+    let launch = setup.daemon.asked_for("chats.start").pop().unwrap();
+    let token = launch["taskToken"].as_str().unwrap();
+    let (_, task) = setup
+        .post("/projects/app/tasks", json!({"title":"Filed"}))
+        .await;
+    let catalog = setup.get("/task-label-catalog").await;
+    let group = &catalog["typeGroupId"];
+    let (_, bug) = setup
+        .post("/task-labels", json!({"name":"Bug","groupId":group}))
+        .await;
+    let (_, feature) = setup
+        .post("/task-labels", json!({"name":"Feature","groupId":group}))
+        .await;
+    let cli = |args: &[&str]| {
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .env("AHAB_TOKEN", token)
+            .env("AHAB_PROJECT", &setup.project)
+            .args(["--server", &setup.server.url, "--json", "tasks"])
+            .args(args);
+        async move { command.output().await.unwrap() }
+    };
+    let list = cli(&["labels"]).await;
+    assert!(
+        list.status.success(),
+        "{}",
+        String::from_utf8_lossy(&list.stderr)
+    );
+    for (name, rev) in [("bug", "1"), ("Feature", "2")] {
+        let result = cli(&["label", "1", name, "--revision", rev]).await;
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    let stale = cli(&["label", "1", "Bug", "--revision", "1"]).await;
+    assert!(!stale.status.success());
+    assert_eq!(
+        setup.get("/projects/app/task-organization").await["assignments"][0]["labelIds"],
+        json!([feature])
+    );
+    let history = setup
+        .get(&format!("/tasks/{}/history", task["id"].as_str().unwrap()))
+        .await;
+    assert_eq!(
+        history[0]["actor"],
+        json!({"kind":"session","id":launch["session"]})
+    );
+    let other = setup.server.stored_project("other").await;
+    let (_, foreign) = setup
+        .post(
+            &format!("/projects/{other}/tasks"),
+            json!({"title":"Separate"}),
+        )
+        .await;
+    let denied = reqwest::Client::new()
+        .put(setup.url(&format!(
+            "/tasks/{}/labels/{}",
+            foreign["id"].as_str().unwrap(),
+            bug.as_str().unwrap()
+        )))
+        .bearer_auth(token)
+        .json(&json!({"selected":true}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    let denied = reqwest::Client::new()
+        .post(setup.url("/task-labels"))
+        .bearer_auth(token)
+        .json(&json!({"name":"Arbitrary"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+}

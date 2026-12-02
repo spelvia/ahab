@@ -38,6 +38,8 @@ pub struct StoredEvent {
 
 #[async_trait]
 pub trait ChatRepository: Send + Sync {
+    async fn set_task_digest(&self, chat: Uuid, digest: Option<&str>) -> Result<(), RepoError>;
+    async fn live_task_chat(&self, digest: &str) -> Result<Option<Uuid>, RepoError>;
     async fn get(&self, id: Uuid) -> Result<Option<Chat>, RepoError>;
     async fn submission(&self, chat: Uuid, id: Uuid) -> Result<Option<Submission>, RepoError>;
     async fn add_submission(&self, chat: Uuid, message: &Submission) -> Result<bool, RepoError>;
@@ -374,6 +376,39 @@ fn bind_chat<'q>(
 
 #[async_trait]
 impl ChatRepository for DbChatRepository {
+    async fn set_task_digest(&self, chat: Uuid, digest: Option<&str>) -> Result<(), RepoError> {
+        let Some(digest) = digest else {
+            sqlx::query("DELETE FROM chat_task_credentials WHERE chat_id=$1")
+                .bind(chat.to_string())
+                .execute(&self.db)
+                .await?;
+            return Ok(());
+        };
+        sqlx::query(
+            "INSERT INTO chat_task_credentials (chat_id, digest) \
+             VALUES ($1,$2) ON CONFLICT(chat_id) DO UPDATE \
+             SET digest = excluded.digest",
+        )
+        .bind(chat.to_string())
+        .bind(digest)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    async fn live_task_chat(&self, digest: &str) -> Result<Option<Uuid>, RepoError> {
+        sqlx::query(
+            "SELECT c.id FROM chats c JOIN chat_task_credentials k ON c.id = k.chat_id \
+             JOIN sessions s ON s.id = c.session_id WHERE k.digest = $1 AND c.state = 'live' AND \
+             s.archived_at IS NULL",
+        )
+        .bind(digest)
+        .fetch_optional(&self.db)
+        .await?
+        .map(|row| row.uuid("id"))
+        .transpose()
+    }
+
     async fn get(&self, id: Uuid) -> Result<Option<Chat>, RepoError> {
         Ok(self
             .many("id = $1", &[&id.to_string()])

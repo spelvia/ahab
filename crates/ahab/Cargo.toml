@@ -21,6 +21,7 @@ axum = { version = "0.8.9", features = ["macros", "ws"] }
 base64 = "0.23.1"
 clap = { version = "4.6.7", features = ["derive", "env", "string"] }
 clap_complete = "4.6.11"
+csv = "1.4.0"
 dialoguer = { version = "0.12.0", default-features = false }
 directories = "6.0.0"
 dotenvy = "0.15.7"
@@ -42,6 +43,7 @@ qrcode = { version = "0.14.1", default-features = false }
 quick-xml = "0.42.0"
 regex = "1"
 reqwest = { version = "0.13.5", default-features = false, features = ["http2", "json", "rustls"] }
+rmcp = { version = "3.11.0", default-features = false, features = ["server", "transport-io"] }
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 rustix = { version = "1.1.6", features = ["fs", "process"] }
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std"] }
@@ -85,6 +87,7 @@ tower-http = { version = "0.7.1", features = [
 ] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
+url = "2.5.9"
 utoipa = { version = "6.0.0", features = ["axum_extras", "time", "uuid"] }
 utoipa-axum = "0.3.0"
 utoipa-scalar = { version = "0.4.0", features = ["axum"] }

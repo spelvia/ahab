@@ -99,6 +99,24 @@ pub async fn create_session(
     JsonBody(body): JsonBody<CreateSessionDto>,
 ) -> Result<(StatusCode, Json<SessionDto>), ApiError> {
     let id = state.projects.find(&project).await?.id;
+    let mark_started = if let Some(task) = body.task_id {
+        if !state
+            .features
+            .list()
+            .await?
+            .iter()
+            .any(|(f, on)| f.id == "tasks" && *on)
+        {
+            return Err(ApiError::forbidden(
+                "feature_disabled",
+                "Tasks is disabled.",
+            ));
+        }
+        state.session_origin.validate(task, id).await?;
+        state.core_settings.get("tasks", None).await?.effective["startInProgress"] == true
+    } else {
+        false
+    };
     let title = body.title.clone().unwrap_or_else(|| {
         crate::modules::sessions::chat::model::title(
             &crate::modules::sessions::chat::service::title_text(
@@ -111,6 +129,12 @@ pub async fn create_session(
         .sessions
         .create(id, SessionKind::Chat, Some(&title), body.folder_id)
         .await?;
+    if let Some(task) = body.task_id
+        && let Err(error) = state.session_origin.attach(task, session.id).await
+    {
+        state.sessions.discard(session.id).await?;
+        return Err(error.into());
+    }
     let chat = body.chat;
     let started = state
         .chats
@@ -132,8 +156,21 @@ pub async fn create_session(
         // ready): no empty session is left behind.
         if state.chats.list(session.id).await?.is_empty() {
             state.sessions.discard(session.id).await?;
+        } else if let Some(task) = body.task_id {
+            state.session_origin.finish(task, session.id, false).await?;
         }
         return Err(error.into());
+    }
+    if let Some(task) = body.task_id {
+        // The session already exists. A concurrent task edit wins and must
+        // never cause the browser to retry the successful session start.
+        let transition = state
+            .session_origin
+            .finish(task, session.id, mark_started)
+            .await;
+        if let Err(error) = transition {
+            tracing::warn!(%task,%error,"could not move the started task");
+        }
     }
     Ok((
         StatusCode::CREATED,

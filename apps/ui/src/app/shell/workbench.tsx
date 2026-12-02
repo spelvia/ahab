@@ -106,9 +106,11 @@ type PhoneView = ViewId;
 export function WorkbenchPage({
 	project: reference,
 	session: sessionId,
+	taskNumber,
 }: {
 	project: string;
 	session?: string;
+	taskNumber?: string;
 }) {
 	const { t } = useTranslation("shell");
 	const navigate = useNavigate();
@@ -136,6 +138,7 @@ export function WorkbenchPage({
 	// Core features switched off: their views, commands and keys go.
 	const flag = useFeatureFlags();
 	const tasksOn = flag("tasks");
+	const tasksReady = flag("tasks", false);
 	const terminalOn = flag("terminal");
 	const filesOn = flag("files");
 	const gitOn = flag("git");
@@ -179,7 +182,7 @@ export function WorkbenchPage({
 	const session = sessionId ? openSession.data : undefined;
 	const project = data;
 	// What a phone shows: an open session is always the work.
-	const phoneScreen = sessionId ? "work" : screen;
+	const phoneScreen = sessionId || (taskNumber && tasksReady) ? "work" : screen;
 	const {
 		repository,
 		repositories: found,
@@ -305,12 +308,25 @@ export function WorkbenchPage({
 			tiles.open(sessionTab({ id: routeSession, title: routeTitle }));
 	}, [routeSession, routeTitle, tiles]);
 
+	const dismissTaskLink = useCallback(() => {
+		if (tasksReady) setScreen("work");
+		if (data) void navigate({ to: "/p/$project", params: { project: data.id }, replace: true });
+	}, [data, navigate, tasksReady]);
+	const routeProject = data?.id;
+	useEffect(() => {
+		if (taskNumber && tasksReady && routeProject && tiles) {
+			tiles.open(tasksTab(routeProject));
+		}
+	}, [taskNumber, tasksReady, routeProject, tiles]);
+
 	// The window in front decides the route: a session's, or the project.
 	const windowActive = useCallback(
-		(_id: string | undefined, params: Record<string, unknown> | undefined) => {
+		(id: string | undefined, params: Record<string, unknown> | undefined) => {
 			setActive(params);
 			const target = typeof params?.sessionId === "string" ? params.sessionId : undefined;
-			if (!data || target === sessionId) return;
+			if (!data) return;
+			if (taskNumber && id === tasksTab(data.id).id) return;
+			if (!taskNumber && target === sessionId) return;
 			if (target)
 				void navigate({
 					to: "/p/$project/s/$session",
@@ -318,7 +334,7 @@ export function WorkbenchPage({
 				});
 			else void navigate({ to: "/p/$project", params: { project: data.id } });
 		},
-		[data, sessionId, navigate],
+		[data, sessionId, taskNumber, navigate],
 	);
 
 	// A terminal is a session too: started here, shown in its own window.
@@ -417,6 +433,8 @@ export function WorkbenchPage({
 	const context = useMemo(
 		() => ({
 			project,
+			linkedTaskNumber: tasksReady ? taskNumber : undefined,
+			onDismissTaskLink: dismissTaskLink,
 			onOpenFile: openFromWindow,
 			onOpenFileDiff: on.git ? openFileDiff : undefined,
 			onBrowse: () => show("files"),
@@ -433,6 +451,9 @@ export function WorkbenchPage({
 		}),
 		[
 			on.git,
+			tasksReady,
+			taskNumber,
+			dismissTaskLink,
 			openFileDiff,
 			phone,
 			project,
@@ -941,7 +962,7 @@ export function WorkbenchPage({
 									{phone && phoneScreen !== "list" ? (
 										<button
 											type="button"
-											onClick={() => (session ? goTo({}) : setScreen("list"))}
+											onClick={() => (session || taskNumber ? goTo({}) : setScreen("list"))}
 											aria-label={
 												phoneView === "files" && !session
 													? t("workbench.backToFiles")
@@ -1030,6 +1051,17 @@ export function WorkbenchPage({
 								</div>
 							</header>
 						)}
+						{taskNumber && !tasksOn ? (
+							<div
+								role="status"
+								className="flex items-center justify-between border-b px-4 py-2 text-sm"
+							>
+								<span>{t("workbench.tasksOff")}</span>
+								<button type="button" className="hover:underline" onClick={dismissTaskLink}>
+									{t("workbench.dismissTaskLink")}
+								</button>
+							</div>
+						) : null}
 						<div className="relative flex min-h-0 flex-1">
 							{phone ? (
 								phoneScreen === "list" ? (

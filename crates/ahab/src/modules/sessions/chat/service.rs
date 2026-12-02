@@ -54,6 +54,7 @@ pub struct ChatTransition {
 }
 
 pub struct ChatService {
+    features: Arc<crate::modules::platform::FeatureService>,
     repo: Arc<dyn ChatRepository>,
     projects: Arc<ProjectService>,
     sessions: Arc<SessionService>,
@@ -230,6 +231,7 @@ impl ChatService {
         files: Arc<FileService>,
         clock: Arc<dyn Clock>,
         model_cache: Arc<dyn ModelCacheRepository>,
+        features: Arc<crate::modules::platform::FeatureService>,
     ) -> Self {
         let (drain, drained) = mpsc::unbounded_channel();
         Self {
@@ -243,6 +245,7 @@ impl ChatService {
             live: broadcast::channel(1024).0,
             transitions: broadcast::channel(256).0,
             model_cache,
+            features,
             refreshing: Arc::new(Mutex::new(HashSet::new())),
             machines: Mutex::new(HashMap::new()),
             next: Mutex::new(HashMap::new()),
@@ -589,6 +592,36 @@ impl ChatService {
                 });
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    async fn issue_task_token(&self, chat: Uuid) -> Result<Option<String>, ServiceError> {
+        if !self
+            .features
+            .list()
+            .await?
+            .iter()
+            .any(|(f, on)| f.id == "tasks" && *on)
+        {
+            self.repo.set_task_digest(chat, None).await?;
+            return Ok(None);
+        }
+        let mut secret = [0; 32];
+        getrandom::fill(&mut secret).map_err(|error| ServiceError::Internal(error.to_string()))?;
+        let token = format!(
+            "ahab_chat_{}",
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(secret)
+        );
+        let digest = STANDARD_NO_PAD.encode(Sha256::digest(token.as_bytes()));
+        self.repo.set_task_digest(chat, Some(&digest)).await?;
+        Ok(Some(token))
+    }
+
+    pub async fn task_caller(&self, token: &str) -> Result<Option<Chat>, ServiceError> {
+        let digest = STANDARD_NO_PAD.encode(Sha256::digest(token.as_bytes()));
+        match self.repo.live_task_chat(&digest).await? {
+            Some(id) => Ok(Some(self.get(id).await?)),
+            None => Ok(None),
         }
     }
 
@@ -1082,31 +1115,35 @@ impl ChatService {
         self.announce(&session);
         self.repo.set_fast(session.id, fast).await?;
         let added = self.agents.launch_for(project.machine_id, agent).await?;
-        let answer = self
-            .presence
-            .request(
-                project.machine_id,
-                if command.is_some() {
-                    "chats.startCommand"
-                } else {
-                    "chats.start"
-                },
-                json!({
-                    "added": added,
-                    "command": command,
-                    "chat": session.id,
-                    "project": project.id,
-                    "agent": agent,
-                    "message": message,
-                    "model": model,
-                    "effort": effort,
-                    "mode": mode,
-                    "fast": fast,
-                    "attachments": attachments,
-                }),
-                START_TIMEOUT,
-            )
-            .await;
+        let answer = async {
+            self.presence
+                .request(
+                    project.machine_id,
+                    if command.is_some() {
+                        "chats.startCommand"
+                    } else {
+                        "chats.start"
+                    },
+                    json!({
+                        "added": added,
+                        "command": command,
+                        "chat": session.id,
+                        "taskToken": self.issue_task_token(session.id).await?,
+                        "session": session_id,
+                        "project": project.id,
+                        "agent": agent,
+                        "message": message,
+                        "model": model,
+                        "effort": effort,
+                        "mode": mode,
+                        "fast": fast,
+                        "attachments": attachments,
+                    }),
+                    START_TIMEOUT,
+                )
+                .await
+        }
+        .await;
         // Events may have changed it meanwhile.
         session = self.get(session.id).await?;
         match answer {
@@ -1199,12 +1236,14 @@ impl ChatService {
         self.check_available(&project)?;
         let after = self.repo.last_seq(chat.id).await?;
         let fast = self.repo.fast(chat.id).await?;
-        chat.reopen(self.clock.now());
-        self.repo.update(&chat).await?;
         let added = self
             .agents
             .launch_for(project.machine_id, &chat.agent)
             .await?;
+        // Invalidate the previous process's token while the chat is still closed.
+        let token = self.issue_task_token(chat.id).await?;
+        chat.reopen(self.clock.now());
+        self.repo.update(&chat).await?;
         let answer = self
             .presence
             .ask(
@@ -1217,6 +1256,8 @@ impl ChatService {
                 json!({
                     "added": added,
                     "chat": chat.id,
+                    "taskToken": token,
+                    "session": chat.session_id,
                     "project": project.id,
                     "agent": chat.agent,
                     "nativeId": native_id,

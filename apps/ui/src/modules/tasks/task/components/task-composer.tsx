@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
+import { TaskTypePicker } from "@/modules/tasks/organization";
 import { useCreateTask } from "@/modules/tasks/task/api";
 import type { TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
@@ -13,17 +14,24 @@ import { Button } from "@/shared/ui/button";
  */
 export function TaskComposer({
 	projectId,
+	onBoard = true,
+	moduleId,
+	parentId,
 	status,
 	onClose,
 	className,
 }: {
 	projectId: string;
+	onBoard?: boolean;
+	moduleId?: string;
+	parentId?: string;
 	status: TaskStatus;
 	onClose: () => void;
 	className?: string;
 }) {
 	const { t } = useTranslation("tasks");
 	const [title, setTitle] = useState("");
+	const [type, setType] = useState<string | null>(null);
 	const field = useRef<HTMLTextAreaElement>(null);
 	const create = useCreateTask(projectId);
 	const statusName = t(`status.${status}`);
@@ -37,7 +45,10 @@ export function TaskComposer({
 			return;
 		}
 		create.mutate(
-			{ project: projectId, data: { title: text, status } },
+			{
+				project: projectId,
+				data: { title: text, status, onBoard, moduleId, parentId, typeLabelId: type || undefined },
+			},
 			{
 				onSuccess: () => {
 					setTitle("");
@@ -88,6 +99,7 @@ export function TaskComposer({
 				</p>
 			)}
 			<div className="flex items-center gap-1.5">
+				<TaskTypePicker value={type} onChange={setType} />
 				<Button type="submit" size="sm" disabled={create.isPending || !title.trim()}>
 					{create.isPending ? t("composer.adding") : t("composer.add")}
 				</Button>

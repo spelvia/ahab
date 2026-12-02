@@ -1,0 +1,437 @@
+//! Scriptable project task operations. The project defaults to a chat's environment.
+use super::api::{TaskDto, TaskListDto};
+use crate::cli::client::{Client, urlencode};
+use crate::cli::{exit::Exit, output};
+use crate::modules::tasks::organization::api::TaskLabelCatalog;
+use clap::{Args, Subcommand};
+use reqwest::Method;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+#[derive(Debug, Args)]
+pub struct TasksArgs {
+    /// A project name or ID. Set automatically in Ahab agent sessions.
+    #[arg(long, env = "AHAB_PROJECT", global = true)]
+    project: Option<String>,
+    #[command(subcommand)]
+    command: Option<TaskCommand>,
+}
+
+#[derive(Debug, Clone, Copy, clap::ValueEnum, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ChecklistAction {
+    Add,
+    Edit,
+    Check,
+    Uncheck,
+    Remove,
+}
+
+impl ChecklistAction {
+    fn change(
+        self,
+        item: Option<Uuid>,
+        text: Option<&str>,
+    ) -> Result<super::model::CriterionChange, &'static str> {
+        use super::model::CriterionChange as Change;
+        if text.is_some_and(|s| s.trim().is_empty() || s.trim().chars().count() > 1000) {
+            return Err("Use between 1 and 1000 characters for the checklist item.");
+        }
+        match (self, item, text) {
+            (Self::Add, None, Some(text)) => Ok(Change::Add {
+                text: text.to_owned(),
+            }),
+            (Self::Edit, Some(item), Some(text)) => Ok(Change::Edit {
+                item,
+                text: text.to_owned(),
+            }),
+            (Self::Check, Some(item), None) => Ok(Change::Check { item }),
+            (Self::Uncheck, Some(item), None) => Ok(Change::Uncheck { item }),
+            (Self::Remove, Some(item), None) => Ok(Change::Remove { item }),
+            (Self::Add, ..) => Err("Add takes --text only."),
+            (Self::Edit, ..) => Err("Edit needs --item and --text."),
+            _ => Err("Choose the checklist item's UUID with --item."),
+        }
+    }
+}
+
+#[derive(Debug, Subcommand, serde::Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case")]
+enum TaskCommand {
+    /// List this project's tasks, including the backlog.
+    List,
+    /// Read a task by project number or UUID.
+    Get { task: String },
+    /// Capture work. Pass --on-board to add it to the active board.
+    Create {
+        title: String,
+        #[arg(long)]
+        description: Option<String>,
+        #[arg(long)]
+        parent: Option<String>,
+        #[arg(long)]
+        #[serde(default)]
+        on_board: bool,
+    },
+    /// Change selected fields. --revision guards against changes since a previous read.
+    Edit {
+        task: String,
+        #[arg(long)]
+        revision: Option<i64>,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
+        #[arg(long)]
+        priority: Option<String>,
+        #[arg(long)]
+        on_board: Option<bool>,
+    },
+    /// Move to todo, inProgress, inReview or done.
+    Move {
+        task: String,
+        status: String,
+        #[arg(long)]
+        before: Option<String>,
+        #[arg(long)]
+        revision: Option<i64>,
+    },
+    /// Change one “Done when” checklist item. Get the task to see its item IDs.
+    Checklist {
+        task: String,
+        action: ChecklistAction,
+        #[arg(long)]
+        item: Option<Uuid>,
+        #[arg(long)]
+        text: Option<String>,
+        #[arg(long)]
+        revision: Option<i64>,
+    },
+    /// Soft-delete a task.
+    Delete {
+        task: String,
+        #[arg(long)]
+        revision: Option<i64>,
+    },
+    /// List the available server-wide labels, including Type choices.
+    Labels,
+    /// Assign an existing label by name. A group permits one choice at a time.
+    Label {
+        task: String,
+        name: String,
+        #[arg(long)]
+        #[serde(default)]
+        remove: bool,
+        #[arg(long)]
+        revision: Option<i64>,
+    },
+    /// Link a session; defaults to the calling agent's session.
+    Link {
+        task: String,
+        #[arg(long, env = "AHAB_SESSION")]
+        session: Uuid,
+    },
+}
+
+impl TaskCommand {
+    /// Validate the same command invariants for the shell and MCP entry points.
+    fn validate(&self) -> Result<(), &'static str> {
+        match self {
+            Self::Create { title, .. }
+            | Self::Edit {
+                title: Some(title), ..
+            } if title.trim().is_empty() || title.chars().count() > 200 => {
+                Err("Use a title between 1 and 200 characters.")
+            }
+            Self::Edit {
+                title: None,
+                description: None,
+                priority: None,
+                on_board: None,
+                ..
+            } => Err("Choose at least one field to edit."),
+            Self::Edit {
+                priority: Some(priority),
+                ..
+            } if !["none", "low", "medium", "high", "urgent"].contains(&priority.as_str()) => {
+                Err("Unknown priority. Choose none, low, medium, high or urgent.")
+            }
+            Self::Move { status, .. }
+                if !super::model::TaskStatus::ALL
+                    .iter()
+                    .any(|known| known.as_str() == status) =>
+            {
+                Err("Unknown status. Choose todo, inProgress, inReview or done.")
+            }
+            Self::Edit {
+                revision: Some(revision),
+                ..
+            }
+            | Self::Move {
+                revision: Some(revision),
+                ..
+            }
+            | Self::Label {
+                revision: Some(revision),
+                ..
+            }
+            | Self::Checklist {
+                revision: Some(revision),
+                ..
+            }
+            | Self::Delete {
+                revision: Some(revision),
+                ..
+            } if *revision < 1 => Err("Use a positive task revision."),
+            Self::Checklist {
+                action, item, text, ..
+            } => action.change(*item, text.as_deref()).map(|_| ()),
+            Self::Label { name, .. } if name.trim().is_empty() => {
+                Err("Enter an existing label name.")
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+async fn resolve(client: &Client, collection: &str, reference: &str) -> Result<TaskDto, Exit> {
+    let list: TaskListDto = client.parse(client.get(collection).await?)?;
+    let number = reference
+        .strip_prefix('#')
+        .unwrap_or(reference)
+        .parse::<i64>()
+        .ok();
+    let id = reference.parse::<Uuid>().ok();
+    list.items
+        .into_iter()
+        .find(|task| Some(task.number) == number || Some(task.id) == id)
+        .ok_or_else(|| output::failure(client.json(), Exit::Rejected, "Task not found", reference))
+}
+
+async fn patch(
+    client: &Client,
+    task: &TaskDto,
+    revision: Option<i64>,
+    mut changes: Value,
+) -> Result<Value, Exit> {
+    changes["revision"] = json!(revision.unwrap_or(task.revision));
+    client
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/tasks/{}", task.id),
+            Some(changes),
+        )
+        .await
+}
+
+pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
+    let project = args.project.ok_or_else(|| {
+        output::failure(
+            client.json(),
+            Exit::Usage,
+            "Choose a project",
+            "Use --project or set AHAB_PROJECT.",
+        )
+    })?;
+    let command = args.command.unwrap_or(TaskCommand::List);
+    command.validate().map_err(|detail| {
+        output::failure(client.json(), Exit::Usage, "Invalid task command", detail)
+    })?;
+    let answer = execute(client, &project, command).await?;
+    if answer.get("items").is_some() {
+        let list: TaskListDto = client.parse(answer.clone())?;
+        output::print(client.json(), &answer, || {
+            list.items
+                .iter()
+                .map(|task| {
+                    format!(
+                        "#{}  {}  {}",
+                        task.number,
+                        super::model::TaskStatus::from(task.status).as_str(),
+                        task.title
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+    } else if answer.get("labels").is_some() {
+        let catalog: TaskLabelCatalog = client.parse(answer.clone())?;
+        output::print(client.json(), &answer, || {
+            catalog
+                .labels
+                .iter()
+                .map(|label| {
+                    match catalog
+                        .groups
+                        .iter()
+                        .find(|group| Some(group.id) == label.group_id)
+                    {
+                        Some(group) => format!("{} / {}", group.name, label.name),
+                        None => label.name.clone(),
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+    } else if let Some(label) = answer.get("label") {
+        output::print(client.json(), &answer, || {
+            format!(
+                "{} {} on #{}.",
+                if answer["selected"] == true {
+                    "Set"
+                } else {
+                    "Removed"
+                },
+                label.as_str().unwrap_or_default(),
+                answer["number"]
+            )
+        });
+    } else if let Some(session) = answer.get("sessionId") {
+        output::print(client.json(), &answer, || {
+            format!("Linked task {} to session {session}.", answer["taskId"])
+        });
+    } else {
+        let task: TaskDto = client.parse(answer.clone())?;
+        output::print(client.json(), &answer, || {
+            let mut lines = vec![
+                format!("#{}  {}", task.number, task.title),
+                task.description,
+            ];
+            if !task.criteria.is_empty() {
+                lines.push("Done when".into());
+            }
+            for row in task.criteria {
+                lines.push(format!(
+                    "[{}] {}  ({})",
+                    if row.done { "x" } else { " " },
+                    row.text,
+                    row.id
+                ));
+            }
+            lines.join("\n")
+        });
+    }
+    Ok(())
+}
+
+async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result<Value, Exit> {
+    let collection = format!("/api/v1/projects/{}/tasks", urlencode(project));
+    let answer = match command {
+        TaskCommand::List => client.get(&collection).await?,
+        TaskCommand::Labels => client.get("/api/v1/task-label-catalog").await?,
+        TaskCommand::Label {
+            task,
+            name,
+            remove,
+            revision,
+        } => {
+            let task = resolve(client, &collection, &task).await?;
+            let catalog: TaskLabelCatalog =
+                client.parse(client.get("/api/v1/task-label-catalog").await?)?;
+            let value = name.trim().to_lowercase();
+            let label = catalog
+                .labels
+                .into_iter()
+                .find(|label| label.name.to_lowercase() == value)
+                .ok_or_else(|| {
+                    output::failure(
+                        client.json(),
+                        Exit::Rejected,
+                        "Unknown label",
+                        "Run ahab tasks labels to see configured names.",
+                    )
+                })?;
+            client
+                .send(
+                    Method::PUT,
+                    &format!("/api/v1/tasks/{}/labels/{}", task.id, label.id),
+                    Some(json!({"selected":!remove,"revision":revision.unwrap_or(task.revision)})),
+                )
+                .await?;
+            json!({"taskId":task.id,"number":task.number,"labelId":label.id,"label":label.name,"selected":!remove})
+        }
+        TaskCommand::Get { task } => {
+            let task = resolve(client, &collection, &task).await?;
+            client.get(&format!("/api/v1/tasks/{}", task.id)).await?
+        }
+        TaskCommand::Create {
+            title,
+            description,
+            parent,
+            on_board,
+        } => {
+            let parent = match parent {
+                Some(reference) => Some(resolve(client, &collection, &reference).await?.id),
+                None => None,
+            };
+            client.send(Method::POST,&collection,Some(json!({"title":title,"description":description,"parentId":parent,"onBoard":on_board}))).await?
+        }
+        TaskCommand::Edit {
+            task,
+            title,
+            description,
+            priority,
+            on_board,
+            revision,
+        } => {
+            let task = resolve(client, &collection, &task).await?;
+            patch(client,&task,revision,json!({"title":title,"description":description,"priority":priority,"onBoard":on_board})).await?
+        }
+        TaskCommand::Move {
+            task,
+            status,
+            before,
+            revision,
+        } => {
+            let task = resolve(client, &collection, &task).await?;
+            let before = match before {
+                Some(reference) => Some(resolve(client, &collection, &reference).await?.id),
+                None => None,
+            };
+            patch(
+                client,
+                &task,
+                revision,
+                json!({"status":status,"beforeId":before,"atEnd":before.is_none()}),
+            )
+            .await?
+        }
+        TaskCommand::Checklist {
+            task,
+            action,
+            item,
+            text,
+            revision,
+        } => {
+            let change = action.change(item, text.as_deref()).map_err(|detail| {
+                output::failure(
+                    client.json(),
+                    Exit::Usage,
+                    "Invalid checklist change",
+                    detail,
+                )
+            })?;
+            let task = resolve(client, &collection, &task).await?;
+            patch(client, &task, revision, json!({"criterion":change})).await?
+        }
+        TaskCommand::Delete { task, revision } => {
+            let task = resolve(client, &collection, &task).await?;
+            patch(client, &task, revision, json!({"deleted":true})).await?
+        }
+        TaskCommand::Link { task, session } => {
+            let task = resolve(client, &collection, &task).await?;
+            client
+                .send(
+                    Method::PUT,
+                    &format!("/api/v1/tasks/{}/sessions/{session}", task.id),
+                    None,
+                )
+                .await?;
+            json!({"taskId":task.id,"sessionId":session})
+        }
+    };
+    Ok(answer)
+}
+
+mod mcp;
+pub use mcp::serve;
