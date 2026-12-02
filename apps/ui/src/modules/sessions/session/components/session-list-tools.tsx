@@ -1,14 +1,4 @@
-import {
-	Archive,
-	Check,
-	Folder as FolderIcon,
-	FolderMinus,
-	ListFilter,
-	Pin,
-	PinOff,
-	Trash2,
-	X,
-} from "lucide-react";
+import { Archive, Folder as FolderIcon, FolderMinus, Pin, PinOff, Trash2, X } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -28,8 +18,9 @@ import {
 	DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { toast, toastError } from "@/shared/ui/toast";
+import { ViewOptions } from "@/shared/ui/view-options";
 
-const SORTS: SessionSort[] = ["activity", "created", "name"];
+const SORTS: SessionSort[] = ["activity", "created", "name", "manual"];
 const GROUPINGS: SessionGrouping[] = ["folders", "none", "status", "agent", "day"];
 
 /** How the Sessions view orders and groups its sessions (kept on this device). */
@@ -43,44 +34,32 @@ export function ListOptions({
 	onChange: (view: { sort: SessionSort; group: SessionGrouping }) => void;
 }) {
 	const { t } = useTranslation("sessions");
-	const changed = sort !== "activity" || group !== "folders";
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				aria-label={t("sessionList.view.label")}
-				title={t("sessionList.view.label")}
-				className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring relative grid size-8 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2"
-			>
-				<ListFilter className="size-4" />
-				{changed ? (
-					<span
-						className="bg-primary absolute top-1.5 right-1.5 size-1.5 rounded-full"
-						aria-hidden
-					/>
-				) : null}
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-52">
-				<p className="text-muted-foreground px-2 py-1 text-xs font-medium">
-					{t("sessionList.view.sortBy")}
-				</p>
-				{SORTS.map((option) => (
-					<DropdownMenuItem key={option} onSelect={() => onChange({ sort: option, group })}>
-						<Check className={option === sort ? "" : "invisible"} />
-						{t(`sessionList.view.sort.${option}`)}
-					</DropdownMenuItem>
-				))}
-				<DropdownMenuSeparator />
-				<p className="text-muted-foreground px-2 py-1 text-xs font-medium">
-					{t("sessionList.view.groupBy")}
-				</p>
-				{GROUPINGS.map((option) => (
-					<DropdownMenuItem key={option} onSelect={() => onChange({ sort, group: option })}>
-						<Check className={option === group ? "" : "invisible"} />
-						{t(`sessionList.view.group.${option}`)}
-					</DropdownMenuItem>
-				))}
-			</DropdownMenuContent>
-		</DropdownMenu>
+		<ViewOptions
+			label={t("sessionList.view.label")}
+			choices={[
+				{
+					title: t("sessionList.view.sortBy"),
+					value: sort,
+					initial: "activity",
+					options: SORTS.map((option) => ({
+						value: option,
+						label: t(`sessionList.view.sort.${option}`),
+					})),
+					onChange: (next: SessionSort) => onChange({ sort: next, group }),
+				},
+				{
+					title: t("sessionList.view.groupBy"),
+					value: group,
+					initial: "folders",
+					options: GROUPINGS.map((option) => ({
+						value: option,
+						label: t(`sessionList.view.group.${option}`),
+					})),
+					onChange: (next: SessionGrouping) => onChange({ sort, group: next }),
+				},
+			]}
+		/>
 	);
 }
 

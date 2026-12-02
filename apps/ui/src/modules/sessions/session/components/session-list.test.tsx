@@ -145,7 +145,7 @@ describe("SessionList", () => {
 		renderWithQuery(<SessionList project="p" onOpen={() => {}} />);
 		await screen.findByText("Asking");
 		await userEvent.click(screen.getByRole("button", { name: "Sort and group sessions" }));
-		await userEvent.click(await screen.findByRole("menuitem", { name: "Status" }));
+		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Status" }));
 		const asking = screen.getByRole("region", { name: "needs you" });
 		expect(within(asking).getByText("Asking")).toBeInTheDocument();
 		// Grouped by status, folders give way.
@@ -156,7 +156,7 @@ describe("SessionList", () => {
 
 		// Back to folders (kept on this device, like the choice above).
 		await userEvent.click(screen.getByRole("button", { name: "Sort and group sessions" }));
-		await userEvent.click(await screen.findByRole("menuitem", { name: "Folders" }));
+		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Folders" }));
 		expect(screen.getByRole("region", { name: "Folder Auth rewrite" })).toBeInTheDocument();
 	});
 

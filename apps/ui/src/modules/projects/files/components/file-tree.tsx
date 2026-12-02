@@ -19,8 +19,6 @@ import {
 	Scissors,
 	Search,
 	Trash2,
-	ArrowDownUp,
-	Check,
 } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
@@ -56,7 +54,11 @@ import { useChatContext } from "@/shared/chat-context/context";
 import { fileReference } from "@/shared/chat-context/model";
 import { formatList, useTranslation } from "@/shared/i18n";
 import { commandKey, mac } from "@/shared/platform";
-import { openFileFolders, rememberOpenFileFolders } from "@/shared/preferences/store";
+import {
+	type FileTreeSort,
+	openFileFolders,
+	rememberOpenFileFolders,
+} from "@/shared/preferences/store";
 import { copyText } from "@/shared/ui/clipboard";
 import { ConfirmDialog } from "@/shared/ui/confirm-dialog";
 import {
@@ -66,17 +68,11 @@ import {
 	ContextMenuSeparator,
 	ContextMenuTrigger,
 } from "@/shared/ui/context-menu";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "@/shared/ui/dropdown-menu";
 import { FileIcon, FolderIcon } from "@/shared/ui/file-icon";
 import { NameDialog } from "@/shared/ui/name-dialog";
 import { SidebarHeading } from "@/shared/ui/sidebar-heading";
 import { toast } from "@/shared/ui/toast";
+import { ViewOptions } from "@/shared/ui/view-options";
 
 type Kind = FileEntry["kind"];
 
@@ -619,30 +615,30 @@ function SortMenu() {
 	const { t } = useTranslation("projects");
 	const sort = useFileSort();
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				aria-label={t("fileTree.sort.label")}
-				title={t("fileTree.sort.label")}
-				className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-6 place-items-center rounded outline-none focus-visible:ring-2 [&_svg]:size-3.5"
-			>
-				<ArrowDownUp />
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-52">
-				{SORTS.map((by) => (
-					<DropdownMenuItem key={by} onSelect={() => changeFileSort({ ...sort, by })}>
-						<Check className={by === sort.by ? "" : "invisible"} />
-						{t(`fileTree.sort.${by}`)}
-					</DropdownMenuItem>
-				))}
-				<DropdownMenuSeparator />
-				<DropdownMenuItem
-					onSelect={() => changeFileSort({ ...sort, foldersFirst: !sort.foldersFirst })}
-				>
-					<Check className={sort.foldersFirst ? "" : "invisible"} />
-					{t("fileTree.sort.foldersFirst")}
-				</DropdownMenuItem>
-			</DropdownMenuContent>
-		</DropdownMenu>
+		<ViewOptions
+			size="sm"
+			label={t("fileTree.sort.label")}
+			choices={[
+				{
+					title: t("fileTree.sort.sortBy"),
+					value: sort.by,
+					initial: "name",
+					options: SORTS.map((by) => ({ value: by, label: t(`fileTree.sort.${by}`) })),
+					onChange: (by: FileTreeSort["by"]) => changeFileSort({ ...sort, by }),
+				},
+				{
+					title: t("fileTree.sort.folders"),
+					value: sort.foldersFirst ? "first" : "mixed",
+					initial: "first",
+					options: [
+						{ value: "first", label: t("fileTree.sort.foldersFirst") },
+						{ value: "mixed", label: t("fileTree.sort.foldersMixed") },
+					],
+					onChange: (folders: "first" | "mixed") =>
+						changeFileSort({ ...sort, foldersFirst: folders === "first" }),
+				},
+			]}
+		/>
 	);
 }
 
