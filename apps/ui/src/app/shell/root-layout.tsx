@@ -8,6 +8,7 @@ import { useTranslation } from "@/shared/i18n";
 import { SplashDone } from "@/shared/splash/splash-done";
 import { Button } from "@/shared/ui/button";
 import { Toaster } from "@/shared/ui/toast";
+import { TooltipLayer } from "@/shared/ui/tooltip-layer";
 
 /**
  * Every page. The workbench and Settings draw their own frames. A browser
@@ -24,6 +25,7 @@ export function RootLayout() {
 			<PairingPrompts />
 			<NotificationAlerts />
 			<Toaster />
+			<TooltipLayer />
 		</>
 	);
 }
