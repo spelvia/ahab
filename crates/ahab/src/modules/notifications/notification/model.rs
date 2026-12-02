@@ -397,9 +397,10 @@ pub fn preview(message: &str) -> Option<String> {
         if fenced || line.starts_with('|') {
             continue;
         }
-        let line = line
-            .trim_start_matches(['#', '>', '-', '*', '+'])
-            .trim_start();
+        let line = unlinked(
+            line.trim_start_matches(['#', '>', '-', '*', '+'])
+                .trim_start(),
+        );
         words.extend(
             line.split_whitespace()
                 .map(|word| word.replace(['*', '`'], "")),
@@ -411,6 +412,27 @@ pub fn preview(message: &str) -> Option<String> {
         .collect::<Vec<_>>()
         .join(" ");
     (!text.is_empty()).then(|| short(&text, PREVIEW))
+}
+
+/// `line` with Markdown's links and images as their text alone:
+/// `[Settings](https://…)` as `Settings`, `![a chart](x.png)` as `a chart`.
+fn unlinked(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        let Some(close) = rest[open..].find("](").map(|at| open + at) else {
+            break;
+        };
+        let Some(end) = rest[close + 2..].find(')').map(|at| close + 2 + at) else {
+            break;
+        };
+        let before = &rest[..open];
+        out.push_str(before.strip_suffix('!').unwrap_or(before));
+        out.push_str(&rest[open + 1..close]);
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The line a chat's notification is introduced with where only text can
@@ -561,6 +583,11 @@ mod tests {
             Some("Done All 23 tests pass now. Fixed flaky.rs")
         );
         assert_eq!(preview("```\nonly code\n```"), None);
+        assert_eq!(
+            preview("Open [Settings → Connections](https://x.internal/settings) and ![a chart](c.png) now [1].")
+                .as_deref(),
+            Some("Open Settings → Connections and a chart now [1].")
+        );
         assert!(preview(&"word ".repeat(200)).unwrap().ends_with('…'));
     }
 

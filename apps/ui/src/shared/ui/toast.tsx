@@ -24,9 +24,13 @@ interface Toast {
 	actions: ToastAction[];
 	/** Draws the whole toast instead (a notification's card); given a way to close it. */
 	render?: (close: () => void) => ReactNode;
+	/** Small padding, for a one-line strip. */
+	compact?: boolean;
 }
 
 let toasts: Toast[] = [];
+/** Where a touch on a toast started, to tell a swipe up. */
+let swipeFrom: number | undefined;
 let next = 1;
 const listeners = new Set<() => void>();
 
@@ -57,6 +61,7 @@ export function toast(
 		/** What the system's notification says, when not the message and body. */
 		nativeText?: { title: string; body?: string };
 		render?: (close: () => void) => ReactNode;
+		compact?: boolean;
 	} = {},
 ) {
 	const id = next++;
@@ -71,6 +76,7 @@ export function toast(
 			tone: options.tone,
 			actions,
 			render: options.render,
+			compact: options.compact,
 		},
 	]);
 	// In the desktop app, a window in the background shows it as a native
@@ -128,8 +134,19 @@ export function Toaster() {
 						<div
 							key={item.id}
 							role="status"
+							// Swiped up, on a phone: gone.
+							onTouchStart={(event) => {
+								swipeFrom = event.touches[0]?.clientY;
+							}}
+							onTouchEnd={(event) => {
+								const to = event.changedTouches[0]?.clientY;
+								if (swipeFrom !== undefined && to !== undefined && swipeFrom - to > 24)
+									dismiss(item.id);
+								swipeFrom = undefined;
+							}}
 							className={cn(
-								"bg-popover text-popover-foreground border-border pointer-events-auto w-full max-w-sm rounded-xl border p-3 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.5)]",
+								"bg-popover text-popover-foreground border-border pointer-events-auto w-full max-w-sm rounded-xl border shadow-[0_12px_32px_-12px_rgb(0_0_0/0.5)]",
+								item.compact ? "px-2.5 py-2" : "p-3",
 								"animate-in fade-in-0 slide-in-from-top-2 sm:slide-in-from-bottom-2",
 							)}
 						>

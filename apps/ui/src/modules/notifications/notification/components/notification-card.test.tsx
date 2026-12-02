@@ -1,7 +1,10 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { NotificationCard } from "@/modules/notifications/notification/components/notification-card";
+import {
+	NotificationCard,
+	NotificationStrip,
+} from "@/modules/notifications/notification/components/notification-card";
 import type { Notification as AhabNotification } from "@/shared/api/generated/ahab.schemas";
 import { renderWithRouter } from "@/testing/render";
 
@@ -54,5 +57,26 @@ describe("NotificationCard", () => {
 		expect(await screen.findByText("Codex finished")).toBeInTheDocument();
 		expect(screen.getByText("Fix the flaky test")).toBeInTheDocument();
 		expect(screen.queryByLabelText("Unread")).not.toBeInTheDocument();
+	});
+});
+
+describe("NotificationStrip", () => {
+	it("is the title and what happened, and opens on a tap", async () => {
+		const { default: userEvent } = await import("@testing-library/user-event");
+		let opened = false;
+		renderWithRouter(
+			<NotificationStrip
+				notification={{ ...finished, target: { ...finished.target, modelName: "GPT-5.2" } }}
+				onOpen={() => {
+					opened = true;
+				}}
+			/>,
+		);
+		expect(await screen.findByText("Fix the flaky test")).toBeInTheDocument();
+		expect(screen.getByText("Finished")).toBeInTheDocument();
+		expect(screen.getByText("· GPT-5.2")).toBeInTheDocument();
+		expect(screen.queryByText("All 23 tests pass now.")).not.toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button"));
+		expect(opened).toBe(true);
 	});
 });

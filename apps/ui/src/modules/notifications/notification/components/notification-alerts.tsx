@@ -2,7 +2,10 @@ import { useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { useInbox, useNotificationSettings } from "@/modules/notifications/notification/api";
-import { NotificationCard } from "@/modules/notifications/notification/components/notification-card";
+import {
+	NotificationCard,
+	NotificationStrip,
+} from "@/modules/notifications/notification/components/notification-card";
 import {
 	currentNotificationSound,
 	showInBrowser,
@@ -117,31 +120,43 @@ export function NotificationAlerts() {
 			// The card in the app; in the desktop app, in a window in the
 			// background, the system's notification too (shared/ui/toast).
 			const text = outsideText(notification);
+			// A phone's screen is small: a two-line strip, gone after a moment.
+			const small = phone || window.matchMedia?.("(max-width: 639px)").matches;
 			toast(notification.title, {
 				body: notification.body ?? undefined,
 				tone: notification.level,
 				native: goesOutside,
 				nativeText: text,
-				duration: 8000,
-				render: (close) => (
-					<NotificationCard
-						banner
-						notification={notification}
-						onClose={close}
-						actions={
-							<button
-								type="button"
-								onClick={() => {
-									close();
-									open();
-								}}
-								className="border-border hover:bg-accent focus-visible:ring-ring rounded-md border px-2.5 py-1 text-xs font-medium outline-none focus-visible:ring-2"
-							>
-								{t("alerts.open")}
-							</button>
-						}
-					/>
-				),
+				duration: small ? 4000 : 8000,
+				compact: small,
+				render: (close) =>
+					small ? (
+						<NotificationStrip
+							notification={notification}
+							onOpen={() => {
+								close();
+								open();
+							}}
+						/>
+					) : (
+						<NotificationCard
+							banner
+							notification={notification}
+							onClose={close}
+							actions={
+								<button
+									type="button"
+									onClick={() => {
+										close();
+										open();
+									}}
+									className="border-border hover:bg-accent focus-visible:ring-ring rounded-md border px-2.5 py-1 text-xs font-medium outline-none focus-visible:ring-2"
+								>
+									{t("alerts.open")}
+								</button>
+							}
+						/>
+					),
 			});
 			// Not in front (hidden, or another window has the focus): the
 			// system's notification too. Also when this browser gets pushes,

@@ -44,6 +44,52 @@ const LEVEL = {
 } as const;
 
 /**
+ * A notification's banner on a phone: two short lines, the agent's icon,
+ * its title, and what happened; a tap opens it.
+ */
+export function NotificationStrip({
+	notification,
+	onOpen,
+}: {
+	notification: AhabNotification;
+	onOpen: () => void;
+}) {
+	const { t } = useTranslation("notifications");
+	const facts = factsOf(notification);
+	const status = statusOf(notification);
+	const look = status ? STATUS[status] : (LEVEL[notification.level] ?? LEVEL.info);
+	const label = status ? t(`card.status.${status}`) : undefined;
+	return (
+		<button
+			type="button"
+			onClick={onOpen}
+			className="flex w-full min-w-0 items-center gap-2.5 text-left outline-none"
+		>
+			<span className="bg-muted text-foreground grid size-8 shrink-0 place-items-center rounded-lg">
+				{facts.agent ? (
+					<AgentIcon agent={facts.agent} className="size-4" />
+				) : (
+					<look.Icon aria-hidden className={cn("size-4", look.tone)} />
+				)}
+			</span>
+			<span className="min-w-0 flex-1">
+				<span className="text-heading block truncate text-sm leading-tight font-semibold">
+					{notification.title}
+				</span>
+				<span className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs leading-tight">
+					<look.Icon aria-hidden className={cn("size-3 shrink-0", look.tone)} />
+					<span className={cn("shrink-0 font-medium", look.tone)}>{label}</span>
+					{facts.model ? <span className="truncate">· {facts.model}</span> : null}
+					{!label && notification.body ? (
+						<span className="truncate">{notification.body}</span>
+					) : null}
+				</span>
+			</span>
+		</button>
+	);
+}
+
+/**
  * A notification as a card, the same in the banner and the inbox, on a
  * phone and on a desktop: its title on top (for an agent's, its session),
  * under it the agent's icon, what happened and the model, then a preview
