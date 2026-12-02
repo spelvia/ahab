@@ -20,3 +20,8 @@ function useMedia(query: string): boolean {
 export function usePhone(): boolean {
 	return useMedia(PHONE);
 }
+
+/** Whether the main pointer is coarse: a finger, not a mouse. */
+export function useCoarsePointer(): boolean {
+	return useMedia("(pointer: coarse)");
+}

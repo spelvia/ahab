@@ -24,7 +24,7 @@ import {
 import { nestTasks, PRIORITIES, type TaskRowEntry } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
-import { usePhone } from "@/shared/media";
+import { useCoarsePointer } from "@/shared/media";
 
 /** Left padding per level of sub-task. */
 const INDENT = 20;
@@ -83,14 +83,110 @@ function TaskRow({
 	const { t } = useTranslation("tasks");
 	const { open, selected } = useActions();
 	const display = useTaskDisplay();
-	const phone = usePhone();
+	const coarse = useCoarsePointer();
 	const { task, depth } = row;
 	const drop = useDrop(task.status, task);
-	const chips = useRowChips(task);
-	const tiny = display.size === "tiny";
-	// A phone gives the title the room a status label would take.
-	const iconStatus = tiny || phone;
 	const noPriority = !PRIORITIES.includes(task.priority) || task.priority === "none";
+	const priority = display.properties.priority && display.grouping !== "priority";
+	// On a touch screen an unset priority shows nothing: its picker is in "+N".
+	const priorityShown = priority && !(coarse && noPriority);
+	const chips = useRowChips(task, priority && !priorityShown);
+	// Narrow, a row is two lines: the title, then what is known about it.
+	const twoLine = display.size !== "regular";
+	const label = t("card.label", { number: task.number, title: task.title });
+
+	const toggle =
+		row.children > 0 ? (
+			<button
+				type="button"
+				aria-expanded={!collapsed}
+				aria-label={t(collapsed ? "list.expand" : "list.collapse", {
+					number: task.number,
+					count: row.children,
+				})}
+				onClick={onToggle}
+				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring grid size-5 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:size-8"
+			>
+				<ChevronRight
+					aria-hidden
+					className={cn("size-3.5 transition-transform", !collapsed && "rotate-90")}
+				/>
+			</button>
+		) : null;
+	// The toggle's slot is 16px wide; a finger's 32px button overhangs it.
+	const slot = (
+		<span className="grid size-4 shrink-0 place-items-center pointer-coarse:-mx-2 pointer-coarse:size-8">
+			{toggle}
+		</span>
+	);
+	const type = display.properties.type ? <TaskTypeIcon taskId={task.id} /> : null;
+	const number =
+		display.size === "tiny" && !twoLine ? null : (
+			<span
+				className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums"
+				style={twoLine ? undefined : { width: `${display.digits + 1}ch` }}
+			>
+				#{task.number}
+			</span>
+		);
+	const parent =
+		row.parentNumber !== undefined ? (
+			<span
+				className="text-muted-foreground flex shrink-0 items-center gap-0.5 font-mono text-xs"
+				title={t("list.parent", { number: row.parentNumber })}
+			>
+				<CornerDownRight aria-hidden className="size-3" />
+				<span aria-label={t("list.parent", { number: row.parentNumber })}>#{row.parentNumber}</span>
+			</span>
+		) : null;
+	const title = (
+		<button
+			type="button"
+			data-row-title={twoLine ? undefined : ""}
+			data-task-open
+			aria-current={selected === task.id || undefined}
+			title={task.title}
+			onClick={() => open(task.id)}
+			className={cn(
+				"text-heading focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none hover:underline focus-visible:ring-2",
+				twoLine
+					? "line-clamp-2 py-0.5 break-words pointer-coarse:py-1.5"
+					: "truncate py-1 pointer-coarse:py-2",
+			)}
+		>
+			{task.title}
+		</button>
+	);
+	const sessions = display.properties.sessions ? (
+		// Session state is never folded away: it may be asking for you.
+		<TaskSessionStates taskId={task.id} compact={twoLine} />
+	) : null;
+	const priorityChip = priorityShown ? (
+		<div
+			className={cn(
+				"flex w-6 shrink-0 justify-center pointer-coarse:w-8",
+				// No priority: the dash is only the picker's handle, on hover or focus.
+				noPriority &&
+					"opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100",
+			)}
+		>
+			<PriorityChip task={task} compact />
+		</div>
+	) : null;
+	const status = (
+		<div className={cn("flex shrink-0", twoLine ? "w-6 pointer-coarse:w-8" : "w-26")}>
+			<StatusChip task={task} compact={twoLine} />
+		</div>
+	);
+	const menu = (
+		<TaskMenu
+			task={task}
+			peers={peers}
+			className="-ml-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+		/>
+	);
+	const rowClass =
+		"group/row data-[drop-active]:ring-primary hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative min-w-0 border-b pr-1 text-sm data-[drop-active]:ring-1 data-[drop-active]:ring-inset";
 	return (
 		<li
 			{...(drag ? drop : {})}
@@ -99,94 +195,54 @@ function TaskRow({
 			draggable={drag || undefined}
 			onDragStart={drag ? (e) => startDrag(e, task) : undefined}
 			style={{ paddingLeft: 12 + depth * INDENT }}
-			className="group/row data-[drop-active]:ring-primary hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative flex h-10 min-w-0 items-center gap-2 border-b pr-1 text-sm data-[drop-active]:ring-1 data-[drop-active]:ring-inset pointer-coarse:h-12"
-		>
-			<span className="grid size-4 shrink-0 place-items-center">
-				{row.children > 0 ? (
-					<button
-						type="button"
-						aria-expanded={!collapsed}
-						aria-label={t(collapsed ? "list.expand" : "list.collapse", {
-							number: task.number,
-							count: row.children,
-						})}
-						onClick={onToggle}
-						className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative grid size-5 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']"
-					>
-						<ChevronRight
-							aria-hidden
-							className={cn("size-3.5 transition-transform", !collapsed && "rotate-90")}
-						/>
-					</button>
-				) : null}
-			</span>
-			{display.properties.type ? <TaskTypeIcon taskId={task.id} /> : null}
-			{display.size === "tiny" ? null : (
-				<span
-					className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums"
-					style={{ width: `${display.digits + 1}ch` }}
-				>
-					#{task.number}
-				</span>
+			className={cn(
+				rowClass,
+				twoLine
+					? "flex flex-col gap-0.5 py-1.5"
+					: "flex h-10 items-center gap-2 pointer-coarse:h-12",
 			)}
-			{row.parentNumber !== undefined ? (
-				<span
-					className="text-muted-foreground flex shrink-0 items-center gap-0.5 font-mono text-xs"
-					title={t("list.parent", { number: row.parentNumber })}
-				>
-					<CornerDownRight aria-hidden className="size-3" />
-					<span aria-label={t("list.parent", { number: row.parentNumber })}>
-						#{row.parentNumber}
-					</span>
-				</span>
-			) : null}
-			<button
-				type="button"
-				data-row-title
-				data-task-open
-				aria-current={selected === task.id || undefined}
-				title={task.title}
-				onClick={() => open(task.id)}
-				className="text-heading focus-visible:ring-ring min-w-0 flex-1 truncate rounded py-1 text-left outline-none hover:underline focus-visible:ring-2 pointer-coarse:py-2"
-			>
-				{task.title}
-			</button>
-			<FoldingChips
-				chips={chips}
-				fold={display.size !== "regular"}
-				label={t("card.label", { number: task.number, title: task.title })}
-			/>
-			{/* Session state is never folded away: it may be asking for you. */}
-			{display.properties.sessions ? (
-				<TaskSessionStates taskId={task.id} compact={display.size !== "regular"} />
-			) : null}
-			{/* Priority and status keep fixed slots, so they line up down the list. */}
-			{display.properties.priority && display.grouping !== "priority" ? (
-				<div
-					className={cn(
-						"flex w-6 shrink-0 justify-center pointer-coarse:w-8",
-						// No priority: the dash is only the picker's handle, on hover or focus.
-						noPriority &&
-							"opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:opacity-100",
-					)}
-				>
-					<PriorityChip task={task} compact />
-				</div>
-			) : null}
-			<div className={cn("flex shrink-0", iconStatus ? "w-6 pointer-coarse:w-8" : "w-26")}>
-				<StatusChip task={task} compact={iconStatus} />
-			</div>
-			<TaskMenu
-				task={task}
-				peers={peers}
-				className="-ml-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
-			/>
+		>
+			{twoLine ? (
+				<>
+					<div className="flex min-w-0 items-start gap-2">
+						<span className="flex h-6 shrink-0 items-center">{slot}</span>
+						{title}
+						{menu}
+					</div>
+					{/* Small, under the title, aligned with it. */}
+					<div className="flex h-7 min-w-0 items-center gap-1.5 pl-6 text-xs pointer-coarse:h-8">
+						{type}
+						{number}
+						{parent}
+						<FoldingChips chips={chips} label={label} />
+						<span className="ml-auto flex shrink-0 items-center gap-1">
+							{sessions}
+							{priorityChip}
+							{status}
+						</span>
+					</div>
+				</>
+			) : (
+				<>
+					{slot}
+					{type}
+					{number}
+					{parent}
+					{title}
+					<FoldingChips chips={chips} label={label} />
+					{sessions}
+					{/* Priority and status keep fixed slots, so they line up down the list. */}
+					{priorityChip}
+					{status}
+					{menu}
+				</>
+			)}
 		</li>
 	);
 }
 
 /** The chips a row folds when short of room, in order, leaving out those with nothing to say. */
-function useRowChips(task: Task): FoldingChip[] {
+function useRowChips(task: Task, foldPriority: boolean): FoldingChip[] {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
 	const { properties, hideModule, grouping } = useTaskDisplay();
@@ -211,7 +267,20 @@ function useRowChips(task: Task): FoldingChip[] {
 				<ChecklistProgress criteria={task.criteria} />
 			</span>,
 		);
-	if (properties.onBoard && task.onBoard) add("onBoard", <BoardChip task={task} compact />);
+	if (properties.onBoard && task.onBoard)
+		chips.push({
+			key: "onBoard",
+			name: t("chip.names.onBoard"),
+			node: <BoardChip task={task} compact />,
+			full: <BoardChip task={task} />,
+		});
+	if (foldPriority)
+		chips.push({
+			key: "priority",
+			name: t("chip.names.priority"),
+			node: <PriorityChip task={task} />,
+			foldOnly: true,
+		});
 	return chips;
 }
 

@@ -7,7 +7,8 @@ import { useInvalidate } from "@/shared/api/invalidate";
 
 /** Ahab's core features, and which are on. */
 export function useFeatures() {
-	return useListFeatures({ query: { staleTime: 60_000 } });
+	// No event says a feature changed elsewhere: back on the page, they are read again.
+	return useListFeatures({ query: { staleTime: 60_000, refetchOnWindowFocus: "always" } });
 }
 
 /** Whether each core feature is on; all are while they load. */

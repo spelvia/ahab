@@ -307,6 +307,8 @@
 		"noDeleted": "No deleted tasks",
 		"backToTasks": "Back to tasks",
 		"addMenu": "More ways to add a task",
-		"plan": "Plan with agent…"
+		"plan": "Plan with agent…",
+		"tabMenu": "{{name}}: switch between Tasks and Modules",
+		"closeSearch": "Close the search"
 	}
 }

@@ -15,27 +15,30 @@ export interface FoldingChip {
 	/** What the chip shows, named in the "+N" list: "Sub-tasks". */
 	name: string;
 	node: ReactNode;
+	/** What it shows in the "+N" list, when not `node`: words where the row has an icon. */
+	full?: ReactNode;
+	/** Only ever in the "+N" list: a picker with nothing to show in the row. */
+	foldOnly?: boolean;
 }
 
 /**
- * A row's chips, right-aligned. Those that do not fit beside a title
- * keeping 40% of the row fold, from the end, into a "+N" chip that lists
- * them (the same chips, the same pickers). `fold` folds them all.
+ * A row's chips, right-aligned. Those that do not fit beside the title
+ * (keeping its own width, up to 40% of the row) fold, from the end, into a
+ * "+N" chip that lists them (the same chips, the same pickers).
  */
 export function FoldingChips({
 	chips,
-	fold = false,
 	label,
 }: {
 	chips: FoldingChip[];
-	fold?: boolean;
 	/** What the "+N" chip opens, for assistive technology: "More about #12". */
 	label: string;
 }) {
 	const { t } = useTranslation("tasks");
 	const box = useRef<HTMLDivElement>(null);
-	const [shown, setShown] = useState(chips.length);
-	const visible = fold ? 0 : Math.min(shown, chips.length);
+	const inline = chips.filter((chip) => !chip.foldOnly);
+	const [shown, setShown] = useState(inline.length);
+	const visible = Math.min(shown, inline.length);
 
 	// How many chips fit now; chips are measured even when folded, as
 	// invisible copies out of the flow.
@@ -44,19 +47,22 @@ export function FoldingChips({
 		measure.current = () => {
 			const element = box.current;
 			const row = element?.parentElement;
-			if (!element || !row || fold) return;
+			if (!element || !row) return;
 			const style = getComputedStyle(row);
 			const inner =
 				row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
 			const gap = parseFloat(style.columnGap) || 0;
 			let fixed = 0;
 			let others = 0;
+			let title = 0;
 			for (const child of row.children) {
 				if (child === element || !(child instanceof HTMLElement)) continue;
 				others++;
 				if (child.dataset.rowTitle === undefined) fixed += child.offsetWidth;
+				// The title keeps the room its words take, up to its share.
+				else title = Math.min(textWidth(child), inner * TITLE_SHARE);
 			}
-			const space = inner - fixed - gap * others - inner * TITLE_SHARE;
+			const space = inner - fixed - gap * others - title;
 			const widths = [...element.querySelectorAll<HTMLElement>(":scope > [data-chip]")].map(
 				(chip) => chip.getBoundingClientRect().width,
 			);
@@ -65,19 +71,27 @@ export function FoldingChips({
 		};
 		measure.current();
 	});
-	// The row's width changes with the window and the panel beside it.
+	// The row's width changes with the window and the panel beside it; a
+	// chip's as what it shows arrives.
+	const watch = useRef<ResizeObserver>(null);
 	useLayoutEffect(() => {
 		const row = box.current?.parentElement;
 		if (!row) return;
 		const observer = new ResizeObserver(() => measure.current());
 		observer.observe(row);
+		watch.current = observer;
 		return () => observer.disconnect();
 	}, []);
+	useLayoutEffect(() => {
+		// Watching one already watched changes nothing.
+		for (const chip of box.current?.querySelectorAll(":scope > [data-chip]") ?? [])
+			watch.current?.observe(chip);
+	});
 
-	const folded = chips.slice(visible);
+	const folded = [...inline.slice(visible), ...chips.filter((chip) => chip.foldOnly)];
 	return (
 		<div ref={box} data-chips className="flex min-w-0 shrink-0 items-center justify-end gap-1">
-			{chips.map((chip, index) => (
+			{inline.map((chip, index) => (
 				<div
 					key={chip.key}
 					data-chip
@@ -104,12 +118,26 @@ export function FoldingChips({
 						{folded.map((chip) => (
 							<div key={chip.key} className="contents">
 								<span className="text-muted-foreground text-xs">{chip.name}</span>
-								<div className="flex min-w-0 items-center">{chip.node}</div>
+								<div className="flex min-w-0 items-center">{chip.full ?? chip.node}</div>
 							</div>
 						))}
 					</div>
 				</PopoverSheet>
 			) : null}
 		</div>
+	);
+}
+
+/** How wide an element's text is, however much of it shows. */
+function textWidth(element: HTMLElement) {
+	const range = document.createRange();
+	range.selectNodeContents(element);
+	// Not every engine measures ranges (tests' do not): then the element's width.
+	if (typeof range.getBoundingClientRect !== "function") return element.offsetWidth;
+	const style = getComputedStyle(element);
+	return Math.ceil(
+		range.getBoundingClientRect().width +
+			parseFloat(style.paddingLeft) +
+			parseFloat(style.paddingRight),
 	);
 }

@@ -34,6 +34,7 @@ import {
 	DisplayMenu,
 	MoreMenu,
 	NewTaskButton,
+	TabMenu,
 	TaskSearch,
 	useDroppedLabels,
 	ViewSwitch,
@@ -68,11 +69,12 @@ import { Button } from "@/shared/ui/button";
 
 const EMPTY_TASKS: Task[] = [];
 
-type Tab = "tasks" | "modules";
+const TABS = ["tasks", "modules"] as const;
+type Tab = (typeof TABS)[number];
 /** Filters are kept apart for the Tasks tab and for Module pages. */
 type FilterScope = "tasks" | "module";
 
-/** Under this window width the toolbar has a row of its own, and search is an icon. */
+/** Under this window width Tasks lays out for a phone: search is an icon, rows are two lines. */
 const SEARCH_FROM = 560;
 /** Labels the toolbar drops, in order, as room runs out: Board/List, Display, Filter, New task. */
 const LABELS = 4;
@@ -128,6 +130,8 @@ export function TasksWindow({
 	const phone = usePhone();
 	const order = useShownOrder(main);
 	const stacked = width < SEARCH_FROM;
+	// Narrow, an open search takes the toolbar's row.
+	const searching = stacked && (searchOpen || query !== "");
 	const dropped = useDroppedLabels(toolbar, controls, LABELS);
 
 	// A task's link opens it in the panel, in the List when it is off the board.
@@ -174,19 +178,27 @@ export function TasksWindow({
 	);
 	const close = useCallback(() => {
 		if (linkedNumber) onDismissLink?.();
-		const was = selected;
 		setSelected(null);
-		requestAnimationFrame(() => {
-			// Back to the task's row or card when it shows, else to what opened it.
-			const row = was
-				? main.current?.querySelector<HTMLElement>(
-						`[data-task-id="${CSS.escape(was)}"] [data-task-open]`,
-					)
-				: null;
+	}, [linkedNumber, onDismissLink]);
+	// As the panel closes (here, or by Back on a phone), the focus goes back
+	// to the task's row or card when it shows, else to what opened it.
+	const shut = useRef<string | null>(null);
+	useEffect(() => {
+		const was = shut.current;
+		shut.current = selected;
+		if (selected || !was) return;
+		const id = requestAnimationFrame(() => {
+			const active = document.activeElement;
+			// Not when the focus has gone on elsewhere.
+			if (active && active !== document.body && !frame.current?.contains(active)) return;
+			const row = main.current?.querySelector<HTMLElement>(
+				`[data-task-id="${CSS.escape(was)}"] [data-task-open]`,
+			);
 			if (row) row.focus();
 			else if (opener.current?.isConnected) opener.current.focus();
 		});
-	}, [linkedNumber, onDismissLink, selected]);
+		return () => cancelAnimationFrame(id);
+	}, [selected]);
 
 	// The open task's row or card stays in view, beside the panel; over the
 	// board, its column scrolls into the strip the panel leaves.
@@ -429,6 +441,10 @@ export function TasksWindow({
 
 	const panelOpen = Boolean(selectedTask);
 	const covered = panelOpen && layout.mode === "full";
+	// Narrow, New task is a button over the window's foot, in reach of a thumb;
+	// not while a task is being written (it would cover the composer).
+	const footed = stacked && showsTasks;
+	const foot = footed && !covered && !composing && !boardComposing;
 	const filtering = Object.keys(applied).length > 0;
 	return (
 		<TaskOrganizationProvider projectId={projectId}>
@@ -466,45 +482,53 @@ export function TasksWindow({
 							// A container: what is inside sizes to the window, not the screen.
 							className="bg-background @container relative flex h-full min-h-0 flex-col outline-none"
 						>
-							{/* Tabs and toolbar share one row; under 560px the toolbar has its own. */}
+							{/* Tabs and toolbar share one row; narrow, the tabs are a title's menu. */}
 							<div
 								inert={covered}
-								className={cn(
-									"shrink-0 border-b",
-									stacked ? "grid" : "flex h-11 items-center gap-1.5 px-2",
-								)}
+								className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2"
 							>
-								<nav
-									aria-label={t("task.navigation")}
-									className={cn("flex shrink-0 items-center gap-1", stacked && "h-11 px-2")}
-								>
-									{(["tasks", "modules"] as const).map((id) => (
-										<button
-											type="button"
-											key={id}
-											aria-current={tab === id && !trash ? "page" : undefined}
-											onClick={() => choose(id)}
+								{stacked ? (
+									searching ? null : (
+										<TabMenu
+											tabs={TABS}
+											tab={trash ? null : tab}
+											onChange={choose}
+											name={(id) => t(`tab.${id}`)}
+										/>
+									)
+								) : (
+									<nav
+										aria-label={t("task.navigation")}
+										className="flex shrink-0 items-center gap-1"
+									>
+										{TABS.map((id) => (
+											<button
+												type="button"
+												key={id}
+												aria-current={tab === id && !trash ? "page" : undefined}
+												onClick={() => choose(id)}
+												className={cn(
+													"focus-visible:ring-ring h-8 shrink-0 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2",
+													tab === id && !trash
+														? "text-heading bg-accent"
+														: "text-muted-foreground hover:text-heading",
+												)}
+											>
+												{t(`tab.${id}`)}
+											</button>
+										))}
+									</nav>
+								)}
+								{showsTasks ? (
+									<div ref={toolbar} className="flex min-w-0 flex-1 justify-end overflow-hidden">
+										<div
+											ref={controls}
 											className={cn(
-												"focus-visible:ring-ring h-8 shrink-0 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2",
-												tab === id && !trash
-													? "text-heading bg-accent"
-													: "text-muted-foreground hover:text-heading",
+												"flex items-center gap-1.5 p-0.5",
+												searching ? "min-w-0 flex-1" : "shrink-0",
 											)}
 										>
-											{t(`tab.${id}`)}
-										</button>
-									))}
-								</nav>
-								{showsTasks ? (
-									<div
-										ref={toolbar}
-										className={cn(
-											"flex min-w-0 flex-1 justify-end overflow-hidden",
-											stacked && "h-11 items-center border-t px-2",
-										)}
-									>
-										<div ref={controls} className="flex shrink-0 items-center gap-1.5 p-0.5">
-											{tab === "tasks" ? (
+											{tab === "tasks" && !searching ? (
 												<ViewSwitch view={view} onChange={switchView} compact={dropped >= 1} />
 											) : null}
 											<TaskSearch
@@ -515,31 +539,38 @@ export function TasksWindow({
 												onOpenChange={setSearchOpen}
 												field={search}
 											/>
-											<FilterMenu
-												projectId={projectId}
-												filters={filters}
-												onChange={setFilters}
-												omit={omit}
-												// While filters apply, the label (and count) stays.
-												compact={dropped >= 3 && !filtering}
-											/>
-											<DisplayMenu
-												display={display}
-												onChange={changeDisplay}
-												grouping={!onBoardView}
-												hidden={modulePage ? ["module"] : undefined}
-												compact={dropped >= 2}
-											/>
-											<MoreMenu
-												triggerRef={more}
-												onImport={() => setImporting(true)}
-												onDeleted={showDeleted}
-											/>
-											<NewTaskButton
-												onNew={newTask}
-												onPlan={() => setPlanning(true)}
-												compact={dropped >= 4}
-											/>
+											{searching ? null : (
+												<>
+													<FilterMenu
+														projectId={projectId}
+														filters={filters}
+														onChange={setFilters}
+														omit={omit}
+														// While filters apply, the label (and count) stays.
+														compact={dropped >= 3 && !filtering}
+													/>
+													<DisplayMenu
+														display={display}
+														onChange={changeDisplay}
+														grouping={!onBoardView}
+														hidden={modulePage ? ["module"] : undefined}
+														compact={dropped >= 2}
+													/>
+													<MoreMenu
+														triggerRef={more}
+														onImport={() => setImporting(true)}
+														onDeleted={showDeleted}
+													/>
+													{/* Narrow, New task is at the foot, in reach of a thumb. */}
+													{stacked ? null : (
+														<NewTaskButton
+															onNew={newTask}
+															onPlan={() => setPlanning(true)}
+															compact={dropped >= 4}
+														/>
+													)}
+												</>
+											)}
 										</div>
 									</div>
 								) : null}
@@ -553,10 +584,33 @@ export function TasksWindow({
 								/>
 							) : null}
 							{/* Over the tasks, the panel starts under the toolbar; covering them, at the top. */}
-							<div className={cn("flex min-h-0 flex-1", layout.mode === "over" && "relative")}>
-								<div ref={main} inert={covered} className="min-h-0 min-w-0 flex-1 overflow-auto">
+							<div
+								className={cn(
+									"flex min-h-0 flex-1",
+									(layout.mode === "over" || foot) && "relative",
+								)}
+							>
+								<div
+									ref={main}
+									inert={covered}
+									className={cn(
+										"relative min-h-0 min-w-0 flex-1 overflow-auto",
+										// The board's columns keep clear of the New task button themselves.
+										footed && "[--task-foot:3.5rem]",
+										footed && !onBoardView && "pb-(--task-foot)",
+									)}
+								>
 									{content}
 								</div>
+								{foot ? (
+									<div className="absolute right-3 bottom-3 z-20 rounded-md shadow-md">
+										<NewTaskButton
+											onNew={newTask}
+											onPlan={() => setPlanning(true)}
+											compact={false}
+										/>
+									</div>
+								) : null}
 								{selectedTask && (
 									<TaskDetails
 										task={selectedTask}

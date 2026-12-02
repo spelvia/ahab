@@ -183,8 +183,20 @@ export function WorkbenchPage({
 	const data = projectQuery.data;
 	const session = sessionId ? openSession.data : undefined;
 	const project = data;
-	// What a phone shows: an open session is always the work.
-	const phoneScreen = sessionId || (taskNumber && tasksReady) ? "work" : screen;
+	// A task's address on a phone opens it in the Tasks tab, full screen.
+	const shownTask = tasksReady ? taskNumber : undefined;
+	const [taskShown, setTaskShown] = useState<string>();
+	if (taskShown !== shownTask) {
+		setTaskShown(shownTask);
+		if (shownTask && phone) {
+			setPhoneView("tasks");
+			setScreen("list");
+		}
+	}
+	// What a phone shows: an open session is always the work; a task, the
+	// Tasks tab (or the work, before the tab can show it).
+	const phoneScreen =
+		sessionId || (taskNumber && tasksReady && phoneView !== "tasks") ? "work" : screen;
 	const {
 		repository,
 		repositories: found,
@@ -314,13 +326,14 @@ export function WorkbenchPage({
 	// changes, pushed when it opens on a phone, so Back closes it.
 	const pushedTask = useRef(false);
 	const dismissTaskLink = useCallback(() => {
-		if (tasksReady) setScreen("work");
+		// A phone's Tasks tab stays where it is.
+		if (tasksReady && !(phone && phoneView === "tasks")) setScreen("work");
 		if (pushedTask.current) {
 			pushedTask.current = false;
 			router.history.back();
 		} else if (data)
 			void navigate({ to: "/p/$project", params: { project: data.id }, replace: true });
-	}, [data, navigate, router, tasksReady]);
+	}, [data, navigate, router, tasksReady, phone, phoneView]);
 	const showTask = useCallback(
 		(number: number, push: boolean) => {
 			if (!data) return;

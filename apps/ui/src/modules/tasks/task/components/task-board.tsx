@@ -61,7 +61,7 @@ export function TaskBoard({
 							<button
 								key={status}
 								type="button"
-								aria-current={here || undefined}
+								aria-current={here ? "true" : undefined}
 								aria-label={t("column.count", { count: columns[status].length, status: name })}
 								onClick={() =>
 									columnsIn()[index]?.scrollIntoView({ inline: "start", block: "nearest" })
@@ -101,7 +101,7 @@ export function TaskBoard({
 				className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
 			>
 				{STATUSES.map((status) =>
-					folded.has(status) ? (
+					folded.has(status) && !paged ? (
 						<FoldedColumn
 							key={status}
 							status={status}
@@ -144,6 +144,7 @@ function Column({
 	const { t } = useTranslation("tasks");
 	const drop = useDrop(status);
 	const { size } = useTaskDisplay();
+	const paged = size !== "regular";
 	const name = t(`status.${status}`);
 	const heading = `task-column-${status}`;
 	return (
@@ -153,48 +154,62 @@ function Column({
 			aria-labelledby={heading}
 			className={cn(
 				"data-[drop-active]:ring-primary flex min-w-42 flex-1 basis-0 snap-start flex-col border-r last:border-r-0 data-[drop-active]:ring-1 data-[drop-active]:ring-inset",
-				size === "regular" ? null : "min-w-[85%]",
+				paged && "min-w-[85%]",
 			)}
 		>
-			<header className="group/column flex h-10 shrink-0 items-center gap-2 px-3">
-				<button
-					type="button"
-					onClick={onCollapse}
-					aria-label={t("column.collapse", { status: name })}
-					title={t("column.collapse", { status: name })}
-					className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring -ml-1 grid size-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
-				>
-					<StatusIcon
-						status={status}
-						className="group-focus-within/column:hidden group-hover/column:hidden"
-					/>
-					<ChevronsRightLeft
-						aria-hidden
-						className="hidden size-4 group-focus-within/column:block group-hover/column:block"
-					/>
-				</button>
-				<h3 id={heading} className="text-heading text-sm font-semibold">
+			{/* Paged, the pager names the column and counts its tasks. */}
+			{paged ? (
+				<h3 id={heading} className="sr-only">
 					{name}
 				</h3>
-				<span
-					className="text-muted-foreground text-xs tabular-nums"
-					aria-label={t("column.count", { count: tasks.length, status: name })}
-				>
-					{formatNumber(tasks.length)}
-				</span>
-				{composing || status !== "todo" ? null : (
+			) : (
+				<header className="group/column flex h-10 shrink-0 items-center gap-2 px-3">
 					<button
 						type="button"
-						onClick={() => onCompose(true)}
-						aria-label={t("column.addTo", { status: name })}
-						title={t("column.addTo", { status: name })}
-						className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring ml-auto grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
+						onClick={onCollapse}
+						aria-label={t("column.collapse", { status: name })}
+						title={t("column.collapse", { status: name })}
+						className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring -ml-1 grid size-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
 					>
-						<Plus className="size-4" />
+						<StatusIcon
+							status={status}
+							className="group-focus-within/column:hidden group-hover/column:hidden"
+						/>
+						<ChevronsRightLeft
+							aria-hidden
+							className="hidden size-4 group-focus-within/column:block group-hover/column:block"
+						/>
 					</button>
+					<h3 id={heading} className="text-heading text-sm font-semibold">
+						{name}
+					</h3>
+					<span
+						className="text-muted-foreground text-xs tabular-nums"
+						aria-label={t("column.count", { count: tasks.length, status: name })}
+					>
+						{formatNumber(tasks.length)}
+					</span>
+					{composing || status !== "todo" ? null : (
+						<button
+							type="button"
+							onClick={() => onCompose(true)}
+							aria-label={t("column.addTo", { status: name })}
+							title={t("column.addTo", { status: name })}
+							className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring ml-auto grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
+						>
+							<Plus className="size-4" />
+						</button>
+					)}
+				</header>
+			)}
+			<div
+				className={cn(
+					"min-h-0 flex-1 overflow-y-auto px-2",
+					// Clear of the New task button over the window's foot.
+					"pb-[calc(var(--task-foot,0px)+0.75rem)]",
+					paged && "pt-2",
 				)}
-			</header>
-			<div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+			>
 				{tasks.length ? (
 					<ol className="space-y-1.5">
 						{tasks.map((task) => (

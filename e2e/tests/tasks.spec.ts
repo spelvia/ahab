@@ -244,10 +244,13 @@ test("open Tasks and create a task on a phone", async ({ page }) => {
 function fits(page: Page) {
 	return page.evaluate(() => {
 		const root = document.documentElement;
-		const window = document.querySelector<HTMLElement>("[data-task-window]");
+		// The one showing (a phone keeps its tile's, hidden, too).
+		const windows = [...document.querySelectorAll<HTMLElement>("[data-task-window]")].filter(
+			(node) => node.clientWidth > 0,
+		);
 		return {
 			page: root.scrollWidth <= root.clientWidth,
-			tasks: window ? window.scrollWidth <= window.clientWidth : false,
+			tasks: windows.length > 0 && windows.every((node) => node.scrollWidth <= node.clientWidth),
 		};
 	});
 }
@@ -287,11 +290,13 @@ test("a phone has a Tasks tab: board, list and a full-screen task", async ({ pag
 	await page.getByRole("button", { name: "Pack the release", exact: true }).click();
 	const panel = page.getByRole("complementary", { name: /^Task #/ });
 	await expect(panel.getByRole("button", { name: "Back to the tasks" })).toBeVisible();
+	// One way back: the panel's, not the shell's too.
+	await expect(page.getByRole("button", { name: "Back to sessions" })).toHaveCount(0);
 	expect(await fits(page)).toEqual({ page: true, tasks: true });
-	// Back closes it.
+	// Back closes it, and the focus is on its row again.
 	await page.goBack();
 	await expect(panel).toHaveCount(0);
-	await expect(page.getByRole("button", { name: "Pack the release", exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Pack the release", exact: true })).toBeFocused();
 });
 
 test("a 340px Tasks window fits its width", async ({ page }) => {
@@ -308,13 +313,44 @@ test("a 340px Tasks window fits its width", async ({ page }) => {
 	expect(await fits(page)).toEqual({ page: true, tasks: true });
 	await page.getByRole("radio", { name: "List" }).click();
 	expect(await fits(page)).toEqual({ page: true, tasks: true });
-	// The toolbar has a row of its own: no control under the tabs.
-	const modules = await page
-		.getByRole("navigation", { name: "Tasks views" })
-		.getByRole("button", { name: "Modules" })
-		.boundingBox();
+	// Tasks and Modules are a title's menu, on the toolbar's row.
+	const title = page.getByRole("button", { name: /^Tasks: switch/ });
+	const titleBox = await title.boundingBox();
 	const board = await page.getByRole("radio", { name: "Board" }).boundingBox();
-	expect(board && modules ? board.y >= modules.y + modules.height : false).toBe(true);
+	expect(titleBox && board ? Math.abs(titleBox.y - board.y) < 8 : false).toBe(true);
+	// An open search takes the row, with its own Close.
+	await page.getByRole("button", { name: "Filter tasks" }).click();
+	await expect(page.getByRole("radio", { name: "Board" })).toHaveCount(0);
+	await page.getByRole("searchbox", { name: "Filter tasks" }).fill("narrow");
+	expect(await fits(page)).toEqual({ page: true, tasks: true });
+	await page.getByRole("button", { name: "Close the search" }).click();
+	await expect(page.getByRole("radio", { name: "Board" })).toBeVisible();
+	// New task is at the foot, in reach of a thumb.
+	// (The List's To Do has a New task row of its own, above.)
+	const add = await page
+		.getByRole("button", { name: "New task", exact: true })
+		.last()
+		.boundingBox();
+	const frame = await page.locator("[data-task-window]").boundingBox();
+	expect(add && frame ? add.y > frame.y + frame.height / 2 : false).toBe(true);
+	await title.click();
+	await page.getByRole("menuitemradio", { name: "Modules" }).click();
+	await expect(page.getByRole("button", { name: /^Modules: switch/ })).toBeVisible();
+});
+
+test("Tasks turned off elsewhere leaves a phone's tabs as it comes back", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openProject(page);
+	await expect(page.getByRole("tab", { name: "Tasks" })).toBeVisible();
+	try {
+		// Another browser turns Tasks off.
+		await page.request.put("/api/v1/features/tasks", { data: { enabled: false } });
+		// Back on this page, the features are read again.
+		await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+		await expect(page.getByRole("tab", { name: "Tasks" })).toHaveCount(0);
+	} finally {
+		await page.request.put("/api/v1/features/tasks", { data: { enabled: true } });
+	}
 });
 
 test("turning Tasks off hides the board and preserves its data", async ({ page }) => {

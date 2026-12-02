@@ -43,22 +43,22 @@ export function TaskComposer({
 	const [type, setType] = useState<string | null>(null);
 	const field = useRef<HTMLTextAreaElement>(null);
 	const line = useRef<HTMLInputElement>(null);
+	const form = useRef<HTMLFormElement>(null);
 	const create = useCreateTask(projectId);
 	const statusName = place ?? t(`status.${status}`);
 	const hint = `task-composer-hint-${useId()}`;
 
 	useEffect(() => {
 		const input = field.current ?? line.current;
-		input?.focus();
-		input?.scrollIntoView?.({ block: "nearest" });
+		input?.focus({ preventScroll: true });
+		if (form.current) keepInView(form.current);
 		// An on-screen keyboard shrinks the visible screen as it opens: the
-		// field stays above it.
+		// whole composer (its field, Add and Close) stays above it.
 		const screen = window.visualViewport;
 		if (!screen) return;
 		const keep = () => {
-			const current = field.current ?? line.current;
-			if (current && document.activeElement === current)
-				current.scrollIntoView?.({ block: "nearest" });
+			const current = form.current;
+			if (current?.contains(document.activeElement)) keepInView(current);
 		};
 		screen.addEventListener("resize", keep);
 		return () => screen.removeEventListener("resize", keep);
@@ -106,6 +106,7 @@ export function TaskComposer({
 	if (row)
 		return (
 			<form
+				ref={form}
 				className={cn("flex h-10 min-w-0 items-center gap-2 border-b pr-2 pl-9", className)}
 				onSubmit={(event) => {
 					event.preventDefault();
@@ -141,6 +142,7 @@ export function TaskComposer({
 
 	return (
 		<form
+			ref={form}
 			className={cn("bg-card space-y-2 rounded-md border p-2", className)}
 			onSubmit={(event) => {
 				event.preventDefault();
@@ -185,4 +187,17 @@ export function TaskComposer({
 			</div>
 		</form>
 	);
+}
+
+/** Scrolls `node` into view, and above the on-screen keyboard where one covers it. */
+function keepInView(node: HTMLElement) {
+	node.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	const screen = window.visualViewport;
+	if (!screen) return;
+	const over = node.getBoundingClientRect().bottom - (screen.offsetTop + screen.height);
+	if (over <= 0) return;
+	let scroller = node.parentElement;
+	while (scroller && scroller.scrollHeight <= scroller.clientHeight)
+		scroller = scroller.parentElement;
+	scroller?.scrollBy({ top: over + 8 });
 }

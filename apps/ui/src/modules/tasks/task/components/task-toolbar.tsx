@@ -84,6 +84,42 @@ const NONE: readonly string[] = [];
 const ICON_BUTTON =
 	"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground flex h-8 shrink-0 items-center gap-1.5 rounded-md text-sm outline-none focus-visible:ring-2 [&_svg]:size-4";
 
+/** Narrow, Tasks and Modules are a title that opens a menu of the two. */
+export function TabMenu<Tab extends string>({
+	tabs,
+	tab,
+	onChange,
+	name,
+}: {
+	tabs: readonly Tab[];
+	/** The tab showing, if any (none in Recently deleted). */
+	tab: Tab | null;
+	onChange: (tab: Tab) => void;
+	name: (tab: Tab) => string;
+}) {
+	const { t } = useTranslation("tasks");
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				aria-label={t("toolbar.tabMenu", { name: tab ? name(tab) : t("toolbar.deleted") })}
+				className="text-heading hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-8 min-w-0 shrink items-center gap-1 rounded-md px-2 text-sm font-semibold outline-none focus-visible:ring-2"
+			>
+				<span className="truncate">{tab ? name(tab) : t("toolbar.deleted")}</span>
+				<ChevronDown aria-hidden className="text-muted-foreground size-4 shrink-0" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start" className="min-w-40">
+				<DropdownMenuRadioGroup value={tab ?? ""} onValueChange={(value) => onChange(value as Tab)}>
+					{tabs.map((choice) => (
+						<DropdownMenuRadioItem key={choice} value={choice}>
+							{name(choice)}
+						</DropdownMenuRadioItem>
+					))}
+				</DropdownMenuRadioGroup>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
 /** Board or List; icons alone in a narrow window. */
 export function ViewSwitch({
 	view,
@@ -167,11 +203,12 @@ export function TaskSearch({
 				<Search aria-hidden />
 			</button>
 		);
-	return (
+	const search = (
 		<label
 			className={cn(
 				"text-muted-foreground focus-within:ring-ring/40 focus-within:border-input flex h-8 min-w-0 items-center gap-1.5 rounded-md border px-2 focus-within:ring-2",
-				"w-40 shrink-0",
+				// Collapsed, it takes the toolbar's row while open.
+				collapsed ? "flex-1" : "w-40 shrink-0",
 			)}
 		>
 			<Search aria-hidden className="size-3.5 shrink-0" />
@@ -189,10 +226,15 @@ export function TaskSearch({
 						onChange("");
 					}
 				}}
-				onBlur={() => onOpenChange(false)}
+				onBlur={(event) => {
+					// Not when the focus goes to its own Close.
+					if (!event.currentTarget.parentElement?.parentElement?.contains(event.relatedTarget))
+						onOpenChange(false);
+				}}
 				className="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-xs outline-none [&::-webkit-search-cancel-button]:hidden"
 			/>
-			{query ? (
+			{/* Collapsed, its Close clears it too. */}
+			{query && !collapsed ? (
 				<button
 					type="button"
 					aria-label={t("toolbar.clearSearch")}
@@ -206,6 +248,24 @@ export function TaskSearch({
 				</button>
 			) : null}
 		</label>
+	);
+	if (!collapsed) return search;
+	return (
+		<div className="flex min-w-0 flex-1 items-center gap-1">
+			{search}
+			<button
+				type="button"
+				aria-label={t("toolbar.closeSearch")}
+				title={t("toolbar.closeSearch")}
+				onClick={() => {
+					onChange("");
+					onOpenChange(false);
+				}}
+				className={cn(ICON_BUTTON, "w-8 justify-center")}
+			>
+				<X aria-hidden />
+			</button>
+		</div>
 	);
 }
 
