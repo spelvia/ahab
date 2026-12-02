@@ -9,12 +9,18 @@ pub struct Feature {
     pub required: bool,
 }
 
-pub const FEATURES: [Feature; 5] = [
+pub const FEATURES: [Feature; 6] = [
     Feature {
         id: "sessions",
         name: "Sessions",
         description: "Agents and terminals at work in a project, in folders.",
         required: true,
+    },
+    Feature {
+        id: "tasks",
+        name: "Tasks",
+        description: "Each project's tasks, on a board or in a list.",
+        required: false,
     },
     Feature {
         id: "terminal",

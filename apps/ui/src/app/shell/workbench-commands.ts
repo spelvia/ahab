@@ -35,7 +35,7 @@ export interface CommandContext {
 	openFolder: () => void;
 	settings: (page: "projects" | "machines" | "features" | "keyboard") => void;
 	/** Whether a core feature is on. */
-	on: (feature: "terminal" | "files" | "git" | "search") => boolean;
+	on: (feature: "tasks" | "terminal" | "files" | "git" | "search") => boolean;
 	/** An action's key, shown beside it. */
 	hint: (action: ActionId) => string | undefined;
 }
@@ -90,7 +90,7 @@ export function workbenchCommands(at: CommandContext): Command[] {
 		label: t("commands.sessions"),
 		run: () => at.show("sessions"),
 	});
-	if (at.project)
+	if (at.project && on("tasks"))
 		list.push({
 			id: "tasks",
 			group: t("commands.groups.view"),

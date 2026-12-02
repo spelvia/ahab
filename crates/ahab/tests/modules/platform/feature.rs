@@ -16,7 +16,10 @@ async fn core_features_switch_off_and_on_but_sessions_stays() {
         .iter()
         .map(|item| item["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["sessions", "terminal", "files", "git", "search"]);
+    assert_eq!(
+        ids,
+        ["sessions", "tasks", "terminal", "files", "git", "search"]
+    );
     assert!(
         listed["items"]
             .as_array()
@@ -29,14 +32,14 @@ async fn core_features_switch_off_and_on_but_sessions_stays() {
         .put("/features/git", json!({ "enabled": false }))
         .await;
     assert_eq!(status, StatusCode::OK, "{changed}");
-    assert_eq!(changed["items"][3]["enabled"], false);
+    assert_eq!(changed["items"][4]["enabled"], false);
     let (_, listed) = server.get("/features").await;
-    assert_eq!(listed["items"][3]["enabled"], false, "kept");
+    assert_eq!(listed["items"][4]["enabled"], false, "kept");
     server
         .put("/features/git", json!({ "enabled": true }))
         .await;
     let (_, listed) = server.get("/features").await;
-    assert_eq!(listed["items"][3]["enabled"], true);
+    assert_eq!(listed["items"][4]["enabled"], true);
 
     let (status, _) = server
         .put("/features/sessions", json!({ "enabled": false }))

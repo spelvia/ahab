@@ -135,18 +135,25 @@ export function WorkbenchPage({
 	const extras = useContributions();
 	// Core features switched off: their views, commands and keys go.
 	const flag = useFeatureFlags();
+	const tasksOn = flag("tasks");
 	const terminalOn = flag("terminal");
 	const filesOn = flag("files");
 	const gitOn = flag("git");
 	const searchOn = flag("search");
 	const on = useMemo(
-		() => ({ terminal: terminalOn, files: filesOn, git: gitOn, search: searchOn }),
-		[terminalOn, filesOn, gitOn, searchOn],
+		() => ({
+			tasks: tasksOn,
+			terminal: terminalOn,
+			files: filesOn,
+			git: gitOn,
+			search: searchOn,
+		}),
+		[tasksOn, terminalOn, filesOn, gitOn, searchOn],
 	);
 	const hint = useHints();
 	const bars = useSidebars(
 		extras.views.map((view) => view.key),
-		(["files", "git", "search"] as const).filter((view) => !on[view]),
+		(["tasks", "files", "git", "search"] as const).filter((view) => !on[view]),
 	);
 	// Phones show one list at a time: sessions, files, Git or search.
 	const [phoneView, setPhoneView] = useState<PhoneView>("sessions");
@@ -507,6 +514,10 @@ export function WorkbenchPage({
 		},
 		[tiles, project],
 	);
+	// Tasks switched off: its window goes too.
+	useEffect(() => {
+		if (!tasksOn && project) tiles?.close(tasksTab(project.id).id);
+	}, [tasksOn, project, tiles]);
 
 	// What plugins act on: the project, and how to open windows here.
 	const openPluginWindow = useCallback(

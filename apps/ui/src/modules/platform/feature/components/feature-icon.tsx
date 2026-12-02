@@ -4,11 +4,13 @@ import {
 	type LucideIcon,
 	MessagesSquare,
 	Search,
+	SquareKanban,
 	SquareTerminal,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
 	sessions: MessagesSquare,
+	tasks: SquareKanban,
 	terminal: SquareTerminal,
 	files: FolderTree,
 	git: GitBranch,
