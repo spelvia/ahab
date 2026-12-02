@@ -15,7 +15,7 @@ import {
 	toggleFilter,
 	withFilter,
 } from "@/modules/tasks/task/model";
-import { formatList, useTranslation } from "@/shared/i18n";
+import { useTranslation } from "@/shared/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 /** Between a property and a value in an option's value: `status=todo`. */
@@ -113,11 +113,13 @@ function FilterList({
 	onChange: (filters: TaskFilters) => void;
 }) {
 	const { t } = useTranslation("tasks");
+	// One property (a chip's): its values alone, under its name.
+	const single = properties.length === 1 ? properties[0] : undefined;
 	const options: ChipOption[] = properties.flatMap((property) =>
 		property.options.map((option) => ({
 			...option,
 			value: property.key + SEP + option.value,
-			group: property.name,
+			group: single ? undefined : property.name,
 		})),
 	);
 	const selected = Object.entries(filters).flatMap(([key, values]) =>
@@ -125,8 +127,8 @@ function FilterList({
 	);
 	return (
 		<ChipOptions
-			property={t("filter.title")}
-			searchLabel={t("filter.search")}
+			property={single?.name ?? t("filter.title")}
+			searchLabel={single ? undefined : t("filter.search")}
 			options={options}
 			selected={selected}
 			multiple
@@ -243,28 +245,15 @@ export function FilterChips({
 					{fixed.name}
 				</span>
 			) : null}
-			{applied.map(({ property, names }) => {
-				const text = t("chip.label", { property: property.name, value: formatList(names) });
-				return (
-					<span
-						key={property.key}
-						className="text-foreground bg-accent/60 inline-flex h-6 max-w-72 min-w-0 items-center gap-1 rounded-md pr-0.5 pl-2 text-xs"
-					>
-						<span className="truncate">
-							<span className="text-muted-foreground">{property.name}:</span> {formatList(names)}
-						</span>
-						<button
-							type="button"
-							aria-label={t("filter.remove", { filter: text })}
-							title={t("filter.remove", { filter: text })}
-							onClick={() => onChange(withFilter(filters, property.key, []))}
-							className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-5 shrink-0 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:size-7"
-						>
-							<X aria-hidden className="size-3" />
-						</button>
-					</span>
-				);
-			})}
+			{applied.map(({ property, names }) => (
+				<AppliedFilter
+					key={property.key}
+					property={property}
+					names={names}
+					filters={filters}
+					onChange={onChange}
+				/>
+			))}
 			<Popover open={adding} onOpenChange={setAdding}>
 				<PopoverTrigger
 					aria-label={t("filter.add")}
@@ -291,5 +280,48 @@ export function FilterChips({
 				</button>
 			) : null}
 		</div>
+	);
+}
+
+/** A filter that applies: its values, which open the property's own list to change them, and ×. */
+function AppliedFilter({
+	property,
+	names,
+	filters,
+	onChange,
+}: {
+	property: FilterProperty;
+	names: string[];
+	filters: TaskFilters;
+	onChange: (filters: TaskFilters) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const values = names.join(", ");
+	const text = t("chip.label", { property: property.name, value: values });
+	return (
+		<span className="text-foreground bg-accent/60 inline-flex h-6 max-w-72 min-w-0 items-center rounded-md text-xs pointer-coarse:h-8">
+			<Popover>
+				<PopoverTrigger
+					aria-label={t("filter.edit", { filter: text })}
+					className="hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-full min-w-0 items-center rounded-l-md pr-1 pl-2 outline-none focus-visible:ring-2"
+				>
+					<span className="truncate">
+						<span className="text-muted-foreground">{property.name}:</span> {values}
+					</span>
+				</PopoverTrigger>
+				<PopoverContent align="start" className="w-60 p-1" aria-label={property.name}>
+					<FilterList properties={[property]} filters={filters} onChange={onChange} />
+				</PopoverContent>
+			</Popover>
+			<button
+				type="button"
+				aria-label={t("filter.remove", { filter: text })}
+				title={t("filter.remove", { filter: text })}
+				onClick={() => onChange(withFilter(filters, property.key, []))}
+				className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid h-full w-6 shrink-0 place-items-center rounded-r-md outline-none focus-visible:ring-2 pointer-coarse:w-8"
+			>
+				<X aria-hidden className="size-3" />
+			</button>
+		</span>
 	);
 }

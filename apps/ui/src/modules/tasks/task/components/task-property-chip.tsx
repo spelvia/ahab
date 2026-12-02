@@ -44,6 +44,7 @@ export function TaskPropertyChip({
 	className,
 	triggerRef,
 	label,
+	contentClassName,
 	children,
 }: {
 	/** What the chip sets: "Status". */
@@ -61,6 +62,7 @@ export function TaskPropertyChip({
 	triggerRef?: Ref<HTMLButtonElement>;
 	/** Its name when it is an action rather than a value ("Link a task"). */
 	label?: string;
+	contentClassName?: string;
 	/** The chip's face: an icon and the value. */
 	children: ReactNode;
 }) {
@@ -81,7 +83,11 @@ export function TaskPropertyChip({
 			>
 				{children}
 			</PopoverTrigger>
-			<PopoverContent align="start" className="w-60 p-1" aria-label={property}>
+			<PopoverContent
+				align="start"
+				className={cn("w-60 p-1", contentClassName)}
+				aria-label={property}
+			>
 				<ChipOptions
 					property={property}
 					options={options}
@@ -134,6 +140,19 @@ export function ChipOptions({
 	const list = useRef<HTMLDivElement>(null);
 	const typed = useRef({ text: "", at: 0 });
 	const current = shown[Math.min(active, shown.length - 1)];
+	// Picking several, each pick starts the search afresh.
+	const pick = (value: string) => {
+		onSelect(value);
+		if (multiple && query) {
+			setQuery("");
+			setActive(
+				Math.max(
+					0,
+					options.findIndex((option) => option.value === value),
+				),
+			);
+		}
+	};
 	const optionId = (value: string) => `${id}-${value}`;
 	const activeId = current ? optionId(current.value) : undefined;
 
@@ -158,7 +177,7 @@ export function ChipOptions({
 			event.timeStamp - typed.current.at < TYPE_AHEAD_MS;
 		if (event.key === "Enter" || (event.key === " " && !searchable && !typing)) {
 			event.preventDefault();
-			if (current) onSelect(current.value);
+			if (current) pick(current.value);
 			return;
 		}
 		// Without a search field, typing jumps to the first option it starts.
@@ -197,7 +216,7 @@ export function ChipOptions({
 				data-active={option === current || undefined}
 				onMouseDown={(event) => event.preventDefault()}
 				onMouseMove={() => setActive(shown.indexOf(option))}
-				onClick={() => onSelect(option.value)}
+				onClick={() => pick(option.value)}
 				className="data-[active]:bg-accent data-[active]:text-accent-foreground flex h-8 cursor-default items-center gap-2 rounded-sm px-2 text-sm select-none [&_svg]:size-4 [&_svg]:shrink-0"
 			>
 				{option.icon ? (

@@ -98,9 +98,12 @@ function useLeadSession(taskId: string) {
 export function TaskSessionStates({
 	taskId,
 	only = "any",
+	compact = false,
 }: {
 	taskId: string;
 	only?: "any" | "working";
+	/** The dot alone (narrow windows); the state stays its name and tooltip. */
+	compact?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
 	const { lead, linked, summary } = useLeadSession(taskId);
@@ -109,15 +112,20 @@ export function TaskSessionStates({
 	if (only === "working" && (state.waiting || lead.state !== "working")) return null;
 	return (
 		<span
+			role={compact ? "img" : undefined}
 			title={summary}
 			aria-label={summary}
 			className="text-muted-foreground flex max-w-28 min-w-0 shrink items-center gap-1 text-xs"
 		>
 			<i aria-hidden className={`size-2 shrink-0 rounded-full ${state.dot}`} />
-			<span className={state.waiting ? "text-warning truncate font-medium" : "truncate"}>
-				{state.label}
-			</span>
-			{linked.length > 1 && <span>{t("sessions.more", { count: linked.length - 1 })}</span>}
+			{compact ? null : (
+				<>
+					<span className={state.waiting ? "text-warning truncate font-medium" : "truncate"}>
+						{state.label}
+					</span>
+					{linked.length > 1 && <span>{t("sessions.more", { count: linked.length - 1 })}</span>}
+				</>
+			)}
 		</span>
 	);
 }
@@ -448,7 +456,9 @@ function SessionTasks({ projectId, sessionId }: { projectId: string; sessionId: 
 						.map((task) => ({ value: task.id, label: `#${task.number} ${task.title}` })) ?? []
 				}
 				onSelect={(task) => change.mutate({ task, session: sessionId, link: true })}
-				className="text-muted-foreground border-input h-8 justify-self-start px-2"
+				// As wide as its dialog, as is its list.
+				className="border-input text-muted-foreground h-8 w-full max-w-none px-2"
+				contentClassName="w-(--radix-popover-trigger-width)"
 			>
 				<Link2 aria-hidden />
 				<span>{t("sessions.linkTask")}</span>

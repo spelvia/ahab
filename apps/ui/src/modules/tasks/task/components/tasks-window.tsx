@@ -35,6 +35,7 @@ import {
 	MoreMenu,
 	NewTaskButton,
 	TaskSearch,
+	useDroppedLabels,
 	ViewSwitch,
 } from "@/modules/tasks/task/components/task-toolbar";
 import {
@@ -71,9 +72,10 @@ type Tab = "tasks" | "modules";
 /** Filters are kept apart for the Tasks tab and for Module pages. */
 type FilterScope = "tasks" | "module";
 
-/** Under this window width the toolbar's controls are icons; under the next, search is one too. */
-const LABELS_FROM = 760;
+/** Under this window width the toolbar has a row of its own, and search is an icon. */
 const SEARCH_FROM = 560;
+/** Labels the toolbar drops, in order, as room runs out: Board/List, Display, Filter, New task. */
+const LABELS = 4;
 
 export function TasksWindow({
 	projectId,
@@ -118,10 +120,15 @@ export function TasksWindow({
 	const frame = useRef<HTMLDivElement>(null);
 	const main = useRef<HTMLDivElement>(null);
 	const search = useRef<HTMLInputElement>(null);
+	const toolbar = useRef<HTMLDivElement>(null);
+	const controls = useRef<HTMLDivElement>(null);
+	const more = useRef<HTMLButtonElement>(null);
 	const opener = useRef<HTMLElement | null>(null);
 	const width = useWidth(frame);
 	const phone = usePhone();
 	const order = useShownOrder(main);
+	const stacked = width < SEARCH_FROM;
+	const dropped = useDroppedLabels(toolbar, controls, LABELS);
 
 	// A task's link opens it in the panel, in the List when it is off the board.
 	const linked = linkedNumber
@@ -246,20 +253,22 @@ export function TasksWindow({
 			matchesFilters(item, applied, assignments.get(item.id)),
 	);
 	const boardColumns = columns(filtered.filter((item) => item.onBoard));
+	// A Module's page is one Module: grouped by Module, it groups by status.
+	const groupBy = modulePage && display.groupBy === "module" ? "status" : display.groupBy;
 	let groups: TaskGroup[] = groupTasks(
 		filtered,
-		display.groupBy,
+		groupBy,
 		modulePage ? [modulePage] : (org.data?.modules ?? []),
 		moduleOf,
 	);
 	// A Module's page has no tasks outside it.
 	if (modulePage) groups = groups.filter((group) => group.grouping !== "module" || group.value);
 	const firstGroup =
-		display.groupBy === "status"
+		groupBy === "status"
 			? "status:todo"
-			: display.groupBy === "priority"
+			: groupBy === "priority"
 				? "priority:none"
-				: display.groupBy === "module"
+				: groupBy === "module"
 					? `module:${modulePage?.id ?? "none"}`
 					: "none";
 
@@ -269,11 +278,12 @@ export function TasksWindow({
 		() => ({
 			properties: display.properties,
 			showEmpty: display.showEmpty,
+			grouping: onBoardView ? null : groupBy,
 			hideModule: Boolean(modulePage),
 			digits,
 			size,
 		}),
-		[display, modulePage, digits, size],
+		[display, modulePage, digits, size, onBoardView, groupBy],
 	);
 
 	function choose(next: Tab) {
@@ -317,11 +327,24 @@ export function TasksWindow({
 		content = (
 			<section aria-labelledby="tasks-deleted">
 				<header className="bg-background sticky top-0 z-10 flex h-10 items-center gap-2 border-b px-2">
-					<Button variant="ghost" size="sm" onClick={() => setTrash(false)}>
+					<Button
+						variant="ghost"
+						size="sm"
+						onClick={() => {
+							setTrash(false);
+							// Back where it was entered from.
+							requestAnimationFrame(() => more.current?.focus());
+						}}
+					>
 						<ArrowLeft aria-hidden />
 						{t("toolbar.backToTasks")}
 					</Button>
-					<h3 id="tasks-deleted" className="text-heading text-sm font-semibold">
+					<h3
+						id="tasks-deleted"
+						tabIndex={-1}
+						ref={focusOnMount}
+						className="text-heading text-sm font-semibold outline-none"
+					>
 						{t("toolbar.deleted")}
 					</h3>
 				</header>
@@ -406,7 +429,7 @@ export function TasksWindow({
 
 	const panelOpen = Boolean(selectedTask);
 	const covered = panelOpen && layout.mode === "full";
-	const compact = width < LABELS_FROM;
+	const filtering = Object.keys(applied).length > 0;
 	return (
 		<TaskOrganizationProvider projectId={projectId}>
 			<TaskSessionProvider projectId={projectId}>
@@ -438,13 +461,22 @@ export function TasksWindow({
 								)
 									close();
 							}}
-							className="bg-background relative flex h-full min-h-0 flex-col"
+							// Focusable, so that a click on empty space keeps the keys (`/`) here.
+							tabIndex={-1}
+							className="bg-background relative flex h-full min-h-0 flex-col outline-none"
 						>
+							{/* Tabs and toolbar share one row; under 560px the toolbar has its own. */}
 							<div
 								inert={covered}
-								className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2"
+								className={cn(
+									"shrink-0 border-b",
+									stacked ? "grid" : "flex h-11 items-center gap-1.5 px-2",
+								)}
 							>
-								<nav aria-label={t("task.navigation")} className="flex shrink-0 items-center gap-1">
+								<nav
+									aria-label={t("task.navigation")}
+									className={cn("flex shrink-0 items-center gap-1", stacked && "h-11 px-2")}
+								>
 									{(["tasks", "modules"] as const).map((id) => (
 										<button
 											type="button"
@@ -463,37 +495,51 @@ export function TasksWindow({
 									))}
 								</nav>
 								{showsTasks ? (
-									<div className="ml-auto flex min-w-0 items-center justify-end gap-1.5">
-										{tab === "tasks" ? (
-											<ViewSwitch view={view} onChange={switchView} compact={compact} />
-										) : null}
-										<TaskSearch
-											query={query}
-											onChange={setQuery}
-											collapsed={width < SEARCH_FROM}
-											open={searchOpen}
-											onOpenChange={setSearchOpen}
-											field={search}
-										/>
-										<FilterMenu
-											projectId={projectId}
-											filters={filters}
-											onChange={setFilters}
-											omit={omit}
-											compact={compact}
-										/>
-										<DisplayMenu
-											display={display}
-											onChange={changeDisplay}
-											grouping={!onBoardView}
-											compact={compact}
-										/>
-										<MoreMenu onImport={() => setImporting(true)} onDeleted={showDeleted} />
-										<NewTaskButton
-											onNew={newTask}
-											onPlan={() => setPlanning(true)}
-											compact={compact}
-										/>
+									<div
+										ref={toolbar}
+										className={cn(
+											"flex min-w-0 flex-1 justify-end overflow-hidden",
+											stacked && "h-11 items-center border-t px-2",
+										)}
+									>
+										<div ref={controls} className="flex shrink-0 items-center gap-1.5 p-0.5">
+											{tab === "tasks" ? (
+												<ViewSwitch view={view} onChange={switchView} compact={dropped >= 1} />
+											) : null}
+											<TaskSearch
+												query={query}
+												onChange={setQuery}
+												collapsed={stacked}
+												open={searchOpen}
+												onOpenChange={setSearchOpen}
+												field={search}
+											/>
+											<FilterMenu
+												projectId={projectId}
+												filters={filters}
+												onChange={setFilters}
+												omit={omit}
+												// While filters apply, the label (and count) stays.
+												compact={dropped >= 3 && !filtering}
+											/>
+											<DisplayMenu
+												display={display}
+												onChange={changeDisplay}
+												grouping={!onBoardView}
+												hidden={modulePage ? ["module"] : undefined}
+												compact={dropped >= 2}
+											/>
+											<MoreMenu
+												triggerRef={more}
+												onImport={() => setImporting(true)}
+												onDeleted={showDeleted}
+											/>
+											<NewTaskButton
+												onNew={newTask}
+												onPlan={() => setPlanning(true)}
+												compact={dropped >= 4}
+											/>
+										</div>
 									</div>
 								) : null}
 							</div>
@@ -540,6 +586,11 @@ export function TasksWindow({
 			</TaskSessionProvider>
 		</TaskOrganizationProvider>
 	);
+}
+
+/** A ref that focuses its element as it appears (a mode's heading). */
+function focusOnMount(node: HTMLElement | null) {
+	node?.focus();
 }
 
 function isTextField(target: EventTarget) {

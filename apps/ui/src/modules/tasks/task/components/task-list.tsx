@@ -153,9 +153,11 @@ function TaskRow({
 				label={t("card.label", { number: task.number, title: task.title })}
 			/>
 			{/* Session state is never folded away: it may be asking for you. */}
-			{display.properties.sessions ? <TaskSessionStates taskId={task.id} /> : null}
+			{display.properties.sessions ? (
+				<TaskSessionStates taskId={task.id} compact={display.size !== "regular"} />
+			) : null}
 			{/* Priority and status keep fixed slots, so they line up down the list. */}
-			{display.properties.priority ? (
+			{display.properties.priority && display.grouping !== "priority" ? (
 				<div
 					className={cn(
 						"flex w-6 shrink-0 justify-center pointer-coarse:w-8",
@@ -183,13 +185,13 @@ function TaskRow({
 function useRowChips(task: Task): FoldingChip[] {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
-	const { properties, hideModule } = useTaskDisplay();
+	const { properties, hideModule, grouping } = useTaskDisplay();
 	const markers = useTaskMarkers(task.id);
 	const chips: FoldingChip[] = [];
 	const add = (key: keyof typeof properties, node: ReactNode) =>
 		chips.push({ key, name: t(`chip.names.${key as ChipName}`), node });
 	if (properties.labels && markers?.labels.length) add("labels", <LabelsChip task={task} quiet />);
-	if (properties.module && !hideModule && markers?.module)
+	if (properties.module && !hideModule && grouping !== "module" && markers?.module)
 		add("module", <ModuleChip task={task} quiet />);
 	if (properties.subtasks && childrenByParent.get(task.id)?.length)
 		add(

@@ -272,7 +272,8 @@
 		"add": "Add a filter",
 		"remove": "Remove filter {{filter}}",
 		"clear": "Clear",
-		"noPriority": "No priority"
+		"noPriority": "No priority",
+		"edit": "Change filter {{filter}}"
 	},
 	"display": {
 		"title": "Display",

@@ -12,7 +12,7 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
-import type { RefObject } from "react";
+import { type Ref, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 import {
 	type DisplayChoices,
@@ -34,6 +34,52 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
+
+/**
+ * How many of the toolbar's labels to drop so its controls fit `box`:
+ * measured, not guessed. `content` is the controls at their natural width;
+ * each time they overflow one more label goes, and each comes back once the
+ * room it needed is there again.
+ */
+export function useDroppedLabels(
+	box: RefObject<HTMLElement | null>,
+	content: RefObject<HTMLElement | null>,
+	most: number,
+) {
+	const [dropped, setDropped] = useState(0);
+	// The width the controls needed with each number of labels dropped.
+	const [needed] = useState<number[]>(() => []);
+	const measure = useRef(() => {});
+	useLayoutEffect(() => {
+		measure.current = () => {
+			const outer = box.current;
+			const inner = content.current;
+			if (!outer || !inner) return;
+			const room = outer.clientWidth;
+			const width = inner.offsetWidth;
+			setDropped((current) => {
+				if (width > room && current < most) {
+					needed[current] = width;
+					return current + 1;
+				}
+				const wider = needed[current - 1];
+				if (current > 0 && wider !== undefined && room >= wider) return current - 1;
+				return current;
+			});
+		};
+		measure.current();
+	});
+	useLayoutEffect(() => {
+		const outer = box.current;
+		if (!outer) return;
+		const observer = new ResizeObserver(() => measure.current());
+		observer.observe(outer);
+		return () => observer.disconnect();
+	}, [box]);
+	return dropped;
+}
+
+const NONE: readonly string[] = [];
 
 const ICON_BUTTON =
 	"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground flex h-8 shrink-0 items-center gap-1.5 rounded-md text-sm outline-none focus-visible:ring-2 [&_svg]:size-4";
@@ -125,7 +171,7 @@ export function TaskSearch({
 		<label
 			className={cn(
 				"text-muted-foreground focus-within:ring-ring/40 focus-within:border-input flex h-8 min-w-0 items-center gap-1.5 rounded-md border px-2 focus-within:ring-2",
-				collapsed ? "w-40 shrink" : "w-48 shrink",
+				"w-40 shrink-0",
 			)}
 		>
 			<Search aria-hidden className="size-3.5 shrink-0" />
@@ -171,14 +217,18 @@ export function DisplayMenu({
 	display,
 	onChange,
 	grouping,
+	hidden = NONE,
 	compact,
 }: {
 	display: DisplayChoices;
 	onChange: (display: DisplayChoices) => void;
 	/** The List's grouping choices show; the board is always by status. */
 	grouping: boolean;
+	/** Properties and groupings that mean nothing here: the Module, on its own page. */
+	hidden?: readonly string[];
 	compact: boolean;
 }) {
+	const groupings = GROUPINGS.filter((choice) => !hidden.includes(choice));
 	const { t } = useTranslation("tasks");
 	return (
 		<DropdownMenu>
@@ -198,8 +248,13 @@ export function DisplayMenu({
 							value={display.groupBy}
 							onValueChange={(value) => onChange({ ...display, groupBy: value as Grouping })}
 						>
-							{GROUPINGS.map((choice) => (
-								<DropdownMenuRadioItem key={choice} value={choice}>
+							{groupings.map((choice) => (
+								<DropdownMenuRadioItem
+									key={choice}
+									value={choice}
+									// It stays open: grouping, then empty groups or properties.
+									onSelect={(event) => event.preventDefault()}
+								>
 									{t(`display.grouping.${choice}`)}
 								</DropdownMenuRadioItem>
 							))}
@@ -216,7 +271,7 @@ export function DisplayMenu({
 					</>
 				) : null}
 				<DropdownMenuLabel>{t("display.properties")}</DropdownMenuLabel>
-				{TASK_PROPERTIES.map((property) => (
+				{TASK_PROPERTIES.filter((property) => !hidden.includes(property)).map((property) => (
 					<DropdownMenuCheckboxItem
 						key={property}
 						checked={display.properties[property]}
@@ -235,23 +290,46 @@ export function DisplayMenu({
 }
 
 /** The toolbar's ⋯: Import issues, and Recently deleted (a mode, left from its own bar). */
-export function MoreMenu({ onImport, onDeleted }: { onImport: () => void; onDeleted: () => void }) {
+export function MoreMenu({
+	onImport,
+	onDeleted,
+	triggerRef,
+}: {
+	onImport: () => void;
+	/** Recently deleted takes the focus to its own heading. */
+	onDeleted: () => void;
+	triggerRef: Ref<HTMLButtonElement>;
+}) {
 	const { t } = useTranslation("tasks");
+	const [leaving, setLeaving] = useState(false);
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
+				ref={triggerRef}
 				aria-label={t("toolbar.more")}
 				title={t("toolbar.more")}
 				className={cn(ICON_BUTTON, "w-8 justify-center")}
 			>
 				<Ellipsis aria-hidden />
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end">
+			<DropdownMenuContent
+				align="end"
+				onCloseAutoFocus={(event) => {
+					// Recently deleted focuses its heading rather than this button.
+					if (leaving) event.preventDefault();
+					setLeaving(false);
+				}}
+			>
 				<DropdownMenuItem onSelect={onImport}>
 					<Import />
 					{t("toolbar.import")}
 				</DropdownMenuItem>
-				<DropdownMenuItem onSelect={onDeleted}>
+				<DropdownMenuItem
+					onSelect={() => {
+						setLeaving(true);
+						onDeleted();
+					}}
+				>
 					<Trash2 />
 					{t("toolbar.deleted")}
 				</DropdownMenuItem>

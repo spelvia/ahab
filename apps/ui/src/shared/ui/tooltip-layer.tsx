@@ -4,6 +4,18 @@ import { createPortal } from "react-dom";
 /** How long the pointer rests before a tooltip shows; at once right after another. */
 const DELAY = 450;
 const WARM = 400;
+/** Keys that move focus, and how soon after one the focus it brings shows a tooltip. */
+const NAVIGATION_KEYS = new Set([
+	"Tab",
+	"ArrowUp",
+	"ArrowDown",
+	"ArrowLeft",
+	"ArrowRight",
+	"Home",
+	"End",
+	"F6",
+]);
+const NAVIGATION_MS = 300;
 /** Space kept between a tooltip, its element and the window's edges. */
 const GAP = 6;
 
@@ -81,12 +93,16 @@ export function TooltipLayer() {
 			// Left the window.
 			if (!event.relatedTarget) hide();
 		};
+		// Keys that move focus: a tooltip shows on focus they bring, not on
+		// focus a script hands back (after Escape closes a menu, say).
+		let navigated = 0;
 		const focus = (event: FocusEvent) => {
 			const element = event.target;
 			if (
 				element instanceof Element &&
 				element.hasAttribute("title") &&
-				element.matches(":focus-visible")
+				element.matches(":focus-visible") &&
+				Date.now() - navigated < NAVIGATION_MS
 			) {
 				hide();
 				show(element, true);
@@ -100,6 +116,7 @@ export function TooltipLayer() {
 		};
 		const key = (event: KeyboardEvent) => {
 			if (event.key === "Escape") dismiss();
+			navigated = NAVIGATION_KEYS.has(event.key) ? Date.now() : 0;
 		};
 		document.addEventListener("pointerover", over);
 		document.addEventListener("pointerout", out);

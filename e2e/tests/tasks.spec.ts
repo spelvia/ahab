@@ -162,6 +162,10 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await expect(rowOf(page, "Added while on board")).toBeVisible();
 	await pickFilter(page, "On board");
 	await pickFilter(page, "Off board");
+	// A filter's chip opens its property's list.
+	await chips.getByRole("button", { name: "Change filter Board: Off board" }).click();
+	await expect(page.getByRole("listbox", { name: "Board" })).toBeVisible();
+	await page.keyboard.press("Escape");
 	await expect(
 		rowOf(page, title).getByRole("button", { name: "Status: In Progress" }),
 	).toBeVisible();
@@ -178,8 +182,10 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await expect(chips).toHaveCount(0);
 	await expect(page.getByText("Fix the flaky join test")).toBeVisible();
 
-	// `/` searches.
-	await page.getByRole("button", { name: "Fix the flaky join test", exact: true }).focus();
+	// `/` searches, from anywhere in the window: here, its empty space.
+	const tasksWindow = page.locator("[data-task-window]");
+	const box = await tasksWindow.boundingBox();
+	if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height - 8);
 	await page.keyboard.press("/");
 	await expect(page.getByRole("searchbox", { name: "Filter tasks" })).toBeFocused();
 	await page.keyboard.press("Tab");
@@ -187,7 +193,7 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	// Grouped by priority, a task added to a group takes its priority.
 	await page.getByRole("button", { name: "Display", exact: true }).click();
 	await page.getByRole("menuitemradio", { name: "Priority" }).click();
-	await page.getByRole("button", { name: "Display", exact: true }).click();
+	// The menu stays open for the next choice.
 	await page.getByRole("menuitemcheckbox", { name: "Show empty groups" }).click();
 	await page.keyboard.press("Escape");
 	await page.getByRole("button", { name: "Add a task to High" }).click();
@@ -199,9 +205,10 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 			.getByRole("region", { name: "High" })
 			.getByRole("button", { name: "Rotate the keys", exact: true }),
 	).toBeVisible();
+	// Its group says its priority, so its row does not.
 	await expect(
-		rowOf(page, "Rotate the keys").getByRole("button", { name: "Priority: High" }),
-	).toBeAttached();
+		rowOf(page, "Rotate the keys").getByRole("button", { name: /^Priority:/ }),
+	).toHaveCount(0);
 	await page.reload();
 	await openTasks(page);
 	await expect(page.getByRole("region", { name: "No priority" })).toBeVisible();
@@ -209,8 +216,9 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	// Recently deleted is a mode with a way back.
 	await page.getByRole("button", { name: "More actions" }).click();
 	await page.getByRole("menuitem", { name: "Recently deleted" }).click();
-	await expect(page.getByRole("heading", { name: "Recently deleted" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Recently deleted" })).toBeFocused();
 	await page.getByRole("button", { name: "Back to tasks" }).click();
+	await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
 	await expect(page.getByRole("region", { name: "No priority" })).toBeVisible();
 });
 
