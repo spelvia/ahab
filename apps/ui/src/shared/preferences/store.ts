@@ -27,6 +27,8 @@ interface Preferences {
 	recentFiles?: Record<string, string[]>;
 	/** The Git repository chosen inside each project's folder. */
 	gitRepositories?: Record<string, string>;
+	/** How each project's Tasks window shows its tasks. */
+	taskViews?: Record<string, TaskView>;
 	/** Whether the Git view shows changes as a tree of folders, not a list. */
 	gitTree?: boolean;
 	/** The Git panel's pinned repositories, by project. */
@@ -366,6 +368,17 @@ export function rememberFileOpened(project: string, path: string) {
 		const list = [path, ...(current.recentFiles?.[project] ?? []).filter((p) => p !== path)];
 		return { ...current, recentFiles: { ...current.recentFiles, [project]: list.slice(0, 30) } };
 	});
+}
+
+/** The Tasks window's two ways of showing tasks. */
+export type TaskView = "board" | "list";
+
+export function taskView(project: string): TaskView {
+	return read().taskViews?.[project] === "list" ? "list" : "board";
+}
+
+export function rememberTaskView(project: string, view: TaskView) {
+	write((current) => ({ ...current, taskViews: { ...current.taskViews, [project]: view } }));
 }
 
 export function gitRepository(project: string): string | undefined {

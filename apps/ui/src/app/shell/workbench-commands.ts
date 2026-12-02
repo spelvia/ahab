@@ -15,6 +15,8 @@ export interface CommandContext {
 	show: (view: ViewId) => void;
 	newSession: () => void;
 	newTerminal: () => void;
+	/** Opens the project's Tasks window. */
+	tasks: () => void;
 	/** Opens the Import sessions window. */
 	importSessions: () => void;
 	quickOpen: () => void;
@@ -88,6 +90,13 @@ export function workbenchCommands(at: CommandContext): Command[] {
 		label: t("commands.sessions"),
 		run: () => at.show("sessions"),
 	});
+	if (at.project)
+		list.push({
+			id: "tasks",
+			group: t("commands.groups.view"),
+			label: t("commands.tasks"),
+			run: at.tasks,
+		});
 	if (at.project)
 		list.push(
 			{

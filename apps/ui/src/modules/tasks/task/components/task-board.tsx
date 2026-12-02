@@ -1,0 +1,118 @@
+import { Plus } from "lucide-react";
+
+import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
+import { TaskCard } from "@/modules/tasks/task/components/task-card";
+import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
+import { STATUSES } from "@/modules/tasks/task/model";
+import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
+import { formatNumber, useTranslation } from "@/shared/i18n";
+
+/**
+ * The board: one column per status, ruled apart rather than boxed. Narrow
+ * tiles and phones scroll sideways, a column at a time.
+ */
+export function TaskBoard({
+	projectId,
+	columns,
+	composing,
+	onCompose,
+}: {
+	projectId: string;
+	columns: Record<TaskStatus, Task[]>;
+	/** The column whose composer is open, if any. */
+	composing: TaskStatus | null;
+	onCompose: (status: TaskStatus | null) => void;
+}) {
+	return (
+		<div className="flex h-full min-h-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain">
+			{STATUSES.map((status) => (
+				<Column
+					key={status}
+					projectId={projectId}
+					status={status}
+					tasks={columns[status]}
+					composing={composing === status}
+					onCompose={(open) => onCompose(open ? status : null)}
+				/>
+			))}
+		</div>
+	);
+}
+
+function Column({
+	projectId,
+	status,
+	tasks,
+	composing,
+	onCompose,
+}: {
+	projectId: string;
+	status: TaskStatus;
+	tasks: Task[];
+	composing: boolean;
+	onCompose: (open: boolean) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const name = t(`status.${status}`);
+	const heading = `task-column-${status}`;
+	return (
+		<section
+			aria-labelledby={heading}
+			className="flex min-w-44 flex-1 basis-0 snap-start flex-col border-r last:border-r-0 max-sm:min-w-[85%]"
+		>
+			<header className="flex h-10 shrink-0 items-center gap-2 px-3">
+				<StatusIcon status={status} />
+				<h3 id={heading} className="text-heading text-sm font-semibold">
+					{name}
+				</h3>
+				<span
+					className="text-muted-foreground text-xs tabular-nums"
+					aria-label={t("column.count", { count: tasks.length, status: name })}
+				>
+					{formatNumber(tasks.length)}
+				</span>
+				{composing ? null : (
+					<button
+						type="button"
+						onClick={() => onCompose(true)}
+						aria-label={t("column.addTo", { status: name })}
+						title={t("column.addTo", { status: name })}
+						className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring ml-auto grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2"
+					>
+						<Plus className="size-4" />
+					</button>
+				)}
+			</header>
+			<div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+				{tasks.length ? (
+					<ol className="space-y-1.5">
+						{tasks.map((task) => (
+							<li key={task.id}>
+								<TaskCard task={task} />
+							</li>
+						))}
+					</ol>
+				) : composing ? null : (
+					<p className="text-muted-foreground px-1 py-1.5 text-xs">{t("column.empty")}</p>
+				)}
+				{composing ? (
+					<TaskComposer
+						projectId={projectId}
+						status={status}
+						onClose={() => onCompose(false)}
+						className={tasks.length ? "mt-1.5" : undefined}
+					/>
+				) : (
+					<button
+						type="button"
+						onClick={() => onCompose(true)}
+						className="text-muted-foreground hover:text-foreground hover:bg-accent/50 focus-visible:ring-ring mt-1 flex h-8 w-full items-center gap-1.5 rounded-md px-1.5 text-sm outline-none focus-visible:ring-2"
+					>
+						<Plus className="size-4" />
+						{t("column.add")}
+					</button>
+				)}
+			</div>
+		</section>
+	);
+}

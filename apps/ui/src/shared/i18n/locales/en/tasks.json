@@ -1,0 +1,43 @@
+{
+	"window": {
+		"title": "Tasks",
+		"count_one": "{{count}} task",
+		"count_other": "{{count}} tasks",
+		"views": "How to show the tasks",
+		"board": "Board",
+		"list": "List",
+		"newTask": "New task",
+		"loadFailed": "The tasks could not be loaded: {{message}}",
+		"retry": "Try again",
+		"loading": "Loading tasks"
+	},
+	"status": {
+		"todo": "To Do",
+		"inProgress": "In Progress",
+		"inReview": "In Review",
+		"done": "Done"
+	},
+	"column": {
+		"empty": "No tasks",
+		"add": "Add task",
+		"addTo": "Add a task to {{status}}",
+		"count_one": "{{count}} task in {{status}}",
+		"count_other": "{{count}} tasks in {{status}}"
+	},
+	"composer": {
+		"label": "New task in {{status}}",
+		"placeholder": "What needs doing?",
+		"add": "Add task",
+		"adding": "Adding…",
+		"close": "Close",
+		"hint": "Enter adds it, Esc closes",
+		"keys": "Enter adds it and stays open; Shift+Enter adds it and closes; Esc closes"
+	},
+	"card": {
+		"label": "Task {{number}}: {{title}}",
+		"type": "Task"
+	},
+	"list": {
+		"created": "Created {{date}}"
+	}
+}

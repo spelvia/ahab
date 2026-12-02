@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { ArrowLeftRight, Bot, Files, GitBranch, Search } from "lucide-react";
+import { ArrowLeftRight, Bot, Files, GitBranch, Search, SquareKanban } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { PluginViewItem } from "@/modules/plugins";
@@ -18,14 +18,18 @@ import {
 } from "@/shared/ui/context-menu";
 
 export type Side = "left" | "right";
-/** Ahab's own views. */
-type OwnView = "sessions" | "files" | "git" | "search";
+/** Ahab's own views; Tasks is an icon that opens a window, not a sidebar view. */
+type OwnView = "sessions" | "tasks" | "files" | "git" | "search";
 /** A view: Ahab's own, or a plugin's (`plugin:<plugin>:<id>`). */
 export type ViewId = OwnView | (string & {});
 
 /** Ahab's own views, and how their icons look; `label` is the key of its name. */
-export const VIEWS: Record<OwnView, { label: `views.${OwnView}`; icon: React.ReactNode }> = {
+export const VIEWS: Record<
+	OwnView,
+	{ label: `views.${OwnView}`; icon: React.ReactNode; window?: true }
+> = {
 	sessions: { label: "views.sessions", icon: <Bot /> },
+	tasks: { label: "views.tasks", icon: <SquareKanban />, window: true },
 	files: { label: "views.files", icon: <Files /> },
 	git: { label: "views.git", icon: <GitBranch /> },
 	search: { label: "views.search", icon: <Search /> },
@@ -49,7 +53,7 @@ const MAX_WIDTH = 560;
 
 /** Sessions on the left; the session's context (files, changes, search) on the right. */
 const DEFAULT: Sidebars = {
-	left: { views: ["sessions"], active: "sessions", open: true, width: 288 },
+	left: { views: ["sessions", "tasks"], active: "sessions", open: true, width: 288 },
 	right: { views: ["files", "git", "search"], active: "files", open: true, width: 300 },
 };
 
@@ -209,6 +213,7 @@ export function ActivityBar({
 	onMove,
 	plugins = NONE,
 	onOpenWindow,
+	onOpenOwnWindow,
 }: {
 	side: Side;
 	bar: Sidebar;
@@ -216,6 +221,8 @@ export function ActivityBar({
 	plugins?: readonly PluginViewItem[];
 	/** A plugin's icon that opens a window was clicked. */
 	onOpenWindow?: (item: PluginViewItem, keep?: boolean) => void;
+	/** One of Ahab's own icons that opens a window was clicked (Tasks). */
+	onOpenOwnWindow?: (view: ViewId) => void;
 	/** Counts on icons that ask for attention, such as sessions that need you. */
 	badges?: Partial<Record<OwnView, number>>;
 	/** Quiet counts on icons, such as changed files. */
@@ -265,7 +272,8 @@ export function ActivityBar({
 				// A plugin's view whose plugin is not loaded keeps its place, unseen.
 				if (!view) return null;
 				const opens = plugin?.opens;
-				const active = !opens && bar.open && bar.active === id;
+				const ownWindow = own?.window === true;
+				const active = !opens && !ownWindow && bar.open && bar.active === id;
 				const badge = badges?.[id as OwnView];
 				const count = counts?.[id as OwnView];
 				return (
@@ -285,11 +293,13 @@ export function ActivityBar({
 								onClick={(event) =>
 									event.detail > 1
 										? undefined
-										: opens && plugin
-											? onOpenWindow?.(plugin)
-											: active
-												? onHide()
-												: onShow(id as ViewId)
+										: ownWindow
+											? onOpenOwnWindow?.(id as ViewId)
+											: opens && plugin
+												? onOpenWindow?.(plugin)
+												: active
+													? onHide()
+													: onShow(id as ViewId)
 								}
 								aria-label={
 									badge ? t("views.needYou", { label: view.label, count: badge }) : view.label

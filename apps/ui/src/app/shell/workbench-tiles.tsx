@@ -29,6 +29,7 @@ import {
 	touchChatTarget,
 	useSession,
 } from "@/modules/sessions";
+import { TasksWindow } from "@/modules/tasks";
 import type { Session, SessionFolder, Project } from "@/shared/api/generated/ahab.schemas";
 import { i18n, useTranslation } from "@/shared/i18n";
 import {
@@ -205,6 +206,25 @@ export function compareTab(projectId: string, comparison: Comparison): Tab {
 	};
 }
 
+/** A project's Tasks window: one per project, brought forward when open. */
+export function tasksTab(projectId: string): Tab {
+	return {
+		id: `tasks:${projectId}`,
+		component: "tasks",
+		title: i18n.t("windows.tasks", { ns: "shell" }),
+		params: { projectId },
+		keep: true,
+	};
+}
+
+/** The Tasks window of the project it was opened in. */
+function TasksPanel({ params }: IDockviewPanelProps<{ projectId: string }>) {
+	const { project } = useContext(Workbench);
+	const projectId = params.projectId ?? project?.id;
+	if (!projectId) return null;
+	return <TasksWindow projectId={projectId} />;
+}
+
 /** A comparison's window. */
 function ComparePanel({ params }: IDockviewPanelProps<{ comparison: Comparison }>) {
 	const { project, onOpenCheckoutFile, onOpenCommitDiff } = useContext(Workbench);
@@ -263,6 +283,7 @@ const panels: Panels = {
 	"new-session": NewSessionPanel as Panels[string],
 	"import-preview": ImportPreviewPanel as Panels[string],
 	"git-compare": ComparePanel as Panels[string],
+	tasks: TasksPanel as Panels[string],
 	plugin: PluginPanel as Panels[string],
 };
 

@@ -23,6 +23,7 @@ import {
 	importPreviewTab,
 	newSessionTab,
 	sessionTab,
+	tasksTab,
 	Workbench,
 	ProjectTiles,
 } from "@/app/shell/workbench-tiles";
@@ -499,6 +500,14 @@ export function WorkbenchPage({
 		),
 	});
 
+	// Ahab's own icons that open a window (Tasks) instead of a sidebar view.
+	const openOwnWindow = useCallback(
+		(view: ViewId) => {
+			if (view === "tasks" && project) tiles?.open(tasksTab(project.id));
+		},
+		[tiles, project],
+	);
+
 	// What plugins act on: the project, and how to open windows here.
 	const openPluginWindow = useCallback(
 		(item: PluginViewItem, keep = false) => {
@@ -539,6 +548,11 @@ export function WorkbenchPage({
 				show,
 				newSession,
 				newTerminal,
+				tasks: () => {
+					if (!data) return;
+					tiles?.open(tasksTab(data.id));
+					if (phone) setScreen("work");
+				},
 				importSessions,
 				quickOpen: openQuick,
 				findInFiles,
@@ -577,6 +591,8 @@ export function WorkbenchPage({
 			show,
 			newSession,
 			newTerminal,
+			phone,
+			setScreen,
 			importSessions,
 			openQuick,
 			findInFiles,
@@ -1025,6 +1041,7 @@ export function WorkbenchPage({
 										onMove={bars.move}
 										plugins={extras.views}
 										onOpenWindow={openPluginWindow}
+										onOpenOwnWindow={openOwnWindow}
 									/>
 									{side("left")}
 								</>
@@ -1080,6 +1097,7 @@ export function WorkbenchPage({
 										onMove={bars.move}
 										plugins={extras.views}
 										onOpenWindow={openPluginWindow}
+										onOpenOwnWindow={openOwnWindow}
 									/>
 								</>
 							)}

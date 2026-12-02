@@ -149,6 +149,7 @@
 	},
 	"windows": {
 		"newSession": "New session",
+		"tasks": "Tasks",
 		"sessionGone": "This session is gone.",
 		"terminalGone": "This terminal is gone.",
 		"noConversation": "This session has no conversation.",
@@ -180,6 +181,7 @@
 	},
 	"views": {
 		"sessions": "Sessions",
+		"tasks": "Tasks",
 		"files": "Files",
 		"git": "Git",
 		"search": "Search",
@@ -229,6 +231,7 @@
 			"settings": "Settings",
 			"plugins": "Plugins"
 		},
+		"tasks": "Tasks: open the board",
 		"newSession": "New session",
 		"newTerminal": "New terminal",
 		"runCommand": "Run a command…",

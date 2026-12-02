@@ -1,0 +1,100 @@
+import { cn } from "cn";
+import { useEffect, useRef, useState } from "react";
+
+import { useCreateTask } from "@/modules/tasks/task/api";
+import type { TaskStatus } from "@/shared/api/generated/ahab.schemas";
+import { useTranslation } from "@/shared/i18n";
+import { Button } from "@/shared/ui/button";
+
+/**
+ * Writing a new task in place, at the end of a column or a group: Enter adds
+ * it and stays open for the next one, Shift+Enter adds it and closes,
+ * Escape closes. Only the title is asked for; the rest comes later.
+ */
+export function TaskComposer({
+	projectId,
+	status,
+	onClose,
+	className,
+}: {
+	projectId: string;
+	status: TaskStatus;
+	onClose: () => void;
+	className?: string;
+}) {
+	const { t } = useTranslation("tasks");
+	const [title, setTitle] = useState("");
+	const field = useRef<HTMLTextAreaElement>(null);
+	const create = useCreateTask(projectId);
+	const statusName = t(`status.${status}`);
+
+	useEffect(() => field.current?.focus(), []);
+
+	const submit = (close: boolean) => {
+		const text = title.trim();
+		if (!text) {
+			if (close) onClose();
+			return;
+		}
+		create.mutate(
+			{ project: projectId, data: { title: text, status } },
+			{
+				onSuccess: () => {
+					setTitle("");
+					if (close) onClose();
+					else field.current?.focus();
+				},
+			},
+		);
+	};
+
+	return (
+		<form
+			className={cn("bg-card space-y-2 rounded-md border p-2", className)}
+			onSubmit={(event) => {
+				event.preventDefault();
+				submit(false);
+			}}
+		>
+			<textarea
+				ref={field}
+				value={title}
+				rows={2}
+				aria-label={t("composer.label", { status: statusName })}
+				placeholder={t("composer.placeholder")}
+				title={t("composer.keys")}
+				aria-invalid={create.isError || undefined}
+				aria-describedby={`task-composer-hint-${status}`}
+				disabled={create.isPending}
+				onChange={(event) => setTitle(event.target.value)}
+				onKeyDown={(event) => {
+					if (event.key === "Escape") {
+						event.preventDefault();
+						onClose();
+					} else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+						event.preventDefault();
+						submit(event.shiftKey);
+					}
+				}}
+				className="text-heading placeholder:text-muted-foreground block w-full resize-none bg-transparent px-1 text-sm leading-5 outline-none"
+			/>
+			{create.isError ? (
+				<p role="alert" className="text-destructive px-1 text-xs">
+					{create.error.message}
+				</p>
+			) : (
+				<p id={`task-composer-hint-${status}`} className="text-muted-foreground px-1 text-xs">
+					{t("composer.hint")}
+				</p>
+			)}
+			<div className="flex items-center gap-1.5">
+				<Button type="submit" size="sm" disabled={create.isPending || !title.trim()}>
+					{create.isPending ? t("composer.adding") : t("composer.add")}
+				</Button>
+				<Button type="button" size="sm" variant="ghost" onClick={onClose}>
+					{t("composer.close")}
+				</Button>
+			</div>
+		</form>
+	);
+}
