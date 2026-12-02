@@ -123,6 +123,7 @@ export function TasksWindow({
 	}
 
 	const selectedTask = selected ? items.find((item) => item.id === selected) : undefined;
+	const layout = panelLayout(width, tab === "tasks" && !trash && view === "board");
 	const open = useCallback(
 		(id: string) => {
 			const task = items.find((item) => item.id === id);
@@ -151,16 +152,25 @@ export function TasksWindow({
 		});
 	}, [linkedNumber, onDismissLink, selected]);
 
-	// The open task's row or card stays in view, beside the panel.
+	// The open task's row or card stays in view, beside the panel; over the
+	// board, its column scrolls into the strip the panel leaves.
+	const overlay = layout.mode === "over" ? layout.width : 0;
 	useEffect(() => {
 		if (!selected) return;
-		const id = requestAnimationFrame(() =>
-			main.current
-				?.querySelector(`[data-task-id="${CSS.escape(selected)}"]`)
-				?.scrollIntoView?.({ block: "nearest", inline: "nearest" }),
-		);
+		const id = requestAnimationFrame(() => {
+			const item = main.current?.querySelector(`[data-task-id="${CSS.escape(selected)}"]`);
+			item?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+			const column = item?.closest<HTMLElement>("[data-board-column]");
+			const board = column?.closest<HTMLElement>("[data-board]");
+			if (!column || !board || !overlay) return;
+			const bounds = board.getBoundingClientRect();
+			const strip = { left: bounds.left, right: bounds.right - overlay };
+			const rect = column.getBoundingClientRect();
+			if (rect.right > strip.right || rect.left < strip.left)
+				board.scrollTo({ left: board.scrollLeft + rect.left - strip.left });
+		});
 		return () => cancelAnimationFrame(id);
-	}, [selected]);
+	}, [selected, overlay]);
 
 	const childrenByParent = useMemo(() => {
 		const children = new Map<string, Task[]>();
@@ -196,6 +206,7 @@ export function TasksWindow({
 	const display = useMemo<TaskDisplay>(
 		() => ({
 			properties: DEFAULT_PROPERTIES,
+			showEmpty: false,
 			hideModule: false,
 			digits: String(items.reduce((most, item) => Math.max(most, item.number), 0)).length,
 			size: width < 360 ? "tiny" : width < 560 ? "narrow" : "regular",
@@ -279,6 +290,7 @@ export function TasksWindow({
 			<TaskBoard
 				projectId={projectId}
 				columns={boardColumns}
+				covered={selectedTask ? overlay : 0}
 				composing={composing}
 				onCompose={setComposing}
 			/>
@@ -296,7 +308,6 @@ export function TasksWindow({
 		);
 
 	const panelOpen = Boolean(selectedTask);
-	const layout = panelLayout(width, tab === "tasks" && !trash && view === "board");
 	const covered = panelOpen && layout.mode === "full";
 	return (
 		<TaskOrganizationProvider projectId={projectId}>

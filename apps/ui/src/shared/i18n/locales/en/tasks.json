@@ -59,7 +59,7 @@
 		"down": "Move down",
 		"delete": "Delete task",
 		"onBoard": "On board",
-		"progress": "{{done}}/{{total}} sub-tasks",
+		"progress": "Sub-tasks: {{done}} of {{total}} done",
 		"details": "Task #{{number}}",
 		"title": "Title",
 		"description": "Description",
@@ -182,11 +182,13 @@
 		"reviewUrl": "Review URL",
 		"linkKind": "Link to",
 		"repository": "Repository",
-		"projectFolder": "Project folder"
+		"projectFolder": "Project folder",
+		"chooseFile": "Choose a file",
+		"noFile": "No file chosen"
 	},
 	"checklist": {
 		"heading": "Done when",
-		"progress": "{{done}} of {{total}} checklist items complete",
+		"progress": "Done when: {{done}} of {{total}} met",
 		"newItem": "Add a completion criterion",
 		"add": "Add item",
 		"itemText": "Checklist item text",
@@ -200,7 +202,16 @@
 		"noMatch": "Nothing matches",
 		"more": "+{{count}}",
 		"folded_one": "{{count}} more for {{label}}",
-		"folded_other": "{{count}} more for {{label}}"
+		"folded_other": "{{count}} more for {{label}}",
+		"names": {
+			"priority": "Priority",
+			"labels": "Labels",
+			"module": "Module",
+			"subtasks": "Sub-tasks",
+			"criteria": "Done when",
+			"sessions": "Sessions",
+			"onBoard": "Board"
+		}
 	},
 	"board": {
 		"property": "Board",

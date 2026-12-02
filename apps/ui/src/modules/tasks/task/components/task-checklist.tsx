@@ -14,11 +14,13 @@ export function ChecklistProgress({ criteria }: { criteria: TaskCriterion[] }) {
 	return (
 		<span
 			className="text-muted-foreground inline-flex items-center gap-1 text-xs whitespace-nowrap tabular-nums"
-			aria-label={label}
 			title={label}
 		>
 			<ListChecks aria-hidden className="size-3.5" />
-			{done}/{criteria.length}
+			<span aria-hidden>
+				{done}/{criteria.length}
+			</span>
+			<span className="sr-only">{label}</span>
 		</span>
 	);
 }

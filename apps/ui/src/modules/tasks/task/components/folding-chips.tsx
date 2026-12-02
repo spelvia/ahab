@@ -10,6 +10,13 @@ const MORE = 32;
 /** The title keeps this share of the row. */
 const TITLE_SHARE = 0.4;
 
+export interface FoldingChip {
+	key: string;
+	/** What the chip shows, named in the "+N" list: "Sub-tasks". */
+	name: string;
+	node: ReactNode;
+}
+
 /**
  * A row's chips, right-aligned. Those that do not fit beside a title
  * keeping 40% of the row fold, from the end, into a "+N" chip that lists
@@ -20,7 +27,7 @@ export function FoldingChips({
 	fold = false,
 	label,
 }: {
-	chips: { key: string; node: ReactNode }[];
+	chips: FoldingChip[];
 	fold?: boolean;
 	/** What the "+N" chip opens, for assistive technology: "More about #12". */
 	label: string;
@@ -94,11 +101,13 @@ export function FoldingChips({
 					</PopoverTrigger>
 					<PopoverContent
 						align="end"
-						className="flex w-auto max-w-72 flex-col items-start gap-1 p-1.5"
+						aria-label={label}
+						className="grid w-auto max-w-80 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 p-2"
 					>
 						{folded.map((chip) => (
-							<div key={chip.key} className="flex items-center">
-								{chip.node}
+							<div key={chip.key} className="contents">
+								<span className="text-muted-foreground text-xs">{chip.name}</span>
+								<div className="flex min-w-0 items-center">{chip.node}</div>
 							</div>
 						))}
 					</PopoverContent>

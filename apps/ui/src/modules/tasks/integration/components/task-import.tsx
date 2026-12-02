@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Import } from "lucide-react";
+import { FileUp, Import } from "lucide-react";
 import { useState } from "react";
 
 import { useImportIssues } from "@/modules/tasks/integration/api";
@@ -133,20 +133,35 @@ export function TaskIssueImport({ projectId }: { projectId: string }) {
 									/>
 								</label>
 							) : null}
-							<label className="grid gap-1 text-xs">
-								{t("integration.file")}
-								<input
-									required
-									key={provider}
-									className={field}
-									type="file"
-									accept={provider === "github" ? ".json,application/json" : ".csv,text/csv"}
-									onChange={(e) => {
-										setFile(e.target.files?.[0] ?? null);
-										setError("");
-									}}
-								/>
-							</label>
+							<div className="grid gap-1 text-xs">
+								<span aria-hidden>{t("integration.file")}</span>
+								<label className="has-[:focus-visible]:ring-ring hover:border-input flex h-9 cursor-pointer items-center gap-2 rounded-md border px-1.5 has-[:focus-visible]:ring-2">
+									<input
+										required
+										key={provider}
+										aria-label={t("integration.file")}
+										className="sr-only"
+										type="file"
+										accept={provider === "github" ? ".json,application/json" : ".csv,text/csv"}
+										onChange={(e) => {
+											setFile(e.target.files?.[0] ?? null);
+											setError("");
+										}}
+									/>
+									<span className="bg-accent text-foreground inline-flex h-6 shrink-0 items-center gap-1.5 rounded px-2 font-medium">
+										<FileUp aria-hidden className="size-3.5" />
+										{t("integration.chooseFile")}
+									</span>
+									<span
+										className={cn(
+											"min-w-0 truncate",
+											file ? "text-foreground" : "text-muted-foreground",
+										)}
+									>
+										{file?.name ?? t("integration.noFile")}
+									</span>
+								</label>
+							</div>
 							{error ? (
 								<p role="alert" className="text-destructive text-sm">
 									{error}

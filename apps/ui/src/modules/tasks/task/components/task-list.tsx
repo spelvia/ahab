@@ -1,10 +1,10 @@
 import { cn } from "cn";
-import { ChevronRight, CornerDownRight, ListTree } from "lucide-react";
+import { ChevronRight, CornerDownRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { TaskTypeIcon, useTaskMarkers } from "@/modules/tasks/organization";
-import { TaskSessionStates, useTaskSessionCount } from "@/modules/tasks/session";
-import { FoldingChips } from "@/modules/tasks/task/components/folding-chips";
+import { TaskSessionStates } from "@/modules/tasks/session";
+import { type FoldingChip, FoldingChips } from "@/modules/tasks/task/components/folding-chips";
 import {
 	TaskMenu,
 	useActions,
@@ -19,8 +19,9 @@ import {
 	ModuleChip,
 	PriorityChip,
 	StatusChip,
+	SubtaskProgress,
 } from "@/modules/tasks/task/components/task-properties";
-import { nestTasks, type TaskRowEntry } from "@/modules/tasks/task/model";
+import { nestTasks, PRIORITIES, type TaskRowEntry } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 
@@ -74,6 +75,8 @@ function TaskRow({
 	const { task, depth } = row;
 	const drop = useDrop(task.status, task);
 	const chips = useRowChips(task);
+	const tiny = display.size === "tiny";
+	const noPriority = !PRIORITIES.includes(task.priority) || task.priority === "none";
 	return (
 		<li
 			{...drop}
@@ -82,7 +85,7 @@ function TaskRow({
 			draggable
 			onDragStart={(e) => startDrag(e, task)}
 			style={{ paddingLeft: 12 + depth * INDENT }}
-			className="group/row data-[drop-active]:ring-primary hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative flex h-10 min-w-0 items-center gap-2 border-b pr-2 text-sm data-[drop-active]:ring-1 data-[drop-active]:ring-inset pointer-coarse:h-12"
+			className="group/row data-[drop-active]:ring-primary hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative flex h-10 min-w-0 items-center gap-2 border-b pr-1 text-sm data-[drop-active]:ring-1 data-[drop-active]:ring-inset pointer-coarse:h-12"
 		>
 			<span className="grid size-4 shrink-0 place-items-center">
 				{row.children > 0 ? (
@@ -139,61 +142,61 @@ function TaskRow({
 				fold={display.size !== "regular"}
 				label={t("card.label", { number: task.number, title: task.title })}
 			/>
-			{/* As wide as the longest status, so statuses line up down the list. */}
-			<div className="flex w-26 shrink-0">
-				<StatusChip task={task} />
+			{/* Session state is never folded away: it may be asking for you. */}
+			{display.properties.sessions ? <TaskSessionStates taskId={task.id} /> : null}
+			{/* Priority and status keep fixed slots, so they line up down the list. */}
+			{display.properties.priority ? (
+				<div
+					className={cn(
+						"flex w-6 shrink-0 justify-center pointer-coarse:w-8",
+						// No priority: the dash is only the picker's handle, on hover or focus.
+						noPriority &&
+							"opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:opacity-100",
+					)}
+				>
+					<PriorityChip task={task} compact />
+				</div>
+			) : null}
+			<div className={cn("flex shrink-0", tiny ? "w-6 pointer-coarse:w-8" : "w-26")}>
+				<StatusChip task={task} compact={tiny} />
 			</div>
 			<TaskMenu
 				task={task}
 				peers={peers}
-				className="opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+				className="-ml-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
 			/>
 		</li>
 	);
 }
 
-/** The chips a row shows, in order, leaving out those with nothing to say. */
-function useRowChips(task: Task) {
+/** The chips a row folds when short of room, in order, leaving out those with nothing to say. */
+function useRowChips(task: Task): FoldingChip[] {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
 	const { properties, hideModule } = useTaskDisplay();
 	const markers = useTaskMarkers(task.id);
-	const sessions = useTaskSessionCount(task.id);
-	const children = childrenByParent.get(task.id) ?? [];
-	const done = children.filter((item) => item.status === "done").length;
-	const chips: { key: string; node: ReactNode }[] = [];
-	if (properties.priority)
-		chips.push({ key: "priority", node: <PriorityChip task={task} compact /> });
-	if (properties.labels && markers?.labels.length)
-		chips.push({ key: "labels", node: <LabelsChip task={task} quiet /> });
+	const chips: FoldingChip[] = [];
+	const add = (key: keyof typeof properties, node: ReactNode) =>
+		chips.push({ key, name: t(`chip.names.${key as ChipName}`), node });
+	if (properties.labels && markers?.labels.length) add("labels", <LabelsChip task={task} quiet />);
 	if (properties.module && !hideModule && markers?.module)
-		chips.push({ key: "module", node: <ModuleChip task={task} quiet /> });
-	if (properties.subtasks && children.length)
-		chips.push({
-			key: "subtasks",
-			node: (
-				<span
-					className="text-muted-foreground inline-flex items-center gap-1 px-1 text-xs tabular-nums"
-					title={t("task.progress", { done, total: children.length })}
-					aria-label={t("task.progress", { done, total: children.length })}
-				>
-					<ListTree aria-hidden className="size-3.5" />
-					{done}/{children.length}
-				</span>
-			),
-		});
+		add("module", <ModuleChip task={task} quiet />);
+	if (properties.subtasks && childrenByParent.get(task.id)?.length)
+		add(
+			"subtasks",
+			<span className="px-1">
+				<SubtaskProgress task={task} />
+			</span>,
+		);
 	if (properties.criteria && task.criteria.length)
-		chips.push({
-			key: "criteria",
-			node: (
-				<span className="px-1">
-					<ChecklistProgress criteria={task.criteria} />
-				</span>
-			),
-		});
-	if (properties.sessions && sessions)
-		chips.push({ key: "sessions", node: <TaskSessionStates taskId={task.id} /> });
-	if (properties.onBoard && task.onBoard)
-		chips.push({ key: "onBoard", node: <BoardChip task={task} compact /> });
+		add(
+			"criteria",
+			<span className="px-1">
+				<ChecklistProgress criteria={task.criteria} />
+			</span>,
+		);
+	if (properties.onBoard && task.onBoard) add("onBoard", <BoardChip task={task} compact />);
 	return chips;
 }
+
+type ChipName = "labels" | "module" | "subtasks" | "criteria" | "onBoard";

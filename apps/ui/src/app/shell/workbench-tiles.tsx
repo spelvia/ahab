@@ -138,7 +138,7 @@ function SessionPanel({ api, containerApi, params }: IDockviewPanelProps<{ sessi
 	}, [api, chatIn, params.sessionId]);
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			{session.data && enabled("tasks") && (
+			{session.data && enabled("tasks", false) && (
 				<div className="flex justify-end border-b px-2">
 					<SessionTaskPicker projectId={session.data.projectId} sessionId={session.data.id} />
 				</div>
@@ -235,8 +235,10 @@ export function tasksTab(projectId: string): Tab {
 /** The Tasks window of the project it was opened in. */
 function TasksPanel({ params }: IDockviewPanelProps<{ projectId: string }>) {
 	const { project, linkedTaskNumber, onDismissTaskLink, onShowTask } = useContext(Workbench);
+	// Not before the features say Tasks is on: off, its requests are refused.
+	const tasksReady = useFeatureFlags()("tasks", false);
 	const projectId = params.projectId ?? project?.id;
-	if (!projectId) return null;
+	if (!projectId || !tasksReady) return null;
 	const routed = projectId === project?.id;
 	return (
 		<TasksWindow

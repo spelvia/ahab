@@ -96,6 +96,7 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await expect(quick).toBeFocused();
 	await quick.press("Escape");
 	await expect(quick).toHaveCount(0);
+	await expect(todo.getByRole("button", { name: "New task", exact: true })).toBeFocused();
 	// The List shows every task, and created there it starts off the board.
 	await expect(
 		page.getByRole("button", { name: "Fix the flaky join test", exact: true }),
@@ -525,13 +526,13 @@ test("the Done when checklist can be edited, undone, and handed to a session", a
 	await expect(message).toHaveValue(/\[ \] Restore the database/);
 	await start.getByRole("button", { name: "Close", exact: true }).click();
 	await closePanel(page);
-	await expect(card.getByTitle("1 of 2 checklist items complete")).toBeVisible();
+	await expect(card.getByTitle("Done when: 1 of 2 met")).toBeVisible();
 	await page.getByRole("radio", { name: "List", exact: true }).click();
 	await expect(
 		page
 			.getByRole("listitem")
 			.filter({ has: page.getByRole("button", { name: title, exact: true }) })
-			.getByTitle("1 of 2 checklist items complete"),
+			.getByTitle("Done when: 1 of 2 met"),
 	).toBeVisible();
 });
 
@@ -581,7 +582,11 @@ test("a task permalink opens its off-board task in the right project", async ({
 	).toBeVisible();
 	try {
 		await page.request.put("/api/v1/features/tasks", { data: { enabled: false } });
+		const features = fresh.waitForResponse(
+			(response) => new URL(response.url()).pathname === "/api/v1/features",
+		);
 		await fresh.goto(url);
+		await features;
 		await expect(
 			fresh.getByText("Tasks is disabled on this server.", { exact: true }),
 		).toBeVisible();

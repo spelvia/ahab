@@ -1,4 +1,4 @@
-import { Layers, SquareDashedKanban, SquareKanban, Tag } from "lucide-react";
+import { Layers, ListTree, SquareDashedKanban, SquareKanban, Tag } from "lucide-react";
 
 import {
 	LabelGlyph,
@@ -20,7 +20,30 @@ import { toastError } from "@/shared/ui/toast";
 
 const NONE = "";
 
-export function StatusChip({ task }: { task: Task }) {
+/** A task's sub-tasks done out of all, named for assistive technology; nothing without any. */
+export function SubtaskProgress({ task }: { task: Task }) {
+	const { t } = useTranslation("tasks");
+	const { childrenByParent } = useActions();
+	const children = childrenByParent.get(task.id) ?? [];
+	if (!children.length) return null;
+	const done = children.filter((item) => item.status === "done").length;
+	const label = t("task.progress", { done, total: children.length });
+	return (
+		<span
+			title={label}
+			className="text-muted-foreground inline-flex items-center gap-1 text-xs whitespace-nowrap tabular-nums"
+		>
+			<ListTree aria-hidden className="size-3.5" />
+			<span aria-hidden>
+				{done}/{children.length}
+			</span>
+			<span className="sr-only">{label}</span>
+		</span>
+	);
+}
+
+/** `compact`: the status icon alone (rows in the narrowest windows). */
+export function StatusChip({ task, compact = false }: { task: Task; compact?: boolean }) {
 	const { t } = useTranslation("tasks");
 	const { update, pending } = useActions();
 	const name = t(`status.${task.status}`);
@@ -40,7 +63,7 @@ export function StatusChip({ task }: { task: Task }) {
 			}}
 		>
 			<StatusIcon status={task.status} />
-			<span className="truncate">{name}</span>
+			{compact ? null : <span className="truncate">{name}</span>}
 		</TaskPropertyChip>
 	);
 }

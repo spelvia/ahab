@@ -6,6 +6,8 @@ import { DEFAULT_PROPERTIES, type TaskProperties } from "@/modules/tasks/task/mo
 export interface TaskDisplay {
 	/** Which properties rows and cards show. */
 	properties: TaskProperties;
+	/** List groups with no tasks show (the board's columns always do). */
+	showEmpty: boolean;
 	/** On a Module's page, its tasks do not repeat the Module. */
 	hideModule: boolean;
 	/** Digits in the project's largest task number, for the `#n` column. */
@@ -19,6 +21,7 @@ export interface TaskDisplay {
 
 export const TaskDisplayContext = createContext<TaskDisplay>({
 	properties: DEFAULT_PROPERTIES,
+	showEmpty: false,
 	hideModule: false,
 	digits: 2,
 	size: "regular",

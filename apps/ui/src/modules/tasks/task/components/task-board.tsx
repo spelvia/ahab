@@ -20,9 +20,12 @@ export function TaskBoard({
 	columns,
 	composing,
 	onCompose,
+	covered = 0,
 }: {
 	projectId: string;
 	columns: Record<TaskStatus, Task[]>;
+	/** How much of the board's right a panel covers: room to scroll any column clear of it. */
+	covered?: number;
 	/** The column whose composer is open, if any. */
 	composing: TaskStatus | null;
 	onCompose: (status: TaskStatus | null) => void;
@@ -36,7 +39,10 @@ export function TaskBoard({
 			return next;
 		});
 	return (
-		<div className="flex h-full min-h-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain">
+		<div
+			data-board
+			className="flex h-full min-h-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+		>
 			{STATUSES.map((status) =>
 				folded.has(status) ? (
 					<FoldedColumn
@@ -57,6 +63,7 @@ export function TaskBoard({
 					/>
 				),
 			)}
+			{covered > 0 ? <div aria-hidden className="shrink-0" style={{ width: covered }} /> : null}
 		</div>
 	);
 }
@@ -84,6 +91,7 @@ function Column({
 	return (
 		<section
 			{...drop}
+			data-board-column
 			aria-labelledby={heading}
 			className={cn(
 				"data-[drop-active]:ring-primary flex min-w-42 flex-1 basis-0 snap-start flex-col border-r last:border-r-0 data-[drop-active]:ring-1 data-[drop-active]:ring-inset",

@@ -74,11 +74,6 @@ function useSessionIndex() {
 	return index;
 }
 
-/** How many sessions are linked to a task. */
-export function useTaskSessionCount(taskId: string) {
-	return useSessionIndex().byTask.get(taskId)?.length ?? 0;
-}
-
 /** The linked session that speaks for a task: one that needs you, else one working, else the first. */
 function useLeadSession(taskId: string) {
 	const { t } = useTranslation("tasks");

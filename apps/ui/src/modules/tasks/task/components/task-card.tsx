@@ -1,5 +1,3 @@
-import { ListTree } from "lucide-react";
-
 import { TaskTypeIcon } from "@/modules/tasks/organization";
 import { TaskSessionNeedsYou, TaskSessionStates } from "@/modules/tasks/session";
 import {
@@ -14,6 +12,7 @@ import {
 	LabelsChip,
 	ModuleChip,
 	PriorityChip,
+	SubtaskProgress,
 } from "@/modules/tasks/task/components/task-properties";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
@@ -24,11 +23,9 @@ import { useTranslation } from "@/shared/i18n";
  */
 export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 	const { t } = useTranslation("tasks");
-	const { open, childrenByParent, selected } = useActions();
+	const { open, selected } = useActions();
 	const { properties, hideModule } = useTaskDisplay();
 	const drop = useDrop(task.status, task);
-	const children = childrenByParent.get(task.id) ?? [];
-	const done = children.filter((item) => item.status === "done").length;
 	return (
 		<article
 			{...drop}
@@ -44,11 +41,6 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 				<span className="shrink-0 font-mono tabular-nums">#{task.number}</span>
 				{properties.sessions ? <TaskSessionNeedsYou taskId={task.id} /> : null}
 			</div>
-			<TaskMenu
-				task={task}
-				peers={peers}
-				className="absolute top-2 right-2 opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
-			/>
 			<button
 				type="button"
 				data-task-open
@@ -58,20 +50,17 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 			>
 				{task.title}
 			</button>
+			{/* After the title in tab order, though in the top corner. */}
+			<TaskMenu
+				task={task}
+				peers={peers}
+				className="absolute top-2 right-2 opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+			/>
 			<div className="-mx-1.5 mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 empty:hidden">
 				{properties.priority ? <PriorityChip task={task} compact quiet /> : null}
 				{properties.labels ? <LabelsChip task={task} quiet /> : null}
 				{properties.module && !hideModule ? <ModuleChip task={task} quiet /> : null}
-				{properties.subtasks && children.length > 0 ? (
-					<span
-						className="text-muted-foreground inline-flex h-6 items-center gap-1 px-1.5 text-xs tabular-nums"
-						title={t("task.progress", { done, total: children.length })}
-						aria-label={t("task.progress", { done, total: children.length })}
-					>
-						<ListTree aria-hidden className="size-3.5" />
-						{done}/{children.length}
-					</span>
-				) : null}
+				{properties.subtasks ? <SubtaskProgressChip task={task} /> : null}
 				{properties.criteria && task.criteria.length > 0 ? (
 					<span className="inline-flex h-6 items-center px-1.5">
 						<ChecklistProgress criteria={task.criteria} />
@@ -80,5 +69,15 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 				{properties.sessions ? <TaskSessionStates taskId={task.id} only="working" /> : null}
 			</div>
 		</article>
+	);
+}
+
+function SubtaskProgressChip({ task }: { task: Task }) {
+	const { childrenByParent } = useActions();
+	if (!childrenByParent.get(task.id)?.length) return null;
+	return (
+		<span className="inline-flex h-6 items-center px-1.5">
+			<SubtaskProgress task={task} />
+		</span>
 	);
 }

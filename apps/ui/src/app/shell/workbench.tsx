@@ -349,7 +349,9 @@ export function WorkbenchPage({
 			setActive(params);
 			const target = typeof params?.sessionId === "string" ? params.sessionId : undefined;
 			if (!data) return;
-			if (taskNumber && id === tasksTab(data.id).id) return;
+			// A task's address stays while Tasks shows it, and until the
+			// features are known (and, when Tasks is off, its banner is dismissed).
+			if (taskNumber && (id === tasksTab(data.id).id || !tasksReady)) return;
 			if (!taskNumber && target === sessionId) return;
 			if (target)
 				void navigate({
@@ -358,7 +360,7 @@ export function WorkbenchPage({
 				});
 			else void navigate({ to: "/p/$project", params: { project: data.id } });
 		},
-		[data, sessionId, taskNumber, navigate],
+		[data, sessionId, taskNumber, tasksReady, navigate],
 	);
 
 	// A terminal is a session too: started here, shown in its own window.

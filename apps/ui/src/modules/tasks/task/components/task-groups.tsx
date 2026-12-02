@@ -1,10 +1,11 @@
 import { cn } from "cn";
 import { ChevronRight, Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { useDrop } from "@/modules/tasks/task/components/task-actions";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
+import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
 import { TaskList } from "@/modules/tasks/task/components/task-list";
 import { columns, STATUSES } from "@/modules/tasks/task/model";
 import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
@@ -32,6 +33,9 @@ export function TaskGroups({
 	onCompose: (open: boolean) => void;
 }) {
 	const groups = columns(tasks);
+	const { showEmpty } = useTaskDisplay();
+	// Closing the quick add (Esc, or Shift+Enter) hands focus back to its button.
+	const refocus = useRef(false);
 	const [folded, setFolded] = useState<ReadonlySet<TaskStatus>>(new Set());
 	const toggle = (status: TaskStatus) =>
 		setFolded((current) => {
@@ -41,7 +45,10 @@ export function TaskGroups({
 		});
 	return (
 		<>
-			{STATUSES.map((status) => (
+			{STATUSES.filter(
+				// The group a task is added to stays, to hold its quick add.
+				(status) => showEmpty || status === "todo" || groups[status].length > 0,
+			).map((status) => (
 				<Group
 					key={status}
 					status={status}
@@ -57,10 +64,21 @@ export function TaskGroups({
 							status="todo"
 							onBoard={onBoard}
 							moduleId={moduleId}
-							onClose={() => onCompose(false)}
+							onClose={() => {
+								refocus.current = true;
+								onCompose(false);
+							}}
 						/>
 					) : (
-						<QuickAdd onAdd={() => onCompose(true)} />
+						<QuickAdd
+							onAdd={() => onCompose(true)}
+							buttonRef={(node) => {
+								if (node && refocus.current) {
+									refocus.current = false;
+									node.focus();
+								}
+							}}
+						/>
 					)}
 				</Group>
 			))}
@@ -68,10 +86,17 @@ export function TaskGroups({
 	);
 }
 
-function QuickAdd({ onAdd }: { onAdd: () => void }) {
+function QuickAdd({
+	onAdd,
+	buttonRef,
+}: {
+	onAdd: () => void;
+	buttonRef: (node: HTMLButtonElement | null) => void;
+}) {
 	const { t } = useTranslation("tasks");
 	return (
 		<button
+			ref={buttonRef}
 			type="button"
 			onClick={onAdd}
 			className="text-muted-foreground hover:text-foreground hover:bg-accent/40 focus-visible:ring-ring flex h-10 w-full items-center gap-2 border-b pl-9 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset"
