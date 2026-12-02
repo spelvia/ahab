@@ -182,12 +182,13 @@ export function folderWithin(folders: SessionFolder[], id: string, ancestor: str
 }
 
 /** How sessions are ordered in the Sessions view. */
-export type SessionSort = "activity" | "created" | "name";
+/** How sessions are ordered; `manual`: as dragged (sessions never placed first, newest first). */
+export type SessionSort = "activity" | "created" | "name" | "manual";
 
 /** How the Sessions view groups sessions: by their folders, or by something they have. */
 export type SessionGrouping = "folders" | "none" | "status" | "agent" | "day";
 
-/** Latest activity first, newest first, or by title. */
+/** Latest activity first, newest first, by title, or as placed by hand. */
 function sessionOrder(sort: SessionSort): (a: Session, b: Session) => number {
 	switch (sort) {
 		case "created":
@@ -195,6 +196,14 @@ function sessionOrder(sort: SessionSort): (a: Session, b: Session) => number {
 		case "name":
 			return (a, b) =>
 				a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true });
+		case "manual":
+			return (a, b) => {
+				const [x, y] = [a.position ?? null, b.position ?? null];
+				if (x === null && y === null) return b.createdAt.localeCompare(a.createdAt);
+				if (x === null) return -1;
+				if (y === null) return 1;
+				return x - y || b.createdAt.localeCompare(a.createdAt);
+			};
 		default:
 			return (a, b) => b.updatedAt.localeCompare(a.updatedAt);
 	}
@@ -268,4 +277,20 @@ export function selectRange(listed: readonly string[], anchor: string, to: strin
 	const end = listed.indexOf(to);
 	if (from === -1 || end === -1) return [to];
 	return listed.slice(Math.min(from, end), Math.max(from, end) + 1);
+}
+
+/**
+ * `list` (sessions' IDs, as listed) with `moved` put just before or after
+ * `over`: the order to keep. Unchanged when either is not in it.
+ */
+export function moveInOrder(
+	list: readonly string[],
+	moved: string,
+	over: string,
+	after: boolean,
+): string[] {
+	if (moved === over || !list.includes(moved) || !list.includes(over)) return [...list];
+	const rest = list.filter((id) => id !== moved);
+	const at = rest.indexOf(over) + (after ? 1 : 0);
+	return [...rest.slice(0, at), moved, ...rest.slice(at)];
 }

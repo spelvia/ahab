@@ -32,6 +32,7 @@ import type {
   SessionFolder,
   SessionFolderList,
   SessionList,
+  SessionOrder,
   UpdateSession,
   UpdateSessionFolder,
   WaitingCounts
@@ -427,6 +428,82 @@ export const useCreateSession = <TError = ErrorType<Problem>,
         TContext
       > => {
       return useMutation(getCreateSessionMutationOptions(options), queryClient);
+    }
+    export const getOrderSessionsUrl = (project: string,) => {
+
+
+
+
+  return `/api/v1/projects/${project}/sessions/order`
+}
+
+/**
+ * @summary Puts a project's sessions in an order chosen by hand: `ids` from the
+top; each session gets its `position`. Sessions not named keep theirs.
+ */
+export const orderSessions = async (project: string,
+    sessionOrder: SessionOrder, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getOrderSessionsUrl(project),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(sessionOrder)
+  }
+);}
+
+
+
+
+
+export const getOrderSessionsMutationKey = () => ['orderSessions'] as const;
+
+export const getOrderSessionsMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof orderSessions>>, TError,OrderSessionsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof orderSessions>>, TError,OrderSessionsMutationVariables, TContext> => {
+
+const mutationKey = getOrderSessionsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof orderSessions>>, OrderSessionsMutationVariables> = (props) => {
+          const {project,data} = props ?? {};
+
+          return  orderSessions(project,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OrderSessionsMutationResult = NonNullable<Awaited<ReturnType<typeof orderSessions>>>
+    export type OrderSessionsMutationBody = SessionOrder
+    export type OrderSessionsMutationError = ErrorType<Problem>
+    export type OrderSessionsMutationVariables = {project: string;data: SessionOrder}
+
+    /**
+ * @summary Puts a project's sessions in an order chosen by hand: `ids` from the
+top; each session gets its `position`. Sessions not named keep theirs.
+ */
+export const useOrderSessions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof orderSessions>>, TError,OrderSessionsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof orderSessions>>,
+        TError,
+        OrderSessionsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOrderSessionsMutationOptions(options), queryClient);
     }
     export const getDeleteSessionFolderUrl = (id: string,) => {
 

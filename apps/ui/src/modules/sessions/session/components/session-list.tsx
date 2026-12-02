@@ -4,19 +4,21 @@ import {
 	Bot,
 	ChevronRight,
 	Folder as FolderIcon,
+	GripVertical,
 	MoreHorizontal,
 	Pencil,
 	Pin,
 	SquareTerminal,
 	Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AgentIcon, agentLabel } from "@/modules/machines";
 import {
 	useCreateFolder,
 	useDeleteFolder,
 	useFolders,
+	useOrderSessions,
 	useRenameFolder,
 	useSessions,
 	useUpdateSession,
@@ -35,6 +37,7 @@ import { TitleField } from "@/modules/sessions/session/components/title-field";
 import { showPart, useArchive } from "@/modules/sessions/session/hooks";
 import {
 	type FolderNode,
+	moveInOrder,
 	selectRange,
 	sessionGroups,
 	sessionTree,
@@ -155,6 +158,46 @@ export function SessionList({
 	// Sessions selected with ⌘/Ctrl or Shift, for what is done to them all.
 	const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
 	const [anchor, setAnchor] = useState<string>();
+	// Ordering by hand: the session dragged, the list it moves in, and where it would go.
+	const order = useOrderSessions(project);
+	const manual = view.sort === "manual";
+	const [drag, setDragState] = useState<Drag | null>(null);
+	const dragNow = useRef<Drag | null>(null);
+	const setDrag = (next: Drag | null) => {
+		dragNow.current = next;
+		setDragState(next);
+	};
+	// Escape puts it back where it was.
+	useEffect(() => {
+		if (!drag) return;
+		const key = (event: KeyboardEvent) => {
+			if (event.key !== "Escape") return;
+			dragNow.current = null;
+			setDragState(null);
+		};
+		window.addEventListener("keydown", key);
+		return () => window.removeEventListener("keydown", key);
+	}, [drag, dragNow]);
+	const reorder: Reorder = {
+		start: (id, list) => setDrag({ id, list }),
+		hover: (id, after) => {
+			const now = dragNow.current;
+			if (!now || !now.list.includes(id)) return;
+			if (id === now.id) {
+				if (now.over) setDrag({ id: now.id, list: now.list });
+				return;
+			}
+			if (now.over !== id || now.after !== after) setDrag({ ...now, over: id, after });
+		},
+		drop: () => {
+			const now = dragNow.current;
+			setDrag(null);
+			if (!now?.over) return;
+			const ids = moveInOrder(now.list, now.id, now.over, Boolean(now.after));
+			order.mutate({ project, data: { ids } }, { onError: toastError });
+		},
+		cancel: () => setDrag(null),
+	};
 
 	const mine = sessions.data?.items ?? [];
 	const current = mine.filter((session) => !session.archivedAt);
@@ -238,12 +281,21 @@ export function SessionList({
 		setAnchor(id);
 		return false;
 	};
-	const row = (session: Session) => {
+	const row = (session: Session, siblings?: readonly Session[]) => {
 		listed.push(session.id);
 		return (
 			<SessionRow
 				key={session.id}
 				session={session}
+				order={
+					manual && siblings && !query.trim()
+						? {
+								list: siblings.map((item) => item.id),
+								drag,
+								...reorder,
+							}
+						: undefined
+				}
 				selected={selected === session.id}
 				picked={picked.has(session.id)}
 				onPick={(event) => pick(session.id, event)}
@@ -253,6 +305,8 @@ export function SessionList({
 			/>
 		);
 	};
+	// Rows that are ordered among themselves (by hand, when chosen).
+	const rows = (items: readonly Session[]) => items.map((item) => row(item, items));
 	const pickedSessions = mine.filter((session) => picked.has(session.id));
 	// Up and down move between rows; with Shift they select as they go.
 	const onKeyDown = (event: React.KeyboardEvent) => {
@@ -314,9 +368,9 @@ export function SessionList({
 			onNewIn={onNewIn}
 			terminals={terminals}
 		>
-			<ul>{items.filter((item) => item.pinnedAt).map(row)}</ul>
+			<ul>{rows(items.filter((item) => item.pinnedAt))}</ul>
 			{inner.map(group)}
-			<ul>{items.filter((item) => !item.pinnedAt).map(row)}</ul>
+			<ul>{rows(items.filter((item) => !item.pinnedAt))}</ul>
 		</FolderGroup>
 	);
 
@@ -368,7 +422,7 @@ export function SessionList({
 									aria-label={t("sessionList.pinned")}
 									className="border-border mb-1 border-b pb-1"
 								>
-									{pinned.map(row)}
+									{rows(pinned)}
 								</ul>
 							) : null}
 							{grouped ? (
@@ -379,13 +433,13 @@ export function SessionList({
 												{item.label}
 											</p>
 										) : null}
-										<ul>{item.sessions.map(row)}</ul>
+										<ul>{rows(item.sessions)}</ul>
 									</section>
 								))
 							) : (
 								<>
 									{tree.folders.map(group)}
-									<ul aria-label={t("sessionList.sessions")}>{loose.map(row)}</ul>
+									<ul aria-label={t("sessionList.sessions")}>{rows(loose)}</ul>
 								</>
 							)}
 							{archived.length > 0 ? (
@@ -403,7 +457,9 @@ export function SessionList({
 										{t("sessionList.showArchived", { count: archived.length })}
 									</button>
 									{showArchived ? (
-										<ul aria-label={t("sessionList.archived")}>{archived.map(row)}</ul>
+										<ul aria-label={t("sessionList.archived")}>
+											{archived.map((item) => row(item))}
+										</ul>
 									) : null}
 								</div>
 							) : null}
@@ -666,8 +722,42 @@ function FolderGroup({
 	);
 }
 
+/** A session being dragged into a new place among `list` (its siblings' IDs, as listed). */
+interface Drag {
+	id: string;
+	list: readonly string[];
+	/** The row it is over, and whether it would go after it. */
+	over?: string;
+	after?: boolean;
+}
+
+/** Moving sessions among their siblings, by dragging the row or its handle. */
+interface Reorder {
+	start: (id: string, list: readonly string[]) => void;
+	hover: (id: string, after: boolean) => void;
+	drop: () => void;
+	cancel: () => void;
+}
+
+/** The closest element around `element` that scrolls up and down. */
+function scrollParent(element: Element): Element | null {
+	for (let at = element.parentElement; at; at = at.parentElement) {
+		const { overflowY } = getComputedStyle(at);
+		if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight)
+			return at;
+	}
+	return null;
+}
+
+/** Whether the pointer at `y` is on the lower half of `element`. */
+function lowerHalf(element: Element, y: number) {
+	const box = element.getBoundingClientRect();
+	return y > box.top + box.height / 2;
+}
+
 function SessionRow({
 	session,
+	order,
 	selected,
 	picked,
 	onPick,
@@ -676,6 +766,8 @@ function SessionRow({
 	terminals,
 }: {
 	session: Session;
+	/** Ordering by hand: its siblings, and what is being dragged. */
+	order?: Reorder & { list: readonly string[]; drag: Drag | null };
 	selected: boolean;
 	/** Chosen, with others, for what is done to them all. */
 	picked?: boolean;
@@ -702,6 +794,13 @@ function SessionRow({
 	};
 	// Its oldest chat's agent stands for it in the row.
 	const agent = session.chats.at(-1)?.agent;
+	const drag = order?.drag;
+	const indicator =
+		drag?.over === session.id && drag.id !== session.id
+			? drag.after
+				? "after"
+				: "before"
+			: undefined;
 
 	const body = (
 		<>
@@ -753,6 +852,7 @@ function SessionRow({
 	);
 	const rowClass = cn(
 		"flex min-h-11 w-full items-center gap-2.5 py-1.5 pr-10 pl-6 text-left outline-none md:min-h-9",
+		order && "max-md:pr-[4.5rem]",
 		picked
 			? "bg-primary/10 text-heading ring-primary/40 ring-1 ring-inset"
 			: selected
@@ -763,12 +863,39 @@ function SessionRow({
 
 	return (
 		<li
-			className="group relative"
+			data-session-item={session.id}
+			className={cn(
+				"group relative",
+				drag?.id === session.id && "opacity-50",
+				indicator &&
+					"before:bg-primary before:pointer-events-none before:absolute before:inset-x-2 before:z-10 before:h-0.5 before:rounded-full",
+				indicator === "before" && "before:top-0",
+				indicator === "after" && "before:bottom-0",
+			)}
 			draggable={!renaming && !archived}
 			onDragStart={(event) => {
+				// The handle drags by itself (touch too).
+				if ((event.target as Element).closest("[data-reorder-handle]")) {
+					event.preventDefault();
+					return;
+				}
 				event.dataTransfer.setData(DRAGGED, session.id);
 				event.dataTransfer.effectAllowed = "move";
+				order?.start(session.id, order.list);
 			}}
+			onDragOver={(event) => {
+				if (!order || !drag?.list.includes(session.id)) return;
+				event.preventDefault();
+				event.stopPropagation();
+				order.hover(session.id, lowerHalf(event.currentTarget, event.clientY));
+			}}
+			onDrop={(event) => {
+				if (!order || !drag?.list.includes(session.id)) return;
+				event.preventDefault();
+				event.stopPropagation();
+				order.drop();
+			}}
+			onDragEnd={() => order?.cancel()}
 			onContextMenu={(event) => {
 				event.preventDefault();
 				event.stopPropagation();
@@ -804,6 +931,44 @@ function SessionRow({
 						menu && "md:opacity-100",
 					)}
 				>
+					{order ? (
+						<button
+							type="button"
+							data-reorder-handle
+							aria-label={t("sessionList.reorder", { title: session.title })}
+							title={t("sessionList.reorder", { title: session.title })}
+							onMouseDown={(event) => event.preventDefault()}
+							onPointerDown={(event) => {
+								if (event.button !== 0) return;
+								event.preventDefault();
+								event.currentTarget.setPointerCapture(event.pointerId);
+								order.start(session.id, order.list);
+							}}
+							onPointerMove={(event) => {
+								if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+								const under = document
+									.elementFromPoint(event.clientX, event.clientY)
+									?.closest<HTMLElement>("[data-session-item]");
+								const id = under?.dataset.sessionItem;
+								if (under && id) order.hover(id, lowerHalf(under, event.clientY));
+								// Near the list's edge, it scrolls.
+								const list = scrollParent(event.currentTarget);
+								if (list) {
+									const box = list.getBoundingClientRect();
+									if (event.clientY < box.top + 32) list.scrollBy(0, -12);
+									else if (event.clientY > box.bottom - 32) list.scrollBy(0, 12);
+								}
+							}}
+							onPointerUp={(event) => {
+								if (event.currentTarget.hasPointerCapture(event.pointerId)) order.drop();
+							}}
+							onPointerCancel={() => order.cancel()}
+							onClick={(event) => event.stopPropagation()}
+							className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-8 cursor-grab touch-none place-items-center rounded-md outline-none active:cursor-grabbing md:size-7"
+						>
+							<GripVertical className="size-3.5" />
+						</button>
+					) : null}
 					{/* Busy sessions are archived from the menu, which asks first. */}
 					{!archived && !isBusy(session) ? (
 						<button

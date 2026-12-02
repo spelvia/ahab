@@ -104,3 +104,60 @@ async fn folders_nest_move_pin_and_hand_their_contents_up_when_deleted() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn sessions_keep_an_order_chosen_by_hand() {
+    let server = TestServer::start().await;
+    let project = server.stored_project("app").await;
+    let a = server.stored_session(&project, "A", 1).await;
+    let b = server.stored_session(&project, "B", 2).await;
+    let c = server.stored_session(&project, "C", 3).await;
+
+    let (status, _) = server
+        .put("/projects/app/sessions/order", json!({ "ids": [c, a] }))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, list) = server.get("/projects/app/sessions").await;
+    let position = |id: &str| {
+        list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|session| session["id"] == id)
+            .unwrap()["position"]
+            .clone()
+    };
+    assert_eq!(position(&c), 0);
+    assert_eq!(position(&a), 1);
+    assert!(position(&b).is_null(), "not placed yet");
+
+    // Placed again: the new order wins.
+    server
+        .put("/projects/app/sessions/order", json!({ "ids": [a, b, c] }))
+        .await;
+    let (_, list) = server.get("/projects/app/sessions").await;
+    let order: Vec<_> = [&a, &b, &c]
+        .iter()
+        .map(|id| {
+            list["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|session| session["id"] == id.as_str())
+                .unwrap()["position"]
+                .clone()
+        })
+        .collect();
+    assert_eq!(order, [json!(0), json!(1), json!(2)]);
+
+    // Only the project's sessions, each once.
+    let other = server.stored_project("other").await;
+    let theirs = server.stored_session(&other, "X", 1).await;
+    for ids in [json!([a, theirs]), json!([a, a])] {
+        let (status, refused) = server
+            .put("/projects/app/sessions/order", json!({ "ids": ids }))
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+        assert_eq!(refused["code"], "session_not_found");
+    }
+}

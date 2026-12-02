@@ -20,6 +20,8 @@ pub struct Session {
     pub archived_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
+    /// Its place in the order chosen by hand (lowest first); none until placed.
+    pub position: Option<i64>,
 }
 
 /// What a session holds: chats with agents, or a terminal.

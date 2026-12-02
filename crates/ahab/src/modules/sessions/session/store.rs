@@ -30,10 +30,17 @@ pub trait SessionRepository: Send + Sync {
     async fn insert_folder(&self, folder: &Folder) -> Result<(), RepoError>;
     async fn update_folder(&self, folder: &Folder) -> Result<(), RepoError>;
     async fn delete_folder(&self, id: Uuid) -> Result<(), RepoError>;
+    /// Places sessions in this order, the first lowest.
+    async fn reorder(&self, ids: &[Uuid]) -> Result<(), RepoError>;
 }
 
 const COLUMNS: &str = "id, project_id, kind, title, folder_id, pinned_at, \
     archived_at, created_at, updated_at";
+
+/// A session with its place (`session_positions`), as [`to_session`] reads it.
+const SELECTED: &str = "id, project_id, kind, title, folder_id, pinned_at, \
+    archived_at, created_at, updated_at, position FROM sessions \
+    LEFT JOIN session_positions ON session_positions.session_id = sessions.id";
 
 const FOLDER_COLUMNS: &str = "id, project_id, name, created_at, updated_at";
 
@@ -63,6 +70,7 @@ fn to_session(row: &AnyRow) -> Result<Session, RepoError> {
         archived_at: row.opt_time("archived_at")?,
         created_at: row.time("created_at")?,
         updated_at: row.time("updated_at")?,
+        position: row.value::<Option<i64>>("position")?,
     })
 }
 
@@ -105,20 +113,18 @@ impl DbSessionRepository {
 #[async_trait]
 impl SessionRepository for DbSessionRepository {
     async fn get(&self, id: Uuid) -> Result<Option<Session>, RepoError> {
-        sqlx::query(assembled(format!(
-            "SELECT {COLUMNS} FROM sessions WHERE id = $1"
-        )))
-        .bind(id.to_string())
-        .fetch_optional(&self.db)
-        .await?
-        .as_ref()
-        .map(to_session)
-        .transpose()
+        sqlx::query(assembled(format!("SELECT {SELECTED} WHERE id = $1")))
+            .bind(id.to_string())
+            .fetch_optional(&self.db)
+            .await?
+            .as_ref()
+            .map(to_session)
+            .transpose()
     }
 
     async fn list_for_project(&self, project: Uuid) -> Result<Vec<Session>, RepoError> {
         sqlx::query(assembled(format!(
-            "SELECT {COLUMNS} FROM sessions WHERE project_id = $1 \
+            "SELECT {SELECTED} WHERE project_id = $1 \
              ORDER BY updated_at DESC, id DESC"
         )))
         .bind(project.to_string())
@@ -274,6 +280,22 @@ impl SessionRepository for DbSessionRepository {
             .bind(id.to_string())
             .execute(&self.db)
             .await?;
+        Ok(())
+    }
+
+    async fn reorder(&self, ids: &[Uuid]) -> Result<(), RepoError> {
+        let mut tx = self.db.begin().await?;
+        for (position, id) in ids.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO session_positions (session_id, position) VALUES ($1, $2) \
+                 ON CONFLICT (session_id) DO UPDATE SET position = excluded.position",
+            )
+            .bind(id.to_string())
+            .bind(i64::try_from(position).unwrap_or(i64::MAX))
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 }

@@ -120,6 +120,7 @@ async fn insert_rows(db: &Db) -> Rows {
         archived_at: None,
         created_at: AT,
         updated_at: AT,
+        position: None,
     };
     let session = new_session(SessionKind::Chat, Some(folder.id));
     sessions.insert(&session).await.unwrap();

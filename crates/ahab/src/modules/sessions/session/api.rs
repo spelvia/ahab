@@ -53,6 +53,10 @@ pub struct SessionDto {
     /// When it was archived; archived sessions run nothing.
     #[serde(default, with = "crate::shared::time::rfc3339::option")]
     pub archived_at: Option<OffsetDateTime>,
+    /// Its place in the order chosen by hand (lowest first; see
+    /// `PUT /projects/{project}/sessions/order`); absent until placed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<i64>,
     pub state: SessionStateDto,
     /// Chats waiting for an answer.
     pub waiting: u32,
@@ -93,6 +97,7 @@ impl SessionDto {
             folder_id: session.folder_id,
             pinned_at: session.pinned_at,
             archived_at: session.archived_at,
+            position: session.position,
             state: match state {
                 SessionState::NeedsYou => SessionStateDto::NeedsYou,
                 SessionState::Working => SessionStateDto::Working,
@@ -162,6 +167,15 @@ pub struct UpdateSessionDto {
     )]
     #[schema(value_type = Option<Uuid>, nullable)]
     pub folder_id: Option<Option<Uuid>>,
+}
+
+/// A project's sessions in the order chosen by hand.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = SessionOrder)]
+pub struct SessionOrderDto {
+    /// The sessions, the first on top. Others keep their places.
+    pub ids: Vec<Uuid>,
 }
 
 /// A folder of sessions in a project.

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { onEvent, onEventConnection } from "@/shared/api/events";
+import type { SessionList } from "@/shared/api/generated/ahab.schemas";
 import {
 	getGetSessionQueryKey,
 	getListSessionsQueryKey,
@@ -14,6 +15,7 @@ import {
 	useGetSession,
 	useListSessionFolders,
 	useListSessions,
+	useOrderSessions as useGeneratedOrderSessions,
 	useRenameSessionFolder as useGeneratedRenameFolder,
 	useUnarchiveSession as useGeneratedUnarchiveSession,
 	useUpdateSession as useGeneratedUpdateSession,
@@ -105,6 +107,37 @@ function useRefresh() {
 
 export function useCreateSession() {
 	return useGeneratedCreateSession({ mutation: { onSuccess: useRefresh() } });
+}
+
+/**
+ * Puts sessions in an order chosen by hand. The list shows it at once,
+ * before the server answers; it is asked again either way.
+ */
+export function useOrderSessions(project: string) {
+	const client = useQueryClient();
+	const refresh = useRefresh();
+	const key = getListSessionsQueryKey(project);
+	return useGeneratedOrderSessions({
+		mutation: {
+			onMutate: ({ data }) => {
+				const before = client.getQueryData<SessionList>(key);
+				if (before) {
+					const at = new Map(data.ids.map((id, index) => [id, index]));
+					client.setQueryData<SessionList>(key, {
+						...before,
+						items: before.items.map((session) =>
+							at.has(session.id) ? { ...session, position: at.get(session.id) } : session,
+						),
+					});
+				}
+				return { before };
+			},
+			onError: (_error, _variables, context) => {
+				if (context?.before) client.setQueryData(key, context.before);
+			},
+			onSettled: refresh,
+		},
+	});
 }
 
 /** Renames, pins or files a session. */

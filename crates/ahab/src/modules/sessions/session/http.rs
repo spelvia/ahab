@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::modules::sessions::session::api::{
     CreateSessionDto, FolderDto, FolderListDto, NameFolderDto, SessionDto, SessionListDto,
-    UpdateFolderDto, UpdateSessionDto, WaitingDto,
+    SessionOrderDto, UpdateFolderDto, UpdateSessionDto, WaitingDto,
 };
 use crate::modules::sessions::session::model::SessionKind;
 use crate::modules::sessions::session::service::Change;
@@ -157,6 +157,29 @@ pub async fn get_session(
     PathParams(id): PathParams<Uuid>,
 ) -> Result<Json<SessionDto>, ApiError> {
     Ok(Json(session_dto(&state, id).await?))
+}
+
+/// Puts a project's sessions in an order chosen by hand: `ids` from the
+/// top; each session gets its `position`. Sessions not named keep theirs.
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{project}/sessions/order",
+    tag = "sessions.session",
+    params(("project" = String, Path, description = "The project's name or ID")),
+    request_body = SessionOrderDto,
+    responses(
+        (status = 204, description = "Placed"),
+        (status = 404, description = "`project_not_found`, `session_not_found` (a session not in the project)", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn order_sessions(
+    State(state): State<AppState>,
+    PathParams(project): PathParams<String>,
+    JsonBody(body): JsonBody<SessionOrderDto>,
+) -> Result<StatusCode, ApiError> {
+    let project = state.projects.find(&project).await?;
+    state.sessions.reorder(project.id, &body.ids).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Renames, pins or files a session; absent fields stay as they are.
@@ -357,6 +380,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_sessions))
         .routes(routes!(waiting_sessions))
         .routes(routes!(create_session))
+        .routes(routes!(order_sessions))
         .routes(routes!(get_session, update_session, delete_session))
         .routes(routes!(archive_session))
         .routes(routes!(unarchive_session))

@@ -233,6 +233,32 @@ impl TestServer {
         project.id.to_string()
     }
 
+    /// A terminal session called `title` in the stored project `project`
+    /// (its ID), stored without starting anything, `minutes` after the
+    /// project was made. Its ID.
+    pub async fn stored_session(&self, project: &str, title: &str, minutes: i64) -> String {
+        use ahab::modules::sessions::session::model::{Session, SessionKind};
+        use ahab::modules::sessions::session::store::{DbSessionRepository, SessionRepository};
+        let at = datetime!(2026-11-17 09:00 UTC) + time::Duration::minutes(minutes);
+        let session = Session {
+            id: uuid::Uuid::now_v7(),
+            project_id: project.parse().unwrap(),
+            kind: SessionKind::Terminal,
+            title: title.to_owned(),
+            folder_id: None,
+            pinned_at: None,
+            archived_at: None,
+            created_at: at,
+            updated_at: at,
+            position: None,
+        };
+        DbSessionRepository::new(self.database.db.clone())
+            .insert(&session)
+            .await
+            .unwrap();
+        session.id.to_string()
+    }
+
     /// Waits until `machine`'s daemon is connected.
     pub async fn online(&self, machine: &Machine) {
         let id = machine.id;

@@ -342,7 +342,9 @@
 		"sendNow": "Send now",
 		"sendNowTitle": "Send now: stops the agent's turn and sends this next",
 		"agentSettings": "Agent settings",
-		"agentSettingsOf": "Agent settings: {{summary}}"
+		"agentSettingsOf": "Agent settings: {{summary}}",
+		"review": "Review changes",
+		"reviewTitle": "Review changes: compare branches or a worktree, and send your comments to this chat"
 	},
 	"agentModels": {
 		"asking": "Asking {{agent}} for its models…",
@@ -397,6 +399,7 @@
 		"actions": "{{title}} actions",
 		"more_one": "+{{count}} more",
 		"more_other": "+{{count}} more",
+		"reorder": "Drag to move {{title}}",
 		"view": {
 			"label": "Sort and group sessions",
 			"sortBy": "Sort by",
@@ -404,7 +407,8 @@
 			"sort": {
 				"activity": "Latest activity",
 				"created": "Date created",
-				"name": "Name"
+				"name": "Name",
+				"manual": "Manual (drag to order)"
 			},
 			"group": {
 				"folders": "Folders",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	folderWithin,
+	moveInOrder,
 	selectRange,
 	sessionGroups,
 	sessionTree,
@@ -139,5 +140,29 @@ describe("sorting and grouping sessions", () => {
 		expect(selectRange(listed, "b", "d")).toEqual(["b", "c", "d"]);
 		expect(selectRange(listed, "d", "b")).toEqual(["b", "c", "d"]);
 		expect(selectRange(listed, "gone", "c")).toEqual(["c"]);
+	});
+});
+
+describe("ordering sessions by hand", () => {
+	it("lists the never placed first, newest first, then the placed in their order", () => {
+		const tree = sessionTree(
+			[
+				session("placed-2", { position: 2 }),
+				session("old", { createdAt: "2026-11-19T08:00:00Z" }),
+				session("placed-0", { position: 0, updatedAt: "2026-11-20T09:00:00Z" }),
+				session("new", { createdAt: "2026-11-19T10:00:00Z" }),
+			],
+			[],
+			"manual",
+		);
+		expect(tree.sessions.map((item) => item.id)).toEqual(["new", "old", "placed-0", "placed-2"]);
+	});
+
+	it("moves one before or after another", () => {
+		const list = ["a", "b", "c", "d"];
+		expect(moveInOrder(list, "a", "c", true)).toEqual(["b", "c", "a", "d"]);
+		expect(moveInOrder(list, "d", "b", false)).toEqual(["a", "d", "b", "c"]);
+		expect(moveInOrder(list, "b", "b", false)).toEqual(list);
+		expect(moveInOrder(list, "x", "b", false)).toEqual(list);
 	});
 });

@@ -143,6 +143,7 @@ impl SessionService {
             archived_at: None,
             created_at: now,
             updated_at: now,
+            position: None,
         };
         self.repo.insert(&session).await?;
         self.announce(session.project_id, session.id);
@@ -191,6 +192,28 @@ impl SessionService {
         self.repo.update(&session).await?;
         self.announce(session.project_id, session.id);
         Ok(session)
+    }
+
+    /// Puts a project's sessions in this order, chosen by hand (the first
+    /// on top); sessions not named keep their places. Every one must be
+    /// the project's.
+    pub async fn reorder(&self, project: Uuid, ids: &[Uuid]) -> Result<(), ServiceError> {
+        let mine: std::collections::HashSet<Uuid> = self
+            .repo
+            .list_for_project(project)
+            .await?
+            .iter()
+            .map(|session| session.id)
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        if ids.iter().any(|id| !mine.contains(id) || !seen.insert(*id)) {
+            return Err(not_found());
+        }
+        self.repo.reorder(ids).await?;
+        if let Some(first) = ids.first() {
+            self.announce(project, *first);
+        }
+        Ok(())
     }
 
     /// Marks a session archived; its chats must be ended first.
