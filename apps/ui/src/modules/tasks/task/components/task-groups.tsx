@@ -198,7 +198,7 @@ function Group({
 					type="button"
 					aria-expanded={!folded}
 					onClick={onToggle}
-					className="focus-visible:ring-ring -ml-1 flex min-w-0 items-center gap-2 rounded px-1 outline-none focus-visible:ring-2"
+					className="focus-visible:ring-ring -ml-1 flex min-w-0 items-center gap-2 rounded px-1 outline-none focus-visible:ring-2 pointer-coarse:h-8"
 				>
 					<ChevronRight
 						aria-hidden

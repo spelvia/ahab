@@ -61,6 +61,7 @@ export function TaskLabelSettings() {
 								<Button
 									variant="ghost"
 									size="icon-xs"
+									className="pointer-coarse:size-8"
 									aria-label={t("organization.editNamed", { name: group.name })}
 									onClick={() => setTarget({ kind: "group", group })}
 								>
@@ -68,7 +69,7 @@ export function TaskLabelSettings() {
 								</Button>
 							) : null}
 							<Button
-								className="ml-auto"
+								className="ml-auto pointer-coarse:h-8"
 								size="xs"
 								variant="ghost"
 								onClick={() => setTarget({ kind: "label", groupId: group?.id })}

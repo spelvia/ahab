@@ -13,7 +13,8 @@ import {
 
 import { matchOptions, moveActive } from "@/modules/tasks/task/model";
 import { useTranslation } from "@/shared/i18n";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { usePhone } from "@/shared/media";
+import { PopoverSheet } from "@/shared/ui/popover-sheet";
 
 export interface ChipOption {
 	value: string;
@@ -69,37 +70,32 @@ export function TaskPropertyChip({
 	const { t } = useTranslation("tasks");
 	const [open, setOpen] = useState(false);
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
-			<PopoverTrigger
-				ref={triggerRef}
-				type="button"
-				disabled={disabled}
-				aria-label={label ?? t("chip.label", { property, value: valueLabel })}
-				aria-haspopup="listbox"
-				className={cn(
-					"text-foreground hover:border-border data-[state=open]:border-border focus-visible:border-input focus-visible:ring-ring/40 inline-flex h-6 max-w-48 pointer-coarse:h-8 pointer-coarse:min-w-8 min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 text-xs outline-none focus-visible:ring-2 disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
-					className,
-				)}
-			>
-				{children}
-			</PopoverTrigger>
-			<PopoverContent
-				align="start"
-				className={cn("w-60 p-1", contentClassName)}
-				aria-label={property}
-			>
-				<ChipOptions
-					property={property}
-					options={options}
-					selected={selected}
-					multiple={multiple}
-					onSelect={(value) => {
-						onSelect(value);
-						if (!multiple) setOpen(false);
-					}}
-				/>
-			</PopoverContent>
-		</Popover>
+		<PopoverSheet
+			open={open}
+			onOpenChange={setOpen}
+			title={property}
+			label={label ?? t("chip.label", { property, value: valueLabel })}
+			align="start"
+			triggerRef={triggerRef}
+			triggerProps={{ type: "button", disabled, "aria-haspopup": "listbox", title: undefined }}
+			triggerClassName={cn(
+				"text-foreground hover:border-border data-[state=open]:border-border focus-visible:border-input focus-visible:ring-ring/40 inline-flex h-6 max-w-48 pointer-coarse:h-8 pointer-coarse:min-w-8 min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 text-xs outline-none focus-visible:ring-2 disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+				className,
+			)}
+			contentClassName={cn("w-60 p-1", contentClassName)}
+			trigger={children}
+		>
+			<ChipOptions
+				property={property}
+				options={options}
+				selected={selected}
+				multiple={multiple}
+				onSelect={(value) => {
+					onSelect(value);
+					if (!multiple) setOpen(false);
+				}}
+			/>
+		</PopoverSheet>
 	);
 }
 
@@ -125,6 +121,8 @@ export function ChipOptions({
 }) {
 	const { t } = useTranslation("tasks");
 	const id = useId();
+	// On a phone the list takes the focus, not the search: no keyboard over the sheet.
+	const phone = usePhone();
 	const searchable = options.length >= SEARCH_FROM;
 	const [query, setQuery] = useState("");
 	const shown = useMemo(
@@ -217,7 +215,7 @@ export function ChipOptions({
 				onMouseDown={(event) => event.preventDefault()}
 				onMouseMove={() => setActive(shown.indexOf(option))}
 				onClick={() => pick(option.value)}
-				className="data-[active]:bg-accent data-[active]:text-accent-foreground flex h-8 cursor-default items-center gap-2 rounded-sm px-2 text-sm select-none [&_svg]:size-4 [&_svg]:shrink-0"
+				className="data-[active]:bg-accent data-[active]:text-accent-foreground flex h-8 cursor-default items-center gap-2 rounded-sm px-2 text-sm select-none pointer-coarse:h-10 [&_svg]:size-4 [&_svg]:shrink-0"
 			>
 				{option.icon ? (
 					<span className="text-muted-foreground inline-flex shrink-0">{option.icon}</span>
@@ -234,7 +232,7 @@ export function ChipOptions({
 				<label className="border-border mb-1 flex h-8 items-center gap-1.5 border-b px-2">
 					<Search aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
 					<input
-						autoFocus
+						autoFocus={!phone}
 						role="combobox"
 						aria-expanded
 						aria-controls={`${id}-list`}
@@ -258,11 +256,12 @@ export function ChipOptions({
 				role="listbox"
 				aria-label={property}
 				aria-multiselectable={multiple || undefined}
-				aria-activedescendant={searchable ? undefined : activeId}
-				tabIndex={searchable ? -1 : 0}
-				autoFocus={!searchable}
-				onKeyDown={searchable ? undefined : onKeyDown}
-				className="max-h-72 overflow-y-auto outline-none"
+				aria-activedescendant={searchable && !phone ? undefined : activeId}
+				tabIndex={searchable && !phone ? -1 : 0}
+				autoFocus={!searchable || phone}
+				onKeyDown={searchable && !phone ? undefined : onKeyDown}
+				// In a sheet, the sheet scrolls.
+				className={cn("overflow-y-auto outline-none", phone ? "max-h-none" : "max-h-72")}
 			>
 				{groups.map((group) =>
 					group.name ? (

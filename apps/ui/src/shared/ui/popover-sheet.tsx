@@ -18,6 +18,8 @@ export function PopoverSheet({
 	open,
 	onOpenChange,
 	align = "end",
+	triggerRef,
+	triggerProps,
 	children,
 }: {
 	/** The sheet's heading on phones; the popover's accessible name elsewhere. */
@@ -32,13 +34,22 @@ export function PopoverSheet({
 	onOpenChange?: (open: boolean) => void;
 	/** Which edge of the trigger the popover lines up with. */
 	align?: "start" | "center" | "end";
+	triggerRef?: React.Ref<HTMLButtonElement>;
+	/** More for the trigger: `disabled`, `aria-haspopup`, data attributes. */
+	triggerProps?: Omit<React.ComponentProps<"button">, "children" | "className" | "ref">;
 	children: React.ReactNode;
 }) {
 	const phone = usePhone();
 	if (phone)
 		return (
 			<Sheet open={open} onOpenChange={onOpenChange}>
-				<SheetTrigger aria-label={label} title={label} className={triggerClassName}>
+				<SheetTrigger
+					ref={triggerRef}
+					aria-label={label}
+					title={label}
+					className={triggerClassName}
+					{...triggerProps}
+				>
 					{trigger}
 				</SheetTrigger>
 				<SheetContent title={title}>
@@ -48,7 +59,13 @@ export function PopoverSheet({
 		);
 	return (
 		<Popover open={open} onOpenChange={onOpenChange}>
-			<PopoverTrigger aria-label={label} title={label} className={triggerClassName}>
+			<PopoverTrigger
+				ref={triggerRef}
+				aria-label={label}
+				title={label}
+				className={triggerClassName}
+				{...triggerProps}
+			>
 				{trigger}
 			</PopoverTrigger>
 			<PopoverContent align={align} aria-label={title} className={contentClassName}>

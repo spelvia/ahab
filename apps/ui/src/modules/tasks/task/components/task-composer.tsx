@@ -47,7 +47,22 @@ export function TaskComposer({
 	const statusName = place ?? t(`status.${status}`);
 	const hint = `task-composer-hint-${useId()}`;
 
-	useEffect(() => (field.current ?? line.current)?.focus(), []);
+	useEffect(() => {
+		const input = field.current ?? line.current;
+		input?.focus();
+		input?.scrollIntoView?.({ block: "nearest" });
+		// An on-screen keyboard shrinks the visible screen as it opens: the
+		// field stays above it.
+		const screen = window.visualViewport;
+		if (!screen) return;
+		const keep = () => {
+			const current = field.current ?? line.current;
+			if (current && document.activeElement === current)
+				current.scrollIntoView?.({ block: "nearest" });
+		};
+		screen.addEventListener("resize", keep);
+		return () => screen.removeEventListener("resize", keep);
+	}, []);
 
 	const submit = (close: boolean) => {
 		if (create.isPending) return;

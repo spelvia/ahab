@@ -79,7 +79,7 @@ function ChecklistItem({ task, item }: { task: Task; item: TaskCriterion }) {
 		<li className="flex min-h-8 min-w-0 items-start gap-2 py-1">
 			<input
 				type="checkbox"
-				className="accent-primary mt-1.5 size-4 shrink-0"
+				className="accent-primary mt-1.5 size-4 shrink-0 pointer-coarse:mt-1 pointer-coarse:size-6"
 				aria-label={item.text}
 				checked={item.done}
 				disabled={pending}
@@ -151,7 +151,7 @@ function ChecklistItem({ task, item }: { task: Task; item: TaskCriterion }) {
 					<button
 						type="button"
 						id={`checklist-edit-${item.id}`}
-						className="text-muted-foreground hover:bg-accent grid size-7 shrink-0 place-items-center rounded"
+						className="text-muted-foreground hover:bg-accent grid size-7 shrink-0 place-items-center rounded pointer-coarse:size-8"
 						aria-label={t("checklist.edit", { text: item.text })}
 						disabled={pending}
 						onClick={() => setDraft({ base: item.text, text: item.text })}
@@ -160,7 +160,7 @@ function ChecklistItem({ task, item }: { task: Task; item: TaskCriterion }) {
 					</button>
 					<button
 						type="button"
-						className="text-muted-foreground hover:text-destructive grid size-7 shrink-0 place-items-center rounded"
+						className="text-muted-foreground hover:text-destructive grid size-7 shrink-0 place-items-center rounded pointer-coarse:size-8"
 						aria-label={t("checklist.remove", { text: item.text })}
 						disabled={pending}
 						onClick={() => update(task, { criterion: { action: "remove", item: item.id } })}

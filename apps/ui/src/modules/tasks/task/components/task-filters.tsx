@@ -16,7 +16,7 @@ import {
 	withFilter,
 } from "@/modules/tasks/task/model";
 import { useTranslation } from "@/shared/i18n";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { PopoverSheet } from "@/shared/ui/popover-sheet";
 
 /** Between a property and a value in an option's value: `status=todo`. */
 const SEP = "=";
@@ -165,35 +165,36 @@ export function FilterMenu({
 	const count = filterCount(withoutOmitted(filters, omit));
 	const label = count ? t("filter.active", { count }) : t("filter.title");
 	return (
-		<Popover>
-			<PopoverTrigger
-				aria-label={label}
-				title={label}
-				className={cn(
-					"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground relative flex h-8 shrink-0 items-center gap-1.5 rounded-md text-sm outline-none focus-visible:ring-2 [&_svg]:size-4",
-					compact ? "w-8 justify-center" : "px-2",
-					count > 0 && "text-foreground",
-				)}
-			>
-				<ListFilter aria-hidden />
-				{compact ? null : <span>{t("filter.title")}</span>}
-				{count > 0 ? (
-					compact ? (
-						<span
-							aria-hidden
-							className="bg-primary absolute top-1.5 right-1.5 size-1.5 rounded-full"
-						/>
-					) : (
-						<span aria-hidden className="bg-accent rounded px-1 text-xs tabular-nums">
-							{count}
-						</span>
-					)
-				) : null}
-			</PopoverTrigger>
-			<PopoverContent align="end" className="w-64 p-1" aria-label={t("filter.title")}>
-				<FilterList properties={properties} filters={filters} onChange={onChange} />
-			</PopoverContent>
-		</Popover>
+		<PopoverSheet
+			title={t("filter.title")}
+			label={label}
+			triggerClassName={cn(
+				"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground relative flex h-8 shrink-0 items-center gap-1.5 rounded-md text-sm outline-none focus-visible:ring-2 [&_svg]:size-4",
+				compact ? "w-8 justify-center" : "px-2",
+				count > 0 && "text-foreground",
+			)}
+			contentClassName="w-64 p-1"
+			trigger={
+				<>
+					<ListFilter aria-hidden />
+					{compact ? null : <span>{t("filter.title")}</span>}
+					{count > 0 ? (
+						compact ? (
+							<span
+								aria-hidden
+								className="bg-primary absolute top-1.5 right-1.5 size-1.5 rounded-full"
+							/>
+						) : (
+							<span aria-hidden className="bg-accent rounded px-1 text-xs tabular-nums">
+								{count}
+							</span>
+						)
+					) : null}
+				</>
+			}
+		>
+			<FilterList properties={properties} filters={filters} onChange={onChange} />
+		</PopoverSheet>
 	);
 }
 
@@ -254,18 +255,18 @@ export function FilterChips({
 					onChange={onChange}
 				/>
 			))}
-			<Popover open={adding} onOpenChange={setAdding}>
-				<PopoverTrigger
-					aria-label={t("filter.add")}
-					title={t("filter.add")}
-					className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-6 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
-				>
-					<Plus aria-hidden className="size-3.5" />
-				</PopoverTrigger>
-				<PopoverContent align="start" className="w-64 p-1" aria-label={t("filter.title")}>
-					<FilterList properties={properties} filters={filters} onChange={onChange} />
-				</PopoverContent>
-			</Popover>
+			<PopoverSheet
+				open={adding}
+				onOpenChange={setAdding}
+				title={t("filter.title")}
+				label={t("filter.add")}
+				align="start"
+				triggerClassName="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-6 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
+				contentClassName="w-64 p-1"
+				trigger={<Plus aria-hidden className="size-3.5" />}
+			>
+				<FilterList properties={properties} filters={filters} onChange={onChange} />
+			</PopoverSheet>
 			{applied.length ? (
 				<button
 					type="button"
@@ -300,19 +301,21 @@ function AppliedFilter({
 	const text = t("chip.label", { property: property.name, value: values });
 	return (
 		<span className="text-foreground bg-accent/60 inline-flex h-6 max-w-72 min-w-0 items-center rounded-md text-xs pointer-coarse:h-8">
-			<Popover>
-				<PopoverTrigger
-					aria-label={t("filter.edit", { filter: text })}
-					className="hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-full min-w-0 items-center rounded-l-md pr-1 pl-2 outline-none focus-visible:ring-2"
-				>
+			<PopoverSheet
+				title={property.name}
+				label={t("filter.edit", { filter: text })}
+				align="start"
+				triggerProps={{ title: undefined }}
+				triggerClassName="hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-full min-w-0 items-center rounded-l-md pr-1 pl-2 outline-none focus-visible:ring-2"
+				contentClassName="w-60 p-1"
+				trigger={
 					<span className="truncate">
 						<span className="text-muted-foreground">{property.name}:</span> {values}
 					</span>
-				</PopoverTrigger>
-				<PopoverContent align="start" className="w-60 p-1" aria-label={property.name}>
-					<FilterList properties={[property]} filters={filters} onChange={onChange} />
-				</PopoverContent>
-			</Popover>
+				}
+			>
+				<FilterList properties={[property]} filters={filters} onChange={onChange} />
+			</PopoverSheet>
 			<button
 				type="button"
 				aria-label={t("filter.remove", { filter: text })}

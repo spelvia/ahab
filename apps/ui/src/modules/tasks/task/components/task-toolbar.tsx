@@ -367,7 +367,7 @@ export function NewTaskButton({
 						size="icon-sm"
 						aria-label={t("toolbar.addMenu")}
 						title={t("toolbar.addMenu")}
-						className="border-primary-foreground/25 w-6 rounded-l-none border-l"
+						className="border-primary-foreground/25 w-6 rounded-l-none border-l pointer-coarse:w-8"
 					>
 						<ChevronDown aria-hidden />
 					</Button>

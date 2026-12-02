@@ -109,7 +109,7 @@ export function TaskIssueImport({
 											setError("");
 										}}
 										className={cn(
-											"focus-visible:ring-ring h-7 rounded px-3 text-sm outline-none focus-visible:ring-2",
+											"focus-visible:ring-ring h-7 rounded px-3 text-sm outline-none focus-visible:ring-2 pointer-coarse:h-8",
 											provider === p
 												? "bg-accent text-heading"
 												: "text-muted-foreground hover:text-foreground",

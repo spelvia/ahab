@@ -3,7 +3,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { fittingChips } from "@/modules/tasks/task/model";
 import { useTranslation } from "@/shared/i18n";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { PopoverSheet } from "@/shared/ui/popover-sheet";
 
 const GAP = 4;
 const MORE = 32;
@@ -92,26 +92,23 @@ export function FoldingChips({
 				</div>
 			))}
 			{folded.length > 0 ? (
-				<Popover>
-					<PopoverTrigger
-						aria-label={t("chip.folded", { count: folded.length, label })}
-						className="text-muted-foreground hover:text-foreground hover:border-border focus-visible:ring-ring/40 data-[state=open]:border-border inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-transparent px-1.5 text-xs tabular-nums outline-none focus-visible:ring-2 pointer-coarse:h-8 pointer-coarse:min-w-8"
-					>
-						{t("chip.more", { count: folded.length })}
-					</PopoverTrigger>
-					<PopoverContent
-						align="end"
-						aria-label={label}
-						className="grid w-auto max-w-80 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 p-2"
-					>
+				<PopoverSheet
+					title={label}
+					label={t("chip.folded", { count: folded.length, label })}
+					triggerProps={{ title: undefined }}
+					triggerClassName="text-muted-foreground hover:text-foreground hover:border-border focus-visible:ring-ring/40 data-[state=open]:border-border inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-transparent px-1.5 text-xs tabular-nums outline-none focus-visible:ring-2 pointer-coarse:h-8 pointer-coarse:min-w-8"
+					contentClassName="w-auto max-w-80 p-2"
+					trigger={t("chip.more", { count: folded.length })}
+				>
+					<div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
 						{folded.map((chip) => (
 							<div key={chip.key} className="contents">
 								<span className="text-muted-foreground text-xs">{chip.name}</span>
 								<div className="flex min-w-0 items-center">{chip.node}</div>
 							</div>
 						))}
-					</PopoverContent>
-				</Popover>
+					</div>
+				</PopoverSheet>
 			) : null}
 		</div>
 	);

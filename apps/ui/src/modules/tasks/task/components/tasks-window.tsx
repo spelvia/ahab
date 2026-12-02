@@ -463,7 +463,8 @@ export function TasksWindow({
 							}}
 							// Focusable, so that a click on empty space keeps the keys (`/`) here.
 							tabIndex={-1}
-							className="bg-background relative flex h-full min-h-0 flex-col outline-none"
+							// A container: what is inside sizes to the window, not the screen.
+							className="bg-background @container relative flex h-full min-h-0 flex-col outline-none"
 						>
 							{/* Tabs and toolbar share one row; under 560px the toolbar has its own. */}
 							<div

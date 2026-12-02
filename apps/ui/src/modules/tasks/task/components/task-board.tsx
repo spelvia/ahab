@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ChevronsLeftRight, ChevronsRightLeft, Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { useDrop } from "@/modules/tasks/task/components/task-actions";
@@ -30,6 +30,7 @@ export function TaskBoard({
 	composing: TaskStatus | null;
 	onCompose: (status: TaskStatus | null) => void;
 }) {
+	const { t } = useTranslation("tasks");
 	const [folded, setFolded] = useState<ReadonlySet<TaskStatus>>(new Set());
 	const fold = (status: TaskStatus, closed: boolean) =>
 		setFolded((current) => {
@@ -38,32 +39,89 @@ export function TaskBoard({
 			else next.delete(status);
 			return next;
 		});
+	const { size } = useTaskDisplay();
+	const board = useRef<HTMLDivElement>(null);
+	const [current, setCurrent] = useState(0);
+	// Narrow, the board shows a column at a time: which one, and a way to the others.
+	const paged = size !== "regular";
+	const columnsIn = () => [
+		...(board.current?.querySelectorAll<HTMLElement>(":scope > [data-board-column]") ?? []),
+	];
 	return (
-		<div
-			data-board
-			className="flex h-full min-h-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
-		>
-			{STATUSES.map((status) =>
-				folded.has(status) ? (
-					<FoldedColumn
-						key={status}
-						status={status}
-						count={columns[status].length}
-						onExpand={() => fold(status, false)}
-					/>
-				) : (
-					<Column
-						key={status}
-						projectId={projectId}
-						status={status}
-						tasks={columns[status]}
-						composing={composing === status}
-						onCompose={(open) => onCompose(open ? status : null)}
-						onCollapse={() => fold(status, true)}
-					/>
-				),
-			)}
-			{covered > 0 ? <div aria-hidden className="shrink-0" style={{ width: covered }} /> : null}
+		<div className="flex h-full min-h-0 flex-col">
+			{paged ? (
+				<nav
+					aria-label={t("column.pager")}
+					className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2 py-1"
+				>
+					{STATUSES.map((status, index) => {
+						const name = t(`status.${status}`);
+						const here = index === current;
+						return (
+							<button
+								key={status}
+								type="button"
+								aria-current={here || undefined}
+								aria-label={t("column.count", { count: columns[status].length, status: name })}
+								onClick={() =>
+									columnsIn()[index]?.scrollIntoView({ inline: "start", block: "nearest" })
+								}
+								className={cn(
+									"focus-visible:ring-ring flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs outline-none focus-visible:ring-2",
+									here ? "bg-accent text-heading font-medium" : "text-muted-foreground",
+								)}
+							>
+								<StatusIcon status={status} />
+								{here ? <span>{name}</span> : null}
+								<span className="tabular-nums">{formatNumber(columns[status].length)}</span>
+							</button>
+						);
+					})}
+				</nav>
+			) : null}
+			<div
+				ref={board}
+				data-board
+				onScroll={
+					paged
+						? (event) => {
+								const left = event.currentTarget.scrollLeft;
+								const all = columnsIn();
+								let nearest = 0;
+								for (const [index, column] of all.entries())
+									if (
+										Math.abs(column.offsetLeft - left) <
+										Math.abs((all[nearest]?.offsetLeft ?? 0) - left)
+									)
+										nearest = index;
+								setCurrent(nearest);
+							}
+						: undefined
+				}
+				className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+			>
+				{STATUSES.map((status) =>
+					folded.has(status) ? (
+						<FoldedColumn
+							key={status}
+							status={status}
+							count={columns[status].length}
+							onExpand={() => fold(status, false)}
+						/>
+					) : (
+						<Column
+							key={status}
+							projectId={projectId}
+							status={status}
+							tasks={columns[status]}
+							composing={composing === status}
+							onCompose={(open) => onCompose(open ? status : null)}
+							onCollapse={() => fold(status, true)}
+						/>
+					),
+				)}
+				{covered > 0 ? <div aria-hidden className="shrink-0" style={{ width: covered }} /> : null}
+			</div>
 		</div>
 	);
 }
@@ -130,7 +188,7 @@ function Column({
 						onClick={() => onCompose(true)}
 						aria-label={t("column.addTo", { status: name })}
 						title={t("column.addTo", { status: name })}
-						className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring ml-auto grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2"
+						className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring ml-auto grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
 					>
 						<Plus className="size-4" />
 					</button>
@@ -186,6 +244,7 @@ function FoldedColumn({
 	return (
 		<section
 			{...drop}
+			data-board-column
 			aria-label={name}
 			className="data-[drop-active]:ring-primary flex w-10 shrink-0 snap-start flex-col items-center gap-2 border-r py-2 last:border-r-0 data-[drop-active]:ring-1 data-[drop-active]:ring-inset"
 		>

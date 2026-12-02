@@ -240,6 +240,83 @@ test("open Tasks and create a task on a phone", async ({ page }) => {
 	expect(viewportFits).toBe(true);
 });
 
+/** Whether the page, and the Tasks window in it, fit their width. */
+function fits(page: Page) {
+	return page.evaluate(() => {
+		const root = document.documentElement;
+		const window = document.querySelector<HTMLElement>("[data-task-window]");
+		return {
+			page: root.scrollWidth <= root.clientWidth,
+			tasks: window ? window.scrollWidth <= window.clientWidth : false,
+		};
+	});
+}
+
+test("a phone has a Tasks tab: board, list and a full-screen task", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const project = await openProject(page);
+	// One after another, so the numbers come in order.
+	await page.request.post(`/api/v1/projects/${project}/tasks`, {
+		data: { title: "Pack the release" },
+	});
+	await page.request.post(`/api/v1/projects/${project}/tasks`, {
+		data: { title: "Tag the build" },
+	});
+	await page.getByRole("tab", { name: "Tasks" }).click();
+	await page.getByRole("radio", { name: "Board" }).click();
+	// One column at a time, and which one it is.
+	const columns = page.getByRole("navigation", { name: "Board columns" });
+	await expect(columns.getByRole("button", { name: "2 tasks in To Do" })).toHaveAttribute(
+		"aria-current",
+		"true",
+	);
+	await columns.getByRole("button", { name: "0 tasks in Done" }).click();
+	await expect(columns.getByRole("button", { name: "0 tasks in Done" })).toHaveAttribute(
+		"aria-current",
+		"true",
+	);
+	expect(await fits(page)).toEqual({ page: true, tasks: true });
+	await page.getByRole("radio", { name: "List" }).click();
+	// Filters open in a sheet from the bottom.
+	await page.getByRole("button", { name: "Filter", exact: true }).click();
+	const sheet = page.getByRole("dialog", { name: "Filter" });
+	await sheet.getByRole("option", { name: "To Do" }).click();
+	await page.keyboard.press("Escape");
+	await expect(sheet).toHaveCount(0);
+	expect(await fits(page)).toEqual({ page: true, tasks: true });
+	await page.getByRole("button", { name: "Pack the release", exact: true }).click();
+	const panel = page.getByRole("complementary", { name: /^Task #/ });
+	await expect(panel.getByRole("button", { name: "Back to the tasks" })).toBeVisible();
+	expect(await fits(page)).toEqual({ page: true, tasks: true });
+	// Back closes it.
+	await page.goBack();
+	await expect(panel).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Pack the release", exact: true })).toBeVisible();
+});
+
+test("a 340px Tasks window fits its width", async ({ page }) => {
+	// With both sidebars open, the Tasks window is 340px wide here.
+	await page.setViewportSize({ width: 1024, height: 800 });
+	const project = await openProject(page);
+	await page.request.post(`/api/v1/projects/${project}/tasks`, {
+		data: { title: "A title long enough to need truncating in a narrow window", priority: "high" },
+	});
+	await openTasks(page);
+	const width = await page.locator("[data-task-window]").evaluate((node) => node.clientWidth);
+	expect(width).toBeLessThan(360);
+	await page.getByRole("radio", { name: "Board" }).click();
+	expect(await fits(page)).toEqual({ page: true, tasks: true });
+	await page.getByRole("radio", { name: "List" }).click();
+	expect(await fits(page)).toEqual({ page: true, tasks: true });
+	// The toolbar has a row of its own: no control under the tabs.
+	const modules = await page
+		.getByRole("navigation", { name: "Tasks views" })
+		.getByRole("button", { name: "Modules" })
+		.boundingBox();
+	const board = await page.getByRole("radio", { name: "Board" }).boundingBox();
+	expect(board && modules ? board.y >= modules.y + modules.height : false).toBe(true);
+});
+
 test("turning Tasks off hides the board and preserves its data", async ({ page }) => {
 	const project = await openProject(page);
 	const path = `/api/v1/projects/${project}/tasks`;
@@ -263,6 +340,11 @@ test("turning Tasks off hides the board and preserves its data", async ({ page }
 		await page.goto(`/p/${project}`);
 		await expect(page.getByRole("navigation", { name: "Left views" })).toBeVisible();
 		await expect(page.getByRole("button", { name: "Tasks", exact: true })).toHaveCount(0);
+		// Nor has a phone a Tasks tab.
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect(page.getByRole("tab", { name: "Sessions" })).toBeVisible();
+		await expect(page.getByRole("tab", { name: "Tasks" })).toHaveCount(0);
+		await page.setViewportSize({ width: 1280, height: 720 });
 		await page.goto("/settings/features/tasks");
 		await toggle.click();
 		await expect.poll(async () => (await page.request.get(path)).status()).toBe(200);

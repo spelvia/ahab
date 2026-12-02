@@ -234,10 +234,18 @@ export function tasksTab(projectId: string): Tab {
 
 /** The Tasks window of the project it was opened in. */
 function TasksPanel({ params }: IDockviewPanelProps<{ projectId: string }>) {
+	return <TasksView projectId={params.projectId} />;
+}
+
+/**
+ * A project's Tasks, following the task in the address when it is the
+ * address's project: a window's, or a phone's Tasks tab.
+ */
+export function TasksView({ projectId: wanted }: { projectId?: string }) {
 	const { project, linkedTaskNumber, onDismissTaskLink, onShowTask } = useContext(Workbench);
 	// Not before the features say Tasks is on: off, its requests are refused.
 	const tasksReady = useFeatureFlags()("tasks", false);
-	const projectId = params.projectId ?? project?.id;
+	const projectId = wanted ?? project?.id;
 	if (!projectId || !tasksReady) return null;
 	const routed = projectId === project?.id;
 	return (

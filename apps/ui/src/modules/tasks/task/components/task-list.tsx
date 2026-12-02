@@ -24,6 +24,7 @@ import {
 import { nestTasks, PRIORITIES, type TaskRowEntry } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
+import { usePhone } from "@/shared/media";
 
 /** Left padding per level of sub-task. */
 const INDENT = 20;
@@ -82,10 +83,13 @@ function TaskRow({
 	const { t } = useTranslation("tasks");
 	const { open, selected } = useActions();
 	const display = useTaskDisplay();
+	const phone = usePhone();
 	const { task, depth } = row;
 	const drop = useDrop(task.status, task);
 	const chips = useRowChips(task);
 	const tiny = display.size === "tiny";
+	// A phone gives the title the room a status label would take.
+	const iconStatus = tiny || phone;
 	const noPriority = !PRIORITIES.includes(task.priority) || task.priority === "none";
 	return (
 		<li
@@ -107,7 +111,7 @@ function TaskRow({
 							count: row.children,
 						})}
 						onClick={onToggle}
-						className="text-muted-foreground hover:text-foreground focus-visible:ring-ring grid size-5 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:size-8"
+						className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative grid size-5 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']"
 					>
 						<ChevronRight
 							aria-hidden
@@ -143,7 +147,7 @@ function TaskRow({
 				aria-current={selected === task.id || undefined}
 				title={task.title}
 				onClick={() => open(task.id)}
-				className="text-heading focus-visible:ring-ring min-w-0 flex-1 truncate rounded py-1 text-left outline-none hover:underline focus-visible:ring-2"
+				className="text-heading focus-visible:ring-ring min-w-0 flex-1 truncate rounded py-1 text-left outline-none hover:underline focus-visible:ring-2 pointer-coarse:py-2"
 			>
 				{task.title}
 			</button>
@@ -169,8 +173,8 @@ function TaskRow({
 					<PriorityChip task={task} compact />
 				</div>
 			) : null}
-			<div className={cn("flex shrink-0", tiny ? "w-6 pointer-coarse:w-8" : "w-26")}>
-				<StatusChip task={task} compact={tiny} />
+			<div className={cn("flex shrink-0", iconStatus ? "w-6 pointer-coarse:w-8" : "w-26")}>
+				<StatusChip task={task} compact={iconStatus} />
 			</div>
 			<TaskMenu
 				task={task}

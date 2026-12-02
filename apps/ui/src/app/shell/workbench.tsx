@@ -24,6 +24,7 @@ import {
 	newSessionTab,
 	sessionTab,
 	tasksTab,
+	TasksView,
 	Workbench,
 	ProjectTiles,
 } from "@/app/shell/workbench-tiles";
@@ -610,8 +611,11 @@ export function WorkbenchPage({
 				newTerminal,
 				tasks: () => {
 					if (!data) return;
-					tiles?.open(tasksTab(data.id));
-					if (phone) setScreen("work");
+					// A phone's Tasks are a tab of its list.
+					if (phone) {
+						setPhoneView("tasks");
+						setScreen("list");
+					} else tiles?.open(tasksTab(data.id));
 				},
 				importSessions,
 				quickOpen: openQuick,
@@ -807,8 +811,8 @@ export function WorkbenchPage({
 		<div
 			className={cn(
 				"min-h-0 flex-1",
-				// Git lays out its own panes (the graph scrolls on its own).
-				view === "git" ? "flex flex-col overflow-hidden" : "overflow-auto pb-4",
+				// Git and Tasks lay out their own panes, and scroll them.
+				view === "git" || view === "tasks" ? "flex flex-col overflow-hidden" : "overflow-auto pb-4",
 			)}
 		>
 			{view.startsWith("plugin:") ? (
@@ -818,6 +822,8 @@ export function WorkbenchPage({
 				</>
 			) : view === "sessions" ? (
 				sessionList
+			) : view === "tasks" ? (
+				<TasksView />
 			) : view === "files" ? (
 				<>
 					{project?.availability !== "available" && <Heading>{t("views.files")}</Heading>}
@@ -872,8 +878,8 @@ export function WorkbenchPage({
 	);
 
 	// A phone's list: sessions or files.
-	const phoneViews = (["sessions", "files", "git", "search"] as const).filter(
-		(item) => item === "sessions" || on[item],
+	const phoneViews = (["sessions", "tasks", "files", "git", "search"] as const).filter((item) =>
+		item === "sessions" ? true : item === "tasks" ? tasksReady && Boolean(project) : on[item],
 	);
 	// Plugins' views and windows, behind a More tab.
 	const phonePlugins = extras.views;

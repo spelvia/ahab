@@ -46,7 +46,7 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 				data-task-open
 				aria-current={selected === task.id || undefined}
 				onClick={() => open(task.id)}
-				className="text-heading focus-visible:ring-ring mt-1 line-clamp-3 w-full rounded text-left text-sm font-medium break-words outline-none hover:underline focus-visible:ring-2"
+				className="text-heading focus-visible:ring-ring mt-1 line-clamp-3 w-full rounded text-left text-sm font-medium break-words outline-none hover:underline focus-visible:ring-2 pointer-coarse:min-h-8"
 			>
 				{task.title}
 			</button>

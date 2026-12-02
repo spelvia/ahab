@@ -344,7 +344,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	};
 
 	return (
-		<div className="grid grid-cols-1 gap-6 p-6 max-sm:p-4">
+		<div className="grid grid-cols-1 gap-6 p-6 @max-[560px]:p-4">
 			<div className="grid grid-cols-1 gap-3">
 				{parent ? (
 					<button
@@ -484,7 +484,7 @@ function Subtasks({ parent, items }: { parent: Task; items: Task[] }) {
 						onClick={() => open(task.id)}
 						title={task.title}
 						aria-label={t("card.label", { number: task.number, title: task.title })}
-						className="text-heading focus-visible:ring-ring min-w-0 flex-1 truncate rounded py-1 text-left text-sm outline-none hover:underline focus-visible:ring-2"
+						className="text-heading focus-visible:ring-ring min-w-0 flex-1 truncate rounded py-1 text-left text-sm outline-none hover:underline focus-visible:ring-2 pointer-coarse:py-2"
 					>
 						{task.title}
 					</button>
@@ -548,7 +548,7 @@ function Activity({ task }: { task: Task }) {
 				aria-expanded={expanded}
 				aria-controls={`task-activity-${task.id}`}
 				onClick={() => setExpanded(!expanded)}
-				className="text-heading hover:text-foreground focus-visible:ring-ring flex items-center gap-1.5 justify-self-start rounded text-sm font-semibold outline-none focus-visible:ring-2"
+				className="text-heading hover:text-foreground focus-visible:ring-ring flex min-h-6 items-center gap-1.5 justify-self-start rounded pr-1 text-sm font-semibold outline-none focus-visible:ring-2 pointer-coarse:min-h-8"
 			>
 				<ChevronRight
 					aria-hidden

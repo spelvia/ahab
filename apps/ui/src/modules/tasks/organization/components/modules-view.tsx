@@ -130,11 +130,12 @@ export function ModulesView({
 										onClick={() => select(module.id)}
 										className="focus-visible:ring-ring flex min-w-0 flex-1 items-baseline gap-3 rounded text-left outline-none focus-visible:ring-2"
 									>
-										<span className="text-heading shrink-0 truncate text-sm font-semibold hover:underline">
+										<span className="text-heading max-w-full min-w-0 shrink-0 truncate text-sm font-semibold hover:underline @max-[420px]:shrink">
 											{module.name}
 										</span>
 										{module.description ? (
-											<span className="text-muted-foreground min-w-0 truncate text-sm">
+											// Narrow, the name keeps the room.
+											<span className="text-muted-foreground min-w-0 truncate text-sm @max-[420px]:hidden">
 												{module.description}
 											</span>
 										) : null}
@@ -215,7 +216,10 @@ function ProgressBar({ progress }: { progress: Progress }) {
 			role="img"
 			aria-label={t("organization.progress", progress)}
 		>
-			<span aria-hidden className="bg-border h-1 w-16 overflow-hidden rounded-full">
+			<span
+				aria-hidden
+				className="bg-border h-1 w-16 overflow-hidden rounded-full @max-[340px]:hidden"
+			>
 				<span
 					className="bg-heading block h-full rounded-full"
 					style={{ width: `${Math.round(share * 100)}%` }}

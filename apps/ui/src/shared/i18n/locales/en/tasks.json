@@ -24,7 +24,8 @@
 		"count_one": "{{count}} task in {{status}}",
 		"count_other": "{{count}} tasks in {{status}}",
 		"collapse": "Collapse {{status}}",
-		"expand": "Expand {{status}}"
+		"expand": "Expand {{status}}",
+		"pager": "Board columns"
 	},
 	"composer": {
 		"label": "New task in {{status}}",
