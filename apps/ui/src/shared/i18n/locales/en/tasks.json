@@ -262,5 +262,49 @@
 			"sessions": "the sessions",
 			"deleted": "deletion"
 		}
+	},
+	"filter": {
+		"title": "Filter",
+		"search": "Search filters",
+		"active_one": "Filter: {{count}} applied",
+		"active_other": "Filter: {{count}} applied",
+		"applied": "Filters",
+		"add": "Add a filter",
+		"remove": "Remove filter {{filter}}",
+		"clear": "Clear",
+		"noPriority": "No priority"
+	},
+	"display": {
+		"title": "Display",
+		"groupBy": "Group by",
+		"grouping": {
+			"status": "Status",
+			"module": "Module",
+			"priority": "Priority",
+			"none": "No grouping"
+		},
+		"showEmpty": "Show empty groups",
+		"properties": "Properties",
+		"property": {
+			"priority": "Priority",
+			"type": "Type",
+			"labels": "Labels",
+			"module": "Module",
+			"subtasks": "Sub-tasks",
+			"criteria": "Done when",
+			"sessions": "Sessions",
+			"onBoard": "On board"
+		}
+	},
+	"toolbar": {
+		"searchKey": "{{name}} (/)",
+		"clearSearch": "Clear the search",
+		"more": "More actions",
+		"import": "Import issues…",
+		"deleted": "Recently deleted",
+		"noDeleted": "No deleted tasks",
+		"backToTasks": "Back to tasks",
+		"addMenu": "More ways to add a task",
+		"plan": "Plan with agent…"
 	}
 }

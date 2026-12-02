@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { FileUp, Import } from "lucide-react";
+import { FileUp } from "lucide-react";
 import { useState } from "react";
 
 import { useImportIssues } from "@/modules/tasks/integration/api";
@@ -19,9 +19,17 @@ import { toast } from "@/shared/ui/toast";
 const field =
 	"border-input bg-background focus-visible:ring-ring rounded-md border px-2 py-1.5 text-sm focus-visible:ring-2";
 type Provider = "github" | "gitlab" | "jira";
-export function TaskIssueImport({ projectId }: { projectId: string }) {
+/** Importing issues from an export, opened from the toolbar's ⋯ menu. */
+export function TaskIssueImport({
+	projectId,
+	open,
+	onOpenChange: setOpen,
+}: {
+	projectId: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+}) {
 	const { t } = useTranslation("tasks");
-	const [open, setOpen] = useState(false);
 	const [provider, setProvider] = useState<Provider>("github");
 	const [site, setSite] = useState("");
 	const [file, setFile] = useState<File | null>(null);
@@ -66,10 +74,6 @@ export function TaskIssueImport({ projectId }: { projectId: string }) {
 	}
 	return (
 		<>
-			<Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-				<Import />
-				{t("integration.import")}
-			</Button>
 			<Dialog
 				open={open}
 				onOpenChange={(next) => {

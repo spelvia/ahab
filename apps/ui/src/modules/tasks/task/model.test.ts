@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	addsToBoard,
 	columns,
+	groupTasks,
+	matchesFilters,
+	readDisplay,
+	readFilters,
+	storedDisplay,
+	toggleFilter,
 	draftConflicts,
 	editDraft,
 	matchOptions,
@@ -188,5 +195,87 @@ describe("fittingChips", () => {
 		expect(fittingChips([40, 40, 40], 136, 4, 28)).toBe(3);
 		expect(fittingChips([40, 40, 40], 120, 4, 28)).toBe(2);
 		expect(fittingChips([40, 40, 40], 30, 4, 28)).toBe(0);
+	});
+});
+
+describe("matchesFilters", () => {
+	const urgent = task(1, "todo", "a", { priority: "urgent", onBoard: true });
+	const placed = { moduleId: "m1", labelIds: ["bug", "api"] };
+
+	it("needs every property (AND) and any of its values (OR)", () => {
+		expect(matchesFilters(urgent, { status: ["todo", "done"] }, placed)).toBe(true);
+		expect(matchesFilters(urgent, { status: ["todo"], priority: ["low"] }, placed)).toBe(false);
+		expect(matchesFilters(urgent, { "labels:kind": ["bug", "docs"] }, placed)).toBe(true);
+		expect(matchesFilters(urgent, { "labels:kind": ["docs"] }, placed)).toBe(false);
+	});
+
+	it("knows the board, a missing Module and empty properties", () => {
+		expect(matchesFilters(urgent, { board: ["on"] }, placed)).toBe(true);
+		expect(matchesFilters(urgent, { board: ["off"] }, placed)).toBe(false);
+		expect(matchesFilters(urgent, { module: ["none"] }, undefined)).toBe(true);
+		expect(matchesFilters(urgent, { module: ["m1"] }, placed)).toBe(true);
+		expect(matchesFilters(urgent, { status: [] }, placed)).toBe(true);
+	});
+});
+
+describe("toggleFilter and addsToBoard", () => {
+	it("picks and drops values, and drops a property left empty", () => {
+		const one = toggleFilter({}, "board", "on");
+		expect(one).toEqual({ board: ["on"] });
+		expect(addsToBoard(one)).toBe(true);
+		const both = toggleFilter(one, "board", "off");
+		expect(addsToBoard(both)).toBe(false);
+		expect(toggleFilter(one, "board", "on")).toEqual({});
+		expect(addsToBoard({})).toBe(false);
+	});
+});
+
+describe("stored choices", () => {
+	it("reads Display choices back, defaulting what is unknown", () => {
+		const display = readDisplay({ groupBy: "priority", showEmpty: true, hidden: ["labels"] });
+		expect(display.groupBy).toBe("priority");
+		expect(display.properties.labels).toBe(false);
+		expect(display.properties.module).toBe(true);
+		expect(readDisplay(storedDisplay(display))).toEqual(display);
+		expect(readDisplay({ groupBy: "colour" }).groupBy).toBe("status");
+	});
+
+	it("reads filters back, keeping only lists of strings", () => {
+		expect(readFilters({ status: ["todo", 3], module: "m1", board: [] })).toEqual({
+			status: ["todo"],
+		});
+		expect(readFilters(null)).toEqual({});
+	});
+});
+
+/** Task 1 is in Module m1, task 2 in one since deleted. */
+function moduleOf(item: Task) {
+	return item.number === 1 ? "m1" : item.number === 2 ? "gone" : null;
+}
+
+describe("groupTasks", () => {
+	const tasks = [
+		task(1, "todo", "b", { priority: "high" }),
+		task(2, "done", "a", { priority: "none" }),
+		task(3, "todo", "a", { priority: "high", deletedAt: "2026-12-02T10:00:00Z" }),
+	];
+
+	it("groups by priority, most urgent first", () => {
+		const groups = groupTasks(tasks, "priority", [], moduleOf);
+		expect(groups.map((group) => group.value)).toEqual(["urgent", "high", "medium", "low", "none"]);
+		expect(groups[1]?.tasks.map((item) => item.number)).toEqual([1]);
+	});
+
+	it("groups by Module, unknown Modules with none", () => {
+		const groups = groupTasks(tasks, "module", [{ id: "m1" }], moduleOf);
+		expect(groups.map((group) => [group.key, group.tasks.map((item) => item.number)])).toEqual([
+			["module:m1", [1]],
+			["module:none", [2]],
+		]);
+	});
+
+	it("keeps one group of every live task, in board order", () => {
+		const [all] = groupTasks(tasks, "none", [], moduleOf);
+		expect(all?.tasks.map((item) => item.number)).toEqual([2, 1]);
 	});
 });

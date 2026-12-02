@@ -9,7 +9,6 @@ import {
 	Wrench,
 } from "lucide-react";
 
-import { useCatalog } from "@/modules/tasks/organization/api";
 import { useTaskMarkers } from "@/modules/tasks/organization/components/organization-provider";
 import { useTranslation } from "@/shared/i18n";
 
@@ -56,31 +55,4 @@ export function TaskModuleTag({ taskId }: { projectId?: string; taskId: string }
 			{module.name}
 		</span>
 	) : null;
-}
-export function TaskLabelFilter({
-	value,
-	onChange,
-}: {
-	projectId?: string;
-	value?: string | null;
-	onChange: (id: string) => void;
-}) {
-	const catalog = useCatalog().data;
-	const { t } = useTranslation("tasks");
-	if (!catalog?.labels.length) return null;
-	return (
-		<select
-			aria-label={t("organization.filter")}
-			className={fieldClass}
-			value={value ?? ""}
-			onChange={(e) => onChange(e.target.value)}
-		>
-			<option value="">{t("organization.allLabels")}</option>
-			{catalog.labels.map((label) => (
-				<option value={label.id} key={label.id}>
-					{label.name}
-				</option>
-			))}
-		</select>
-	);
 }

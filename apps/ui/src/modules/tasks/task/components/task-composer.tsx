@@ -1,10 +1,10 @@
 import { cn } from "cn";
 import { Plus } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
 import { useCreateTask } from "@/modules/tasks/task/api";
 import { TypeChoice } from "@/modules/tasks/task/components/task-properties";
-import type { TaskStatus } from "@/shared/api/generated/ahab.schemas";
+import type { TaskPriority, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 
@@ -19,6 +19,8 @@ export function TaskComposer({
 	moduleId,
 	parentId,
 	status,
+	priority,
+	place,
 	onClose,
 	className,
 	row = false,
@@ -28,6 +30,9 @@ export function TaskComposer({
 	moduleId?: string;
 	parentId?: string;
 	status: TaskStatus;
+	priority?: TaskPriority;
+	/** Where the task is added, when not its status's column or group: "High". */
+	place?: string;
 	onClose: () => void;
 	className?: string;
 	/** A list's quick add: one line, the height of a row. */
@@ -39,7 +44,8 @@ export function TaskComposer({
 	const field = useRef<HTMLTextAreaElement>(null);
 	const line = useRef<HTMLInputElement>(null);
 	const create = useCreateTask(projectId);
-	const statusName = t(`status.${status}`);
+	const statusName = place ?? t(`status.${status}`);
+	const hint = `task-composer-hint-${useId()}`;
 
 	useEffect(() => (field.current ?? line.current)?.focus(), []);
 
@@ -53,7 +59,15 @@ export function TaskComposer({
 		create.mutate(
 			{
 				project: projectId,
-				data: { title: text, status, onBoard, moduleId, parentId, typeLabelId: type || undefined },
+				data: {
+					title: text,
+					status,
+					priority,
+					onBoard,
+					moduleId,
+					parentId,
+					typeLabelId: type || undefined,
+				},
 			},
 			{
 				onSuccess: () => {
@@ -91,14 +105,14 @@ export function TaskComposer({
 					placeholder={t("composer.placeholder")}
 					title={t("composer.keys")}
 					aria-invalid={create.isError || undefined}
-					aria-describedby={`task-composer-hint-${status}`}
+					aria-describedby={hint}
 					readOnly={create.isPending}
 					aria-busy={create.isPending || undefined}
 					onChange={(event) => setTitle(event.target.value)}
 					onKeyDown={keys}
 					className="text-heading placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none"
 				/>
-				<span id={`task-composer-hint-${status}`} className="sr-only">
+				<span id={hint} className="sr-only">
 					{t("composer.hint")}
 				</span>
 				{create.isError ? (
@@ -126,7 +140,7 @@ export function TaskComposer({
 				placeholder={t("composer.placeholder")}
 				title={t("composer.keys")}
 				aria-invalid={create.isError || undefined}
-				aria-describedby={`task-composer-hint-${status}`}
+				aria-describedby={hint}
 				// Read-only, not disabled, while it adds: focus stays for the next one.
 				readOnly={create.isPending}
 				aria-busy={create.isPending || undefined}
@@ -139,7 +153,7 @@ export function TaskComposer({
 					{create.error.message}
 				</p>
 			) : (
-				<p id={`task-composer-hint-${status}`} className="text-muted-foreground px-1 text-xs">
+				<p id={hint} className="text-muted-foreground px-1 text-xs">
 					{t("composer.hint")}
 				</p>
 			)}

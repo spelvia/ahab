@@ -49,6 +49,13 @@ function rowOf(page: Page, title: string) {
 		.filter({ has: page.getByRole("button", { name: title, exact: true }) });
 }
 
+/** Picks (or unpicks) a value in the toolbar's Filter menu. */
+async function pickFilter(page: Page, value: string) {
+	await page.getByRole("button", { name: /^Filter(:|$)/ }).click();
+	await page.getByRole("listbox", { name: "Filter" }).getByRole("option", { name: value }).click();
+	await page.keyboard.press("Escape");
+}
+
 function openTasks(page: Page) {
 	return page
 		.getByRole("navigation", { name: "Left views" })
@@ -144,11 +151,17 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await expect(page.getByRole("button", { name: title, exact: true })).toBeFocused();
 	await actions.press("Enter");
 	await page.getByRole("menuitem", { name: "Remove from board" }).press("Enter");
-	await page.getByRole("button", { name: "Show: All tasks" }).click();
-	await page.getByRole("menuitemradio", { name: "On board" }).click();
+	await pickFilter(page, "On board");
+	const chips = page.getByRole("group", { name: "Filters" });
+	await expect(chips.getByText("Board:")).toBeVisible();
 	await expect(page.getByRole("button", { name: title, exact: true })).toHaveCount(0);
-	await page.getByRole("button", { name: "Show: On board" }).click();
-	await page.getByRole("menuitemradio", { name: "Off board" }).click();
+	// Filtered to the board's tasks, the List adds to the board.
+	await todo.getByRole("button", { name: "New task", exact: true }).click();
+	await quick.fill("Added while on board");
+	await quick.press("Shift+Enter");
+	await expect(rowOf(page, "Added while on board")).toBeVisible();
+	await pickFilter(page, "On board");
+	await pickFilter(page, "Off board");
 	await expect(
 		rowOf(page, title).getByRole("button", { name: "Status: In Progress" }),
 	).toBeVisible();
@@ -159,7 +172,46 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await page.reload();
 	await openTasks(page);
 	await expect(page.getByRole("radio", { name: "List" })).toHaveAttribute("aria-checked", "true");
+	// Filters are kept for the project.
+	await expect(chips.getByText("Board:")).toBeVisible();
+	await chips.getByRole("button", { name: "Clear", exact: true }).click();
+	await expect(chips).toHaveCount(0);
 	await expect(page.getByText("Fix the flaky join test")).toBeVisible();
+
+	// `/` searches.
+	await page.getByRole("button", { name: "Fix the flaky join test", exact: true }).focus();
+	await page.keyboard.press("/");
+	await expect(page.getByRole("searchbox", { name: "Filter tasks" })).toBeFocused();
+	await page.keyboard.press("Tab");
+
+	// Grouped by priority, a task added to a group takes its priority.
+	await page.getByRole("button", { name: "Display", exact: true }).click();
+	await page.getByRole("menuitemradio", { name: "Priority" }).click();
+	await page.getByRole("button", { name: "Display", exact: true }).click();
+	await page.getByRole("menuitemcheckbox", { name: "Show empty groups" }).click();
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "Add a task to High" }).click();
+	const high = page.getByRole("textbox", { name: "New task in High" });
+	await high.fill("Rotate the keys");
+	await high.press("Shift+Enter");
+	await expect(
+		page
+			.getByRole("region", { name: "High" })
+			.getByRole("button", { name: "Rotate the keys", exact: true }),
+	).toBeVisible();
+	await expect(
+		rowOf(page, "Rotate the keys").getByRole("button", { name: "Priority: High" }),
+	).toBeAttached();
+	await page.reload();
+	await openTasks(page);
+	await expect(page.getByRole("region", { name: "No priority" })).toBeVisible();
+
+	// Recently deleted is a mode with a way back.
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Recently deleted" }).click();
+	await expect(page.getByRole("heading", { name: "Recently deleted" })).toBeVisible();
+	await page.getByRole("button", { name: "Back to tasks" }).click();
+	await expect(page.getByRole("region", { name: "No priority" })).toBeVisible();
 });
 
 test("open Tasks and create a task on a phone", async ({ page }) => {
@@ -270,7 +322,7 @@ test("a typed task belongs to its Module, off the board", async ({ page }) => {
 	await page.getByRole("radio", { name: "Board" }).click();
 	await expect(page.getByRole("button", { name: title, exact: true })).toHaveCount(0);
 	await page.getByRole("radio", { name: "List" }).click();
-	await page.getByRole("combobox", { name: "Filter by label" }).selectOption({ label: type });
+	await pickFilter(page, type);
 	const row = rowOf(page, title);
 	await expect(row.getByRole("button", { name: "Module: Issue import" })).toBeVisible();
 	await expect(row.getByTitle(type)).toBeVisible();
@@ -356,7 +408,11 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 		const linked = page.getByRole("dialog");
 		await linked.getByRole("button", { name: `Unlink ${title}` }).click();
 		await expect(linked.getByRole("button", { name: `Unlink ${title}` })).toHaveCount(0);
-		await linked.getByRole("combobox", { name: "Link a task" }).selectOption(made.id);
+		await linked.getByRole("button", { name: "Link a task" }).click();
+		await page
+			.getByRole("listbox", { name: "Link a task" })
+			.getByRole("option", { name: `#${ref} ${title}` })
+			.click();
 		await expect(linked.getByRole("button", { name: `Unlink ${title}` })).toBeVisible();
 		await linked.getByRole("button", { name: "Close", exact: true }).click();
 		await openTasks(page);
@@ -403,7 +459,8 @@ for (const fixture of issueExports) {
 		await page.getByRole("radio", { name: "List" }).click();
 		const dialog = page.getByRole("dialog");
 		async function upload() {
-			await page.getByRole("button", { name: "Import issues", exact: true }).click();
+			await page.getByRole("button", { name: "More actions" }).click();
+			await page.getByRole("menuitem", { name: "Import issues…" }).click();
 			await dialog
 				.getByRole("radiogroup", { name: "Source" })
 				.getByRole("radio", { name: fixture.source })

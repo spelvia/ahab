@@ -32,16 +32,20 @@ type Progress = { total: number; done: number };
 export function ModulesView({
 	projectId,
 	tasks,
+	selected,
+	select,
 	renderModule,
 }: {
 	projectId: string;
 	tasks: Task[];
+	/** The Module whose page shows, if any. */
+	selected: string | undefined;
+	select: (id: string | undefined) => void;
 	/** A Module's tasks, as the Tasks list shows them. */
 	renderModule: (module: TaskModule) => ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
 	const org = useTaskOrganization(projectId);
-	const [selected, select] = useState<string>();
 	const [edit, setEdit] = useState<TaskModule | "new">();
 	const [removing, setRemoving] = useState<TaskModule>();
 	const change = useEditOrganization(projectId);
@@ -97,15 +101,6 @@ export function ModulesView({
 								{current.description}
 							</p>
 						) : null}
-						<div className="flex">
-							<span
-								className="text-foreground inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-xs"
-								title={t("organization.fixedFilter")}
-							>
-								<Layers aria-hidden className="text-muted-foreground size-3.5" />
-								{t("organization.moduleFilter", { name: current.name })}
-							</span>
-						</div>
 					</div>
 					<div className="min-h-0 flex-1">{renderModule(current)}</div>
 				</>

@@ -10,7 +10,6 @@ export {
 	LabelGlyph,
 	TaskTypeIcon,
 	TaskModuleTag,
-	TaskLabelFilter,
 } from "@/modules/tasks/organization/components/task-fields";
 export {
 	TaskOrganizationProvider,

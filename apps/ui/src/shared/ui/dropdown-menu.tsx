@@ -75,6 +75,43 @@ export function DropdownMenuRadioItem({
 	);
 }
 
+/** A setting turned on or off (`menuitemcheckbox`), ticked while on. */
+export function DropdownMenuCheckboxItem({
+	className,
+	children,
+	...props
+}: React.ComponentProps<typeof Primitive.CheckboxItem>) {
+	return (
+		<Primitive.CheckboxItem
+			className={cn(
+				"relative flex cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-none select-none",
+				"focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+				"[&_svg]:text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0",
+				className,
+			)}
+			{...props}
+		>
+			{children}
+			<Primitive.ItemIndicator className="absolute right-2 inline-flex">
+				<Check className="text-foreground" />
+			</Primitive.ItemIndicator>
+		</Primitive.CheckboxItem>
+	);
+}
+
+/** A heading over a run of items. */
+export function DropdownMenuLabel({
+	className,
+	...props
+}: React.ComponentProps<typeof Primitive.Label>) {
+	return (
+		<Primitive.Label
+			className={cn("text-muted-foreground px-2 pt-1.5 pb-1 text-xs font-medium", className)}
+			{...props}
+		/>
+	);
+}
+
 export function DropdownMenuSeparator({
 	className,
 	...props

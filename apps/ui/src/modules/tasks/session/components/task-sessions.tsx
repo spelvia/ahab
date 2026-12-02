@@ -15,7 +15,7 @@ import {
 	useTaskSessionLinks,
 	useSessionLinkUpdates,
 } from "@/modules/tasks/session/api";
-import { useTasks, useTaskActions, useTaskUpdates } from "@/modules/tasks/task";
+import { TaskPropertyChip, useTasks, useTaskActions, useTaskUpdates } from "@/modules/tasks/task";
 import type { Session, Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
@@ -228,9 +228,29 @@ function SessionDialog({
 	);
 }
 
-export function TaskPlanning({ projectId }: { projectId: string }) {
+/** Planning with an agent, opened from the toolbar's New task menu. */
+export function TaskPlanning({
+	projectId,
+	open,
+	onOpenChange,
+}: {
+	projectId: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+}) {
 	const { t } = useTranslation("tasks");
-	return <SessionDialog projectId={projectId} label={t("sessions.plan")} mode="plan" />;
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent size="lg" aria-describedby={undefined}>
+				<DialogHeader>
+					<DialogTitle>{t("sessions.plan")}</DialogTitle>
+				</DialogHeader>
+				<DialogBody>
+					<AgentPanel projectId={projectId} mode="plan" />
+				</DialogBody>
+			</DialogContent>
+		</Dialog>
+	);
 }
 
 /**
@@ -416,26 +436,23 @@ function SessionTasks({ projectId, sessionId }: { projectId: string; sessionId: 
 						</Button>
 					</div>
 				))}
-			<select
-				aria-label={t("sessions.linkTask")}
-				value=""
+			<TaskPropertyChip
+				property={t("sessions.linkTask")}
+				valueLabel=""
+				label={t("sessions.linkTask")}
 				disabled={change.isPending || !links.data}
-				className="bg-background rounded border p-2 text-sm"
-				onChange={(event) =>
-					change.mutate({ task: event.target.value, session: sessionId, link: true })
+				selected={[]}
+				options={
+					tasks.data?.items
+						.filter((task) => !ids.has(task.id) && !task.deletedAt)
+						.map((task) => ({ value: task.id, label: `#${task.number} ${task.title}` })) ?? []
 				}
+				onSelect={(task) => change.mutate({ task, session: sessionId, link: true })}
+				className="text-muted-foreground border-input h-8 justify-self-start px-2"
 			>
-				<option value="" disabled>
-					{t("sessions.linkTask")}
-				</option>
-				{tasks.data?.items
-					.filter((task) => !ids.has(task.id))
-					.map((task) => (
-						<option value={task.id} key={task.id}>
-							#{task.number} {task.title}
-						</option>
-					))}
-			</select>
+				<Link2 aria-hidden />
+				<span>{t("sessions.linkTask")}</span>
+			</TaskPropertyChip>
 		</>
 	);
 }

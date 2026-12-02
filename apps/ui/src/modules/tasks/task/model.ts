@@ -174,18 +174,19 @@ export function panelLayout(window: number, board: boolean): PanelLayout {
 	return { mode: "over", width: Math.max(PANEL_MIN, window - 240) };
 }
 
-/** What rows and cards can show besides the title and status. */
-type TaskProperty =
-	| "priority"
-	| "type"
-	| "labels"
-	| "module"
-	| "subtasks"
-	| "criteria"
-	| "sessions"
-	| "onBoard";
+/** What rows and cards can show besides the title and status, in the Display menu's order. */
+export const TASK_PROPERTIES = [
+	"priority",
+	"type",
+	"labels",
+	"module",
+	"subtasks",
+	"criteria",
+	"sessions",
+	"onBoard",
+] as const;
+type TaskProperty = (typeof TASK_PROPERTIES)[number];
 export type TaskProperties = Record<TaskProperty, boolean>;
-/** Until the Display menu: every property shows. */
 export const DEFAULT_PROPERTIES: TaskProperties = {
 	priority: true,
 	type: true,
@@ -196,6 +197,174 @@ export const DEFAULT_PROPERTIES: TaskProperties = {
 	sessions: true,
 	onBoard: true,
 };
+
+/** What the List groups its tasks by. */
+export const GROUPINGS = ["status", "module", "priority", "none"] as const;
+export type Grouping = (typeof GROUPINGS)[number];
+
+/** How a project's tasks show: the Display menu's choices. */
+export interface DisplayChoices {
+	groupBy: Grouping;
+	/** List groups with no tasks show; the board's columns always do. */
+	showEmpty: boolean;
+	properties: TaskProperties;
+}
+
+/** Display choices from what was stored: anything unknown falls back to the default. */
+export function readDisplay(stored?: {
+	groupBy?: string;
+	showEmpty?: boolean;
+	hidden?: readonly string[];
+}): DisplayChoices {
+	const hidden = new Set(stored?.hidden ?? []);
+	return {
+		groupBy: GROUPINGS.find((grouping) => grouping === stored?.groupBy) ?? "status",
+		showEmpty: stored?.showEmpty === true,
+		properties: Object.fromEntries(
+			TASK_PROPERTIES.map((property) => [property, !hidden.has(property)]),
+		) as TaskProperties,
+	};
+}
+
+/** Display choices as stored: the properties hidden, rather than every one. */
+export function storedDisplay(display: DisplayChoices) {
+	return {
+		groupBy: display.groupBy,
+		showEmpty: display.showEmpty,
+		hidden: TASK_PROPERTIES.filter((property) => !display.properties[property]),
+	};
+}
+
+/**
+ * Filters: for each property, the values a task may have. Properties:
+ * `status`, `priority`, `module` (`none` for no Module), `board` (`on`,
+ * `off`), and labels as `labels:<group>` (`labels:` for ungrouped). A task
+ * shows when it matches every property (AND), any value of each (OR).
+ */
+export type TaskFilters = Readonly<Record<string, readonly string[]>>;
+
+/** What filters see of a task's organization. */
+export interface TaskPlacement {
+	moduleId?: string | null;
+	labelIds: readonly string[];
+}
+
+export const NO_MODULE = "none";
+export const LABELS = "labels:";
+
+export function matchesFilters(
+	task: Task,
+	filters: TaskFilters,
+	placement: TaskPlacement | undefined,
+): boolean {
+	for (const [property, values] of Object.entries(filters)) {
+		if (!values.length) continue;
+		let value: readonly string[];
+		if (property === "status") value = [task.status];
+		else if (property === "priority") value = [task.priority ?? "none"];
+		else if (property === "board") value = [task.onBoard ? "on" : "off"];
+		else if (property === "module") value = [placement?.moduleId ?? NO_MODULE];
+		else if (property.startsWith(LABELS)) value = placement?.labelIds ?? [];
+		else continue;
+		if (!value.some((item) => values.includes(item))) return false;
+	}
+	return true;
+}
+
+/** `filters` with `value` of `property` picked or, if it was, dropped; a property with none goes. */
+export function toggleFilter(filters: TaskFilters, property: string, value: string): TaskFilters {
+	const current = filters[property] ?? [];
+	const values = current.includes(value)
+		? current.filter((item) => item !== value)
+		: [...current, value];
+	return withFilter(filters, property, values);
+}
+
+/** `filters` with `property` set to `values`, or gone when there are none. */
+export function withFilter(
+	filters: TaskFilters,
+	property: string,
+	values: readonly string[],
+): TaskFilters {
+	const next = { ...filters };
+	if (values.length) next[property] = values;
+	else delete next[property];
+	return next;
+}
+
+/** Filters as stored: only properties with values, and only strings. */
+export function readFilters(stored: unknown): TaskFilters {
+	if (!stored || typeof stored !== "object") return {};
+	const filters: Record<string, string[]> = {};
+	for (const [property, values] of Object.entries(stored)) {
+		if (!Array.isArray(values)) continue;
+		const kept = values.filter((value): value is string => typeof value === "string");
+		if (kept.length) filters[property] = kept;
+	}
+	return filters;
+}
+
+/** New tasks from the List go on the board only while it shows exactly the board's tasks. */
+export function addsToBoard(filters: TaskFilters): boolean {
+	const board = filters.board ?? [];
+	return board.length === 1 && board[0] === "on";
+}
+
+/** A List group: its tasks and what a task added to it gets. */
+export interface TaskGroup {
+	key: string;
+	grouping: Grouping;
+	/** The status, priority or Module ID (`null`: no Module) it stands for. */
+	value: string | null;
+	tasks: Task[];
+}
+
+/**
+ * Tasks into the List's groups, each in board order: by status (in board
+ * order), Module (as listed, then none), priority (most urgent first), or
+ * one group of all.
+ */
+export function groupTasks(
+	tasks: readonly Task[],
+	grouping: Grouping,
+	modules: readonly { id: string }[],
+	moduleOf: (task: Task) => string | null | undefined,
+): TaskGroup[] {
+	const live = tasks.filter((task) => !task.deletedAt).toSorted(byPlace);
+	const group = (value: string | null, keep: (task: Task) => boolean): TaskGroup => ({
+		key: `${grouping}:${value ?? NO_MODULE}`,
+		grouping,
+		value,
+		tasks: live.filter(keep),
+	});
+	switch (grouping) {
+		case "status": {
+			const byStatus = columns(live);
+			return STATUSES.map((status) => ({
+				key: `status:${status}`,
+				grouping,
+				value: status,
+				tasks: byStatus[status],
+			}));
+		}
+		case "priority":
+			return PRIORITIES.toReversed().map((priority) =>
+				group(priority, (task) => (task.priority ?? "none") === priority),
+			);
+		case "module": {
+			const known = new Set(modules.map((module) => module.id));
+			return [
+				...modules.map((module) => group(module.id, (task) => moduleOf(task) === module.id)),
+				group(null, (task) => {
+					const module = moduleOf(task);
+					return !module || !known.has(module);
+				}),
+			];
+		}
+		case "none":
+			return [{ key: "none", grouping, value: null, tasks: live }];
+	}
+}
 
 /** A list row: a task, how deep it sits under its parents, and what it shows of them. */
 export interface TaskRowEntry {

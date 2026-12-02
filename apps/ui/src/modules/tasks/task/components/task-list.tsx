@@ -32,7 +32,14 @@ const INDENT = 20;
  * Tasks as rows, each sub-task under its parent (collapsible) when both are
  * here, else marked with its parent's number.
  */
-export function TaskList({ items }: { items: Task[] }) {
+export function TaskList({
+	items,
+	drag,
+}: {
+	items: Task[];
+	/** Rows drag to other groups and take drops (grouped by status only). */
+	drag: boolean;
+}) {
 	const { items: all } = useActions();
 	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
 	const rows = nestTasks(items, all, collapsed);
@@ -50,6 +57,7 @@ export function TaskList({ items }: { items: Task[] }) {
 					key={row.task.id}
 					row={row}
 					peers={items}
+					drag={drag}
 					collapsed={collapsed.has(row.task.id)}
 					onToggle={() => toggle(row.task.id)}
 				/>
@@ -63,9 +71,11 @@ function TaskRow({
 	peers,
 	collapsed,
 	onToggle,
+	drag,
 }: {
 	row: TaskRowEntry;
 	peers: Task[];
+	drag: boolean;
 	collapsed: boolean;
 	onToggle: () => void;
 }) {
@@ -79,11 +89,11 @@ function TaskRow({
 	const noPriority = !PRIORITIES.includes(task.priority) || task.priority === "none";
 	return (
 		<li
-			{...drop}
+			{...(drag ? drop : {})}
 			data-task-id={task.id}
 			data-selected={selected === task.id || undefined}
-			draggable
-			onDragStart={(e) => startDrag(e, task)}
+			draggable={drag || undefined}
+			onDragStart={drag ? (e) => startDrag(e, task) : undefined}
 			style={{ paddingLeft: 12 + depth * INDENT }}
 			className="group/row data-[drop-active]:ring-primary hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative flex h-10 min-w-0 items-center gap-2 border-b pr-1 text-sm data-[drop-active]:ring-1 data-[drop-active]:ring-inset pointer-coarse:h-12"
 		>

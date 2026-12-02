@@ -1,14 +1,5 @@
 import { cn } from "cn";
-import {
-	ChevronDown,
-	Columns3,
-	List,
-	Plus,
-	Search,
-	SquareDashedKanban,
-	SquareKanban,
-	Trash2,
-} from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import {
 	type ReactNode,
 	type RefObject,
@@ -22,7 +13,6 @@ import {
 import { TaskIssueImport } from "@/modules/tasks/integration";
 import {
 	ModulesView,
-	TaskLabelFilter,
 	TaskOrganizationProvider,
 	useOrganizationUpdates,
 	useTaskOrganization,
@@ -38,26 +28,52 @@ import { TaskActionsContext } from "@/modules/tasks/task/components/task-actions
 import { TaskBoard } from "@/modules/tasks/task/components/task-board";
 import { TaskDetails, type TaskDrafts } from "@/modules/tasks/task/components/task-details";
 import { type TaskDisplay, TaskDisplayContext } from "@/modules/tasks/task/components/task-display";
+import { FilterChips, FilterMenu } from "@/modules/tasks/task/components/task-filters";
 import { TaskGroups } from "@/modules/tasks/task/components/task-groups";
-import { columns, DEFAULT_PROPERTIES, neighbour, panelLayout } from "@/modules/tasks/task/model";
+import {
+	DisplayMenu,
+	MoreMenu,
+	NewTaskButton,
+	TaskSearch,
+	ViewSwitch,
+} from "@/modules/tasks/task/components/task-toolbar";
+import {
+	addsToBoard,
+	columns,
+	type DisplayChoices,
+	groupTasks,
+	matchesFilters,
+	neighbour,
+	panelLayout,
+	readDisplay,
+	readFilters,
+	storedDisplay,
+	type TaskFilters,
+	type TaskGroup,
+} from "@/modules/tasks/task/model";
 import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { usePhone } from "@/shared/media";
-import { rememberTaskView, type TaskView, taskView } from "@/shared/preferences/store";
-import { Button } from "@/shared/ui/button";
 import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuRadioGroup,
-	DropdownMenuRadioItem,
-	DropdownMenuTrigger,
-} from "@/shared/ui/dropdown-menu";
+	rememberTaskDisplay,
+	rememberTaskFilters,
+	rememberTaskView,
+	taskDisplay,
+	taskFilters,
+	type TaskView,
+	taskView,
+} from "@/shared/preferences/store";
+import { Button } from "@/shared/ui/button";
 
 const EMPTY_TASKS: Task[] = [];
 
 type Tab = "tasks" | "modules";
-/** Until the Filter menu comes: which tasks the List shows by board membership. */
-type BoardFilter = "all" | "on" | "off";
+/** Filters are kept apart for the Tasks tab and for Module pages. */
+type FilterScope = "tasks" | "module";
+
+/** Under this window width the toolbar's controls are icons; under the next, search is one too. */
+const LABELS_FROM = 760;
+const SEARCH_FROM = 560;
 
 export function TasksWindow({
 	projectId,
@@ -81,18 +97,27 @@ export function TasksWindow({
 	const items = tasks.data?.items ?? EMPTY_TASKS;
 	const [tab, setTab] = useState<Tab>("tasks");
 	const [view, setView] = useState<TaskView>(() => taskView(projectId));
+	const [moduleId, setModuleId] = useState<string>();
 	const [selected, setSelected] = useState<string | null>(null);
-	const [composing, setComposing] = useState<TaskStatus | null>(null);
+	// The List's group (by key) or the board's column whose quick add is open.
+	const [composing, setComposing] = useState<string | null>(null);
+	const [boardComposing, setBoardComposing] = useState<TaskStatus | null>(null);
 	const [query, setQuery] = useState("");
-	const [boardFilter, setBoardFilter] = useState<BoardFilter>("all");
-	const [moduleFilter, setModuleId] = useState("");
-	const [label, setLabel] = useState<string | null>(null);
+	const [searchOpen, setSearchOpen] = useState(false);
+	const [display, setDisplay] = useState<DisplayChoices>(() => readDisplay(taskDisplay(projectId)));
+	const [filterSets, setFilterSets] = useState<Record<FilterScope, TaskFilters>>(() => ({
+		tasks: readFilters(taskFilters(projectId)),
+		module: readFilters(taskFilters(`${projectId}/module`)),
+	}));
 	const [trash, setTrash] = useState(false);
+	const [importing, setImporting] = useState(false);
+	const [planning, setPlanning] = useState(false);
 	const deleted = useDeletedTasks(projectId, { query: { enabled: trash } });
 	const [dropTarget, setDropTarget] = useState<string | null>(null);
 	const [drafts] = useState<TaskDrafts>(() => new Map());
 	const frame = useRef<HTMLDivElement>(null);
 	const main = useRef<HTMLDivElement>(null);
+	const search = useRef<HTMLInputElement>(null);
 	const opener = useRef<HTMLElement | null>(null);
 	const width = useWidth(frame);
 	const phone = usePhone();
@@ -122,8 +147,12 @@ export function TasksWindow({
 		if (!linkedNumber && onShowTask && phone) setSelected(null);
 	}
 
+	const modulePage =
+		tab === "modules" ? org.data?.modules.find((module) => module.id === moduleId) : undefined;
+	const showsTasks = (tab === "tasks" || Boolean(modulePage)) && !trash;
+	const onBoardView = tab === "tasks" && view === "board";
 	const selectedTask = selected ? items.find((item) => item.id === selected) : undefined;
-	const layout = panelLayout(width, tab === "tasks" && !trash && view === "board");
+	const layout = panelLayout(width, showsTasks && onBoardView);
 	const open = useCallback(
 		(id: string) => {
 			const task = items.find((item) => item.id === id);
@@ -190,41 +219,84 @@ export function TasksWindow({
 		() => ({ ...actions, items, childrenByParent, open, selected, dropTarget, setDropTarget }),
 		[actions, items, childrenByParent, dropTarget, open, selected],
 	);
+
+	// Filters: those of the Tasks tab or of Module pages; the board leaves out
+	// the On board filter, a Module's page its Module (fixed).
+	const scope: FilterScope = modulePage ? "module" : "tasks";
+	const omit = modulePage ? ["module"] : onBoardView ? ["board"] : [];
+	const filters = filterSets[scope];
+	const applied = Object.fromEntries(
+		Object.entries(filters).filter(([property]) => !omit.includes(property)),
+	);
+	const setFilters = (next: TaskFilters) => {
+		setFilterSets((current) => ({ ...current, [scope]: next }));
+		rememberTaskFilters(scope === "module" ? `${projectId}/module` : projectId, next);
+	};
+	const changeDisplay = (next: DisplayChoices) => {
+		setDisplay(next);
+		rememberTaskDisplay(projectId, storedDisplay(next));
+	};
+	const words = query.trim().toLowerCase();
+	const moduleOf = (task: Task) => assignments.get(task.id)?.moduleId;
 	const filtered = items.filter(
 		(item) =>
-			(!query ||
-				`#${item.number} ${item.title} ${item.description}`
-					.toLowerCase()
-					.includes(query.trim().toLowerCase())) &&
-			(!moduleFilter || assignments.get(item.id)?.moduleId === moduleFilter) &&
-			(!label || assignments.get(item.id)?.labelIds.includes(label)),
+			(!words ||
+				`#${item.number} ${item.title} ${item.description}`.toLowerCase().includes(words)) &&
+			(!modulePage || moduleOf(item) === modulePage.id) &&
+			matchesFilters(item, applied, assignments.get(item.id)),
 	);
 	const boardColumns = columns(filtered.filter((item) => item.onBoard));
-	const listed = filtered.filter(
-		(item) => boardFilter === "all" || item.onBoard === (boardFilter === "on"),
+	let groups: TaskGroup[] = groupTasks(
+		filtered,
+		display.groupBy,
+		modulePage ? [modulePage] : (org.data?.modules ?? []),
+		moduleOf,
 	);
-	const display = useMemo<TaskDisplay>(
+	// A Module's page has no tasks outside it.
+	if (modulePage) groups = groups.filter((group) => group.grouping !== "module" || group.value);
+	const firstGroup =
+		display.groupBy === "status"
+			? "status:todo"
+			: display.groupBy === "priority"
+				? "priority:none"
+				: display.groupBy === "module"
+					? `module:${modulePage?.id ?? "none"}`
+					: "none";
+
+	const digits = String(items.reduce((most, item) => Math.max(most, item.number), 0)).length;
+	const size = width < 360 ? "tiny" : width < SEARCH_FROM ? "narrow" : "regular";
+	const shown = useMemo<TaskDisplay>(
 		() => ({
-			properties: DEFAULT_PROPERTIES,
-			showEmpty: false,
-			hideModule: false,
-			digits: String(items.reduce((most, item) => Math.max(most, item.number), 0)).length,
-			size: width < 360 ? "tiny" : width < 560 ? "narrow" : "regular",
+			properties: display.properties,
+			showEmpty: display.showEmpty,
+			hideModule: Boolean(modulePage),
+			digits,
+			size,
 		}),
-		[items, width],
+		[display, modulePage, digits, size],
 	);
-	const moduleDisplay = useMemo(() => ({ ...display, hideModule: true }), [display]);
 
 	function choose(next: Tab) {
 		setTab(next);
 		setComposing(null);
+		setBoardComposing(null);
 		setTrash(false);
 	}
 	const switchView = (next: TaskView) => {
 		setView(next);
 		rememberTaskView(projectId, next);
 		setComposing(null);
+		setBoardComposing(null);
 	};
+	const newTask = () => {
+		if (onBoardView) setBoardComposing("todo");
+		else setComposing(firstGroup);
+	};
+	const showDeleted = () => {
+		setTab("tasks");
+		setTrash(true);
+	};
+
 	let content: ReactNode;
 	if (tasks.isError)
 		content = (
@@ -241,49 +313,74 @@ export function TasksWindow({
 				{t("window.loading")}
 			</p>
 		);
+	else if (trash)
+		content = (
+			<section aria-labelledby="tasks-deleted">
+				<header className="bg-background sticky top-0 z-10 flex h-10 items-center gap-2 border-b px-2">
+					<Button variant="ghost" size="sm" onClick={() => setTrash(false)}>
+						<ArrowLeft aria-hidden />
+						{t("toolbar.backToTasks")}
+					</Button>
+					<h3 id="tasks-deleted" className="text-heading text-sm font-semibold">
+						{t("toolbar.deleted")}
+					</h3>
+				</header>
+				<div className="p-3">
+					{deleted.error && <p role="alert">{deleted.error.message}</p>}
+					{deleted.data?.items.length === 0 && (
+						<p className="text-muted-foreground text-sm">{t("toolbar.noDeleted")}</p>
+					)}
+					{deleted.data?.items.map((task) => (
+						<div key={task.id} className="flex items-center gap-2 border-b py-1 text-sm">
+							<span className="text-muted-foreground font-mono text-xs">#{task.number}</span>
+							<span className="min-w-0 flex-1 truncate">{task.title}</span>
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={actions.pending}
+								onClick={() => actions.update(task, { deleted: false })}
+							>
+								{t("task.restore")}
+							</Button>
+						</div>
+					))}
+				</div>
+			</section>
+		);
 	else if (tab === "modules")
 		content = (
 			<ModulesView
 				projectId={projectId}
 				tasks={items}
+				selected={moduleId}
+				select={(id) => {
+					setModuleId(id);
+					setComposing(null);
+				}}
 				renderModule={(module) => (
-					<TaskDisplayContext.Provider value={moduleDisplay}>
+					<>
+						<FilterChips
+							projectId={projectId}
+							filters={filters}
+							onChange={setFilters}
+							omit={omit}
+							fixed={{
+								name: t("organization.moduleFilter", { name: module.name }),
+								title: t("organization.fixedFilter"),
+							}}
+						/>
 						<TaskGroups
 							key={module.id}
 							projectId={projectId}
-							tasks={items.filter((item) => assignments.get(item.id)?.moduleId === module.id)}
-							// From a Module: in it, off the board.
-							onBoard={false}
+							groups={groups}
+							onBoard={addsToBoard(applied)}
 							moduleId={module.id}
-							composing={composing !== null}
-							onCompose={(shown) => setComposing(shown ? "todo" : null)}
+							composing={composing}
+							onCompose={setComposing}
 						/>
-					</TaskDisplayContext.Provider>
+					</>
 				)}
 			/>
-		);
-	else if (trash)
-		content = (
-			<section className="p-3">
-				<h3 className="mb-2 text-sm font-semibold">{t("task.deleted")}</h3>
-				{deleted.error && <p role="alert">{deleted.error.message}</p>}
-				{deleted.data?.items.length === 0 && (
-					<p className="text-muted-foreground text-sm">{t("column.empty")}</p>
-				)}
-				{deleted.data?.items.map((task) => (
-					<div key={task.id} className="flex items-center gap-2 border-b py-1 text-sm">
-						<span className="min-w-0 flex-1 truncate">{task.title}</span>
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={actions.pending}
-							onClick={() => actions.update(task, { deleted: false })}
-						>
-							{t("task.restore")}
-						</Button>
-					</div>
-				))}
-			</section>
 		);
 	else if (view === "board")
 		content = (
@@ -291,40 +388,52 @@ export function TasksWindow({
 				projectId={projectId}
 				columns={boardColumns}
 				covered={selectedTask ? overlay : 0}
-				composing={composing}
-				onCompose={setComposing}
+				composing={boardComposing}
+				onCompose={setBoardComposing}
 			/>
 		);
 	else
 		content = (
 			<TaskGroups
 				projectId={projectId}
-				tasks={listed}
-				// From the List: on the board only while it shows the board's tasks.
-				onBoard={boardFilter === "on"}
-				composing={composing !== null}
-				onCompose={(shown) => setComposing(shown ? "todo" : null)}
+				groups={groups}
+				// From the List: on the board only while it shows exactly the board's tasks.
+				onBoard={addsToBoard(applied)}
+				composing={composing}
+				onCompose={setComposing}
 			/>
 		);
 
 	const panelOpen = Boolean(selectedTask);
 	const covered = panelOpen && layout.mode === "full";
+	const compact = width < LABELS_FROM;
 	return (
 		<TaskOrganizationProvider projectId={projectId}>
 			<TaskSessionProvider projectId={projectId}>
 				<TaskActionsContext.Provider value={context}>
-					<TaskDisplayContext.Provider value={display}>
+					<TaskDisplayContext.Provider value={shown}>
 						<div
 							ref={frame}
 							data-task-window
 							onDragEndCapture={() => setDropTarget(null)}
 							onKeyDown={(event) => {
-								// Esc from the tasks (not from a field) closes the panel too.
+								if (event.defaultPrevented || isTextField(event.target)) return;
+								// `/` searches the tasks.
 								if (
+									event.key === "/" &&
+									showsTasks &&
+									!event.ctrlKey &&
+									!event.metaKey &&
+									!event.altKey
+								) {
+									event.preventDefault();
+									setSearchOpen(true);
+									requestAnimationFrame(() => search.current?.focus());
+								}
+								// Esc from the tasks (not from a field) closes the panel too.
+								else if (
 									event.key === "Escape" &&
 									panelOpen &&
-									!event.defaultPrevented &&
-									!isTextField(event.target) &&
 									main.current?.contains(event.target as Node)
 								)
 									close();
@@ -333,18 +442,18 @@ export function TasksWindow({
 						>
 							<div
 								inert={covered}
-								className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-1.5"
+								className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2"
 							>
 								<nav aria-label={t("task.navigation")} className="flex shrink-0 items-center gap-1">
 									{(["tasks", "modules"] as const).map((id) => (
 										<button
 											type="button"
 											key={id}
-											aria-current={tab === id ? "page" : undefined}
+											aria-current={tab === id && !trash ? "page" : undefined}
 											onClick={() => choose(id)}
 											className={cn(
 												"focus-visible:ring-ring h-8 shrink-0 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2",
-												tab === id
+												tab === id && !trash
 													? "text-heading bg-accent"
 													: "text-muted-foreground hover:text-heading",
 											)}
@@ -353,89 +462,49 @@ export function TasksWindow({
 										</button>
 									))}
 								</nav>
-								{tab === "tasks" && (
-									<>
-										<div
-											role="radiogroup"
-											aria-label={t("window.views")}
-											className="flex shrink-0 rounded-md border p-0.5"
-										>
-											{(
-												[
-													["board", Columns3],
-													["list", List],
-												] as const
-											).map(([v, Icon]) => (
-												<button
-													type="button"
-													key={v}
-													role="radio"
-													aria-checked={view === v}
-													onClick={() => switchView(v)}
-													className={cn(
-														"focus-visible:ring-ring flex h-7 items-center gap-1 rounded px-2 text-xs outline-none focus-visible:ring-2",
-														view === v ? "bg-accent text-heading" : "text-muted-foreground",
-													)}
-												>
-													<Icon className="size-3.5" />
-													{t(`window.${v}`)}
-												</button>
-											))}
-										</div>
-										<label className="text-muted-foreground flex h-8 min-w-24 flex-1 items-center gap-1.5 rounded-md border px-2">
-											<Search className="size-3.5 shrink-0" />
-											<input
-												type="search"
-												value={query}
-												aria-label={t("task.search")}
-												placeholder={t("task.search")}
-												onChange={(e) => setQuery(e.target.value)}
-												className="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-xs outline-none"
-											/>
-										</label>
-										{view === "list" && (
-											<BoardFilterMenu value={boardFilter} onChange={setBoardFilter} />
-										)}
-										{(org.data?.modules.length ?? 0) > 0 && (
-											<select
-												aria-label={t("task.moduleFilter")}
-												className="bg-background h-8 max-w-36 rounded border px-1 text-xs"
-												value={moduleFilter}
-												onChange={(e) => setModuleId(e.target.value)}
-											>
-												<option value="">{t("task.allModules")}</option>
-												{org.data?.modules.map((module) => (
-													<option key={module.id} value={module.id}>
-														{module.name}
-													</option>
-												))}
-											</select>
-										)}
-										<TaskLabelFilter projectId={projectId} value={label} onChange={setLabel} />
-										<TaskPlanning projectId={projectId} />
-										<TaskIssueImport projectId={projectId} />
-										<button
-											type="button"
-											aria-pressed={trash}
-											aria-label={t("task.deleted")}
-											title={t("task.deleted")}
-											className={cn(
-												"text-muted-foreground hover:text-foreground focus-visible:ring-ring grid size-8 place-items-center rounded-md outline-none focus-visible:ring-2",
-												trash && "bg-accent text-foreground",
-											)}
-											onClick={() => setTrash(!trash)}
-										>
-											<Trash2 className="size-4" />
-										</button>
-										{!trash && (
-											<Button size="sm" onClick={() => setComposing("todo")}>
-												<Plus />
-												<span>{t("window.newTask")}</span>
-											</Button>
-										)}
-									</>
-								)}
+								{showsTasks ? (
+									<div className="ml-auto flex min-w-0 items-center justify-end gap-1.5">
+										{tab === "tasks" ? (
+											<ViewSwitch view={view} onChange={switchView} compact={compact} />
+										) : null}
+										<TaskSearch
+											query={query}
+											onChange={setQuery}
+											collapsed={width < SEARCH_FROM}
+											open={searchOpen}
+											onOpenChange={setSearchOpen}
+											field={search}
+										/>
+										<FilterMenu
+											projectId={projectId}
+											filters={filters}
+											onChange={setFilters}
+											omit={omit}
+											compact={compact}
+										/>
+										<DisplayMenu
+											display={display}
+											onChange={changeDisplay}
+											grouping={!onBoardView}
+											compact={compact}
+										/>
+										<MoreMenu onImport={() => setImporting(true)} onDeleted={showDeleted} />
+										<NewTaskButton
+											onNew={newTask}
+											onPlan={() => setPlanning(true)}
+											compact={compact}
+										/>
+									</div>
+								) : null}
 							</div>
+							{showsTasks && tab === "tasks" ? (
+								<FilterChips
+									projectId={projectId}
+									filters={filters}
+									onChange={setFilters}
+									omit={omit}
+								/>
+							) : null}
 							{/* Over the tasks, the panel starts under the toolbar; covering them, at the top. */}
 							<div className={cn("flex min-h-0 flex-1", layout.mode === "over" && "relative")}>
 								<div ref={main} inert={covered} className="min-h-0 min-w-0 flex-1 overflow-auto">
@@ -463,6 +532,8 @@ export function TasksWindow({
 									</Button>
 								</div>
 							) : null}
+							<TaskIssueImport projectId={projectId} open={importing} onOpenChange={setImporting} />
+							<TaskPlanning projectId={projectId} open={planning} onOpenChange={setPlanning} />
 						</div>
 					</TaskDisplayContext.Provider>
 				</TaskActionsContext.Provider>
@@ -527,44 +598,4 @@ function useShownOrder(element: RefObject<HTMLElement | null>) {
 		};
 	}, [element]);
 	return order;
-}
-
-function BoardFilterMenu({
-	value,
-	onChange,
-}: {
-	value: BoardFilter;
-	onChange: (value: BoardFilter) => void;
-}) {
-	const { t } = useTranslation("tasks");
-	const choices = [
-		["all", SquareKanban],
-		["on", SquareKanban],
-		["off", SquareDashedKanban],
-	] as const;
-	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				aria-label={t("chip.label", { property: t("board.filter"), value: t(`board.${value}`) })}
-				className="text-muted-foreground hover:text-foreground hover:bg-accent data-[state=open]:bg-accent focus-visible:ring-ring flex h-7 items-center gap-1.5 rounded-md px-2 text-xs outline-none focus-visible:ring-2 [&_svg]:size-3.5"
-			>
-				{value === "off" ? <SquareDashedKanban /> : <SquareKanban />}
-				{t(`board.${value}`)}
-				<ChevronDown className="opacity-60" />
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start">
-				<DropdownMenuRadioGroup
-					value={value}
-					onValueChange={(next) => onChange(next as BoardFilter)}
-				>
-					{choices.map(([choice, Icon]) => (
-						<DropdownMenuRadioItem key={choice} value={choice}>
-							<Icon />
-							{t(`board.${choice}`)}
-						</DropdownMenuRadioItem>
-					))}
-				</DropdownMenuRadioGroup>
-			</DropdownMenuContent>
-		</DropdownMenu>
-	);
 }

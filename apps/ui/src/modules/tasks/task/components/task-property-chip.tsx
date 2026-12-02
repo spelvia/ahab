@@ -43,6 +43,7 @@ export function TaskPropertyChip({
 	disabled,
 	className,
 	triggerRef,
+	label,
 	children,
 }: {
 	/** What the chip sets: "Status". */
@@ -58,6 +59,8 @@ export function TaskPropertyChip({
 	disabled?: boolean;
 	className?: string;
 	triggerRef?: Ref<HTMLButtonElement>;
+	/** Its name when it is an action rather than a value ("Link a task"). */
+	label?: string;
 	/** The chip's face: an icon and the value. */
 	children: ReactNode;
 }) {
@@ -69,7 +72,7 @@ export function TaskPropertyChip({
 				ref={triggerRef}
 				type="button"
 				disabled={disabled}
-				aria-label={t("chip.label", { property, value: valueLabel })}
+				aria-label={label ?? t("chip.label", { property, value: valueLabel })}
 				aria-haspopup="listbox"
 				className={cn(
 					"text-foreground hover:border-border data-[state=open]:border-border focus-visible:border-input focus-visible:ring-ring/40 inline-flex h-6 max-w-48 pointer-coarse:h-8 pointer-coarse:min-w-8 min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 text-xs outline-none focus-visible:ring-2 disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
@@ -94,18 +97,25 @@ export function TaskPropertyChip({
 	);
 }
 
-function ChipOptions({
+/**
+ * A chip's choices as a list: arrows move, Enter picks, long lists filter
+ * as you type. Also the Filter menu's list, every property's values in one.
+ */
+export function ChipOptions({
 	property,
 	options,
 	selected,
 	multiple,
 	onSelect,
+	searchLabel,
 }: {
 	property: string;
 	options: readonly ChipOption[];
 	selected: readonly string[];
 	multiple: boolean;
 	onSelect: (value: string) => void;
+	/** The search field's name, when not "Search <property>". */
+	searchLabel?: string;
 }) {
 	const { t } = useTranslation("tasks");
 	const id = useId();
@@ -211,8 +221,8 @@ function ChipOptions({
 						aria-controls={`${id}-list`}
 						aria-autocomplete="list"
 						aria-activedescendant={activeId}
-						aria-label={t("chip.search", { property })}
-						placeholder={t("chip.search", { property })}
+						aria-label={searchLabel ?? t("chip.search", { property })}
+						placeholder={searchLabel ?? t("chip.search", { property })}
 						value={query}
 						onChange={(event) => {
 							setQuery(event.target.value);

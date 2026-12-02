@@ -29,6 +29,10 @@ interface Preferences {
 	gitRepositories?: Record<string, string>;
 	/** How each project's Tasks window shows its tasks. */
 	taskViews?: Record<string, TaskView>;
+	/** Each project's Tasks Display choices: grouping, empty groups, properties hidden. */
+	taskDisplays?: Record<string, TaskDisplayPreference>;
+	/** Each project's Tasks filters (its Module pages' under `<project>/module`). */
+	taskFilters?: Record<string, Record<string, string[]>>;
 	/** Whether the Git view shows changes as a tree of folders, not a list. */
 	gitTree?: boolean;
 	/** The Git panel's pinned repositories, by project. */
@@ -379,6 +383,44 @@ export function taskView(project: string): TaskView {
 
 export function rememberTaskView(project: string, view: TaskView) {
 	write((current) => ({ ...current, taskViews: { ...current.taskViews, [project]: view } }));
+}
+
+/** A Tasks window's Display choices as stored; the Tasks module reads them back. */
+export interface TaskDisplayPreference {
+	groupBy?: string;
+	showEmpty?: boolean;
+	hidden?: string[];
+}
+
+export function taskDisplay(project: string): TaskDisplayPreference | undefined {
+	return read().taskDisplays?.[project];
+}
+
+export function rememberTaskDisplay(project: string, display: TaskDisplayPreference) {
+	write((current) => ({
+		...current,
+		taskDisplays: { ...current.taskDisplays, [project]: display },
+	}));
+}
+
+/** A Tasks window's filters as stored: each property's values. */
+export function taskFilters(scope: string): unknown {
+	return read().taskFilters?.[scope];
+}
+
+export function rememberTaskFilters(
+	scope: string,
+	filters: Readonly<Record<string, readonly string[]>>,
+) {
+	write((current) => ({
+		...current,
+		taskFilters: {
+			...current.taskFilters,
+			[scope]: Object.fromEntries(
+				Object.entries(filters).map(([key, values]) => [key, [...values]]),
+			),
+		},
+	}));
 }
 
 export function gitRepository(project: string): string | undefined {
