@@ -1,10 +1,14 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
-import type { GitDiffParams } from "@/shared/api/generated/ahab.schemas";
+import type { GitCompareParams, GitDiffParams } from "@/shared/api/generated/ahab.schemas";
 import {
 	useGitAbort,
 	useGitBranches as useGeneratedBranches,
+	useGitCompare as useGeneratedCompare,
+	useGitSummary as useGeneratedSummary,
+	useGitInfo as useGeneratedInfo,
+	useGitWorktrees as useGeneratedWorktrees,
 	gitStatus,
 	gitRepositories,
 	getGitLogQueryKey,
@@ -221,7 +225,8 @@ export function useStashes(projectId: string, repository?: string, enabled = tru
  * while the machine watches the checkout, which says when to).
  */
 export function useDiff(projectId: string, params: GitDiffParams) {
-	const live = params.group !== "commit";
+	// A commit's sides never change; a comparison's only for the files as they are.
+	const live = params.group !== "commit" && !(params.group === "compare" && params.head);
 	const isWatched = useIsWatched(projectId, params.repository);
 	return useGeneratedDiff(projectId, params, {
 		query: { refetchInterval: live ? (isWatched ? WATCHED : SHOWN) : false, retry: false },
@@ -282,4 +287,37 @@ export async function projectFileDiff(projectId: string, file: string) {
 			};
 	}
 	return undefined;
+}
+
+/** A repository's worktrees: inside the project, and above it as far as its settings allow. */
+export function useWorktrees(projectId: string, repository: string | undefined, enabled = true) {
+	return useGeneratedWorktrees(projectId, repository ? { repository } : undefined, {
+		query: { enabled, staleTime: 15_000, refetchInterval: GLANCE, retry: false },
+	});
+}
+
+/** A checkout at a glance (branch, ahead and behind, changed files), for its card. */
+export function useSummary(projectId: string, repository: string | undefined, enabled = true) {
+	return useGeneratedSummary(projectId, repository ? { repository } : undefined, {
+		query: { enabled, staleTime: 10_000, refetchInterval: GLANCE, retry: false },
+	});
+}
+
+/** The repository at a glance, for its page: remotes, history, tags, stashes, last fetch. */
+export function useInfo(projectId: string, repository: string | undefined) {
+	return useGeneratedInfo(projectId, repository ? { repository } : undefined, {
+		query: { staleTime: 30_000, refetchInterval: SHOWN * 4, retry: false },
+	});
+}
+
+/** Two sides compared: files and commits. A checkout's files as they are change, so it is asked again. */
+export function useCompare(projectId: string, params: GitCompareParams, enabled = true) {
+	return useGeneratedCompare(projectId, params, {
+		query: {
+			enabled,
+			staleTime: params.head ? 60_000 : 5_000,
+			refetchInterval: params.head ? false : SHOWN * 2,
+			retry: false,
+		},
+	});
 }

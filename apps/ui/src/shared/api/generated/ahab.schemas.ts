@@ -1297,6 +1297,17 @@ export interface CommandInvocation {
 }
 
 /**
+ * How two sides are compared.
+ */
+export type CompareMode = typeof CompareMode[keyof typeof CompareMode];
+
+
+export const CompareMode = {
+  pullRequest: 'pullRequest',
+  direct: 'direct',
+} as const;
+
+/**
  * What a reference holds.
  */
 export type ContextReferenceKind = typeof ContextReferenceKind[keyof typeof ContextReferenceKind];
@@ -1309,6 +1320,7 @@ export const ContextReferenceKind = {
   terminalOutput: 'terminalOutput',
   searchResults: 'searchResults',
   chatHistory: 'chatHistory',
+  reviewComment: 'reviewComment',
   other: 'other',
 } as const;
 
@@ -1866,14 +1878,33 @@ export interface ForkChat {
  * A branch.
  */
 export interface GitBranch {
+  /**
+     * Commits ahead of and behind its upstream.
+     * @minimum 0
+     */
+  ahead?: number;
+  /** @minimum 0 */
+  behind?: number;
   /** Its last commit, short, with its summary and time. */
   commit: string;
+  /**
+     * Its last commit is already in the default branch (local branches
+     * other than the default one only).
+     */
+  merged?: boolean;
   /** `main`, or `origin/main` for a remote one. */
   name: string;
   subject: string;
   time: number;
   /** @nullable */
   upstream?: string | null;
+  /**
+     * The worktree it is checked out in, relative to the project's
+     * folder (`../app-fix` outside it, absolute beyond the levels shown);
+     * local branches only.
+     * @nullable
+     */
+  worktree?: string | null;
 }
 
 /**
@@ -1882,6 +1913,12 @@ export interface GitBranch {
 export interface GitBranches {
   /** @nullable */
   current?: string | null;
+  /**
+     * The branch work goes into: what `origin/HEAD` names, else `main`
+     * or `master` (local, else remote).
+     * @nullable
+     */
+  default?: string | null;
   local: GitBranch[];
   remote: GitBranch[];
 }
@@ -1948,6 +1985,44 @@ export interface GitCommitRequest {
   message: string;
 }
 
+/**
+ * Two sides compared.
+ */
+export interface GitComparison {
+  /**
+     * Lines added and removed, over all files.
+     * @minimum 0
+     */
+  added: number;
+  /**
+     * Commits only the compared side has, and only the base has.
+     * @minimum 0
+     */
+  ahead: number;
+  /**
+     * The base's commit, and the compared side's; absent for the files
+     * as they are (or before a first commit).
+     */
+  baseCommit: string;
+  /** @minimum 0 */
+  behind: number;
+  /** The compared side's commits that the base lacks, newest first. */
+  commits: GitCommit[];
+  files: GitChange[];
+  /**
+     * The commit the files are compared from: where the two split
+     * (`pullRequest`), or the base (`direct`). A file's diff asks for it.
+     */
+  from: string;
+  /** @nullable */
+  headCommit?: string | null;
+  mode: CompareMode;
+  /** More commits than listed. */
+  moreCommits: boolean;
+  /** @minimum 0 */
+  removed: number;
+}
+
 export interface GitCreateBranch {
   /**
      * A branch or commit to start from; else the current one.
@@ -1994,6 +2069,63 @@ export interface GitDiff {
   path: string;
   /** Larger than 2 MiB: no sides are sent. */
   tooLarge: boolean;
+}
+
+/**
+ * A repository's last commit, for its page.
+ */
+export interface GitLastCommit {
+  author: string;
+  short: string;
+  subject: string;
+  /** Seconds since 1970. */
+  time: number;
+}
+
+/**
+ * A remote of the repository.
+ */
+export interface GitRemote {
+  name: string;
+  /** Its address, without a password or token it may hold. */
+  url: string;
+  /**
+     * Its page in a browser, for a host's address (GitHub, GitLab…).
+     * @nullable
+     */
+  web?: string | null;
+}
+
+/**
+ * A repository at a glance, for its page.
+ */
+export interface GitInfo {
+  /**
+     * Commits in the checkout's history.
+     * @minimum 0
+     */
+  commits: number;
+  /**
+     * People who made them.
+     * @minimum 0
+     */
+  contributors: number;
+  /**
+     * When it last fetched or pulled, in seconds since 1970; absent if never.
+     * @nullable
+     */
+  fetched?: number | null;
+  /**
+     * The first commit's time, in seconds since 1970.
+     * @nullable
+     */
+  firstCommit?: number | null;
+  lastCommit?: GitLastCommit | null;
+  remotes: GitRemote[];
+  /** @minimum 0 */
+  stashes: number;
+  /** @minimum 0 */
+  tags: number;
 }
 
 /**
@@ -2049,11 +2181,13 @@ export interface GitRepository {
  */
 export interface GitRepositories {
   /**
-     * The project's folder is in a repository (then `repositories` is
-     * empty: that one is used).
+     * The project's folder is in a repository: that one is the project's
+     * own, and `repositories` lists those nested inside it (ones it
+     * ignores, such as a workspace's `repositories/`; never its
+     * submodules). Before 0.1.0-rc.3 they were not listed.
      */
   inside: boolean;
-  /** Repositories found inside the folder, otherwise. */
+  /** Repositories found inside the folder. */
   repositories: GitRepository[];
 }
 
@@ -2132,12 +2266,71 @@ export interface GitStatus {
   upstream?: string | null;
 }
 
+/**
+ * A checkout at a glance, for its card.
+ */
+export interface GitSummary {
+  /** @minimum 0 */
+  ahead: number;
+  /** @minimum 0 */
+  behind: number;
+  /** @nullable */
+  branch?: string | null;
+  /**
+     * Files changed, staged, untracked or in conflict.
+     * @minimum 0
+     */
+  changes: number;
+  /** @nullable */
+  head?: string | null;
+  /** @nullable */
+  upstream?: string | null;
+}
+
 export interface GitSwitch {
   branch: string;
   /** `branch` is a remote branch: switch to a local one tracking it. */
   remote?: boolean;
   /** Stash uncommitted changes first. */
   stash?: boolean;
+}
+
+/**
+ * A worktree of the repository.
+ */
+export interface GitWorktree {
+  /** @nullable */
+  branch?: string | null;
+  /**
+     * The commit it is at, short.
+     * @nullable
+     */
+  head?: string | null;
+  /** Inside the project's folder. */
+  inside: boolean;
+  locked: boolean;
+  /** The repository's own checkout, not an added worktree. */
+  main: boolean;
+  /**
+     * Its folder relative to the project's (`../app-fix` above it; `""`
+     * for the project's own).
+     */
+  path: string;
+  /** Its folder is gone: `git worktree prune` would remove it. */
+  prunable: boolean;
+}
+
+/**
+ * A repository's worktrees.
+ */
+export interface GitWorktrees {
+  /**
+     * Worktrees further above the project's folder than the settings
+     * allow: not listed.
+     * @minimum 0
+     */
+  hidden: number;
+  items: GitWorktree[];
 }
 
 /**
@@ -3927,6 +4120,12 @@ export interface Session {
      * @nullable
      */
   pinnedAt?: string | null;
+  /**
+     * Its place in the order chosen by hand (lowest first; see
+     * `PUT /projects/{project}/sessions/order`); absent until placed.
+     * @nullable
+     */
+  position?: number | null;
   projectId: string;
   state: SessionState;
   terminal?: Terminal | null;
@@ -3990,6 +4189,14 @@ export interface SessionModeOption {
 export interface SessionModes {
   available: SessionModeOption[];
   current: string;
+}
+
+/**
+ * A project's sessions in the order chosen by hand.
+ */
+export interface SessionOrder {
+  /** The sessions, the first on top. Others keep their places. */
+  ids: string[];
 }
 
 /**
@@ -4588,6 +4795,21 @@ export type GitAbortParams = {
   repository?: string;
 };
 
+export type GitBlobParams = {
+  /**
+   * A checkout inside the project's folder, or a worktree above it;
+   * absent for the one the folder is in.
+   */
+  repository?: string;
+  /** Relative to the repository. */
+  path: string;
+  /**
+   * `worktree`, `index`, `HEAD`, a commit's hash, or a hash and `^` for
+   * its parent.
+   */
+  rev: string;
+};
+
 export type GitBranchesParams = {
   /**
    * A repository inside the project's folder (its path there); absent
@@ -4636,6 +4858,31 @@ export type GitShowParams = {
   repository?: string;
 };
 
+export type GitCompareParams = {
+  /**
+   * A checkout inside the project's folder, or a worktree above it
+   * (`../app-fix`); absent for the one the folder is in.
+   */
+  repository?: string;
+  /** A branch, tag or commit. */
+  base: string;
+  /**
+   * A branch, tag or commit; absent for the checkout's files as they
+   * are, uncommitted and new ones too.
+   */
+  head?: string;
+  /** How two sides are compared. */
+  mode?: GitCompareMode;
+};
+
+export type GitCompareMode = typeof GitCompareMode[keyof typeof GitCompareMode];
+
+
+export const GitCompareMode = {
+  pullRequest: 'pullRequest',
+  direct: 'direct',
+} as const;
+
 export type GitContinueParams = {
   /**
    * A repository inside the project's folder (its path there); absent
@@ -4655,6 +4902,16 @@ export type GitDiffParams = {
   group: GitDiffGroup;
   /** With `group=commit`. */
   commit?: string;
+  /**
+   * With `group=compare`: the commit the old side is at (a comparison's
+   * `from`).
+   */
+  base?: string;
+  /**
+   * With `group=compare`: the commit the new side is at; absent for the
+   * checkout's files as they are.
+   */
+  head?: string;
 };
 
 export type GitDiffGroup = typeof GitDiffGroup[keyof typeof GitDiffGroup];
@@ -4666,6 +4923,7 @@ export const GitDiffGroup = {
   untracked: 'untracked',
   conflicts: 'conflicts',
   commit: 'commit',
+  compare: 'compare',
 } as const;
 
 export type GitDiscardParams = {
@@ -4677,6 +4935,14 @@ export type GitDiscardParams = {
 };
 
 export type GitFetchParams = {
+  /**
+   * A repository inside the project's folder (its path there); absent
+   * for the repository the folder is in.
+   */
+  repository?: string;
+};
+
+export type GitInfoParams = {
   /**
    * A repository inside the project's folder (its path there); absent
    * for the repository the folder is in.
@@ -4785,6 +5051,14 @@ export type GitStatusParams = {
   repository?: string;
 };
 
+export type GitSummaryParams = {
+  /**
+   * A repository inside the project's folder (its path there); absent
+   * for the repository the folder is in.
+   */
+  repository?: string;
+};
+
 export type GitSwitchParams = {
   /**
    * A repository inside the project's folder (its path there); absent
@@ -4794,6 +5068,14 @@ export type GitSwitchParams = {
 };
 
 export type GitUnstageParams = {
+  /**
+   * A repository inside the project's folder (its path there); absent
+   * for the repository the folder is in.
+   */
+  repository?: string;
+};
+
+export type GitWorktreesParams = {
   /**
    * A repository inside the project's folder (its path there); absent
    * for the repository the folder is in.

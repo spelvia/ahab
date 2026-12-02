@@ -157,9 +157,13 @@ function DiffPanel({ params, api, containerApi }: IDockviewPanelProps<DiffTab>) 
 			oldPath={params.oldPath}
 			group={params.group}
 			commit={params.commit}
+			base={params.base}
+			head={params.head}
 			filePath={relative}
 			onOpenFile={
-				relative === undefined || params.group === "commit"
+				relative === undefined ||
+				params.group === "commit" ||
+				(params.group === "compare" && params.head)
 					? undefined
 					: () => {
 							const id = fileTabId(params.projectId, relative);

@@ -19,15 +19,19 @@ import type {
 } from 'msw';
 
 import {
-  CheckoutKind
+  CheckoutKind,
+  CompareMode
 } from '../ahab.schemas';
 import type {
   GitBranches,
   GitCommitDetail,
   GitCommitRequest,
+  GitComparison,
   GitCreateBranch,
   GitDeleteBranch,
   GitDiff,
+  GitInfo,
+  GitLastCommit,
   GitLog,
   GitOutput,
   GitPaths,
@@ -37,13 +41,17 @@ import type {
   GitStashRequest,
   GitStashes,
   GitStatus,
-  GitSwitch
+  GitSummary,
+  GitSwitch,
+  GitWorktrees
 } from '../ahab.schemas';
 
 
 export const getGitAbortResponseMock = (overrideResponse: Partial<Extract<GitOutput, object>> = {}): GitOutput => ({output: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
-export const getGitBranchesResponseMock = (overrideResponse: Partial<Extract<GitBranches, object>> = {}): GitBranches => ({current: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), local: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({commit: faker.string.alpha({length: {min: 10, max: 20}}), name: faker.string.alpha({length: {min: 10, max: 20}}), subject: faker.string.alpha({length: {min: 10, max: 20}}), time: faker.number.int(), upstream: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])})), remote: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({commit: faker.string.alpha({length: {min: 10, max: 20}}), name: faker.string.alpha({length: {min: 10, max: 20}}), subject: faker.string.alpha({length: {min: 10, max: 20}}), time: faker.number.int(), upstream: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])})), ...overrideResponse})
+export const getGitBlobResponseMock = (): Blob => (new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]))
+
+export const getGitBranchesResponseMock = (overrideResponse: Partial<Extract<GitBranches, object>> = {}): GitBranches => ({current: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), default: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), local: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({ahead: faker.helpers.arrayElement([faker.number.int({min: 0}), undefined]), behind: faker.helpers.arrayElement([faker.number.int({min: 0}), undefined]), commit: faker.string.alpha({length: {min: 10, max: 20}}), merged: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), name: faker.string.alpha({length: {min: 10, max: 20}}), subject: faker.string.alpha({length: {min: 10, max: 20}}), time: faker.number.int(), upstream: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), worktree: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])})), remote: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({ahead: faker.helpers.arrayElement([faker.number.int({min: 0}), undefined]), behind: faker.helpers.arrayElement([faker.number.int({min: 0}), undefined]), commit: faker.string.alpha({length: {min: 10, max: 20}}), merged: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), name: faker.string.alpha({length: {min: 10, max: 20}}), subject: faker.string.alpha({length: {min: 10, max: 20}}), time: faker.number.int(), upstream: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), worktree: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])})), ...overrideResponse})
 
 export const getGitCreateBranchResponseMock = (overrideResponse: Partial<Extract<GitOutput, object>> = {}): GitOutput => ({output: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
@@ -55,6 +63,8 @@ export const getGitCommitResponseMock = (overrideResponse: Partial<Extract<GitOu
 
 export const getGitShowResponseMock = (overrideResponse: Partial<Extract<GitCommitDetail, object>> = {}): GitCommitDetail => ({body: faker.string.alpha({length: {min: 10, max: 20}}), commit: {author: faker.string.alpha({length: {min: 10, max: 20}}), email: faker.string.alpha({length: {min: 10, max: 20}}), hash: faker.string.alpha({length: {min: 10, max: 20}}), parents: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), refs: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), short: faker.string.alpha({length: {min: 10, max: 20}}), subject: faker.string.alpha({length: {min: 10, max: 20}}), time: faker.number.int()}, files: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({added: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), oldPath: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), path: faker.string.alpha({length: {min: 10, max: 20}}), removed: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), status: "modified"})), ...overrideResponse})
 
+export const getGitCompareResponseMock = (overrideResponse: Partial<Extract<GitComparison, object>> = {}): GitComparison => ({added: faker.number.int({min: 0}), ahead: faker.number.int({min: 0}), baseCommit: faker.string.alpha({length: {min: 10, max: 20}}), behind: faker.number.int({min: 0}), commits: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({author: faker.string.alpha({length: {min: 10, max: 20}}), email: faker.string.alpha({length: {min: 10, max: 20}}), hash: faker.string.alpha({length: {min: 10, max: 20}}), parents: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), refs: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), short: faker.string.alpha({length: {min: 10, max: 20}}), subject: faker.string.alpha({length: {min: 10, max: 20}}), time: faker.number.int()})), files: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({added: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), oldPath: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), path: faker.string.alpha({length: {min: 10, max: 20}}), removed: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), status: "modified"})), from: faker.string.alpha({length: {min: 10, max: 20}}), headCommit: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), mode: faker.helpers.arrayElement(Object.values(CompareMode)), moreCommits: faker.datatype.boolean(), removed: faker.number.int({min: 0}), ...overrideResponse})
+
 export const getGitContinueResponseMock = (overrideResponse: Partial<Extract<GitOutput, object>> = {}): GitOutput => ({output: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
 export const getGitDiffResponseMock = (overrideResponse: Partial<Extract<GitDiff, object>> = {}): GitDiff => ({binary: faker.datatype.boolean(), index: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), new: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), old: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), oldPath: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), partial: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), path: faker.string.alpha({length: {min: 10, max: 20}}), tooLarge: faker.datatype.boolean(), ...overrideResponse})
@@ -62,6 +72,10 @@ export const getGitDiffResponseMock = (overrideResponse: Partial<Extract<GitDiff
 export const getGitDiscardResponseMock = (overrideResponse: Partial<Extract<GitOutput, object>> = {}): GitOutput => ({output: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
 export const getGitFetchResponseMock = (overrideResponse: Partial<Extract<GitOutput, object>> = {}): GitOutput => ({output: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
+
+export const getGitInfoResponseGitLastCommitMock = (overrideResponse: Partial<GitLastCommit> = {}): GitLastCommit => ({...{author: faker.string.alpha({length: {min: 10, max: 20}}), short: faker.string.alpha({length: {min: 10, max: 20}}), subject: faker.string.alpha({length: {min: 10, max: 20}}), time: faker.number.int()}, ...overrideResponse});
+
+export const getGitInfoResponseMock = (overrideResponse: Partial<Extract<GitInfo, object>> = {}): GitInfo => ({commits: faker.number.int({min: 0}), contributors: faker.number.int({min: 0}), fetched: faker.helpers.arrayElement([faker.number.int(), null]), firstCommit: faker.helpers.arrayElement([faker.number.int(), null]), lastCommit: faker.helpers.arrayElement([{...getGitInfoResponseGitLastCommitMock()},null,]), remotes: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({name: faker.string.alpha({length: {min: 10, max: 20}}), url: faker.string.alpha({length: {min: 10, max: 20}}), web: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])})), stashes: faker.number.int({min: 0}), tags: faker.number.int({min: 0}), ...overrideResponse})
 
 export const getGitInitResponseMock = (overrideResponse: Partial<Extract<GitOutput, object>> = {}): GitOutput => ({output: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
@@ -89,9 +103,13 @@ export const getGitStashApplyResponseMock = (overrideResponse: Partial<Extract<G
 
 export const getGitStatusResponseMock = (overrideResponse: Partial<Extract<GitStatus, object>> = {}): GitStatus => ({ahead: faker.number.int({min: 0}), behind: faker.number.int({min: 0}), branch: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), changes: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({added: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), oldPath: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), path: faker.string.alpha({length: {min: 10, max: 20}}), removed: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), status: "modified"})), conflicts: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({added: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), oldPath: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), path: faker.string.alpha({length: {min: 10, max: 20}}), removed: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), status: "modified"})), head: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), operation: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), prefix: faker.string.alpha({length: {min: 10, max: 20}}), repository: faker.datatype.boolean(), staged: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({added: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), oldPath: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), path: faker.string.alpha({length: {min: 10, max: 20}}), removed: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), status: "modified"})), untracked: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({added: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), oldPath: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), path: faker.string.alpha({length: {min: 10, max: 20}}), removed: faker.helpers.arrayElement([faker.number.int({min: 0}), null]), status: "modified"})), upstream: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), ...overrideResponse})
 
+export const getGitSummaryResponseMock = (overrideResponse: Partial<Extract<GitSummary, object>> = {}): GitSummary => ({ahead: faker.number.int({min: 0}), behind: faker.number.int({min: 0}), branch: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), changes: faker.number.int({min: 0}), head: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), upstream: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), ...overrideResponse})
+
 export const getGitSwitchResponseMock = (overrideResponse: Partial<Extract<GitOutput, object>> = {}): GitOutput => ({output: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
 export const getGitUnstageResponseMock = (overrideResponse: Partial<Extract<GitOutput, object>> = {}): GitOutput => ({output: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
+
+export const getGitWorktreesResponseMock = (overrideResponse: Partial<Extract<GitWorktrees, object>> = {}): GitWorktrees => ({hidden: faker.number.int({min: 0}), items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({branch: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), head: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), inside: faker.datatype.boolean(), locked: faker.datatype.boolean(), main: faker.datatype.boolean(), path: faker.string.alpha({length: {min: 10, max: 20}}), prunable: faker.datatype.boolean()})), ...overrideResponse})
 
 
 export const getGitAbortMockHandler = (overrideResponse?: GitOutput | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<GitOutput> | GitOutput), options?: RequestHandlerOptions) => {
@@ -102,6 +120,19 @@ export const getGitAbortMockHandler = (overrideResponse?: GitOutput | ((info: Pa
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getGitAbortResponseMock(),
       { status: 200
+      })
+  }, options)
+}
+
+export const getGitBlobMockHandler = (overrideResponse?: Blob | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<Blob> | Blob), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/projects/:id/git/blob', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+  const binaryBody = overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGitBlobResponseMock();
+    return new HttpResponse(binaryBody,
+      { status: 200,
+        headers: { 'Content-Type': 'image/*' }
       })
   }, options)
 }
@@ -178,6 +209,18 @@ export const getGitShowMockHandler = (overrideResponse?: GitCommitDetail | ((inf
   }, options)
 }
 
+export const getGitCompareMockHandler = (overrideResponse?: GitComparison | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<GitComparison> | GitComparison), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/projects/:id/git/compare', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGitCompareResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getGitContinueMockHandler = (overrideResponse?: GitOutput | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<GitOutput> | GitOutput), options?: RequestHandlerOptions) => {
   return http.post<{ id: string }>('*/api/v1/projects/:id/git/continue', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
 
@@ -221,6 +264,18 @@ export const getGitFetchMockHandler = (overrideResponse?: GitOutput | ((info: Pa
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getGitFetchResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGitInfoMockHandler = (overrideResponse?: GitInfo | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<GitInfo> | GitInfo), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/projects/:id/git/info', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGitInfoResponseMock(),
       { status: 200
       })
   }, options)
@@ -382,6 +437,18 @@ export const getGitStatusMockHandler = (overrideResponse?: GitStatus | ((info: P
   }, options)
 }
 
+export const getGitSummaryMockHandler = (overrideResponse?: GitSummary | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<GitSummary> | GitSummary), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/projects/:id/git/summary', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGitSummaryResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getGitSwitchMockHandler = (overrideResponse?: GitOutput | ((info: Parameters<HttpResponseResolver<{ id: string }, GitSwitch>>[0]) => Promise<GitOutput> | GitOutput), options?: RequestHandlerOptions) => {
   return http.post<{ id: string }, GitSwitch>('*/api/v1/projects/:id/git/switch', async (info: Parameters<HttpResponseResolver<{ id: string }, GitSwitch>>[0]) => {
 
@@ -405,18 +472,33 @@ export const getGitUnstageMockHandler = (overrideResponse?: GitOutput | ((info: 
       })
   }, options)
 }
+
+export const getGitWorktreesMockHandler = (overrideResponse?: GitWorktrees | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<GitWorktrees> | GitWorktrees), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/projects/:id/git/worktrees', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGitWorktreesResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
 export const getProjectsGitMock = () => [
   getGitAbortMockHandler(),
+  getGitBlobMockHandler(),
   getGitBranchesMockHandler(),
   getGitCreateBranchMockHandler(),
   getGitDeleteBranchMockHandler(),
   getGitRenameBranchMockHandler(),
   getGitCommitMockHandler(),
   getGitShowMockHandler(),
+  getGitCompareMockHandler(),
   getGitContinueMockHandler(),
   getGitDiffMockHandler(),
   getGitDiscardMockHandler(),
   getGitFetchMockHandler(),
+  getGitInfoMockHandler(),
   getGitInitMockHandler(),
   getGitLogMockHandler(),
   getGitPullMockHandler(),
@@ -430,6 +512,8 @@ export const getProjectsGitMock = () => [
   getGitStashDropMockHandler(),
   getGitStashApplyMockHandler(),
   getGitStatusMockHandler(),
+  getGitSummaryMockHandler(),
   getGitSwitchMockHandler(),
-  getGitUnstageMockHandler()
+  getGitUnstageMockHandler(),
+  getGitWorktreesMockHandler()
 ]

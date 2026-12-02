@@ -17,6 +17,7 @@ export function PopoverSheet({
 	contentClassName,
 	open,
 	onOpenChange,
+	align = "end",
 	children,
 }: {
 	/** The sheet's heading on phones; the popover's accessible name elsewhere. */
@@ -29,6 +30,8 @@ export function PopoverSheet({
 	contentClassName?: string;
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
+	/** Which edge of the trigger the popover lines up with. */
+	align?: "start" | "center" | "end";
 	children: React.ReactNode;
 }) {
 	const phone = usePhone();
@@ -48,7 +51,7 @@ export function PopoverSheet({
 			<PopoverTrigger aria-label={label} title={label} className={triggerClassName}>
 				{trigger}
 			</PopoverTrigger>
-			<PopoverContent align="end" aria-label={title} className={contentClassName}>
+			<PopoverContent align={align} aria-label={title} className={contentClassName}>
 				{children}
 			</PopoverContent>
 		</Popover>

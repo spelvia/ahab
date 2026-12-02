@@ -270,7 +270,7 @@ pub fn build_state_with(
         language_servers,
         problems,
         repository_activity,
-        core_settings,
+        core_settings: Arc::clone(&core_settings),
         allowed_hosts: Arc::default(),
         access: Arc::default(),
         clients,
@@ -309,6 +309,7 @@ pub fn build_state_with(
         git: Arc::new(GitService::new(
             Arc::clone(&projects),
             Arc::clone(&presence),
+            Arc::clone(&core_settings),
         )),
         files,
         layouts: Arc::new(LayoutService::new(

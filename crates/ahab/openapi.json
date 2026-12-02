@@ -6095,6 +6095,112 @@
         }
       }
     },
+    "/api/v1/projects/{id}/git/blob": {
+      "get": {
+        "tags": [
+          "projects.git"
+        ],
+        "summary": "One side of an image or a video as it was at `rev`, for showing a change\nto it: its bytes, typed by its extension. `unsupported_media` for other\nfiles, `file_too_large` past 25 MiB. Needs a daemon of 0.1.0-rc.3 or\nlater.",
+        "operationId": "git_blob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The project's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "description": "A checkout inside the project's folder, or a worktree above it;\nabsent for the one the folder is in.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Relative to the repository.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rev",
+            "in": "query",
+            "description": "`worktree`, `index`, `HEAD`, a commit's hash, or a hash and `^` for\nits parent.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its bytes",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "403": {
+            "description": "`path_outside_folder`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `not_a_repository`, `folder_missing`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`git_busy`, `git_missing`, `git_timeout`, `git_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`, `project_unknown`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/git/branches": {
       "get": {
         "tags": [
@@ -6694,6 +6800,130 @@
         }
       }
     },
+    "/api/v1/projects/{id}/git/compare": {
+      "get": {
+        "tags": [
+          "projects.git"
+        ],
+        "summary": "Compares two sides: the files that differ with their lines, and the\ncompared side's commits the base lacks. A file's two sides come from\n`git/diff` with `group=compare`, `base` the answer's `from`, and `head`\nits `headCommit`. `no_common_history` when a pull-request comparison\nfinds none. Needs a daemon of 0.1.0-rc.3 or later.",
+        "operationId": "git_compare",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The project's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "description": "A checkout inside the project's folder, or a worktree above it\n(`../app-fix`); absent for the one the folder is in.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "query",
+            "description": "A branch, tag or commit.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "head",
+            "in": "query",
+            "description": "A branch, tag or commit; absent for the checkout's files as they\nare, uncommitted and new ones too.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "How to compare; absent: as a pull request shows it (`pullRequest`).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How two sides are compared.",
+              "enum": [
+                "pullRequest",
+                "direct"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitComparison"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`path_outside_folder`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `not_a_repository`, `folder_missing`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`git_busy`, `git_missing`, `git_timeout`, `git_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`, `project_unknown`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/git/continue": {
       "post": {
         "tags": [
@@ -6843,7 +7073,8 @@
                 "staged",
                 "untracked",
                 "conflicts",
-                "commit"
+                "commit",
+                "compare"
               ]
             }
           },
@@ -6851,6 +7082,24 @@
             "name": "commit",
             "in": "query",
             "description": "With `group=commit`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "query",
+            "description": "With `group=compare`: the commit the old side is at (a comparison's\n`from`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "head",
+            "in": "query",
+            "description": "With `group=compare`: the commit the new side is at; absent for the\ncheckout's files as they are.",
             "required": false,
             "schema": {
               "type": "string"
@@ -7084,6 +7333,98 @@
           },
           "409": {
             "description": "`git_busy`, `git_missing`, `git_timeout`, `identity_missing`, `nothing_to_commit`, `nothing_to_continue`, `would_overwrite_changes`, `credentials_needed`, `merge_conflict`, `branch_not_merged`, `branch_exists`, `hook_failed`, `no_remote`, `index_changed`, `git_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`, `project_unknown`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/git/info": {
+      "get": {
+        "tags": [
+          "projects.git"
+        ],
+        "summary": "The repository at a glance, for its page: remotes (without passwords\nor tokens), last commit, commits, contributors, tags, stashes, first\ncommit and last fetch. Needs a daemon of 0.1.0-rc.3 or later.",
+        "operationId": "git_info",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The project's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "description": "A repository inside the project's folder (its path there); absent\nfor the repository the folder is in.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitInfo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`path_outside_folder`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `not_a_repository`, `folder_missing`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`git_busy`, `git_missing`, `git_timeout`, `git_failed`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8371,6 +8712,98 @@
         }
       }
     },
+    "/api/v1/projects/{id}/git/summary": {
+      "get": {
+        "tags": [
+          "projects.git"
+        ],
+        "summary": "A checkout at a glance, for its card: branch, ahead and behind, and how\nmany files changed. Needs a daemon of 0.1.0-rc.3 or later.",
+        "operationId": "git_summary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The project's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "description": "A repository inside the project's folder (its path there); absent\nfor the repository the folder is in.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`path_outside_folder`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `not_a_repository`, `folder_missing`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`git_busy`, `git_missing`, `git_timeout`, `git_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`, `project_unknown`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/git/switch": {
       "post": {
         "tags": [
@@ -8544,6 +8977,98 @@
           },
           "409": {
             "description": "`git_busy`, `git_missing`, `git_timeout`, `identity_missing`, `nothing_to_commit`, `nothing_to_continue`, `would_overwrite_changes`, `credentials_needed`, `merge_conflict`, `branch_not_merged`, `branch_exists`, `hook_failed`, `no_remote`, `index_changed`, `git_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`, `project_unknown`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/git/worktrees": {
+      "get": {
+        "tags": [
+          "projects.git"
+        ],
+        "summary": "The repository's worktrees, as Git knows them: inside the project's\nfolder, and above it as far as its Git settings allow (`hidden` counts\nthe others). Needs a daemon of 0.1.0-rc.3 or later (`machine_outdated`).",
+        "operationId": "git_worktrees",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The project's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "description": "A repository inside the project's folder (its path there); absent\nfor the repository the folder is in.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitWorktrees"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`path_outside_folder`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`, `not_a_repository`, `folder_missing`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`git_busy`, `git_missing`, `git_timeout`, `git_failed`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10279,6 +10804,51 @@
           },
           "404": {
             "description": "`project_not_found`, `import_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/sessions/order": {
+      "put": {
+        "tags": [
+          "sessions.session"
+        ],
+        "summary": "Puts a project's sessions in an order chosen by hand: `ids` from the\ntop; each session gets its `position`. Sessions not named keep theirs.",
+        "operationId": "order_sessions",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "The project's name or ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Placed"
+          },
+          "404": {
+            "description": "`project_not_found`, `session_not_found` (a session not in the project)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13982,6 +14552,14 @@
           "mcpPrompt"
         ]
       },
+      "CompareMode": {
+        "type": "string",
+        "description": "How two sides are compared.",
+        "enum": [
+          "pullRequest",
+          "direct"
+        ]
+      },
       "ContextReference": {
         "type": "object",
         "description": "Context for the agent, sent with a message.",
@@ -14055,6 +14633,7 @@
           "terminalOutput",
           "searchResults",
           "chatHistory",
+          "reviewComment",
           "other"
         ]
       },
@@ -14936,9 +15515,24 @@
           "time"
         ],
         "properties": {
+          "ahead": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Commits ahead of and behind its upstream.",
+            "minimum": 0
+          },
+          "behind": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "commit": {
             "type": "string",
             "description": "Its last commit, short, with its summary and time."
+          },
+          "merged": {
+            "type": "boolean",
+            "description": "Its last commit is already in the default branch (local branches\nother than the default one only)."
           },
           "name": {
             "type": "string",
@@ -14956,6 +15550,13 @@
               "string",
               "null"
             ]
+          },
+          "worktree": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The worktree it is checked out in, relative to the project's\nfolder (`../app-fix` outside it, absolute beyond the levels shown);\nlocal branches only."
           }
         }
       },
@@ -14972,6 +15573,13 @@
               "string",
               "null"
             ]
+          },
+          "default": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The branch work goes into: what `origin/HEAD` names, else `main`\nor `master` (local, else remote)."
           },
           "local": {
             "type": "array",
@@ -15115,6 +15723,80 @@
           }
         }
       },
+      "GitComparison": {
+        "type": "object",
+        "description": "Two sides compared.",
+        "required": [
+          "mode",
+          "baseCommit",
+          "from",
+          "ahead",
+          "behind",
+          "files",
+          "added",
+          "removed",
+          "commits",
+          "moreCommits"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lines added and removed, over all files.",
+            "minimum": 0
+          },
+          "ahead": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Commits only the compared side has, and only the base has.",
+            "minimum": 0
+          },
+          "baseCommit": {
+            "type": "string",
+            "description": "The base's commit, and the compared side's; absent for the files\nas they are (or before a first commit)."
+          },
+          "behind": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitCommit"
+            },
+            "description": "The compared side's commits that the base lacks, newest first."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitChange"
+            }
+          },
+          "from": {
+            "type": "string",
+            "description": "The commit the files are compared from: where the two split\n(`pullRequest`), or the base (`direct`). A file's diff asks for it."
+          },
+          "headCommit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/CompareMode"
+          },
+          "moreCommits": {
+            "type": "boolean",
+            "description": "More commits than listed."
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "GitCreateBranch": {
         "type": "object",
         "required": [
@@ -15201,6 +15883,100 @@
           }
         }
       },
+      "GitInfo": {
+        "type": "object",
+        "description": "A repository at a glance, for its page.",
+        "required": [
+          "remotes",
+          "commits",
+          "contributors",
+          "tags",
+          "stashes"
+        ],
+        "properties": {
+          "commits": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Commits in the checkout's history.",
+            "minimum": 0
+          },
+          "contributors": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People who made them.",
+            "minimum": 0
+          },
+          "fetched": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it last fetched or pulled, in seconds since 1970; absent if never."
+          },
+          "firstCommit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The first commit's time, in seconds since 1970."
+          },
+          "lastCommit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitLastCommit",
+                "description": "The checkout's last commit; absent before a first one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitRemote"
+            }
+          },
+          "stashes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tags": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "GitLastCommit": {
+        "type": "object",
+        "description": "A repository's last commit, for its page.",
+        "required": [
+          "short",
+          "subject",
+          "author",
+          "time"
+        ],
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "short": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds since 1970."
+          }
+        }
+      },
       "GitLog": {
         "type": "object",
         "description": "A page of history.",
@@ -15248,6 +16024,30 @@
           }
         }
       },
+      "GitRemote": {
+        "type": "object",
+        "description": "A remote of the repository.",
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Its address, without a password or token it may hold."
+          },
+          "web": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its page in a browser, for a host's address (GitHub, GitLab…)."
+          }
+        }
+      },
       "GitRename": {
         "type": "object",
         "description": "A branch's new name.",
@@ -15274,14 +16074,14 @@
         "properties": {
           "inside": {
             "type": "boolean",
-            "description": "The project's folder is in a repository (then `repositories` is\nempty: that one is used)."
+            "description": "The project's folder is in a repository: that one is the project's\nown, and `repositories` lists those nested inside it (ones it\nignores, such as a workspace's `repositories/`; never its\nsubmodules). Before 0.1.0-rc.3 they were not listed."
           },
           "repositories": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GitRepository"
             },
-            "description": "Repositories found inside the folder, otherwise."
+            "description": "Repositories found inside the folder."
           }
         }
       },
@@ -15484,6 +16284,51 @@
           }
         }
       },
+      "GitSummary": {
+        "type": "object",
+        "description": "A checkout at a glance, for its card.",
+        "required": [
+          "ahead",
+          "behind",
+          "changes"
+        ],
+        "properties": {
+          "ahead": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "behind": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files changed, staged, untracked or in conflict.",
+            "minimum": 0
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "upstream": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "GitSwitch": {
         "type": "object",
         "required": [
@@ -15500,6 +16345,73 @@
           "stash": {
             "type": "boolean",
             "description": "Stash uncommitted changes first."
+          }
+        }
+      },
+      "GitWorktree": {
+        "type": "object",
+        "description": "A worktree of the repository.",
+        "required": [
+          "path",
+          "main",
+          "inside",
+          "locked",
+          "prunable"
+        ],
+        "properties": {
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The commit it is at, short."
+          },
+          "inside": {
+            "type": "boolean",
+            "description": "Inside the project's folder."
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "The repository's own checkout, not an added worktree."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its folder relative to the project's (`../app-fix` above it; `\"\"`\nfor the project's own)."
+          },
+          "prunable": {
+            "type": "boolean",
+            "description": "Its folder is gone: `git worktree prune` would remove it."
+          }
+        }
+      },
+      "GitWorktrees": {
+        "type": "object",
+        "description": "A repository's worktrees.",
+        "required": [
+          "items",
+          "hidden"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Worktrees further above the project's folder than the settings\nallow: not listed.",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitWorktree"
+            }
           }
         }
       },
@@ -18908,6 +19820,14 @@
             "format": "date-time",
             "description": "When it was pinned; pinned sessions are listed first."
           },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its place in the order chosen by hand (lowest first; see\n`PUT /projects/{project}/sessions/order`); absent until placed."
+          },
           "projectId": {
             "type": "string",
             "format": "uuid"
@@ -19088,6 +20008,23 @@
           },
           "current": {
             "type": "string"
+          }
+        }
+      },
+      "SessionOrder": {
+        "type": "object",
+        "description": "A project's sessions in the order chosen by hand.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The sessions, the first on top. Others keep their places."
           }
         }
       },

@@ -43,7 +43,9 @@ describe("FeaturePage", () => {
 	it("holds the settings that belong to its feature", async () => {
 		mockServer.use(
 			http.get("*/api/v1/features", () =>
-				HttpResponse.json({ items: [feature("files", "Files"), feature("git", "Git")] }),
+				HttpResponse.json({
+					items: [feature("files", "Files"), feature("git", "Git"), feature("search", "Search")],
+				}),
 			),
 			http.get("*/api/v1/settings/editor", () =>
 				HttpResponse.json({
@@ -55,13 +57,34 @@ describe("FeaturePage", () => {
 					server: {},
 				}),
 			),
+			http.get("*/api/v1/settings/git", () =>
+				HttpResponse.json({
+					section: "git",
+					fields: [
+						{
+							name: "worktreeLevels",
+							description: "",
+							perProject: true,
+							kind: "integer",
+							default: 2,
+							min: 0,
+							max: 5,
+						},
+					],
+					values: { worktreeLevels: 2 },
+					server: {},
+				}),
+			),
 		);
 		const files = renderWithRouter(<FeaturePage id="files" />);
 		expect(await screen.findByRole("heading", { name: "Files" })).toBeInTheDocument();
 		expect(await screen.findByText("Vim key bindings")).toBeInTheDocument();
 		expect(screen.getByRole("switch", { name: "Files on" })).toBeInTheDocument();
 		files.unmount();
-		renderWithRouter(<FeaturePage id="git" />);
+		const git = renderWithRouter(<FeaturePage id="git" />);
+		expect(await screen.findByText("Worktrees above the project")).toBeInTheDocument();
+		git.unmount();
+		renderWithRouter(<FeaturePage id="search" />);
 		expect(await screen.findByText("It has no settings of its own.")).toBeInTheDocument();
 	});
 });

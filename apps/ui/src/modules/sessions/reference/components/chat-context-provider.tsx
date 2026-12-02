@@ -80,6 +80,8 @@ export function ChatContextProvider({
 				else setChoosing(references);
 			},
 			choose: (references) => setChoosing(references),
+			addTo: (chosen, references) =>
+				addTo({ id: chosen.sessionId, title: chosen.title }, references),
 			startNew: (references) => {
 				const key = `new:${Date.now().toString(36)}`;
 				draftStore.add(key, references);

@@ -181,7 +181,23 @@ pub const EDITOR: Section = Section {
     ],
 };
 
-pub const SECTIONS: &[Section] = &[EDITOR];
+/// The Git panel's settings.
+pub const GIT: Section = Section {
+    id: "git",
+    name: "Git",
+    fields: &[Field {
+        name: "worktreeLevels",
+        description: "How many folders above the project's a worktree of its repositories may be to be listed and used (0: only inside the project's folder).",
+        kind: Kind::Integer {
+            default: 2,
+            min: 0,
+            max: 5,
+        },
+        per_project: true,
+    }],
+};
+
+pub const SECTIONS: &[Section] = &[EDITOR, GIT];
 
 pub fn find(id: &str) -> Option<&'static Section> {
     SECTIONS.iter().find(|section| section.id == id)

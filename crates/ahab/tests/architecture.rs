@@ -27,7 +27,7 @@ const MODULES: [(&str, &[&str]); 8] = [
     ("platform", &[]),
     ("clients", &[]),
     ("machines", &["platform"]),
-    ("projects", &["machines"]),
+    ("projects", &["platform", "machines"]),
     ("sessions", &["machines", "projects"]),
     ("plugins", &["machines", "projects"]),
     ("tools", &["machines", "projects", "sessions", "plugins"]),

@@ -69,6 +69,7 @@ export default defineConfig({
 						},
 						{ label: "Configuration", slug: "docs/configuration" },
 						{ label: "Editor", slug: "docs/editor" },
+						{ label: "Git", slug: "docs/git" },
 						{ label: "LSPs and Problems", slug: "docs/language-tools" },
 						{ label: "Security", slug: "docs/security" },
 					],

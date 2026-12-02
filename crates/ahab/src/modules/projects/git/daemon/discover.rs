@@ -182,35 +182,78 @@ fn enclosing(folder: &Path) -> Option<(PathBuf, GitCheckout)> {
 /// repository's folders are its own, submodules included), up to
 /// [`SEARCH_DEPTH`] deep; the bare layout's worktrees (`app/.git` reading
 /// `gitdir: ./.bare`, worktrees beside it) count as deep as the repository.
+/// A folder that is in a repository is that repository first, then the
+/// repositories nested inside it (ones it ignores, such as a workspace's
+/// `repositories/`); its submodules stay part of it.
 pub fn discover(folder: &Path) -> (Checkouts, Vec<(PathBuf, Option<SystemTime>)>) {
     let mut stamps = vec![(folder.to_path_buf(), stamp(folder))];
-    if let Some((dir, found)) = enclosing(folder) {
-        stamps.push((dir.join(".git"), stamp(&dir.join(".git"))));
-        stamps.push((found.git_dir.clone(), stamp(&found.git_dir)));
-        let submodules = submodules_of(&dir)
-            .into_iter()
-            .filter_map(|path| {
-                dir.join(&path)
-                    .strip_prefix(folder)
-                    .ok()
-                    .map(slashes)
-                    .filter(|path| !path.is_empty())
-            })
-            .collect();
+    let Some((dir, found)) = enclosing(folder) else {
+        let nested = walk(folder, &[], &mut stamps);
         return (
             Checkouts {
-                inside: true,
-                items: vec![Checkout {
-                    path: String::new(),
-                    repository: String::new(),
-                    kind: CheckoutKind::Project,
-                    branch: found.branch,
-                    submodules,
-                }],
+                inside: false,
+                items: nested,
             },
             stamps,
         );
+    };
+    stamps.push((dir.join(".git"), stamp(&dir.join(".git"))));
+    stamps.push((found.git_dir.clone(), stamp(&found.git_dir)));
+    stamps.push((dir.join(".gitmodules"), stamp(&dir.join(".gitmodules"))));
+    let modules = submodules_of(&dir);
+    let submodules: Vec<String> = modules
+        .iter()
+        .filter_map(|path| {
+            dir.join(path)
+                .strip_prefix(folder)
+                .ok()
+                .map(slashes)
+                .filter(|path| !path.is_empty())
+        })
+        .collect();
+    let skip: Vec<PathBuf> = modules.iter().map(|path| dir.join(path)).collect();
+    let mut items = vec![Checkout {
+        path: String::new(),
+        repository: String::new(),
+        kind: CheckoutKind::Project,
+        branch: found.branch,
+        submodules,
+    }];
+    items.extend(walk(folder, &skip, &mut stamps));
+    (
+        Checkouts {
+            inside: true,
+            items,
+        },
+        stamps,
+    )
+}
+
+/// The folders the project's `.ignore` names (gitignore's syntax, read by
+/// tools such as ripgrep, never by Git): never looked into for
+/// repositories. Ignored by Git is not enough: a workspace that is a
+/// repository ignores the repositories it holds.
+fn skipped(folder: &Path) -> Option<ignore::gitignore::Gitignore> {
+    let file = folder.join(".ignore");
+    if !file.is_file() {
+        return None;
     }
+    let mut builder = ignore::gitignore::GitignoreBuilder::new(folder);
+    builder.add(&file);
+    builder.build().ok()
+}
+
+/// The repositories and worktrees in `folder`'s folders (not `folder`
+/// itself), but none in `skip` (a repository's submodules) or those the
+/// project's `.ignore` names; recording what tells when they change in
+/// `stamps`.
+fn walk(
+    folder: &Path,
+    skip: &[PathBuf],
+    stamps: &mut Vec<(PathBuf, Option<SystemTime>)>,
+) -> Vec<Checkout> {
+    stamps.push((folder.join(".ignore"), stamp(&folder.join(".ignore"))));
+    let ignored = skipped(folder);
     let mut found: Vec<(String, GitCheckout, PathBuf)> = Vec::new();
     let mut walk = vec![(folder.to_path_buf(), 0)];
     while let Some((dir, depth)) = walk.pop() {
@@ -232,7 +275,13 @@ pub fn discover(folder: &Path) -> (Checkouts, Vec<(PathBuf, Option<SystemTime>)>
                 .and_then(|n| n.to_str())
                 .unwrap_or_default()
                 .to_owned();
-            if name.starts_with('.') || SKIPPED.contains(&name.as_str()) {
+            if name.starts_with('.')
+                || SKIPPED.contains(&name.as_str())
+                || skip.contains(&child)
+                || ignored
+                    .as_ref()
+                    .is_some_and(|ignored| ignored.matched(&child, true).is_ignore())
+            {
                 continue;
             }
             let dot_git = child.join(".git");
@@ -264,7 +313,7 @@ pub fn discover(folder: &Path) -> (Checkouts, Vec<(PathBuf, Option<SystemTime>)>
     found.sort_by(|a, b| a.0.cmp(&b.0));
     found.truncate(MAX_REPOSITORIES);
     let base = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
-    let items = found
+    found
         .into_iter()
         .map(|(path, checkout, dir)| {
             let home = checkout.home();
@@ -284,14 +333,7 @@ pub fn discover(folder: &Path) -> (Checkouts, Vec<(PathBuf, Option<SystemTime>)>
                 submodules: submodules_of(&dir),
             }
         })
-        .collect();
-    (
-        Checkouts {
-            inside: false,
-            items,
-        },
-        stamps,
-    )
+        .collect()
 }
 
 /// The submodules a checkout's `.gitmodules` lists that are there.

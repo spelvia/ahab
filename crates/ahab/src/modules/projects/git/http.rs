@@ -2,6 +2,8 @@
 
 use axum::Json;
 use axum::extract::State;
+use axum::http::header;
+use axum::response::IntoResponse;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -9,13 +11,15 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::modules::projects::git::api::{
-    BranchesDto, CommitDetailDto, CommitRequestDto, CreateBranchDto, DiffDto, DiffGroup, GitOp,
-    LogDto, OutputDto, PathsDto, RepositoriesDto, StagePartDto, StashRequestDto, StashesDto,
-    StatusDto, SwitchDto,
+    BlobDto, BranchesDto, CommitDetailDto, CommitRequestDto, CompareDto, CompareMode,
+    CreateBranchDto, DiffDto, DiffGroup, GitOp, InfoDto, LogDto, OutputDto, PathsDto,
+    RepositoriesDto, StagePartDto, StashRequestDto, StashesDto, StatusDto, SummaryDto, SwitchDto,
+    WorktreesDto,
 };
 use crate::server::error::{ApiError, Problem};
 use crate::server::extract::{JsonBody, PathParams, QueryParams};
 use crate::server::state::AppState;
+use crate::shared::error::ServiceError;
 
 /// The errors of Git operations that only read, for the API document.
 #[derive(utoipa::IntoResponses)]
@@ -104,6 +108,41 @@ pub struct DiffQuery {
     pub group: DiffGroup,
     /// With `group=commit`.
     pub commit: Option<String>,
+    /// With `group=compare`: the commit the old side is at (a comparison's
+    /// `from`).
+    pub base: Option<String>,
+    /// With `group=compare`: the commit the new side is at; absent for the
+    /// checkout's files as they are.
+    pub head: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct BlobQuery {
+    /// A checkout inside the project's folder, or a worktree above it;
+    /// absent for the one the folder is in.
+    pub repository: Option<String>,
+    /// Relative to the repository.
+    pub path: String,
+    /// `worktree`, `index`, `HEAD`, a commit's hash, or a hash and `^` for
+    /// its parent.
+    pub rev: String,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CompareQuery {
+    /// A checkout inside the project's folder, or a worktree above it
+    /// (`../app-fix`); absent for the one the folder is in.
+    pub repository: Option<String>,
+    /// A branch, tag or commit.
+    pub base: String,
+    /// A branch, tag or commit; absent for the checkout's files as they
+    /// are, uncommitted and new ones too.
+    pub head: Option<String>,
+    /// How to compare; absent: as a pull request shows it (`pullRequest`).
+    #[param(inline)]
+    pub mode: Option<CompareMode>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -204,10 +243,208 @@ pub async fn git_diff(
                     old_path: query.old_path,
                     group: query.group,
                     commit: query.commit,
+                    base: query.base,
+                    head: query.head,
                 },
             )
             .await?,
     ))
+}
+
+/// The repository's worktrees, as Git knows them: inside the project's
+/// folder, and above it as far as its Git settings allow (`hidden` counts
+/// the others). Needs a daemon of 0.1.0-rc.3 or later (`machine_outdated`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{id}/git/worktrees",
+    tag = "projects.git",
+    params(("id" = Uuid, Path, description = "The project's ID"), RepoQuery),
+    responses(
+        (status = 200, description = "Done", body = WorktreesDto),
+        GitReads,
+    )
+)]
+pub async fn git_worktrees(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+    QueryParams(query): QueryParams<RepoQuery>,
+) -> Result<Json<WorktreesDto>, ApiError> {
+    Ok(Json(
+        state
+            .git
+            .run(id, query.repository.clone(), GitOp::Worktrees)
+            .await?,
+    ))
+}
+
+/// A checkout at a glance, for its card: branch, ahead and behind, and how
+/// many files changed. Needs a daemon of 0.1.0-rc.3 or later.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{id}/git/summary",
+    tag = "projects.git",
+    params(("id" = Uuid, Path, description = "The project's ID"), RepoQuery),
+    responses(
+        (status = 200, description = "Done", body = SummaryDto),
+        GitReads,
+    )
+)]
+pub async fn git_summary(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+    QueryParams(query): QueryParams<RepoQuery>,
+) -> Result<Json<SummaryDto>, ApiError> {
+    Ok(Json(
+        state
+            .git
+            .run(id, query.repository.clone(), GitOp::Summary)
+            .await?,
+    ))
+}
+
+/// The repository at a glance, for its page: remotes (without passwords
+/// or tokens), last commit, commits, contributors, tags, stashes, first
+/// commit and last fetch. Needs a daemon of 0.1.0-rc.3 or later.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{id}/git/info",
+    tag = "projects.git",
+    params(("id" = Uuid, Path, description = "The project's ID"), RepoQuery),
+    responses(
+        (status = 200, description = "Done", body = InfoDto),
+        GitReads,
+    )
+)]
+pub async fn git_info(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+    QueryParams(query): QueryParams<RepoQuery>,
+) -> Result<Json<InfoDto>, ApiError> {
+    Ok(Json(
+        state
+            .git
+            .run(id, query.repository.clone(), GitOp::Info)
+            .await?,
+    ))
+}
+
+/// Compares two sides: the files that differ with their lines, and the
+/// compared side's commits the base lacks. A file's two sides come from
+/// `git/diff` with `group=compare`, `base` the answer's `from`, and `head`
+/// its `headCommit`. `no_common_history` when a pull-request comparison
+/// finds none. Needs a daemon of 0.1.0-rc.3 or later.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{id}/git/compare",
+    tag = "projects.git",
+    params(("id" = Uuid, Path, description = "The project's ID"), CompareQuery),
+    responses(
+        (status = 200, description = "Done", body = CompareDto),
+        GitReads,
+    )
+)]
+pub async fn git_compare(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+    QueryParams(query): QueryParams<CompareQuery>,
+) -> Result<Json<CompareDto>, ApiError> {
+    let mode = query.mode.unwrap_or(CompareMode::PullRequest);
+    Ok(Json(
+        state
+            .git
+            .run(
+                id,
+                query.repository.clone(),
+                GitOp::Compare {
+                    base: query.base,
+                    head: query.head,
+                    mode,
+                },
+            )
+            .await?,
+    ))
+}
+
+/// One side of an image or a video as it was at `rev`, for showing a change
+/// to it: its bytes, typed by its extension. `unsupported_media` for other
+/// files, `file_too_large` past 25 MiB. Needs a daemon of 0.1.0-rc.3 or
+/// later.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{id}/git/blob",
+    tag = "projects.git",
+    params(("id" = Uuid, Path, description = "The project's ID"), BlobQuery),
+    responses(
+        (status = 200, description = "Its bytes", content_type = "image/*"),
+        GitReads,
+    )
+)]
+pub async fn git_blob(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+    QueryParams(query): QueryParams<BlobQuery>,
+) -> Result<impl IntoResponse, ApiError> {
+    use base64::Engine;
+    let Some(mime) = media_type(&query.path) else {
+        return Err(ServiceError::Conflict {
+            code: "unsupported_media",
+            message: "Only images and videos are shown whole.".into(),
+        }
+        .into());
+    };
+    let blob: BlobDto = state
+        .git
+        .run(
+            id,
+            query.repository.clone(),
+            GitOp::Blob {
+                path: query.path,
+                rev: query.rev,
+            },
+        )
+        .await?;
+    let Some(data) = blob.data else {
+        return Err(ServiceError::NotFound {
+            code: "not_found",
+            message: "The file is not there on that side.".into(),
+        }
+        .into());
+    };
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|error| ServiceError::Internal(error.to_string()))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, mime),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+            ),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CACHE_CONTROL, "private, no-cache"),
+        ],
+        bytes,
+    ))
+}
+
+/// The type an image or video is served as, by its extension.
+fn media_type(path: &str) -> Option<&'static str> {
+    let extension = path.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "svg" => "image/svg+xml",
+        "ico" => "image/x-icon",
+        "bmp" => "image/bmp",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "ogv" => "video/ogg",
+        _ => return None,
+    })
 }
 
 /// Stages files, or everything.
@@ -897,6 +1134,11 @@ pub async fn git_repositories(
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(git_repositories))
+        .routes(routes!(git_worktrees))
+        .routes(routes!(git_summary))
+        .routes(routes!(git_info))
+        .routes(routes!(git_compare))
+        .routes(routes!(git_blob))
         .routes(routes!(git_status))
         .routes(routes!(git_diff))
         .routes(routes!(git_stage))

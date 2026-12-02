@@ -25,6 +25,9 @@ pub enum ReferenceKindDto {
     /// An earlier conversation, as a transcript: how a fork carries a
     /// chat's history to any agent and model.
     ChatHistory,
+    /// A comment on lines of a diff (`label`), with those lines (`text`),
+    /// as in a review.
+    ReviewComment,
     /// A kind from a newer web app: sent as its label and text.
     #[serde(other)]
     Other,
@@ -77,6 +80,7 @@ impl ReferenceDto {
                 ReferenceKindDto::TerminalOutput => Kind::TerminalOutput,
                 ReferenceKindDto::SearchResults => Kind::SearchResults,
                 ReferenceKindDto::ChatHistory => Kind::ChatHistory,
+                ReferenceKindDto::ReviewComment => Kind::ReviewComment,
                 ReferenceKindDto::Other => Kind::Other,
             },
             path: self.path.clone(),

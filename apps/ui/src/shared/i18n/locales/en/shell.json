@@ -174,7 +174,9 @@
 		"addFileToChat": "Add file to chat…",
 		"copyPath": "Copy path",
 		"copyRelativePath": "Copy relative path",
-		"showInFiles": "Show in Files"
+		"showInFiles": "Show in Files",
+		"unsentComments_one": "{{count}} review comment not sent yet",
+		"unsentComments_other": "{{count}} review comments not sent yet"
 	},
 	"views": {
 		"sessions": "Sessions",

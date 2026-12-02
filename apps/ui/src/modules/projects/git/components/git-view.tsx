@@ -39,7 +39,16 @@ import { toast, toastError } from "@/shared/ui/toast";
 
 /** What the Git view opens: a change's diff, or a file of the project. */
 export interface GitOpeners {
-	onOpenDiff: (change: GitChange, group: GitDiffGroup, commit?: string) => void;
+	/**
+	 * `repository`: the checkout the change is in (`""` for the project's
+	 * own folder); absent for the current one.
+	 */
+	onOpenDiff: (
+		change: GitChange,
+		group: GitDiffGroup,
+		commit?: string,
+		repository?: string,
+	) => void;
 	/** `path` relative to the project. */
 	onOpenFile: (path: string) => void;
 }
@@ -67,6 +76,7 @@ export function GitView({
 	onOpenDiff,
 	onOpenFile,
 	checkoutActions,
+	sections,
 }: {
 	project: Project;
 	/** A repository inside the project's folder; absent for the one it is in. */
@@ -86,6 +96,8 @@ export function GitView({
 		repository: string;
 		worktree: string | null;
 	}>;
+	/** Parts shown after the checkout's changes (a repository page's branches and worktrees). */
+	sections?: React.ReactNode;
 } & GitOpeners) {
 	const { t } = useTranslation("projects");
 	const [asTree, setAsTree] = useState(gitTree);
@@ -96,7 +108,10 @@ export function GitView({
 	// Repositories of several worktrees start folded, but for the current
 	// checkout's; these were folded or unfolded since.
 	const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
-	const openers = { onOpenDiff, onOpenFile };
+	// Diffs open in this view's checkout, whichever the status bar follows.
+	const openDiff: GitOpeners["onOpenDiff"] = (change, group, commit) =>
+		onOpenDiff(change, group, commit, repository ?? "");
+	const openers = { onOpenDiff: openDiff, onOpenFile };
 	const treeChange = (on: boolean) => {
 		rememberGitTree(on);
 		setAsTree(on);
@@ -209,6 +224,7 @@ export function GitView({
 						openers={openers}
 					/>
 				)}
+				{sections}
 				<Known project={project} repository={repository}>
 					<Stashes
 						projectId={project.id}
@@ -223,7 +239,7 @@ export function GitView({
 					projectId={project.id}
 					repository={repository}
 					name={several ? repository : undefined}
-					onOpenDiff={onOpenDiff}
+					onOpenDiff={openDiff}
 				/>
 			</Known>
 		</div>

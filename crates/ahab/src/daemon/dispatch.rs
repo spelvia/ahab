@@ -209,6 +209,7 @@ pub const METHODS: &[&str] = &[
     "fs.move",
     "git.run",
     "git.watch",
+    "git.review",
     "search.run",
     "plugins.sync",
     "plugins.receive",
@@ -404,7 +405,9 @@ pub async fn handle(
             tokio::spawn(watch_files(channel, root, params.paths));
             Ok(json!({}))
         }
-        "git.run" => {
+        // `git.review`: the same, from a server that knows this daemon
+        // has worktrees, comparing and worktrees above the project.
+        "git.run" | "git.review" => {
             let request: GitRequest = parse(params)?;
             let (folder, read_only) = state
                 .grants
@@ -412,9 +415,10 @@ pub async fn handle(
                 .map_err(WireError::from)?;
             state
                 .git
-                .run(
+                .run_with(
                     &folder,
                     request.repository.as_deref(),
+                    request.levels,
                     read_only,
                     request.op,
                 )

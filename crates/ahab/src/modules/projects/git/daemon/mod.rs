@@ -14,13 +14,13 @@ use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 
 use crate::modules::projects::git::api::{
-    BranchDto, BranchesDto, ChangeDto, CommitDetailDto, CommitDto, DiffDto, DiffGroup, GitOp,
-    LogDto, OutputDto, RepositoriesDto, RepositoryDto, StashDto, StashesDto, StatusDto,
+    BlobDto, BranchDto, BranchesDto, ChangeDto, CommitDetailDto, CommitDto, DiffDto, DiffGroup,
+    GitOp, LogDto, OutputDto, RepositoriesDto, RepositoryDto, StashDto, StashesDto, StatusDto,
 };
 use crate::modules::projects::git::daemon::discover::Discovery;
 use crate::modules::projects::git::model::{
-    COMMIT_FORMAT, MAX_SIDE, checked, checked_all, checked_commit, classify, commit_from,
-    looks_binary, name_status, numstat, side, status_name,
+    COMMIT_FORMAT, CheckoutKind, MAX_SIDE, checked, checked_all, checked_commit, classify,
+    commit_from, looks_binary, name_status, numstat, side, status_name,
 };
 use crate::shared::error::{DaemonError, fail};
 use crate::shared::sync::lock;
@@ -106,6 +106,44 @@ async fn run(dir: &Path, args: &[&str], limit: Duration) -> Result<String, Daemo
 async fn blob(dir: &Path, spec: &str) -> Result<Option<Vec<u8>>, DaemonError> {
     let output = git(dir, &["show", spec], None, LOCAL).await?;
     Ok(output.status.success().then_some(output.stdout))
+}
+
+/// The most of a file [`whole`] sends: an image's or a short video's.
+const MAX_WHOLE: u64 = 25 * 1024 * 1024;
+
+/// One side of a file at `rev` (`worktree`, `index`, `HEAD`, a commit, or
+/// a commit's parent with `^`), whole, base64; refused past [`MAX_WHOLE`].
+async fn whole(dir: &Path, path: &str, rev: &str) -> Result<BlobDto, DaemonError> {
+    use base64::Engine;
+    let path = checked(path)?;
+    let too_large = || fail("file_too_large", "Larger than 25 MiB: not shown.");
+    let bytes = match rev {
+        "worktree" => {
+            let file = dir.join(path);
+            match std::fs::metadata(&file) {
+                Ok(meta) if meta.is_file() && meta.len() > MAX_WHOLE => return Err(too_large()),
+                Ok(meta) if meta.is_file() => tokio::fs::read(&file).await.ok(),
+                _ => None,
+            }
+        }
+        "index" => blob(dir, &format!(":{path}")).await?,
+        "HEAD" => blob(dir, &format!("HEAD:{path}")).await?,
+        commit => {
+            let (hash, parent) = commit
+                .strip_suffix('^')
+                .map_or((commit, ""), |hash| (hash, "^"));
+            blob(dir, &format!("{}{parent}:{path}", checked_commit(hash)?)).await?
+        }
+    };
+    if bytes
+        .as_ref()
+        .is_some_and(|bytes| bytes.len() as u64 > MAX_WHOLE)
+    {
+        return Err(too_large());
+    }
+    Ok(BlobDto {
+        data: bytes.map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes)),
+    })
 }
 
 /// A branch name, checked by Git itself.
@@ -210,14 +248,35 @@ impl Git {
         read_only: bool,
         op: GitOp,
     ) -> Result<Value, DaemonError> {
+        self.run_with(folder, repository_path, None, read_only, op)
+            .await
+    }
+
+    /// As [`Git::run`]; `repository` may also name a worktree of one of the
+    /// project's repositories up to `levels` folders above the project's
+    /// (`../app-fix`).
+    pub async fn run_with(
+        &self,
+        folder: &Path,
+        repository_path: Option<&str>,
+        levels: Option<u8>,
+        read_only: bool,
+        op: GitOp,
+    ) -> Result<Value, DaemonError> {
         if op.writes() && read_only {
             return Err(fail("read_only", "This project is read-only."));
         }
         if op == GitOp::Repositories {
             return to_value(&repositories(&self.discovery, folder).await?);
         }
+        let project = folder;
+        let levels = levels.unwrap_or(0);
         let inner;
         let folder = match repository_path.filter(|p| !p.is_empty()) {
+            Some(path) if path.starts_with("../") => {
+                inner = outside_worktree(&self.discovery, project, path, levels).await?;
+                inner.as_path()
+            }
             Some(path) => {
                 inner = folder.join(checked(path)?);
                 if !inner.is_dir() {
@@ -258,7 +317,26 @@ impl Git {
                 old_path,
                 group,
                 commit,
-            } => to_value(&diff(dir, &path, old_path.as_deref(), group, commit.as_deref()).await?),
+                base,
+                head,
+            } => to_value(
+                &diff(
+                    dir,
+                    &path,
+                    old_path.as_deref(),
+                    group,
+                    commit.as_deref(),
+                    base.as_deref().zip(Some(head.as_deref())),
+                )
+                .await?,
+            ),
+            GitOp::Worktrees => to_value(&worktrees(dir, project, levels).await?),
+            GitOp::Summary => to_value(&summary(dir).await?),
+            GitOp::Info => to_value(&info(dir).await?),
+            GitOp::Blob { path, rev } => to_value(&whole(dir, &path, &rev).await?),
+            GitOp::Compare { base, head, mode } => {
+                to_value(&compare(dir, &base, head.as_deref(), mode).await?)
+            }
             GitOp::Stage { paths, all } => {
                 if all {
                     run(dir, &["add", "-A"], limit).await?;
@@ -363,7 +441,7 @@ impl Git {
                 }
                 to_value(&OutputDto::default())
             }
-            GitOp::Branches => to_value(&branches(dir).await?),
+            GitOp::Branches => to_value(&branches(dir, project, levels).await?),
             GitOp::Switch {
                 branch,
                 remote,
@@ -535,20 +613,18 @@ async fn repositories(
         .map_err(|error| fail("git_failed", error.to_string()))?;
     Ok(RepositoriesDto {
         inside: found.inside,
-        repositories: if found.inside {
-            Vec::new()
-        } else {
-            found
-                .items
-                .iter()
-                .map(|checkout| RepositoryDto {
-                    path: checkout.path.clone(),
-                    branch: checkout.branch.clone(),
-                    repository: Some(checkout.repository.clone()),
-                    kind: Some(checkout.kind),
-                })
-                .collect()
-        },
+        // In a repository: those nested inside it (the folder's own is the project's).
+        repositories: found
+            .items
+            .iter()
+            .filter(|checkout| checkout.kind != CheckoutKind::Project)
+            .map(|checkout| RepositoryDto {
+                path: checkout.path.clone(),
+                branch: checkout.branch.clone(),
+                repository: Some(checkout.repository.clone()),
+                kind: Some(checkout.kind),
+            })
+            .collect(),
     })
 }
 
@@ -787,6 +863,8 @@ async fn diff(
     old_path: Option<&str>,
     group: DiffGroup,
     commit: Option<&str>,
+    // For `compare`: the old side's commit, and the new side's (none: the files as they are).
+    sides: Option<(&str, Option<&str>)>,
 ) -> Result<DiffDto, DaemonError> {
     let path = checked(path)?;
     let old_path = old_path.map(checked).transpose()?;
@@ -824,6 +902,17 @@ async fn diff(
                 blob(dir, &format!("{commit}^:{before}")).await?,
                 blob(dir, &format!("{commit}:{path}")).await?,
             )
+        }
+        DiffGroup::Compare => {
+            let (base, head) =
+                sides.ok_or_else(|| fail("invalid_commit", "Compare needs a base."))?;
+            let base = checked_commit(base)?;
+            let old = blob(dir, &format!("{base}:{before}")).await?;
+            let new = match head {
+                Some(head) => blob(dir, &format!("{}:{path}", checked_commit(head)?)).await?,
+                None => worktree().await,
+            };
+            (old, new)
         }
     };
     // Parts can be staged only where both sides are exactly the text shown.
@@ -925,8 +1014,8 @@ async fn stage_part(
     Ok(())
 }
 
-async fn branches(dir: &Path) -> Result<BranchesDto, DaemonError> {
-    let format = "%(refname)%00%(refname:short)%00%(upstream:short)%00%(objectname:short)%00%(committerdate:unix)%00%(subject)%00%(HEAD)%1e";
+async fn branches(dir: &Path, project: &Path, levels: u8) -> Result<BranchesDto, DaemonError> {
+    let format = "%(refname)%00%(refname:short)%00%(upstream:short)%00%(objectname:short)%00%(committerdate:unix)%00%(subject)%00%(HEAD)%00%(worktreepath)%00%(upstream:track,nobracket)%1e";
     let out = run(
         dir,
         &[
@@ -940,23 +1029,41 @@ async fn branches(dir: &Path) -> Result<BranchesDto, DaemonError> {
     .await?;
     let mut list = BranchesDto {
         current: None,
+        default: None,
         local: Vec::new(),
         remote: Vec::new(),
     };
     for record in out.split('\u{1e}') {
         let fields: Vec<&str> = record.trim_start_matches('\n').split('\0').collect();
-        let [full, name, upstream, commit, time, subject, head] = fields[..] else {
+        let [
+            full,
+            name,
+            upstream,
+            commit,
+            time,
+            subject,
+            head,
+            worktree,
+            track,
+        ] = fields[..]
+        else {
             continue;
         };
         if full.ends_with("/HEAD") {
             continue;
         }
+        let (ahead, behind) = tracking(track);
         let branch = BranchDto {
             name: name.to_owned(),
             upstream: (!upstream.is_empty()).then(|| upstream.to_owned()),
             commit: commit.to_owned(),
             subject: subject.to_owned(),
             time: time.parse().unwrap_or(0),
+            worktree: (!worktree.is_empty())
+                .then(|| shown_path(project, Path::new(worktree), levels)),
+            ahead,
+            behind,
+            merged: false,
         };
         if full.starts_with("refs/heads/") {
             if head == "*" {
@@ -971,6 +1078,31 @@ async fn branches(dir: &Path) -> Result<BranchesDto, DaemonError> {
         .sort_by_key(|branch| std::cmp::Reverse(branch.time));
     list.remote
         .sort_by_key(|branch| std::cmp::Reverse(branch.time));
+    let names = |branches: &[BranchDto]| -> Vec<String> {
+        branches.iter().map(|branch| branch.name.clone()).collect()
+    };
+    let (local, remote) = (names(&list.local), names(&list.remote));
+    list.default = default_branch(
+        dir,
+        &local.iter().map(String::as_str).collect::<Vec<_>>(),
+        &remote.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
+    .await;
+    if let Some(base) = &list.default {
+        let merged = merged_into(dir, base).await;
+        // A branch still at the default's own commit has nothing to merge yet.
+        let tip = list
+            .local
+            .iter()
+            .chain(&list.remote)
+            .find(|branch| &branch.name == base)
+            .map(|branch| branch.commit.clone());
+        for branch in &mut list.local {
+            branch.merged = &branch.name != base
+                && tip.as_ref() != Some(&branch.commit)
+                && merged.contains(&branch.name);
+        }
+    }
     Ok(list)
 }
 
@@ -1077,6 +1209,7 @@ async fn stashes(dir: &Path) -> Result<StashesDto, DaemonError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modules::projects::git::api::{CompareDto, CompareMode, SummaryDto, WorktreesDto};
 
     async fn sh(dir: &Path, args: &[&str]) {
         let output = git(dir, args, None, LOCAL).await.unwrap();
@@ -1102,6 +1235,74 @@ mod tests {
 
     async fn ask(git: &Git, root: &Path, op: GitOp) -> Value {
         git.run(root, None, false, op).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn branches_say_which_are_merged_and_the_repository_its_history() {
+        let (_dir, root) = repo().await;
+        sh(&root, &["branch", "fresh"]).await;
+        std::fs::write(root.join("c.txt"), "c\n").unwrap();
+        sh(&root, &["switch", "-q", "-c", "done"]).await;
+        sh(&root, &["add", "c.txt"]).await;
+        sh(&root, &["commit", "-q", "-m", "Done"]).await;
+        sh(&root, &["switch", "-q", "main"]).await;
+        sh(
+            &root,
+            &["merge", "-q", "--no-ff", "-m", "Merge done", "done"],
+        )
+        .await;
+        sh(&root, &["switch", "-q", "-c", "open"]).await;
+        std::fs::write(root.join("b.txt"), "b\n").unwrap();
+        sh(&root, &["add", "b.txt"]).await;
+        sh(&root, &["commit", "-q", "-m", "Open work"]).await;
+        sh(&root, &["tag", "v1"]).await;
+        sh(
+            &root,
+            &[
+                "remote",
+                "add",
+                "origin",
+                "https://me:token@example.com/group/app.git",
+            ],
+        )
+        .await;
+        let git = Git::default();
+        let branches: BranchesDto =
+            serde_json::from_value(ask(&git, &root, GitOp::Branches).await).unwrap();
+        assert_eq!(branches.default.as_deref(), Some("main"));
+        let merged = |name: &str| {
+            branches
+                .local
+                .iter()
+                .find(|branch| branch.name == name)
+                .unwrap()
+                .merged
+        };
+        assert!(merged("done"));
+        assert!(!merged("open"));
+        assert!(
+            !merged("main"),
+            "the default branch is not merged into itself"
+        );
+
+        let info: crate::modules::projects::git::api::InfoDto =
+            serde_json::from_value(ask(&git, &root, GitOp::Info).await).unwrap();
+        assert_eq!(info.commits, 4);
+        assert_eq!(info.contributors, 1);
+        assert_eq!(info.tags, 1);
+        assert_eq!(info.stashes, 0);
+        assert_eq!(info.fetched, None);
+        assert!(info.first_commit.is_some());
+        assert_eq!(
+            info.last_commit.map(|commit| commit.subject).as_deref(),
+            Some("Open work")
+        );
+        assert_eq!(info.remotes.len(), 1);
+        assert_eq!(info.remotes[0].url, "https://example.com/group/app.git");
+        assert_eq!(
+            info.remotes[0].web.as_deref(),
+            Some("https://example.com/group/app")
+        );
     }
 
     #[tokio::test]
@@ -1144,6 +1345,8 @@ mod tests {
                     path: "a.txt".into(),
                     old_path: None,
                     group: DiffGroup::Staged,
+                    base: None,
+                    head: None,
                     commit: None,
                 },
             )
@@ -1162,6 +1365,8 @@ mod tests {
                 path: "a.txt".into(),
                 old_path: None,
                 group: DiffGroup::Changes,
+                base: None,
+                head: None,
                 commit: None,
             },
         )
@@ -1610,7 +1815,328 @@ mod tests {
         .unwrap();
         assert!(inside.inside);
     }
+
+    #[tokio::test]
+    async fn an_image_is_read_whole_on_each_side() {
+        use base64::Engine;
+        let (_dir, root) = repo().await;
+        let before = [0x89, b'P', b'N', b'G', 0, 1, 2];
+        std::fs::write(root.join("logo.png"), before).unwrap();
+        sh(&root, &["add", "logo.png"]).await;
+        sh(&root, &["commit", "-q", "-m", "Logo"]).await;
+        let after = [0x89, b'P', b'N', b'G', 9, 9];
+        std::fs::write(root.join("logo.png"), after).unwrap();
+        let git = Git::default();
+        let side = |rev: &'static str| {
+            let git = &git;
+            let root = &root;
+            async move {
+                let blob: BlobDto = serde_json::from_value(
+                    ask(
+                        git,
+                        root,
+                        GitOp::Blob {
+                            path: "logo.png".into(),
+                            rev: rev.into(),
+                        },
+                    )
+                    .await,
+                )
+                .unwrap();
+                blob.data.map(|data| {
+                    base64::engine::general_purpose::STANDARD
+                        .decode(data)
+                        .unwrap()
+                })
+            }
+        };
+        assert_eq!(side("HEAD").await.as_deref(), Some(&before[..]));
+        assert_eq!(side("worktree").await.as_deref(), Some(&after[..]));
+        let head = run(&root, &["rev-parse", "HEAD"], LOCAL).await.unwrap();
+        let head: &'static str = Box::leak(head.trim().to_owned().into_boxed_str());
+        assert_eq!(side(head).await.as_deref(), Some(&before[..]));
+        let parent: &'static str = Box::leak(format!("{head}^").into_boxed_str());
+        assert_eq!(side(parent).await, None, "not there before its commit");
+        let refused = git
+            .run(
+                &root,
+                None,
+                false,
+                GitOp::Blob {
+                    path: "logo.png".into(),
+                    rev: "main..x".into(),
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, "invalid_commit");
+    }
+
+    #[tokio::test]
+    async fn a_repository_project_lists_the_repositories_nested_in_it() {
+        // A workspace that is a repository, its own repositories in an ignored folder.
+        let (_dir, root) = repo().await;
+        std::fs::write(root.join(".gitignore"), "/repositories/\n").unwrap();
+        let (_inner_dir, inner) = repo().await;
+        std::fs::create_dir_all(root.join("repositories/clients")).unwrap();
+        std::fs::rename(&inner, root.join("repositories/clients/api")).unwrap();
+        let git = Git::default();
+        let found: RepositoriesDto =
+            serde_json::from_value(ask(&git, &root, GitOp::Repositories).await).unwrap();
+        assert!(
+            found.inside,
+            "the folder is a repository: the project's own"
+        );
+        let paths: Vec<_> = found.repositories.iter().map(|r| r.path.as_str()).collect();
+        assert_eq!(paths, ["repositories/clients/api"]);
+
+        // Folders the project's `.ignore` names are not looked into.
+        let (_old_dir, old) = repo().await;
+        std::fs::create_dir_all(root.join("archive")).unwrap();
+        std::fs::rename(&old, root.join("archive/api")).unwrap();
+        std::fs::write(root.join(".ignore"), "archive/\n").unwrap();
+        let git = Git::default();
+        let found: RepositoriesDto =
+            serde_json::from_value(ask(&git, &root, GitOp::Repositories).await).unwrap();
+        let paths: Vec<_> = found.repositories.iter().map(|r| r.path.as_str()).collect();
+        assert_eq!(paths, ["repositories/clients/api"], "not archive/api");
+        let status: StatusDto = serde_json::from_value(
+            git.run(
+                &root,
+                Some("repositories/clients/api"),
+                false,
+                GitOp::Status,
+            )
+            .await
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(status.branch.as_deref(), Some("main"));
+    }
+
+    /// A project `app` with a worktree `app-fix` beside it on `fix`, which
+    /// changed `a.txt` and added `b.txt`, while `main` added `c.txt`; and an
+    /// unrelated repository `other` beside them.
+    async fn beside() -> (tempfile::TempDir, PathBuf) {
+        let outer = tempfile::tempdir().unwrap();
+        let (_dir, inner) = repo().await;
+        let app = outer.path().join("app");
+        std::fs::rename(&inner, &app).unwrap();
+        sh(&app, &["worktree", "add", "-q", "-b", "fix", "../app-fix"]).await;
+        let fix = outer.path().join("app-fix");
+        std::fs::write(fix.join("a.txt"), "one\n2\nthree\n").unwrap();
+        std::fs::write(fix.join("b.txt"), "b\n").unwrap();
+        sh(&fix, &["add", "-A"]).await;
+        sh(&fix, &["commit", "-q", "-m", "Fix"]).await;
+        std::fs::write(app.join("c.txt"), "c\n").unwrap();
+        sh(&app, &["add", "-A"]).await;
+        sh(&app, &["commit", "-q", "-m", "Main"]).await;
+        let (_other_dir, other) = repo().await;
+        std::fs::rename(&other, outer.path().join("other")).unwrap();
+        (outer, app)
+    }
+
+    fn files(compared: &CompareDto) -> Vec<(&str, &str)> {
+        compared
+            .files
+            .iter()
+            .map(|file| (file.path.as_str(), file.status.as_str()))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn worktrees_beside_the_project_are_listed_within_the_levels() {
+        let (_outer, app) = beside().await;
+        let git = Git::default();
+        let listed = |levels| {
+            let git = &git;
+            let app = &app;
+            async move {
+                serde_json::from_value::<WorktreesDto>(
+                    git.run_with(app, None, Some(levels), false, GitOp::Worktrees)
+                        .await
+                        .unwrap(),
+                )
+                .unwrap()
+            }
+        };
+        let near = listed(2).await;
+        let places: Vec<_> = near
+            .items
+            .iter()
+            .map(|item| {
+                (
+                    item.path.as_str(),
+                    item.branch.as_deref(),
+                    item.main,
+                    item.inside,
+                )
+            })
+            .collect();
+        assert_eq!(
+            places,
+            [
+                ("", Some("main"), true, true),
+                ("../app-fix", Some("fix"), false, false)
+            ]
+        );
+        let only_inside = listed(0).await;
+        assert_eq!(only_inside.items.len(), 1);
+        assert_eq!(only_inside.hidden, 1);
+
+        let branches: BranchesDto = serde_json::from_value(
+            git.run_with(&app, None, Some(2), false, GitOp::Branches)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let fix = branches.local.iter().find(|b| b.name == "fix").unwrap();
+        assert_eq!(fix.worktree.as_deref(), Some("../app-fix"));
+
+        // The worktree beside it answers within the levels only.
+        let summary: SummaryDto = serde_json::from_value(
+            git.run_with(&app, Some("../app-fix"), Some(1), false, GitOp::Summary)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(summary.branch.as_deref(), Some("fix"));
+        assert_eq!(summary.changes, 0);
+        for (path, levels) in [
+            ("../app-fix", 0),
+            ("../other", 2),
+            ("../../x", 2),
+            ("..", 2),
+        ] {
+            let refused = git
+                .run_with(&app, Some(path), Some(levels), false, GitOp::Summary)
+                .await
+                .unwrap_err();
+            assert_eq!(refused.code, "invalid_path", "{path} at {levels}");
+        }
+    }
+
+    #[tokio::test]
+    async fn comparing_as_a_pull_request_or_directly() {
+        let (_outer, app) = beside().await;
+        let git = Git::default();
+        let compare = |head: Option<&'static str>, mode, at: Option<&'static str>| {
+            let git = &git;
+            let app = &app;
+            async move {
+                serde_json::from_value::<CompareDto>(
+                    git.run_with(
+                        app,
+                        at,
+                        Some(2),
+                        false,
+                        GitOp::Compare {
+                            base: "main".into(),
+                            head: head.map(str::to_owned),
+                            mode,
+                        },
+                    )
+                    .await
+                    .unwrap(),
+                )
+                .unwrap()
+            }
+        };
+        let review = compare(Some("fix"), CompareMode::PullRequest, None).await;
+        assert_eq!(files(&review), [("a.txt", "modified"), ("b.txt", "added")]);
+        assert_eq!((review.ahead, review.behind), (1, 1));
+        assert_eq!(review.commits.len(), 1);
+        assert_eq!(review.commits[0].subject, "Fix");
+        assert_eq!((review.added, review.removed), (2, 1));
+
+        let direct = compare(Some("fix"), CompareMode::Direct, None).await;
+        assert_eq!(
+            files(&direct),
+            [
+                ("a.txt", "modified"),
+                ("b.txt", "added"),
+                ("c.txt", "deleted")
+            ],
+            "main's own commit too"
+        );
+
+        // A file's sides, from the comparison's `from` to its head.
+        let diff: DiffDto = serde_json::from_value(
+            ask(
+                &git,
+                &app,
+                GitOp::Diff {
+                    path: "a.txt".into(),
+                    old_path: None,
+                    group: DiffGroup::Compare,
+                    commit: None,
+                    base: Some(review.from.clone()),
+                    head: review.head_commit.clone(),
+                },
+            )
+            .await,
+        )
+        .unwrap();
+        assert_eq!(diff.old.as_deref(), Some("one\ntwo\nthree\n"));
+        assert_eq!(diff.new.as_deref(), Some("one\n2\nthree\n"));
+
+        // The worktree's files as they are: uncommitted and new ones too.
+        let fix = app.parent().unwrap().join("app-fix");
+        std::fs::write(fix.join("b.txt"), "b\nmore\n").unwrap();
+        std::fs::write(fix.join("new.txt"), "n\n").unwrap();
+        let working = compare(None, CompareMode::PullRequest, Some("../app-fix")).await;
+        assert_eq!(
+            files(&working),
+            [
+                ("a.txt", "modified"),
+                ("b.txt", "added"),
+                ("new.txt", "added")
+            ]
+        );
+        assert_eq!(working.head_commit, None);
+        let diff: DiffDto = serde_json::from_value(
+            git.run_with(
+                &app,
+                Some("../app-fix"),
+                Some(2),
+                false,
+                GitOp::Diff {
+                    path: "b.txt".into(),
+                    old_path: None,
+                    group: DiffGroup::Compare,
+                    commit: None,
+                    base: Some(working.from.clone()),
+                    head: None,
+                },
+            )
+            .await
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(diff.new.as_deref(), Some("b\nmore\n"));
+
+        let unknown = git
+            .run_with(
+                &app,
+                None,
+                Some(2),
+                false,
+                GitOp::Compare {
+                    base: "main..fix".into(),
+                    head: None,
+                    mode: CompareMode::Direct,
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(unknown.code, "invalid_branch");
+    }
 }
 
+pub mod compare;
 pub mod discover;
+pub mod info;
 pub mod watch;
+
+use compare::{compare, outside_worktree, shown_path, summary, tracking, worktrees};
+use info::{default_branch, info, merged_into};

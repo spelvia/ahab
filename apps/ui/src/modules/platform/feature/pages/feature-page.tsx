@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useFeatures } from "@/modules/platform/feature/api";
 import { FeatureIcon } from "@/modules/platform/feature/components/feature-icon";
 import { FeatureSwitch, useFeatureOn } from "@/modules/platform/feature/components/feature-switch";
-import { AgentEditorSettings, EditorSettings } from "@/modules/platform/setting";
+import { AgentEditorSettings, EditorSettings, SettingsFields } from "@/modules/platform/setting";
 import type { CoreFeature } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 
@@ -13,11 +13,13 @@ import { useTranslation } from "@/shared/i18n";
 const SETTINGS: Record<string, () => ReactNode> = {
 	sessions: () => <AgentEditorSettings />,
 	files: () => <EditorSettings />,
+	git: () => <SettingsFields section="git" />,
 };
 
 /**
  * Settings → Features → a feature: whether it is on, and the settings that
- * belong to it (Sessions: the agent editor; Files: the file editor).
+ * belong to it (Sessions: the agent editor; Files: the file editor; Git:
+ * worktrees and comparing).
  */
 export function FeaturePage({ id }: { id: string }) {
 	const { t } = useTranslation("platform");

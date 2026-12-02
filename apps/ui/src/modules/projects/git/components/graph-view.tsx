@@ -79,7 +79,8 @@ export function GraphView({
 	onOpenDiff: GitOpeners["onOpenDiff"];
 }) {
 	const { t } = useTranslation("projects");
-	const [open, setOpen] = useState(true);
+	// Folded until asked for: the changes, branches and worktrees come first.
+	const [open, setOpen] = useState(false);
 	const [all, setAll] = useState(gitGraphAll);
 	const [height, setHeight] = useState(gitGraphHeight);
 	const [shown, setShown] = useState<string>();

@@ -16,7 +16,8 @@ export type ReferenceKind =
 	| "diffHunk"
 	| "terminalOutput"
 	| "searchResults"
-	| "chatHistory";
+	| "chatHistory"
+	| "reviewComment";
 
 /** One piece of context, as a composer holds it. */
 export interface ContextReference {
@@ -94,7 +95,33 @@ export function referenceLabel(reference: ContextReference): string {
 			return reference.label
 				? t("chatContext.references.history", { label: reference.label })
 				: t("chatContext.references.chatHistory");
+		case "reviewComment":
+			return t("chatContext.references.review", { lines });
 	}
+}
+
+/**
+ * A review comment on lines of a diff: what was said (`comment`), where
+ * (`path`, the new side's lines), and those lines as diff text.
+ */
+export function reviewComment(
+	projectId: string,
+	path: string,
+	startLine: number,
+	endLine: number,
+	diff: string,
+	comment: string,
+): ContextReference {
+	return {
+		id: referenceId(),
+		kind: "reviewComment",
+		projectId,
+		path,
+		startLine,
+		endLine,
+		text: diff,
+		label: comment,
+	};
 }
 
 /** The reference as the API takes it. */

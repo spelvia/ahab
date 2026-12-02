@@ -5,6 +5,7 @@ import {
 	ChevronUp,
 	ListEnd,
 	LoaderCircle,
+	GitCompareArrows,
 	Paperclip,
 	SlidersHorizontal,
 	Square,
@@ -35,6 +36,7 @@ import { useTranslation } from "@/shared/i18n";
 import { usePhone } from "@/shared/media";
 import { composerDraft, rememberComposerDraft } from "@/shared/preferences/store";
 import { PickerPlacement } from "@/shared/ui/picker";
+import { PopoverSheet } from "@/shared/ui/popover-sheet";
 import { Sheet, SheetContent, SheetTrigger } from "@/shared/ui/sheet";
 
 /**
@@ -57,6 +59,7 @@ export function Composer({
 	pending,
 	settings,
 	settingsSummary,
+	settingsIcon,
 	meters,
 	onSend,
 	onStop,
@@ -73,6 +76,7 @@ export function Composer({
 	onSendNow,
 	onReorder,
 	onEditQueued,
+	review,
 }: {
 	placeholder: string;
 	commandChat?: string;
@@ -89,6 +93,13 @@ export function Composer({
 	settings?: React.ReactNode;
 	/** What the settings button says on phones: the model and its effort. */
 	settingsSummary?: string;
+	/** What the settings button shows before it on phones: the agent's logo. */
+	settingsIcon?: React.ReactNode;
+	/**
+	 * Choosing changes to review, whose comments come back to this chat: in
+	 * a popover by its button (a sheet on phones); `done` closes it.
+	 */
+	review?: (done: () => void) => React.ReactNode;
 	/** At the toolbar's end, always shown: the session's usage and plan. */
 	meters?: React.ReactNode;
 	/** `delivery` is given while the agent works. */
@@ -129,6 +140,7 @@ export function Composer({
 	const { t } = useTranslation("sessions");
 	const phone = usePhone();
 	const chat = useChatSettings();
+	const [reviewing, setReviewing] = useState(false);
 	const [text, setText] = useState(() =>
 		messageDraftKey ? (composerDraft<string>(messageDraftKey, "text") ?? "") : "",
 	);
@@ -596,8 +608,24 @@ export function Composer({
 								/>
 							</>
 						) : null}
+						{review ? (
+							<PopoverSheet
+								title={t("composer.review")}
+								label={t("composer.reviewTitle")}
+								open={reviewing}
+								onOpenChange={setReviewing}
+								trigger={<GitCompareArrows className="size-4" />}
+								triggerClassName="text-muted-foreground hover:text-foreground hover:bg-accent data-[state=open]:bg-accent data-[state=open]:text-foreground focus-visible:ring-ring grid size-11 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 disabled:opacity-40 sm:size-7"
+								contentClassName="w-80 p-3"
+								align="start"
+							>
+								{review(() => setReviewing(false))}
+							</PopoverSheet>
+						) : null}
 						{settings && phone ? (
-							<AgentSettingsSheet summary={settingsSummary}>{settings}</AgentSettingsSheet>
+							<AgentSettingsSheet summary={settingsSummary} icon={settingsIcon}>
+								{settings}
+							</AgentSettingsSheet>
 						) : (
 							settings
 						)}
@@ -650,7 +678,16 @@ export function Composer({
  * sideways scrolling: it says the model, and opens a sheet that lists each
  * setting as a full-width row.
  */
-function AgentSettingsSheet({ summary, children }: { summary?: string; children: ReactNode }) {
+function AgentSettingsSheet({
+	summary,
+	icon,
+	children,
+}: {
+	summary?: string;
+	/** The agent's logo; the settings sliders without one. */
+	icon?: ReactNode;
+	children: ReactNode;
+}) {
 	const { t } = useTranslation("sessions");
 	return (
 		<Sheet>
@@ -660,7 +697,7 @@ function AgentSettingsSheet({ summary, children }: { summary?: string; children:
 				}
 				className="text-muted-foreground hover:text-foreground hover:bg-accent data-[state=open]:bg-accent focus-visible:ring-ring flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2"
 			>
-				<SlidersHorizontal className="size-4 shrink-0" aria-hidden />
+				{icon ?? <SlidersHorizontal className="size-4 shrink-0" aria-hidden />}
 				<span className="min-w-0 truncate">{summary || t("composer.agentSettings")}</span>
 				<ChevronUp className="size-3.5 shrink-0 opacity-60" aria-hidden />
 			</SheetTrigger>

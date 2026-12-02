@@ -29,6 +29,20 @@ interface Preferences {
 	gitRepositories?: Record<string, string>;
 	/** Whether the Git view shows changes as a tree of folders, not a list. */
 	gitTree?: boolean;
+	/** The Git panel's pinned repositories, by project. */
+	gitPinned?: Record<string, string[]>;
+	/** How the Git panel's repositories are ordered. */
+	gitSort?: "name" | "changes";
+	/** The Git panel's repositories as a tree of their folders, or one list; unset: a tree when they are nested. */
+	gitRepositoryView?: "tree" | "list";
+	/** How a repository's page orders and groups its branches. */
+	gitBranchView?: { sort: "recent" | "name"; group: "none" | "status" | "activity" };
+	/** Groups of a repository's branches folded or not (`status:merged`), as last left. */
+	gitFoldedRefGroups?: Record<string, boolean>;
+	/** The folders open in the Git panel's tree of repositories, by project. */
+	gitOpenFolders?: Record<string, string[]>;
+	/** The files ticked Viewed in each comparison, the most recent comparisons only. */
+	gitViewed?: Record<string, string[]>;
 	/** Whether the Git view's graph shows every branch, not only the current one. */
 	gitGraphAll?: boolean;
 	/** The Git view's graph pane's height, in pixels. */
@@ -229,7 +243,7 @@ export function rememberFileTreeSort(sort: FileTreeSort) {
 
 /** How the Sessions view lists sessions, on this device. */
 export interface SessionListView {
-	sort: "activity" | "created" | "name";
+	sort: "activity" | "created" | "name" | "manual";
 	group: "folders" | "none" | "status" | "agent" | "day";
 }
 
@@ -363,6 +377,83 @@ export function rememberGitRepository(project: string, path: string) {
 		...current,
 		gitRepositories: { ...current.gitRepositories, [project]: path },
 	}));
+}
+
+export function gitPinned(project: string): string[] {
+	return read().gitPinned?.[project] ?? [];
+}
+
+export function rememberGitPinned(project: string, pinned: string[]) {
+	write((current) => ({ ...current, gitPinned: { ...current.gitPinned, [project]: pinned } }));
+}
+
+export function gitSort(): "name" | "changes" {
+	return read().gitSort ?? "name";
+}
+
+export function rememberGitSort(sort: "name" | "changes") {
+	write((current) => ({ ...current, gitSort: sort }));
+}
+
+export function gitRepositoryView(): "tree" | "list" | undefined {
+	return read().gitRepositoryView;
+}
+
+export function rememberGitRepositoryView(view: "tree" | "list") {
+	write((current) => ({ ...current, gitRepositoryView: view }));
+}
+
+export function gitBranchView(): {
+	sort: "recent" | "name";
+	group: "none" | "status" | "activity";
+} {
+	return { sort: "recent", group: "status", ...read().gitBranchView };
+}
+
+export function rememberGitBranchView(view: {
+	sort: "recent" | "name";
+	group: "none" | "status" | "activity";
+}) {
+	write((current) => ({ ...current, gitBranchView: view }));
+}
+
+export function gitFoldedRefGroups(): Record<string, boolean> {
+	return read().gitFoldedRefGroups ?? {};
+}
+
+export function rememberGitFoldedRefGroups(folded: Record<string, boolean>) {
+	write((current) => ({ ...current, gitFoldedRefGroups: folded }));
+}
+
+/** The folders open in a project's tree of repositories; unset until one is opened or closed. */
+export function gitOpenFolders(project: string): string[] | undefined {
+	return read().gitOpenFolders?.[project];
+}
+
+export function rememberGitOpenFolders(project: string, open: string[]) {
+	write((current) => ({
+		...current,
+		gitOpenFolders: { ...current.gitOpenFolders, [project]: open },
+	}));
+}
+
+/** At most this many comparisons keep their Viewed files. */
+const VIEWED_KEPT = 40;
+
+export function gitViewed(comparison: string): string[] {
+	return read().gitViewed?.[comparison] ?? [];
+}
+
+export function rememberGitViewed(comparison: string, files: string[]) {
+	write((current) => {
+		const { [comparison]: _, ...others } = current.gitViewed ?? {};
+		// The newest last; the oldest comparisons forget theirs.
+		const kept = Object.entries(others).slice(-(VIEWED_KEPT - 1));
+		return {
+			...current,
+			gitViewed: Object.fromEntries(files.length ? [...kept, [comparison, files]] : kept),
+		};
+	});
 }
 
 export function gitTree(): boolean {
@@ -628,4 +719,24 @@ export function askedBrowserNotifications(): boolean {
 
 export function rememberAskedBrowserNotifications() {
 	write((current) => ({ ...current, askedBrowserNotifications: true }));
+}
+
+/** Reviews in progress: each comparison and its comments, kept apart from the preferences. */
+const REVIEWS_KEY = "ahab.reviews";
+
+export function gitReviews<Review>(): Record<string, Review> {
+	try {
+		const raw = window.localStorage.getItem(REVIEWS_KEY);
+		return raw ? (JSON.parse(raw) as Record<string, Review>) : {};
+	} catch {
+		return {};
+	}
+}
+
+export function rememberGitReviews<Review>(reviews: Record<string, Review>) {
+	try {
+		window.localStorage.setItem(REVIEWS_KEY, JSON.stringify(reviews));
+	} catch {
+		// Private windows may refuse storage: the review lasts while the page does.
+	}
 }

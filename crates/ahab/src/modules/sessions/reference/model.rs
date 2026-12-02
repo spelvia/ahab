@@ -33,6 +33,8 @@ pub enum Kind {
     TerminalOutput,
     SearchResults,
     ChatHistory,
+    /// A comment on lines of a diff (`label`), with those lines (`text`).
+    ReviewComment,
     Other,
 }
 
@@ -72,7 +74,10 @@ pub fn check(references: &[Reference]) -> Result<(), DomainError> {
             ));
         }
         total += reference.text.len();
-        let needs_path = matches!(reference.kind, Kind::Lines | Kind::File | Kind::DiffHunk);
+        let needs_path = matches!(
+            reference.kind,
+            Kind::Lines | Kind::File | Kind::DiffHunk | Kind::ReviewComment
+        );
         if needs_path
             && reference
                 .path
@@ -117,6 +122,22 @@ pub fn heading(reference: &Reference) -> String {
         Kind::Lines => format!("{path}{}", lines(reference.lines)),
         Kind::File => format!("{path} (the whole file)"),
         Kind::DiffHunk => format!("the diff of {path}{}", lines(reference.lines)),
+        // The comment in full, on the one line, so the web app reads it back.
+        Kind::ReviewComment => {
+            let comment: String = reference
+                .label
+                .as_deref()
+                .unwrap_or_default()
+                .chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .take(2000)
+                .collect();
+            format!(
+                "a review comment on {path}{}: \u{201c}{}\u{201d}",
+                lines(reference.lines),
+                comment.trim()
+            )
+        }
         Kind::TerminalOutput => match label {
             Some(label) if !label.is_empty() => format!("terminal output from {label}"),
             _ => "terminal output".to_owned(),
@@ -200,7 +221,7 @@ pub fn render(reference: &Reference) -> String {
             !language.is_empty() && !language.contains(' ') && !language.contains('`')
         })
         .or_else(|| match reference.kind {
-            Kind::DiffHunk => Some("diff".to_owned()),
+            Kind::DiffHunk | Kind::ReviewComment => Some("diff".to_owned()),
             Kind::ChatHistory => Some("markdown".to_owned()),
             Kind::TerminalOutput | Kind::SearchResults | Kind::Other => Some("text".to_owned()),
             Kind::Lines | Kind::File => reference.path.as_deref().and_then(language),
@@ -235,6 +256,23 @@ mod tests {
             language: None,
             stale: false,
         }
+    }
+
+    #[test]
+    fn a_review_comment_says_where_and_what_then_its_lines() {
+        let comment = Reference {
+            kind: Kind::ReviewComment,
+            path: Some("src/x.ts".to_owned()),
+            lines: Some((3, 5)),
+            text: "-a\n+b\n".to_owned(),
+            label: Some("Rename this\nbefore merging".to_owned()),
+            language: None,
+            stale: false,
+        };
+        assert_eq!(
+            render(&comment),
+            "Context: a review comment on src/x.ts, lines 3\u{2013}5: \u{201c}Rename this before merging\u{201d}\n```diff\n-a\n+b\n```"
+        );
     }
 
     #[test]

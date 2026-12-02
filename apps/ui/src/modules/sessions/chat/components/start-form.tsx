@@ -162,6 +162,7 @@ export function StartForm({
 					});
 					if (!draftKey) draftStore.clear(`first:${projectId}`);
 				}}
+				settingsIcon={agent ? <AgentIcon agent={agent} /> : undefined}
 				settingsSummary={[
 					ready.find((item) => item.agent === agent)?.label,
 					model?.label,

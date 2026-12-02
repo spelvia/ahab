@@ -18,6 +18,13 @@ pub enum GitOp {
         old_path: Option<String>,
         group: DiffGroup,
         commit: Option<String>,
+        /// For `compare`: the commit its old side is at (a hash).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base: Option<String>,
+        /// For `compare`: the commit its new side is at (a hash); absent
+        /// for the checkout's files as they are.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
     },
     Stage {
         paths: Vec<String>,
@@ -90,6 +97,28 @@ pub enum GitOp {
     Continue,
     Abort,
     Init,
+    /// The repository's worktrees, as Git knows them.
+    Worktrees,
+    /// A checkout's branch, sync state and number of changed files.
+    Summary,
+    /// The repository at a glance: remotes, last commit, history, tags,
+    /// stashes, when it was last fetched.
+    Info,
+    /// One side of a file, whole (an image's or a video's): `rev` is
+    /// `worktree` (the file as it is), `index`, `HEAD`, or a commit's hash,
+    /// with `^` for its parent.
+    Blob {
+        path: String,
+        rev: String,
+    },
+    /// Two sides compared: the files and commits that differ. `head`
+    /// absent compares the checkout's files as they are, uncommitted ones
+    /// too.
+    Compare {
+        base: String,
+        head: Option<String>,
+        mode: CompareMode,
+    },
 }
 
 impl GitOp {
@@ -105,6 +134,11 @@ impl GitOp {
                 | Self::Log { .. }
                 | Self::Show { .. }
                 | Self::Stashes
+                | Self::Worktrees
+                | Self::Summary
+                | Self::Info
+                | Self::Blob { .. }
+                | Self::Compare { .. }
         )
     }
 
@@ -122,6 +156,11 @@ pub struct GitRequest {
     /// for the repository the folder itself is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
+    /// How many folders above the project's a worktree of one of its
+    /// repositories may be, for `repository` to name it (`../app-fix`).
+    /// Absent: only inside the project's folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<u8>,
     #[serde(flatten)]
     pub op: GitOp,
 }
@@ -150,10 +189,12 @@ pub struct RepositoryDto {
 #[serde(rename_all = "camelCase")]
 #[schema(as = GitRepositories)]
 pub struct RepositoriesDto {
-    /// The project's folder is in a repository (then `repositories` is
-    /// empty: that one is used).
+    /// The project's folder is in a repository: that one is the project's
+    /// own, and `repositories` lists those nested inside it (ones it
+    /// ignores, such as a workspace's `repositories/`; never its
+    /// submodules). Before 0.1.0-rc.3 they were not listed.
     pub inside: bool,
-    /// Repositories found inside the folder, otherwise.
+    /// Repositories found inside the folder.
     pub repositories: Vec<RepositoryDto>,
 }
 
@@ -171,6 +212,9 @@ pub enum DiffGroup {
     Conflicts,
     /// A commit against its first parent (with `commit`).
     Commit,
+    /// Two sides of a comparison (with `base`, and `head` or the files as
+    /// they are).
+    Compare,
 }
 
 /// A changed file.
@@ -253,6 +297,20 @@ pub struct BranchDto {
     pub commit: String,
     pub subject: String,
     pub time: i64,
+    /// The worktree it is checked out in, relative to the project's
+    /// folder (`../app-fix` outside it, absolute beyond the levels shown);
+    /// local branches only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<String>,
+    /// Commits ahead of and behind its upstream.
+    #[serde(default)]
+    pub ahead: u32,
+    #[serde(default)]
+    pub behind: u32,
+    /// Its last commit is already in the default branch (local branches
+    /// other than the default one only).
+    #[serde(default)]
+    pub merged: bool,
 }
 
 /// The repository's branches.
@@ -261,6 +319,10 @@ pub struct BranchDto {
 #[schema(as = GitBranches)]
 pub struct BranchesDto {
     pub current: Option<String>,
+    /// The branch work goes into: what `origin/HEAD` names, else `main`
+    /// or `master` (local, else remote).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
     pub local: Vec<BranchDto>,
     pub remote: Vec<BranchDto>,
 }
@@ -395,4 +457,139 @@ pub struct StashRequestDto {
     /// Include untracked files.
     #[serde(default)]
     pub untracked: bool,
+}
+
+/// How two sides are compared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CompareMode {
+    /// What the compared side adds since it split from the base
+    /// (`base...head`), as a pull request shows it.
+    PullRequest,
+    /// The two sides as they are (`base..head`).
+    Direct,
+}
+
+/// A worktree of the repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitWorktree)]
+pub struct WorktreeDto {
+    /// Its folder relative to the project's (`../app-fix` above it; `""`
+    /// for the project's own).
+    pub path: String,
+    pub branch: Option<String>,
+    /// The commit it is at, short.
+    pub head: Option<String>,
+    /// The repository's own checkout, not an added worktree.
+    pub main: bool,
+    /// Inside the project's folder.
+    pub inside: bool,
+    pub locked: bool,
+    /// Its folder is gone: `git worktree prune` would remove it.
+    pub prunable: bool,
+}
+
+/// A repository's worktrees.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitWorktrees)]
+pub struct WorktreesDto {
+    pub items: Vec<WorktreeDto>,
+    /// Worktrees further above the project's folder than the settings
+    /// allow: not listed.
+    pub hidden: u32,
+}
+
+/// A checkout at a glance, for its card.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitSummary)]
+pub struct SummaryDto {
+    pub branch: Option<String>,
+    pub head: Option<String>,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    /// Files changed, staged, untracked or in conflict.
+    pub changes: u32,
+}
+
+/// A remote of the repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitRemote)]
+pub struct RemoteDto {
+    pub name: String,
+    /// Its address, without a password or token it may hold.
+    pub url: String,
+    /// Its page in a browser, for a host's address (GitHub, GitLab…).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web: Option<String>,
+}
+
+/// A repository's last commit, for its page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitLastCommit)]
+pub struct LastCommitDto {
+    pub short: String,
+    pub subject: String,
+    pub author: String,
+    /// Seconds since 1970.
+    pub time: i64,
+}
+
+/// A repository at a glance, for its page.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitInfo)]
+pub struct InfoDto {
+    pub remotes: Vec<RemoteDto>,
+    /// The checkout's last commit; absent before a first one.
+    pub last_commit: Option<LastCommitDto>,
+    /// Commits in the checkout's history.
+    pub commits: u32,
+    /// People who made them.
+    pub contributors: u32,
+    pub tags: u32,
+    pub stashes: u32,
+    /// The first commit's time, in seconds since 1970.
+    pub first_commit: Option<i64>,
+    /// When it last fetched or pulled, in seconds since 1970; absent if never.
+    pub fetched: Option<i64>,
+}
+
+/// Two sides compared.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitComparison)]
+pub struct CompareDto {
+    pub mode: CompareMode,
+    /// The base's commit, and the compared side's; absent for the files
+    /// as they are (or before a first commit).
+    pub base_commit: String,
+    pub head_commit: Option<String>,
+    /// The commit the files are compared from: where the two split
+    /// (`pullRequest`), or the base (`direct`). A file's diff asks for it.
+    pub from: String,
+    /// Commits only the compared side has, and only the base has.
+    pub ahead: u32,
+    pub behind: u32,
+    pub files: Vec<ChangeDto>,
+    /// Lines added and removed, over all files.
+    pub added: u32,
+    pub removed: u32,
+    /// The compared side's commits that the base lacks, newest first.
+    pub commits: Vec<CommitDto>,
+    /// More commits than listed.
+    pub more_commits: bool,
+}
+
+/// One side of a file, whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlobDto {
+    /// Its bytes, base64; absent when the file is not there on that side.
+    pub data: Option<String>,
 }

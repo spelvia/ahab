@@ -23,8 +23,11 @@ export interface DiffTab {
 	/** Relative to the repository. */
 	path: string;
 	oldPath?: string;
-	group: "changes" | "staged" | "untracked" | "conflicts" | "commit";
+	group: "changes" | "staged" | "untracked" | "conflicts" | "commit" | "compare";
 	commit?: string;
+	/** With `compare`: the commits its sides are at (`head` absent: the files as they are). */
+	base?: string;
+	head?: string;
 	/** The project's folder within the repository, to open the file. */
 	prefix: string;
 	/** A repository inside the project's folder; absent for the one it is in. */
@@ -35,7 +38,9 @@ export type TabParams = FileTab;
 
 /** A stable panel ID per diff. */
 export function diffTabId(tab: Omit<DiffTab, "kind" | "prefix">): string {
-	return `diff:${tab.projectId}:${tab.repository ?? ""}:${tab.group}:${tab.commit ?? ""}:${tab.path}`;
+	const sides =
+		tab.group === "compare" ? `${tab.base ?? ""}..${tab.head ?? ""}` : (tab.commit ?? "");
+	return `diff:${tab.projectId}:${tab.repository ?? ""}:${tab.group}:${sides}:${tab.path}`;
 }
 
 /** A stable panel ID per file, so opening it twice focuses the open tab. */

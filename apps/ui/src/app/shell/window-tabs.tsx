@@ -16,7 +16,7 @@ import { useContext, useEffect, useState } from "react";
 
 import { absolutePath, fileTooltip, sessionTooltip } from "@/app/shell/tab-tooltip";
 import { Workbench } from "@/app/shell/workbench-tiles";
-import { isPreview, keepOpen, useUnsaved } from "@/modules/projects";
+import { isPreview, keepOpen, useUnsaved, useUnsentCount } from "@/modules/projects";
 import {
 	SessionPartPicker,
 	sessionState,
@@ -377,11 +377,33 @@ function OtherTab({ tab }: { tab: IDockviewPanelHeaderProps }) {
 	return <TabFrame tab={tab} tooltip={tooltip} />;
 }
 
+/** A comparison's tab: its comments not sent yet are counted on it. */
+function CompareTab({ tab }: { tab: IDockviewPanelHeaderProps }) {
+	const { t } = useTranslation("shell");
+	const unsent = useUnsentCount(tab.api.id);
+	return (
+		<TabFrame
+			tab={tab}
+			trail={
+				unsent ? (
+					<span
+						title={t("tab.unsentComments", { count: unsent })}
+						className="bg-primary text-primary-foreground ml-1 rounded-full px-1.5 text-[0.625rem] leading-4 font-semibold"
+					>
+						{unsent}
+					</span>
+				) : null
+			}
+		/>
+	);
+}
+
 /** Every tab: the same menu, with what its window adds. */
 export function WindowTab(props: IDockviewPanelHeaderProps) {
 	if (typeof props.params?.sessionId === "string")
 		return <SessionWindowTab tab={props} sessionId={props.params.sessionId} />;
 	if (props.params?.kind === "file") return <FileTab tab={props} />;
 	if (props.params?.kind === "diff") return <DiffTab tab={props} />;
+	if (props.params?.comparison) return <CompareTab tab={props} />;
 	return <OtherTab tab={props} />;
 }

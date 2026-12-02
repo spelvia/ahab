@@ -81,3 +81,23 @@ describe("splitReferences", () => {
 		}
 	});
 });
+
+describe("a review comment sent to a chat", () => {
+	it("reads back as its comment, file and lines", () => {
+		const message =
+			"Please fix these.\n\nContext: a review comment on app/src/x.ts, lines 3–5: “Rename this: it reads badly”\n```diff\n-a\n+b\n```";
+		const { text, references } = splitReferences(message);
+		expect(text).toBe("Please fix these.");
+		expect(references).toEqual([
+			{
+				kind: "reviewComment",
+				stale: false,
+				label: "Rename this: it reads badly",
+				path: "app/src/x.ts",
+				startLine: 3,
+				endLine: 5,
+				text: "-a\n+b",
+			},
+		]);
+	});
+});

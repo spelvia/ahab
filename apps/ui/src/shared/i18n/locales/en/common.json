@@ -17,7 +17,9 @@
 		"copied": "Copied",
 		"failed": "Cannot copy here"
 	},
-	"codeBlock": { "scroll": "Scroll horizontally to see the rest" },
+	"codeBlock": {
+		"scroll": "Scroll horizontally to see the rest"
+	},
 	"copyButton": {
 		"copy": "Copy {{label}}",
 		"copied": "{{label}} copied",
@@ -83,7 +85,8 @@
 			"search": "Search: {{label}}",
 			"searchResults": "Search results",
 			"history": "Chat history: {{label}}",
-			"chatHistory": "Chat history"
+			"chatHistory": "Chat history",
+			"review": "Comment on {{lines}}"
 		}
 	},
 	"editor": {

@@ -26,11 +26,14 @@ import type {
 
 import type {
   GitAbortParams,
+  GitBlobParams,
   GitBranches,
   GitBranchesParams,
   GitCommitDetail,
   GitCommitParams,
   GitCommitRequest,
+  GitCompareParams,
+  GitComparison,
   GitContinueParams,
   GitCreateBranch,
   GitCreateBranchParams,
@@ -40,6 +43,8 @@ import type {
   GitDiffParams,
   GitDiscardParams,
   GitFetchParams,
+  GitInfo,
+  GitInfoParams,
   GitInitParams,
   GitLog,
   GitLogParams,
@@ -63,9 +68,13 @@ import type {
   GitStashesParams,
   GitStatus,
   GitStatusParams,
+  GitSummary,
+  GitSummaryParams,
   GitSwitch,
   GitSwitchParams,
   GitUnstageParams,
+  GitWorktrees,
+  GitWorktreesParams,
   Problem
 } from '../ahab.schemas.ts';
 
@@ -192,7 +201,145 @@ export const useGitAbort = <TError = ErrorType<Problem>,
       > => {
       return useMutation(getGitAbortMutationOptions(options), queryClient);
     }
-    export const getGitBranchesUrl = (id: string,
+    export const getGitBlobUrl = (id: string,
+    params: GitBlobParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/projects/${id}/git/blob?${stringifiedParams}` : `/api/v1/projects/${id}/git/blob`
+}
+
+/**
+ * @summary One side of an image or a video as it was at `rev`, for showing a change
+to it: its bytes, typed by its extension. `unsupported_media` for other
+files, `file_too_large` past 25 MiB. Needs a daemon of 0.1.0-rc.3 or
+later.
+ */
+export const gitBlob = async (id: string,
+    params: GitBlobParams, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getGitBlobUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGitBlobQueryKey = (id: string,
+    params?: GitBlobParams,) => {
+    return [
+    `/api/v1/projects/${id}/git/blob`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGitBlobQueryOptions = <TData = Awaited<ReturnType<typeof gitBlob>>, TError = ErrorType<Problem>>(id: string,
+    params: GitBlobParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitBlob>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGitBlobQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof gitBlob>>> = ({ signal }) => gitBlob(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof gitBlob>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GitBlobQueryResult = NonNullable<Awaited<ReturnType<typeof gitBlob>>>
+export type GitBlobQueryError = ErrorType<Problem>
+
+
+/**
+ * @summary One side of an image or a video as it was at `rev`, for showing a change
+to it: its bytes, typed by its extension. `unsupported_media` for other
+files, `file_too_large` past 25 MiB. Needs a daemon of 0.1.0-rc.3 or
+later.
+ */
+export function useGitBlob<TData = Awaited<ReturnType<typeof gitBlob>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: GitBlobParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitBlob>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitBlob>>,
+          TError,
+          Awaited<ReturnType<typeof gitBlob>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary One side of an image or a video as it was at `rev`, for showing a change
+to it: its bytes, typed by its extension. `unsupported_media` for other
+files, `file_too_large` past 25 MiB. Needs a daemon of 0.1.0-rc.3 or
+later.
+ */
+export function useGitBlob<TData = Awaited<ReturnType<typeof gitBlob>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: GitBlobParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitBlob>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitBlob>>,
+          TError,
+          Awaited<ReturnType<typeof gitBlob>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary One side of an image or a video as it was at `rev`, for showing a change
+to it: its bytes, typed by its extension. `unsupported_media` for other
+files, `file_too_large` past 25 MiB. Needs a daemon of 0.1.0-rc.3 or
+later.
+ */
+export function useGitBlob<TData = Awaited<ReturnType<typeof gitBlob>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: GitBlobParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitBlob>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary One side of an image or a video as it was at `rev`, for showing a change
+to it: its bytes, typed by its extension. `unsupported_media` for other
+files, `file_too_large` past 25 MiB. Needs a daemon of 0.1.0-rc.3 or
+later.
+ */
+export function useGitBlob<TData = Awaited<ReturnType<typeof gitBlob>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: GitBlobParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitBlob>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGitBlobQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGitBranchesUrl = (id: string,
     params?: GitBranchesParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -754,6 +901,149 @@ export function useGitShow<TData = Awaited<ReturnType<typeof gitShow>>, TError =
 
 
 
+export const getGitCompareUrl = (id: string,
+    params: GitCompareParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/projects/${id}/git/compare?${stringifiedParams}` : `/api/v1/projects/${id}/git/compare`
+}
+
+/**
+ * @summary Compares two sides: the files that differ with their lines, and the
+compared side's commits the base lacks. A file's two sides come from
+`git/diff` with `group=compare`, `base` the answer's `from`, and `head`
+its `headCommit`. `no_common_history` when a pull-request comparison
+finds none. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export const gitCompare = async (id: string,
+    params: GitCompareParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitComparison> => {
+
+  return apiFetch<GitComparison>(getGitCompareUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGitCompareQueryKey = (id: string,
+    params?: GitCompareParams,) => {
+    return [
+    `/api/v1/projects/${id}/git/compare`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGitCompareQueryOptions = <TData = Awaited<ReturnType<typeof gitCompare>>, TError = ErrorType<Problem>>(id: string,
+    params: GitCompareParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitCompare>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGitCompareQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof gitCompare>>> = ({ signal }) => gitCompare(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof gitCompare>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GitCompareQueryResult = NonNullable<Awaited<ReturnType<typeof gitCompare>>>
+export type GitCompareQueryError = ErrorType<Problem>
+
+
+/**
+ * @summary Compares two sides: the files that differ with their lines, and the
+compared side's commits the base lacks. A file's two sides come from
+`git/diff` with `group=compare`, `base` the answer's `from`, and `head`
+its `headCommit`. `no_common_history` when a pull-request comparison
+finds none. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitCompare<TData = Awaited<ReturnType<typeof gitCompare>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: GitCompareParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitCompare>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitCompare>>,
+          TError,
+          Awaited<ReturnType<typeof gitCompare>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Compares two sides: the files that differ with their lines, and the
+compared side's commits the base lacks. A file's two sides come from
+`git/diff` with `group=compare`, `base` the answer's `from`, and `head`
+its `headCommit`. `no_common_history` when a pull-request comparison
+finds none. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitCompare<TData = Awaited<ReturnType<typeof gitCompare>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: GitCompareParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitCompare>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitCompare>>,
+          TError,
+          Awaited<ReturnType<typeof gitCompare>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Compares two sides: the files that differ with their lines, and the
+compared side's commits the base lacks. A file's two sides come from
+`git/diff` with `group=compare`, `base` the answer's `from`, and `head`
+its `headCommit`. `no_common_history` when a pull-request comparison
+finds none. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitCompare<TData = Awaited<ReturnType<typeof gitCompare>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: GitCompareParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitCompare>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Compares two sides: the files that differ with their lines, and the
+compared side's commits the base lacks. A file's two sides come from
+`git/diff` with `group=compare`, `base` the answer's `from`, and `head`
+its `headCommit`. `no_common_history` when a pull-request comparison
+finds none. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitCompare<TData = Awaited<ReturnType<typeof gitCompare>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: GitCompareParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitCompare>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGitCompareQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export const getGitContinueUrl = (id: string,
     params?: GitContinueParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -1110,7 +1400,140 @@ export const useGitFetch = <TError = ErrorType<Problem>,
       > => {
       return useMutation(getGitFetchMutationOptions(options), queryClient);
     }
-    export const getGitInitUrl = (id: string,
+    export const getGitInfoUrl = (id: string,
+    params?: GitInfoParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/projects/${id}/git/info?${stringifiedParams}` : `/api/v1/projects/${id}/git/info`
+}
+
+/**
+ * @summary The repository at a glance, for its page: remotes (without passwords
+or tokens), last commit, commits, contributors, tags, stashes, first
+commit and last fetch. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export const gitInfo = async (id: string,
+    params?: GitInfoParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitInfo> => {
+
+  return apiFetch<GitInfo>(getGitInfoUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGitInfoQueryKey = (id: string,
+    params?: GitInfoParams,) => {
+    return [
+    `/api/v1/projects/${id}/git/info`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGitInfoQueryOptions = <TData = Awaited<ReturnType<typeof gitInfo>>, TError = ErrorType<Problem>>(id: string,
+    params?: GitInfoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitInfo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGitInfoQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof gitInfo>>> = ({ signal }) => gitInfo(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof gitInfo>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GitInfoQueryResult = NonNullable<Awaited<ReturnType<typeof gitInfo>>>
+export type GitInfoQueryError = ErrorType<Problem>
+
+
+/**
+ * @summary The repository at a glance, for its page: remotes (without passwords
+or tokens), last commit, commits, contributors, tags, stashes, first
+commit and last fetch. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitInfo<TData = Awaited<ReturnType<typeof gitInfo>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: undefined |  GitInfoParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitInfo>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitInfo>>,
+          TError,
+          Awaited<ReturnType<typeof gitInfo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The repository at a glance, for its page: remotes (without passwords
+or tokens), last commit, commits, contributors, tags, stashes, first
+commit and last fetch. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitInfo<TData = Awaited<ReturnType<typeof gitInfo>>, TError = ErrorType<Problem>>(
+ id: string,
+    params?: GitInfoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitInfo>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitInfo>>,
+          TError,
+          Awaited<ReturnType<typeof gitInfo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The repository at a glance, for its page: remotes (without passwords
+or tokens), last commit, commits, contributors, tags, stashes, first
+commit and last fetch. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitInfo<TData = Awaited<ReturnType<typeof gitInfo>>, TError = ErrorType<Problem>>(
+ id: string,
+    params?: GitInfoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitInfo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The repository at a glance, for its page: remotes (without passwords
+or tokens), last commit, commits, contributors, tags, stashes, first
+commit and last fetch. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitInfo<TData = Awaited<ReturnType<typeof gitInfo>>, TError = ErrorType<Problem>>(
+ id: string,
+    params?: GitInfoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitInfo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGitInfoQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGitInitUrl = (id: string,
     params?: GitInitParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2314,6 +2737,134 @@ export function useGitStatus<TData = Awaited<ReturnType<typeof gitStatus>>, TErr
 
 
 
+export const getGitSummaryUrl = (id: string,
+    params?: GitSummaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/projects/${id}/git/summary?${stringifiedParams}` : `/api/v1/projects/${id}/git/summary`
+}
+
+/**
+ * @summary A checkout at a glance, for its card: branch, ahead and behind, and how
+many files changed. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export const gitSummary = async (id: string,
+    params?: GitSummaryParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitSummary> => {
+
+  return apiFetch<GitSummary>(getGitSummaryUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGitSummaryQueryKey = (id: string,
+    params?: GitSummaryParams,) => {
+    return [
+    `/api/v1/projects/${id}/git/summary`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGitSummaryQueryOptions = <TData = Awaited<ReturnType<typeof gitSummary>>, TError = ErrorType<Problem>>(id: string,
+    params?: GitSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGitSummaryQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof gitSummary>>> = ({ signal }) => gitSummary(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof gitSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GitSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof gitSummary>>>
+export type GitSummaryQueryError = ErrorType<Problem>
+
+
+/**
+ * @summary A checkout at a glance, for its card: branch, ahead and behind, and how
+many files changed. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitSummary<TData = Awaited<ReturnType<typeof gitSummary>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: undefined |  GitSummaryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitSummary>>,
+          TError,
+          Awaited<ReturnType<typeof gitSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A checkout at a glance, for its card: branch, ahead and behind, and how
+many files changed. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitSummary<TData = Awaited<ReturnType<typeof gitSummary>>, TError = ErrorType<Problem>>(
+ id: string,
+    params?: GitSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitSummary>>,
+          TError,
+          Awaited<ReturnType<typeof gitSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A checkout at a glance, for its card: branch, ahead and behind, and how
+many files changed. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitSummary<TData = Awaited<ReturnType<typeof gitSummary>>, TError = ErrorType<Problem>>(
+ id: string,
+    params?: GitSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A checkout at a glance, for its card: branch, ahead and behind, and how
+many files changed. Needs a daemon of 0.1.0-rc.3 or later.
+ */
+export function useGitSummary<TData = Awaited<ReturnType<typeof gitSummary>>, TError = ErrorType<Problem>>(
+ id: string,
+    params?: GitSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGitSummaryQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export const getGitSwitchUrl = (id: string,
     params?: GitSwitchParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -2476,3 +3027,136 @@ export const useGitUnstage = <TError = ErrorType<Problem>,
       > => {
       return useMutation(getGitUnstageMutationOptions(options), queryClient);
     }
+    export const getGitWorktreesUrl = (id: string,
+    params?: GitWorktreesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/projects/${id}/git/worktrees?${stringifiedParams}` : `/api/v1/projects/${id}/git/worktrees`
+}
+
+/**
+ * @summary The repository's worktrees, as Git knows them: inside the project's
+folder, and above it as far as its Git settings allow (`hidden` counts
+the others). Needs a daemon of 0.1.0-rc.3 or later (`machine_outdated`).
+ */
+export const gitWorktrees = async (id: string,
+    params?: GitWorktreesParams, options?: Parameters<typeof apiFetch>[1]): Promise<GitWorktrees> => {
+
+  return apiFetch<GitWorktrees>(getGitWorktreesUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGitWorktreesQueryKey = (id: string,
+    params?: GitWorktreesParams,) => {
+    return [
+    `/api/v1/projects/${id}/git/worktrees`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGitWorktreesQueryOptions = <TData = Awaited<ReturnType<typeof gitWorktrees>>, TError = ErrorType<Problem>>(id: string,
+    params?: GitWorktreesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitWorktrees>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGitWorktreesQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof gitWorktrees>>> = ({ signal }) => gitWorktrees(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof gitWorktrees>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GitWorktreesQueryResult = NonNullable<Awaited<ReturnType<typeof gitWorktrees>>>
+export type GitWorktreesQueryError = ErrorType<Problem>
+
+
+/**
+ * @summary The repository's worktrees, as Git knows them: inside the project's
+folder, and above it as far as its Git settings allow (`hidden` counts
+the others). Needs a daemon of 0.1.0-rc.3 or later (`machine_outdated`).
+ */
+export function useGitWorktrees<TData = Awaited<ReturnType<typeof gitWorktrees>>, TError = ErrorType<Problem>>(
+ id: string,
+    params: undefined |  GitWorktreesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitWorktrees>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitWorktrees>>,
+          TError,
+          Awaited<ReturnType<typeof gitWorktrees>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The repository's worktrees, as Git knows them: inside the project's
+folder, and above it as far as its Git settings allow (`hidden` counts
+the others). Needs a daemon of 0.1.0-rc.3 or later (`machine_outdated`).
+ */
+export function useGitWorktrees<TData = Awaited<ReturnType<typeof gitWorktrees>>, TError = ErrorType<Problem>>(
+ id: string,
+    params?: GitWorktreesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitWorktrees>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gitWorktrees>>,
+          TError,
+          Awaited<ReturnType<typeof gitWorktrees>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The repository's worktrees, as Git knows them: inside the project's
+folder, and above it as far as its Git settings allow (`hidden` counts
+the others). Needs a daemon of 0.1.0-rc.3 or later (`machine_outdated`).
+ */
+export function useGitWorktrees<TData = Awaited<ReturnType<typeof gitWorktrees>>, TError = ErrorType<Problem>>(
+ id: string,
+    params?: GitWorktreesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitWorktrees>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The repository's worktrees, as Git knows them: inside the project's
+folder, and above it as far as its Git settings allow (`hidden` counts
+the others). Needs a daemon of 0.1.0-rc.3 or later (`machine_outdated`).
+ */
+export function useGitWorktrees<TData = Awaited<ReturnType<typeof gitWorktrees>>, TError = ErrorType<Problem>>(
+ id: string,
+    params?: GitWorktreesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gitWorktrees>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGitWorktreesQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+

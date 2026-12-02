@@ -90,6 +90,10 @@ function meaning(line: string): SentReference {
 	const what = stale ? line.slice(0, -STALE.length) : line;
 	if (what.startsWith("the diff of "))
 		return { kind: "diffHunk", stale, ...lines(what.slice("the diff of ".length)) };
+	// `a review comment on src/x.ts, lines 3–5: “Rename it”`
+	const review = /^a review comment on (.*?): “(.*)”$/su.exec(what);
+	if (review?.[1] !== undefined)
+		return { kind: "reviewComment", stale, label: review[2], ...lines(review[1]) };
 	if (what === "terminal output") return { kind: "terminalOutput", stale };
 	if (what.startsWith("terminal output from "))
 		return { kind: "terminalOutput", stale, label: what.slice("terminal output from ".length) };

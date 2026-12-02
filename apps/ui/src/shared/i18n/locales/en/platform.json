@@ -62,7 +62,8 @@
 			"problemsAtLineEnd": "Show problems at the end of the line",
 			"tabSize": "Tab size",
 			"chatWhileWorking": "Messages sent while the agent works",
-			"chatVim": "Vim key bindings in the chat composer"
+			"chatVim": "Vim key bindings in the chat composer",
+			"worktreeLevels": "Worktrees above the project"
 		},
 		"choices": {
 			"off": "Off",

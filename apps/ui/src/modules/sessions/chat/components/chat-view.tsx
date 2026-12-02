@@ -22,7 +22,7 @@ import {
 	useState,
 } from "react";
 
-import { agentLabel, signInCommand, useAgents } from "@/modules/machines";
+import { AgentIcon, agentLabel, signInCommand, useAgents } from "@/modules/machines";
 import { DropZone, useAttachments } from "@/modules/sessions/attachment";
 import {
 	useChat,
@@ -78,6 +78,7 @@ import { useConversation } from "@/modules/sessions/chat/stream";
 import { draftStore, touchChatTarget } from "@/modules/sessions/reference";
 import { problemCode } from "@/shared/api/fetch";
 import { type ContextReference, referenceId, toWire } from "@/shared/chat-context/model";
+import { useStartReview } from "@/shared/chat-context/review";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { copyText } from "@/shared/ui/clipboard";
@@ -126,6 +127,7 @@ export function ChatView({
 	onSent?: () => void;
 }) {
 	const { t } = useTranslation("sessions");
+	const startReview = useStartReview();
 	const session = useChat(chatId);
 	const conversation = useConversation(chatId);
 	const usage = useChatUsage(chatId, conversation.accounting?.turn);
@@ -987,6 +989,11 @@ export function ChatView({
 								onSendNow={(item) => sendNow.mutate({ id: chatId, item }, { onError: toastError })}
 								onReorder={queueActions.onReorder}
 								onEditQueued={queueActions.onEdit}
+								review={
+									startReview && sessionId && data
+										? (done) => startReview({ sessionId, title: data.title }, done)
+										: undefined
+								}
 								onSend={async (text, attached, references, delivery, command) => {
 									if (text || command) toBottom();
 									await send.mutateAsync({
@@ -1008,12 +1015,20 @@ export function ChatView({
 								stopping={interrupt.isPending}
 								awaitingAnswer={open.size > 0}
 								settingsSummary={[modelLabel, effort].filter(Boolean).join(" · ")}
+								settingsIcon={data ? <AgentIcon agent={data.agent} /> : undefined}
 								settings={
 									<>
 										{switchable ? (
 											<Picker
 												label={t("startForm.model")}
-												icon={<Sparkles />}
+												// The chat's agent, beside its model: whose model it is.
+												icon={
+													data ? (
+														<AgentIcon agent={data.agent} className="size-3.5" />
+													) : (
+														<Sparkles />
+													)
+												}
 												value={modelId}
 												disabled={setModel.isPending}
 												options={modelList.map((item) => ({
@@ -1035,7 +1050,11 @@ export function ChatView({
 												className="text-muted-foreground flex items-center gap-1 px-1 text-xs"
 												title={t("chatView.modelTitle")}
 											>
-												<Sparkles className="size-3.5" />
+												{data ? (
+													<AgentIcon agent={data.agent} className="size-3.5" />
+												) : (
+													<Sparkles className="size-3.5" />
+												)}
 												{modelLabel}
 											</span>
 										) : null}

@@ -112,6 +112,7 @@ async fn a_daemon_without_capabilities_handles_the_protocol_1_methods() {
             "fs.delete",
             "fs.watch",
             "fs.move",
+            "git.review",
             "plugins.intercept",
             "plugins.notify",
             "chats.fork",

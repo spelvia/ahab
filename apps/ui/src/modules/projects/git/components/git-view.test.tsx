@@ -111,9 +111,12 @@ describe("GitView", () => {
 		);
 
 		await userEvent.click(within(changes).getByText("notes.md"));
+		// In the checkout this view shows (`""`: the project's own folder).
 		expect(onOpenDiff).toHaveBeenCalledWith(
 			expect.objectContaining({ path: "notes.md" }),
 			"untracked",
+			undefined,
+			"",
 		);
 
 		await userEvent.click(within(changes).getByRole("checkbox", { name: "Stage src/main.rs" }));
@@ -248,6 +251,11 @@ describe("GitView", () => {
 		mockServer.use(getGitStatusMockHandler(status));
 		renderWithQuery(<GitView project={project} onOpenDiff={() => {}} onOpenFile={() => {}} />);
 		const graph = await screen.findByRole("region", { name: "Graph" });
+		// Folded at first: the changes come first.
+		expect(within(graph).queryByText("Merge feature")).not.toBeInTheDocument();
+		await userEvent.click(
+			within(graph).getAllByRole("button", { name: /Graph/ })[0] as HTMLElement,
+		);
 		const merge = (await within(graph).findByText("Merge feature")).closest(
 			"button",
 		) as HTMLElement;

@@ -523,3 +523,323 @@ export function hunkText(
 	const endLine = covered.length ? Math.max(...covered) : startLine;
 	return { text: out.join("\n"), startLine, endLine };
 }
+
+/** How the repository list is ordered, pinned ones first. */
+export type RepositorySort = "name" | "changes";
+
+/** A repository as the Git panel's list shows it: one card, its worktrees inside. */
+export interface RepositoryCard {
+	/** The repository's folder, relative to the project's. */
+	repository: string;
+	/** Its folder's own name. */
+	name: string;
+	/** The branch its own checkout is on (else its first checkout's). */
+	branch?: string | null;
+	checkouts: Checkout[];
+}
+
+/**
+ * The repositories to list: when the project's folder is a repository, it
+ * first (its path `""`), then those nested in it.
+ */
+export function withOwn<
+	R extends { path: string; branch?: string | null; repository?: string | null },
+>(repositories: R[], inside: boolean, own: R): R[] {
+	return inside ? [own, ...repositories] : repositories;
+}
+
+/** The repositories found in the project's folder, one card each. */
+export function repositoryCards(
+	found: { path: string; branch?: string | null; repository?: string | null }[],
+): RepositoryCard[] {
+	return groupCheckouts(found).map((group) => {
+		const own =
+			group.checkouts.find((checkout) => checkout.path === group.repository) ?? group.checkouts[0];
+		return {
+			repository: group.repository,
+			name: group.repository.split("/").at(-1) || group.repository,
+			branch: own?.branch,
+			checkouts: group.checkouts,
+		};
+	});
+}
+
+/** How cards are ordered: pinned first, then by `sort` (most changed files: unknown counts last), then by name. */
+export function cardOrder({
+	sort,
+	pinned,
+	changes,
+}: {
+	sort: RepositorySort;
+	pinned: readonly string[];
+	changes: ReadonlyMap<string, number>;
+}): (a: RepositoryCard, b: RepositoryCard) => number {
+	return (a, b) => {
+		const pin = Number(pinned.includes(b.repository)) - Number(pinned.includes(a.repository));
+		if (pin) return pin;
+		if (sort === "changes") {
+			const more = (changes.get(b.repository) ?? -1) - (changes.get(a.repository) ?? -1);
+			if (more) return more;
+		}
+		return (
+			a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+			a.repository.localeCompare(b.repository)
+		);
+	};
+}
+
+/** The cards matching `query`: in their name, folder or a branch. */
+export function matchingCards(cards: RepositoryCard[], query: string): RepositoryCard[] {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	return cards.filter((card) => {
+		const text = [card.repository, ...card.checkouts.map((c) => `${c.path} ${c.branch ?? ""}`)]
+			.join(" ")
+			.toLowerCase();
+		return words.every((word) => text.includes(word));
+	});
+}
+
+/**
+ * The cards matching `query` (in their name, folder or a branch), pinned
+ * first, then by `sort`: by name, or most changed files first (`changes`
+ * by repository; unknown counts last).
+ */
+export function shownCards(
+	cards: RepositoryCard[],
+	options: {
+		query: string;
+		sort: RepositorySort;
+		pinned: readonly string[];
+		changes: ReadonlyMap<string, number>;
+	},
+): RepositoryCard[] {
+	return matchingCards(cards, options.query).toSorted(cardOrder(options));
+}
+
+/** A folder of repositories in the Git panel's tree, or a repository's card. */
+export type RepositoryNode =
+	| {
+			kind: "folder";
+			/** Its folder, relative to the project's: also its key. */
+			path: string;
+			/** Its name, folders holding only one folder joined (`devops/ci`). */
+			name: string;
+			children: RepositoryNode[];
+			/** Every card under it. */
+			cards: RepositoryCard[];
+	  }
+	| { kind: "card"; card: RepositoryCard };
+
+/**
+ * Cards as a tree of their folders: at each level the repositories first,
+ * in `order`, then the folders by name. A folder holding only one folder
+ * shows as one, as in the files' tree.
+ */
+export function repositoryTree(
+	cards: RepositoryCard[],
+	order: (a: RepositoryCard, b: RepositoryCard) => number,
+): RepositoryNode[] {
+	const convert = (nodes: TreeNode<{ path: string; card: RepositoryCard }>[]): RepositoryNode[] => {
+		const here: RepositoryCard[] = [];
+		const folders: RepositoryNode[] = [];
+		for (const node of nodes) {
+			if (node.kind === "file") here.push(node.entry.card);
+			else
+				folders.push({
+					kind: "folder",
+					path: node.path,
+					name: node.name,
+					children: convert(node.children),
+					cards: node.files.map((file) => file.card),
+				});
+		}
+		return [
+			...here.toSorted(order).map((card): RepositoryNode => ({ kind: "card", card })),
+			...folders,
+		];
+	};
+	return convert(tree(cards.map((card) => ({ path: card.repository, card }))));
+}
+
+/** Every folder of a tree, for opening or closing them all. */
+export function repositoryFolders(nodes: RepositoryNode[]): string[] {
+	return nodes.flatMap((node) =>
+		node.kind === "folder" ? [node.path, ...repositoryFolders(node.children)] : [],
+	);
+}
+
+/** A comparison, as the panel and its window name it. */
+export interface Comparison {
+	/** The checkout it is compared in: a path as the API takes it; absent for the project's own. */
+	repository?: string;
+	/** Its name, for the window's title. */
+	name: string;
+	base: string;
+	/** A branch, tag or commit; absent for the checkout's files as they are. */
+	head?: string;
+	mode: "pullRequest" | "direct";
+	/** The chat its review comments go to: the session it was started from. */
+	session?: { sessionId: string; title: string };
+}
+
+/** A comparison's stable key: its window, and the files ticked viewed in it. */
+export function comparisonKey(projectId: string, comparison: Comparison): string {
+	const { repository, base, head, mode } = comparison;
+	return `compare:${projectId}:${repository ?? ""}:${base}:${head ?? ""}:${mode}`;
+}
+
+/**
+ * The rows `from`–`to` chosen for a review comment: the side they are on
+ * (the new one, unless only removed lines were chosen), its first and last
+ * line, and the rows as unified diff text.
+ */
+export function selectedLines(
+	rows: Row[],
+	from: number,
+	to: number,
+): { side: "new" | "old"; startLine: number; endLine: number; diff: string } {
+	const text: string[] = [];
+	const now: number[] = [];
+	const before: number[] = [];
+	for (let index = Math.min(from, to); index <= Math.max(from, to); index++) {
+		const row = rows[index];
+		if (!row || row.kind === "fold") continue;
+		if (row.kind === "same") {
+			text.push(` ${row.right.text}`);
+			now.push(row.right.line);
+			continue;
+		}
+		if ("left" in row) {
+			text.push(`-${row.left.text}`);
+			before.push(row.left.line);
+		}
+		if ("right" in row) {
+			text.push(`+${row.right.text}`);
+			now.push(row.right.line);
+		}
+	}
+	const side = now.length ? "new" : "old";
+	const numbers = side === "new" ? now : before;
+	const startLine = numbers.length ? Math.min(...numbers) : 1;
+	return {
+		side,
+		startLine,
+		endLine: numbers.length ? Math.max(...numbers) : startLine,
+		diff: text.join("\n"),
+	};
+}
+
+/** How a file is shown whole, when its change is not text: an image or a video. */
+export function mediaKind(path: string): "image" | "video" | undefined {
+	const extension = path.split(".").at(-1)?.toLowerCase() ?? "";
+	if (["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp"].includes(extension))
+		return "image";
+	if (["mp4", "m4v", "webm", "mov", "ogv"].includes(extension)) return "video";
+	return undefined;
+}
+
+/**
+ * The revisions a change's two sides are at, as `git/blob` names them:
+ * `index`, `worktree`, `HEAD`, a commit (`^` for its parent); none for a
+ * side the change has not.
+ */
+export function mediaSides(change: {
+	group: "changes" | "staged" | "untracked" | "conflicts" | "commit" | "compare";
+	commit?: string;
+	base?: string;
+	head?: string;
+}): { old?: string; new?: string } {
+	switch (change.group) {
+		case "changes":
+		case "conflicts":
+			return { old: "index", new: "worktree" };
+		case "staged":
+			return { old: "HEAD", new: "index" };
+		case "untracked":
+			return { new: "worktree" };
+		case "commit":
+			return change.commit ? { old: `${change.commit}^`, new: change.commit } : {};
+		case "compare":
+			return { old: change.base, new: change.head ?? "worktree" };
+	}
+}
+
+/** How a repository's branches are ordered: latest commit first, or by name. */
+export type BranchSort = "recent" | "name";
+
+/** How a repository's branches are grouped. */
+export type BranchGrouping = "none" | "status" | "activity";
+
+/** A row of Branches & worktrees: a branch, a worktree, or a branch checked out in one. */
+export interface RefRowItem<
+	B extends { name: string; time: number; ahead?: number; behind?: number; merged?: boolean },
+	T extends { path: string; branch?: string | null },
+> {
+	branch?: B;
+	tree?: T;
+	/** The page's checkout: first in its group. */
+	here?: boolean;
+}
+
+/** A row's name, for ordering by name. */
+function refName(
+	row: RefRowItem<{ name: string; time: number }, { path: string; branch?: string | null }>,
+) {
+	return row.branch?.name ?? row.tree?.branch ?? row.tree?.path ?? "";
+}
+
+/** The rows in `sort`'s order, the page's checkout first. */
+export function sortRefRows<R extends RefRowItem<{ name: string; time: number }, { path: string }>>(
+	rows: R[],
+	sort: BranchSort,
+): R[] {
+	return rows.toSorted(
+		(a, b) =>
+			Number(Boolean(b.here)) - Number(Boolean(a.here)) ||
+			(sort === "recent" ? (b.branch?.time ?? 0) - (a.branch?.time ?? 0) : 0) ||
+			refName(a).localeCompare(refName(b), undefined, { numeric: true, sensitivity: "base" }),
+	);
+}
+
+/** A branch with no commit for this long is stale. */
+const STALE_DAYS = 30;
+
+/** The status groups, in the order shown: what is in use first, merged last. */
+const REF_STATUSES = ["checkedOut", "outOfSync", "active", "stale", "merged"] as const;
+/** The activity groups, newest first. */
+const REF_ACTIVITIES = ["today", "week", "month", "older"] as const;
+
+/**
+ * The rows (already ordered) in groups, keeping their order: by status
+ * (checked out in a worktree, ahead of or behind its upstream, merged
+ * into the default branch, no commit for 30 days, else active) or by
+ * the last commit's age. Empty groups are left out; `none` is one group.
+ */
+export function refGroups<
+	R extends RefRowItem<
+		{ name: string; time: number; ahead?: number; behind?: number; merged?: boolean },
+		{ path: string }
+	>,
+>(rows: R[], grouping: BranchGrouping, now = Date.now()): { key: string; rows: R[] }[] {
+	if (grouping === "none") return [{ key: "all", rows }];
+	const day = 24 * 60 * 60 * 1000;
+	const midnight = new Date(now).setHours(0, 0, 0, 0);
+	const keyOf = (row: R): string => {
+		const time = (row.branch?.time ?? 0) * 1000;
+		if (grouping === "activity") {
+			if (time >= midnight) return "today";
+			if (time >= now - 7 * day) return "week";
+			if (time >= now - STALE_DAYS * day) return "month";
+			return "older";
+		}
+		if (row.tree) return "checkedOut";
+		if (row.branch?.ahead || row.branch?.behind) return "outOfSync";
+		if (row.branch?.merged) return "merged";
+		if (time < now - STALE_DAYS * day) return "stale";
+		return "active";
+	};
+	const order: readonly string[] = grouping === "status" ? REF_STATUSES : REF_ACTIVITIES;
+	return order
+		.map((key) => ({ key, rows: rows.filter((row) => keyOf(row) === key) }))
+		.filter((group) => group.rows.length > 0);
+}

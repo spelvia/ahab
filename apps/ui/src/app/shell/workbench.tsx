@@ -19,6 +19,7 @@ import { PhoneStatusButton, PhoneStatusSheet, StatusBar } from "@/app/shell/stat
 import { useIsPhone } from "@/app/shell/use-media";
 import { workbenchCommands } from "@/app/shell/workbench-commands";
 import {
+	compareTab,
 	importPreviewTab,
 	newSessionTab,
 	sessionTab,
@@ -42,7 +43,8 @@ import {
 	fileStatusKey,
 	fileStatusOf,
 	FileTree,
-	GitView,
+	GitPanel,
+	ReviewPicker,
 	QuickOpen,
 	SearchView,
 	projectFileDiff,
@@ -72,6 +74,8 @@ import {
 import { RepositoryPin } from "@/modules/tools";
 import { problemCode } from "@/shared/api/fetch";
 import type { Session, SessionFolder } from "@/shared/api/generated/ahab.schemas";
+import type { ChatTarget } from "@/shared/chat-context/context";
+import { ReviewContext } from "@/shared/chat-context/review";
 import { app } from "@/shared/desktop/bridge";
 import { useDesktopApp } from "@/shared/desktop/hooks";
 import { i18n, useTranslation } from "@/shared/i18n";
@@ -171,6 +175,7 @@ export function WorkbenchPage({
 	const {
 		repository,
 		repositories: found,
+		inside: gitInside,
 		ready: gitReady,
 		choose: chooseRepository,
 		status: git,
@@ -350,6 +355,57 @@ export function WorkbenchPage({
 		},
 		[phone, project, tiles, t],
 	);
+	// A comparison's file: `path` is relative to its repository, which may
+	// hold the project's folder (then the folder's place in it is left off).
+	const prefix = git.data?.prefix ?? "";
+	const openCheckoutFile = useCallback(
+		(checkout: string | undefined, path: string) => {
+			if (checkout) opening.current(`${checkout}/${path}`, undefined, false, true);
+			else if (path.startsWith(prefix))
+				opening.current(path.slice(prefix.length), undefined, false, true);
+		},
+		[prefix],
+	);
+	const openCommitDiff = useCallback(
+		(
+			checkout: string | undefined,
+			change: { path: string; oldPath?: string | null },
+			commit: string,
+		) => {
+			if (!project) return;
+			tiles?.openDiff({
+				projectId: project.id,
+				path: change.path,
+				oldPath: change.oldPath ?? undefined,
+				group: "commit",
+				commit,
+				prefix: checkout ? "" : prefix,
+				repository: checkout,
+			});
+			if (phone) setScreen("work");
+		},
+		[phone, prefix, project, tiles],
+	);
+	// A chat's Review changes: what to compare, the comparison then opening
+	// with its comments going to that chat.
+	const reviewPicker = useCallback(
+		(chat: ChatTarget, done: () => void) =>
+			project ? (
+				<ReviewPicker
+					project={project}
+					repositories={found ?? []}
+					inside={gitInside}
+					current={repository}
+					session={chat}
+					onCompare={(comparison) => {
+						done();
+						tiles?.open(compareTab(project.id, comparison));
+						if (phone) setScreen("work");
+					}}
+				/>
+			) : null,
+		[project, found, gitInside, repository, tiles, phone],
+	);
 	const context = useMemo(
 		() => ({
 			project,
@@ -361,6 +417,8 @@ export function WorkbenchPage({
 			onNewSession: newSession,
 			onNewTerminal: on.terminal ? newTerminal : undefined,
 			onImportSessions: importSessions,
+			onOpenCheckoutFile: openCheckoutFile,
+			onOpenCommitDiff: openCommitDiff,
 			onOpenSessionIn: openSessionIn,
 			phone,
 			terminals: on.terminal,
@@ -375,6 +433,8 @@ export function WorkbenchPage({
 			newSession,
 			newTerminal,
 			importSessions,
+			openCheckoutFile,
+			openCommitDiff,
 			openSessionIn,
 			openFromWindow,
 			on.terminal,
@@ -562,16 +622,19 @@ export function WorkbenchPage({
 		if (phone) askPanel({ kind: "close" });
 	};
 
-	const openDiff: GitOpeners["onOpenDiff"] = (change, group, commit) => {
+	const openDiff: GitOpeners["onOpenDiff"] = (change, group, commit, checkout) => {
 		if (!project) return;
+		// The checkout the Git view showed (`""`: the project's own), else the current one.
+		const at = checkout === undefined ? repository : checkout || undefined;
 		tiles?.openDiff({
 			projectId: project.id,
 			path: change.path,
 			oldPath: change.oldPath ?? undefined,
 			group,
 			commit,
-			prefix: git.data?.prefix ?? "",
-			repository,
+			// The project's folder's place in its own repository; nested ones hold it whole.
+			prefix: at === repository ? (git.data?.prefix ?? "") : "",
+			repository: at,
 		});
 		if (phone) setScreen("work");
 	};
@@ -697,15 +760,20 @@ export function WorkbenchPage({
 				<>
 					<Heading>{t("views.git")}</Heading>
 					{gitReady ? (
-						<GitView
+						<GitPanel
 							key={project.id}
 							project={project}
 							repository={repository}
-							repositories={found}
+							repositories={found ?? []}
+							inside={gitInside}
 							onChooseRepository={chooseRepository}
 							edited={edited.data?.paths}
 							onOpenDiff={openDiff}
 							onOpenFile={(path) => openFile(path)}
+							onCompare={(comparison) => {
+								tiles?.open(compareTab(project.id, comparison));
+								if (phone) setScreen("work");
+							}}
 							checkoutActions={RepositoryPin}
 						/>
 					) : (
@@ -825,280 +893,282 @@ export function WorkbenchPage({
 				onShowSession={showSessionWindow}
 				onNewSessionWith={newSessionWith}
 			>
-				<div className="bg-background flex h-svh flex-col overflow-hidden">
-					{phone && session ? (
-						<PhoneSessionHeader
-							terminals={on.terminal}
-							session={session}
-							project={project}
-							tabs={tabs}
-							onBack={leave}
-							onLeave={leave}
-							onFocusTab={(id) => tiles?.focus(id)}
-							onCloseTab={(id) => tiles?.close(id)}
-							onNewSession={newSession}
-							onStatus={project ? () => setStatusSheet(true) : undefined}
-						/>
-					) : (
-						<header className="bg-muted/40 border-border grid h-12 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 border-b px-1.5 max-md:box-content max-md:pt-[env(safe-area-inset-top)] md:h-10 md:grid-cols-[1fr_minmax(12rem,34rem)_1fr] md:gap-3 md:px-2">
-							<div className="flex min-w-0 items-center gap-1">
-								{phone && phoneScreen !== "list" ? (
-									<button
-										type="button"
-										onClick={() => (session ? goTo({}) : setScreen("list"))}
-										aria-label={
-											phoneView === "files" && !session
-												? t("workbench.backToFiles")
-												: t("backToSessions")
-										}
-										className="text-foreground hover:bg-accent focus-visible:ring-ring relative grid size-11 place-items-center rounded-md outline-none focus-visible:ring-2"
-									>
-										<ArrowLeft className="size-5" />
-										{waitingHere ? (
-											<span className="bg-warning absolute top-2 right-2 size-2 rounded-full" />
-										) : null}
-									</button>
-								) : (
-									<Link to="/" aria-label="Ahab" className="px-1.5">
-										<img src="/ahab-mark.svg" alt="" className="h-4 w-auto dark:hidden" />
-										<img
-											src="/ahab-mark-white.svg"
-											alt=""
-											className="hidden h-4 w-auto dark:block"
-										/>
-									</Link>
-								)}
-								{phone ? null : <ServerSwitcher path={pathname} />}
-								<ProjectSwitcher
-									projects={projects.data?.items ?? []}
-									current={data}
-									waiting={waiting.data?.projects}
-									onSwitch={(next) =>
-										void navigate({ to: "/p/$project", params: { project: next.id } })
-									}
-									onOpenFolder={() => setOpeningFolder(true)}
-									onManage={() => void navigate({ to: "/settings/projects" })}
-									onOpenInNewWindow={
-										desktop && data ? () => void app.newWindow(`/p/${data.id}`) : undefined
-									}
-									shortcut={(index) =>
-										index >= 0 && index < 9 ? hint(`project.${index + 1}` as ActionId) : undefined
-									}
-								/>
-							</div>
-							<button
-								type="button"
-								onClick={() => setPalette(true)}
-								aria-label={t("workbench.search")}
-								className="bg-background border-border text-muted-foreground hover:text-foreground focus-visible:ring-ring hover:max-md:bg-accent flex h-11 items-center gap-2 justify-self-end rounded-md px-2.5 text-[0.8125rem] outline-none focus-visible:ring-2 max-md:w-11 max-md:justify-center max-md:bg-transparent max-md:px-0 md:h-7 md:justify-self-stretch md:border"
-							>
-								<Search className="size-4 md:size-3.5" />
-								<span className="truncate max-md:hidden">{t("workbench.search")}</span>
-								{hint("palette") ? (
-									<kbd className="ml-auto font-mono text-[0.6875rem] max-md:hidden">
-										{hint("palette")}
-									</kbd>
-								) : null}
-							</button>
-							<div className="flex items-center justify-end gap-0.5 md:gap-1">
-								{phone && project ? (
-									<PhoneStatusButton project={project} onOpen={() => setStatusSheet(true)} />
-								) : null}
-								{phone ? null : (
-									<>
-										<SidebarToggle
-											label={withKey(t("workbench.toggleLeft"), hint("sidebar.left"))}
-											open={bars.layout.left.open}
-											onClick={() => toggleSidebar("left")}
-										>
-											<PanelLeft />
-										</SidebarToggle>
-										<SidebarToggle
-											label={withKey(t("workbench.toggleRight"), hint("sidebar.right"))}
-											open={bars.layout.right.open}
-											onClick={() => toggleSidebar("right")}
-										>
-											<PanelRight />
-										</SidebarToggle>
-									</>
-								)}
-								<NotificationBell phone={phone} />
-								<Link
-									to="/settings"
-									className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-md px-2 text-sm outline-none focus-visible:ring-2 md:h-7 md:min-w-7 md:px-1.5"
-									aria-label={t("settings.title")}
-								>
-									<Settings className="size-4" />
-									<WaitingCount />
-								</Link>
-							</div>
-						</header>
-					)}
-					<div className="relative flex min-h-0 flex-1">
-						{phone ? (
-							phoneScreen === "list" ? (
-								<aside
-									aria-label={t("workbench.phoneList")}
-									className="bg-background flex min-w-0 flex-1 flex-col"
-								>
-									{phoneList}
-								</aside>
-							) : null
+				<ReviewContext.Provider value={project && on.git ? reviewPicker : null}>
+					<div className="bg-background flex h-svh flex-col overflow-hidden">
+						{phone && session ? (
+							<PhoneSessionHeader
+								terminals={on.terminal}
+								session={session}
+								project={project}
+								tabs={tabs}
+								onBack={leave}
+								onLeave={leave}
+								onFocusTab={(id) => tiles?.focus(id)}
+								onCloseTab={(id) => tiles?.close(id)}
+								onNewSession={newSession}
+								onStatus={project ? () => setStatusSheet(true) : undefined}
+							/>
 						) : (
-							<>
-								<ActivityBar
-									side="left"
-									bar={bars.layout.left}
-									badges={badges}
-									counts={counts}
-									onShow={show}
-									onHide={() => toggleSidebar("left")}
-									onMove={bars.move}
-									plugins={extras.views}
-									onOpenWindow={openPluginWindow}
-								/>
-								{side("left")}
-							</>
+							<header className="bg-muted/40 border-border grid h-12 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 border-b px-1.5 max-md:box-content max-md:pt-[env(safe-area-inset-top)] md:h-10 md:grid-cols-[1fr_minmax(12rem,34rem)_1fr] md:gap-3 md:px-2">
+								<div className="flex min-w-0 items-center gap-1">
+									{phone && phoneScreen !== "list" ? (
+										<button
+											type="button"
+											onClick={() => (session ? goTo({}) : setScreen("list"))}
+											aria-label={
+												phoneView === "files" && !session
+													? t("workbench.backToFiles")
+													: t("backToSessions")
+											}
+											className="text-foreground hover:bg-accent focus-visible:ring-ring relative grid size-11 place-items-center rounded-md outline-none focus-visible:ring-2"
+										>
+											<ArrowLeft className="size-5" />
+											{waitingHere ? (
+												<span className="bg-warning absolute top-2 right-2 size-2 rounded-full" />
+											) : null}
+										</button>
+									) : (
+										<Link to="/" aria-label="Ahab" className="px-1.5">
+											<img src="/ahab-mark.svg" alt="" className="h-4 w-auto dark:hidden" />
+											<img
+												src="/ahab-mark-white.svg"
+												alt=""
+												className="hidden h-4 w-auto dark:block"
+											/>
+										</Link>
+									)}
+									{phone ? null : <ServerSwitcher path={pathname} />}
+									<ProjectSwitcher
+										projects={projects.data?.items ?? []}
+										current={data}
+										waiting={waiting.data?.projects}
+										onSwitch={(next) =>
+											void navigate({ to: "/p/$project", params: { project: next.id } })
+										}
+										onOpenFolder={() => setOpeningFolder(true)}
+										onManage={() => void navigate({ to: "/settings/projects" })}
+										onOpenInNewWindow={
+											desktop && data ? () => void app.newWindow(`/p/${data.id}`) : undefined
+										}
+										shortcut={(index) =>
+											index >= 0 && index < 9 ? hint(`project.${index + 1}` as ActionId) : undefined
+										}
+									/>
+								</div>
+								<button
+									type="button"
+									onClick={() => setPalette(true)}
+									aria-label={t("workbench.search")}
+									className="bg-background border-border text-muted-foreground hover:text-foreground focus-visible:ring-ring hover:max-md:bg-accent flex h-11 items-center gap-2 justify-self-end rounded-md px-2.5 text-[0.8125rem] outline-none focus-visible:ring-2 max-md:w-11 max-md:justify-center max-md:bg-transparent max-md:px-0 md:h-7 md:justify-self-stretch md:border"
+								>
+									<Search className="size-4 md:size-3.5" />
+									<span className="truncate max-md:hidden">{t("workbench.search")}</span>
+									{hint("palette") ? (
+										<kbd className="ml-auto font-mono text-[0.6875rem] max-md:hidden">
+											{hint("palette")}
+										</kbd>
+									) : null}
+								</button>
+								<div className="flex items-center justify-end gap-0.5 md:gap-1">
+									{phone && project ? (
+										<PhoneStatusButton project={project} onOpen={() => setStatusSheet(true)} />
+									) : null}
+									{phone ? null : (
+										<>
+											<SidebarToggle
+												label={withKey(t("workbench.toggleLeft"), hint("sidebar.left"))}
+												open={bars.layout.left.open}
+												onClick={() => toggleSidebar("left")}
+											>
+												<PanelLeft />
+											</SidebarToggle>
+											<SidebarToggle
+												label={withKey(t("workbench.toggleRight"), hint("sidebar.right"))}
+												open={bars.layout.right.open}
+												onClick={() => toggleSidebar("right")}
+											>
+												<PanelRight />
+											</SidebarToggle>
+										</>
+									)}
+									<NotificationBell phone={phone} />
+									<Link
+										to="/settings"
+										className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-md px-2 text-sm outline-none focus-visible:ring-2 md:h-7 md:min-w-7 md:px-1.5"
+										aria-label={t("settings.title")}
+									>
+										<Settings className="size-4" />
+										<WaitingCount />
+									</Link>
+								</div>
+							</header>
 						)}
-						<main
-							className={cn(
-								"flex min-w-0 flex-1 flex-col",
-								phone && phoneScreen !== "work" && "hidden",
+						<div className="relative flex min-h-0 flex-1">
+							{phone ? (
+								phoneScreen === "list" ? (
+									<aside
+										aria-label={t("workbench.phoneList")}
+										className="bg-background flex min-w-0 flex-1 flex-col"
+									>
+										{phoneList}
+									</aside>
+								) : null
+							) : (
+								<>
+									<ActivityBar
+										side="left"
+										bar={bars.layout.left}
+										badges={badges}
+										counts={counts}
+										onShow={show}
+										onHide={() => toggleSidebar("left")}
+										onMove={bars.move}
+										plugins={extras.views}
+										onOpenWindow={openPluginWindow}
+									/>
+									{side("left")}
+								</>
 							)}
-						>
-							<div className={cn("min-h-0 flex-1", panelShown && panelFull && "hidden")}>
-								{project ? (
-									<ProjectTiles
+							<main
+								className={cn(
+									"flex min-w-0 flex-1 flex-col",
+									phone && phoneScreen !== "work" && "hidden",
+								)}
+							>
+								<div className={cn("min-h-0 flex-1", panelShown && panelFull && "hidden")}>
+									{project ? (
+										<ProjectTiles
+											key={project.id}
+											ref={setTiles}
+											project={project}
+											kind={kind}
+											onActive={windowActive}
+											onTabs={setTabs}
+											hideTabs={phone}
+											onProblemsRetired={openProblems}
+										/>
+									) : null}
+								</div>
+								{panelShown && project ? (
+									<BottomPanel
 										key={project.id}
-										ref={setTiles}
+										state={panel.state}
+										onRequest={askPanel}
 										project={project}
-										kind={kind}
-										onActive={windowActive}
-										onTabs={setTabs}
-										hideTabs={phone}
-										onProblemsRetired={openProblems}
+										output={panel.output}
+										onOutput={panel.setOutput}
+										onOpenFile={openProblemAt}
+										phone={phone}
+										hints={{
+											toggle: hint("panel.toggle"),
+											problems: hint("panel.problems"),
+											output: hint("panel.output"),
+										}}
 									/>
 								) : null}
-							</div>
-							{panelShown && project ? (
-								<BottomPanel
-									key={project.id}
-									state={panel.state}
-									onRequest={askPanel}
+							</main>
+							{phone ? null : (
+								<>
+									{side("right")}
+									<ActivityBar
+										side="right"
+										bar={bars.layout.right}
+										badges={badges}
+										counts={counts}
+										onShow={show}
+										onHide={() => toggleSidebar("right")}
+										onMove={bars.move}
+										plugins={extras.views}
+										onOpenWindow={openPluginWindow}
+									/>
+								</>
+							)}
+						</div>
+						{project ? (
+							phone ? (
+								<PhoneStatusSheet
+									open={statusSheet}
+									onOpenChange={setStatusSheet}
 									project={project}
-									output={panel.output}
-									onOutput={panel.setOutput}
-									onOpenFile={openProblemAt}
-									phone={phone}
-									hints={{
-										toggle: hint("panel.toggle"),
-										problems: hint("panel.problems"),
-										output: hint("panel.output"),
-									}}
+									repository={repository}
+									git={on.git}
+									onBranch={() => setBranches(true)}
+									onProblems={toggleProblems}
+									fileKey={activeFileKey}
 								/>
-							) : null}
-						</main>
-						{phone ? null : (
+							) : (
+								<StatusBar
+									project={project}
+									repository={repository}
+									git={on.git}
+									onBranch={() => setBranches(true)}
+									onProblems={toggleProblems}
+									fileKey={activeFileKey}
+								/>
+							)
+						) : null}
+						<CommandPalette open={palette} onOpenChange={setPalette} commands={commands} />
+						{project ? (
 							<>
-								{side("right")}
-								<ActivityBar
-									side="right"
-									bar={bars.layout.right}
-									badges={badges}
-									counts={counts}
-									onShow={show}
-									onHide={() => toggleSidebar("right")}
-									onMove={bars.move}
-									plugins={extras.views}
-									onOpenWindow={openPluginWindow}
+								<QuickOpen
+									projectId={project.id}
+									open={on.files && quickOpen}
+									onOpenChange={setQuickOpen}
+									onOpen={(path, beside) => openFile(path, undefined, beside)}
+								/>
+								<NameDialog
+									open={running}
+									onOpenChange={setRunning}
+									title={t("workbench.runCommand.title")}
+									label={t("workbench.runCommand.label")}
+									action={t("workbench.runCommand.action")}
+									pending={startTerminal.isPending}
+									error={startTerminal.error?.message}
+									onSubmit={(command) =>
+										startTerminal.mutate(
+											{ id: project.id, data: { command, cols: 100, rows: 30 } },
+											{
+												onSuccess: (started) => {
+													setRunning(false);
+													sessionStarted(started);
+												},
+											},
+										)
+									}
+								/>
+								<BranchPicker
+									project={project}
+									repository={repository}
+									open={on.git && branches}
+									onOpenChange={setBranches}
 								/>
 							</>
-						)}
-					</div>
-					{project ? (
-						phone ? (
-							<PhoneStatusSheet
-								open={statusSheet}
-								onOpenChange={setStatusSheet}
-								project={project}
-								repository={repository}
-								git={on.git}
-								onBranch={() => setBranches(true)}
-								onProblems={toggleProblems}
-								fileKey={activeFileKey}
-							/>
-						) : (
-							<StatusBar
-								project={project}
-								repository={repository}
-								git={on.git}
-								onBranch={() => setBranches(true)}
-								onProblems={toggleProblems}
-								fileKey={activeFileKey}
-							/>
-						)
-					) : null}
-					<CommandPalette open={palette} onOpenChange={setPalette} commands={commands} />
-					{project ? (
-						<>
-							<QuickOpen
-								projectId={project.id}
-								open={on.files && quickOpen}
-								onOpenChange={setQuickOpen}
-								onOpen={(path, beside) => openFile(path, undefined, beside)}
-							/>
-							<NameDialog
-								open={running}
-								onOpenChange={setRunning}
-								title={t("workbench.runCommand.title")}
-								label={t("workbench.runCommand.label")}
-								action={t("workbench.runCommand.action")}
-								pending={startTerminal.isPending}
-								error={startTerminal.error?.message}
-								onSubmit={(command) =>
-									startTerminal.mutate(
-										{ id: project.id, data: { command, cols: 100, rows: 30 } },
-										{
-											onSuccess: (started) => {
-												setRunning(false);
-												sessionStarted(started);
-											},
+						) : null}
+						<OpenFolderDialog
+							open={openingFolder}
+							onOpenChange={(open) => {
+								setOpeningFolder(open);
+								openFolder.reset();
+							}}
+							title={t("workbench.openFolder.title")}
+							description={t("workbench.openFolder.description")}
+							action={t("workbench.openFolder.action")}
+							pending={openFolder.isPending}
+							error={openFolder.error?.message}
+							onPick={(machine, path) =>
+								openFolder.mutate(
+									{ data: { machine, path } },
+									{
+										onSuccess: (opened) => {
+											setOpeningFolder(false);
+											void navigate({ to: "/p/$project", params: { project: opened.project.id } });
 										},
-									)
-								}
-							/>
-							<BranchPicker
-								project={project}
-								repository={repository}
-								open={on.git && branches}
-								onOpenChange={setBranches}
-							/>
-						</>
-					) : null}
-					<OpenFolderDialog
-						open={openingFolder}
-						onOpenChange={(open) => {
-							setOpeningFolder(open);
-							openFolder.reset();
-						}}
-						title={t("workbench.openFolder.title")}
-						description={t("workbench.openFolder.description")}
-						action={t("workbench.openFolder.action")}
-						pending={openFolder.isPending}
-						error={openFolder.error?.message}
-						onPick={(machine, path) =>
-							openFolder.mutate(
-								{ data: { machine, path } },
-								{
-									onSuccess: (opened) => {
-										setOpeningFolder(false);
-										void navigate({ to: "/p/$project", params: { project: opened.project.id } });
 									},
-								},
-							)
-						}
-					/>
-				</div>
+								)
+							}
+						/>
+					</div>
+				</ReviewContext.Provider>
 			</ChatScope>
 		</Workbench.Provider>
 	);

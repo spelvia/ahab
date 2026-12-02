@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 import type { ContextReference } from "@/shared/chat-context/model";
 
 /** The chat context goes to by default: the session window used last. */
-interface ChatTarget {
+export interface ChatTarget {
 	sessionId: string;
 	title: string;
 }
@@ -16,6 +16,8 @@ export interface ChatContextValue {
 	add: (references: ContextReference[]) => void;
 	/** Opens the chooser: which chat gets them, or a new session. */
 	choose: (references: ContextReference[]) => void;
+	/** Adds to this session's composer (a review started from it). */
+	addTo: (session: ChatTarget, references: ContextReference[]) => void;
 	/** Opens a New session window whose composer holds them. */
 	startNew: (references: ContextReference[]) => void;
 }

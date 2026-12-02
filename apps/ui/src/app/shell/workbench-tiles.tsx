@@ -6,6 +6,9 @@ import { WindowTab } from "@/app/shell/window-tabs";
 import { AgentsHome } from "@/modules/machines";
 import { PluginWindow, useContributions } from "@/modules/plugins";
 import {
+	type Comparison,
+	CompareView,
+	comparisonKey,
 	keepOpen,
 	type ClientClass,
 	type OpenTab,
@@ -54,6 +57,14 @@ export interface WorkbenchContext {
 	onNewTerminal?: () => void;
 	/** Open a file of the project, at a line. */
 	onOpenFileDiff?: (path: string) => Promise<void>;
+	/** Open a file of a checkout, `path` relative to its repository (a comparison's). */
+	onOpenCheckoutFile?: (repository: string | undefined, path: string) => void;
+	/** Open one file's diff of a commit in `repository` (a comparison's commits). */
+	onOpenCommitDiff?: (
+		repository: string | undefined,
+		change: { path: string; oldPath?: string | null },
+		commit: string,
+	) => void;
 	onOpenFile: (path: string, line?: number) => void;
 	/** One window at a time: a session's tabs show one at a time too. */
 	phone?: boolean;
@@ -181,6 +192,43 @@ export function importPreviewTab(session: PreviewedSession): Tab {
 	};
 }
 
+/** Two sides of a repository compared, as a review: one window per comparison. */
+export function compareTab(projectId: string, comparison: Comparison): Tab {
+	const title = comparison.head
+		? `${comparison.base} ← ${comparison.head}`
+		: `${comparison.base} ← ${comparison.name}`;
+	return {
+		id: comparisonKey(projectId, comparison),
+		component: "git-compare",
+		title,
+		params: { comparison },
+	};
+}
+
+/** A comparison's window. */
+function ComparePanel({ params }: IDockviewPanelProps<{ comparison: Comparison }>) {
+	const { project, onOpenCheckoutFile, onOpenCommitDiff } = useContext(Workbench);
+	if (!project || !params.comparison) return null;
+	const { repository } = params.comparison;
+	// Only a checkout inside the project's folder has files it can open.
+	const inside = !repository?.startsWith("../");
+	return (
+		<CompareView
+			projectId={project.id}
+			comparison={params.comparison}
+			onOpenFile={
+				inside && onOpenCheckoutFile ? (path) => onOpenCheckoutFile(repository, path) : undefined
+			}
+			onOpenDiff={
+				onOpenCommitDiff
+					? (change, _group, commit) =>
+							commit ? onOpenCommitDiff(repository, change, commit) : undefined
+					: undefined
+			}
+		/>
+	);
+}
+
 /** An import preview's window. */
 function ImportPreviewPanel({ api, params }: IDockviewPanelProps<{ session: PreviewedSession }>) {
 	const { project, onOpenFile, onOpenSessionIn } = useContext(Workbench);
@@ -214,6 +262,7 @@ const panels: Panels = {
 	session: SessionPanel as Panels[string],
 	"new-session": NewSessionPanel as Panels[string],
 	"import-preview": ImportPreviewPanel as Panels[string],
+	"git-compare": ComparePanel as Panels[string],
 	plugin: PluginPanel as Panels[string],
 };
 
