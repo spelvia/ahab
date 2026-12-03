@@ -69,25 +69,34 @@ The bundled tools are designed to cover everyday work:
 
 ## Plan work with Tasks
 
-Open **Tasks** from the project's activity bar. Its **List** shows the
-project's open **cycles** in order, then the **Backlog**. A cycle is a named
-group of tasks for when you'll do them, such as a release or a sprint; a task
-is in at most one cycle, and a task in none is in the Backlog. Drag a task
-between sections, or use its **Move to cycle** menu, to plan. Each section
-counts its tasks by status and ends with **Create task**.
+Open **Tasks** from the project's activity bar. It is one page: the
+project's open **cycles** in order, each a section you can fold, then the
+**Backlog**. A cycle is a named group of tasks for when you'll do them, such
+as a release or a sprint; a task is in at most one cycle, and a task in none
+is in the Backlog. Drag a task between sections, or use its **Move to cycle**
+menu, to plan. Each section counts its tasks by status and ends with
+**Create task**; click a cycle's name to rename it, and use **Create cycle**
+on the Backlog to add one.
 
 **Complete cycle** moves the cycle's unfinished tasks to another open cycle
 or the Backlog; done tasks stay with the completed cycle as its record.
 Completed cycles are hidden until you choose **Show completed cycles** in the
-toolbar's **⋯** menu, and can be reopened there. A completed cycle's tasks are
-read-only until it is reopened. Deleting a cycle moves all its
-tasks to the Backlog.
+toolbar's **⋯** menu; each then has **Reopen**. A completed cycle's tasks are
+read-only until it is reopened. Deleting a cycle moves all its tasks to the
+Backlog.
 
-Switch to **Board** for status columns of one cycle, picked at the start of
-the toolbar. Click a task's title to add details, break it into sub-tasks or
-link a session. **Modules** group related tasks by what they're part of: pick
-one or more in the toolbar's **Module** menu to filter the page, and use
-**Manage modules** there to rename, describe, reorder or delete them.
+Switch from **List** to **Board** for the status columns of one cycle,
+picked at the start of the toolbar. Click a task's title to open it in a
+panel beside the tasks (over them in a narrow window, the whole screen on a
+phone), where you add details, break it into sub-tasks or link a session.
+**Modules** group related tasks by what they're part of. The toolbar's
+**Module**, **Type** and **Label** menus filter the page, as does **Filter**
+(status, priority, cycle); the filters that apply show as chips under the
+toolbar. **Manage modules** in the **Module** menu renames, describes,
+reorders or deletes them, and **Display** chooses what each task shows.
+Changing a task's status or cycle, or deleting it, offers **Undo** for a few
+seconds; deleted tasks are also under **Recently deleted** in **⋯**, with
+**Keyboard shortcuts**.
 
 Use **Plan with agent** on the Tasks page to turn an idea into tasks, or **Refine
 with agent** inside a task to work on its definition. Under **Settings →

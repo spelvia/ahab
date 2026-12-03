@@ -31,29 +31,29 @@ colors:
   slate-muted: "#56635d"
 typography:
   headline:
-    fontFamily: "Manrope Variable, Manrope, system-ui, sans-serif"
+    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
     fontSize: "1.5rem"
-    fontWeight: 800
+    fontWeight: 600
     lineHeight: "2rem"
-    letterSpacing: "-0.015em"
+    letterSpacing: "-0.011em"
   title:
-    fontFamily: "Manrope Variable, Manrope, system-ui, sans-serif"
+    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
     fontSize: "1rem"
     fontWeight: 700
     lineHeight: "1.5rem"
-    letterSpacing: "-0.015em"
+    letterSpacing: "-0.011em"
   body:
-    fontFamily: "DM Sans Variable, DM Sans, system-ui, sans-serif"
+    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: "1.25rem"
   body-strong:
-    fontFamily: "DM Sans Variable, DM Sans, system-ui, sans-serif"
+    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 600
     lineHeight: "1.25rem"
   label:
-    fontFamily: "DM Sans Variable, DM Sans, system-ui, sans-serif"
+    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: "1rem"
@@ -188,7 +188,7 @@ The onboarding design is the origin of this world; where it and the build differ
 - Graphite dark default, warm-paper light; same roles in both.
 - One accent (sea-glass), one alarm (amber), one danger (clay). Neutral everywhere else.
 - Hairline rules and a 10rem label column carry structure; containers are reserved for things that interrupt.
-- Manrope headings, DM Sans interface, JetBrains Mono for anything compared or copied.
+- One interface face, Inter, for headings and text alike; JetBrains Mono for anything compared or copied.
 - Flat at rest; motion is 150ms state change only.
 
 ## Colors
@@ -228,19 +228,20 @@ A near-neutral graphite / warm-paper ground with a single desaturated sea-glass 
 
 ## Typography
 
-**Display Font:** Manrope (variable, system-ui fallback), headings only, tracking -0.015em.
-**Body Font:** DM Sans (variable, system-ui fallback), all interface text.
-**Label/Mono Font:** JetBrains Mono (variable, ui-monospace fallback), for codes, fingerprints, IDs, versions, commands, and the rename field.
+**Interface Font:** Inter (variable, system-ui fallback; `--font-sans`), for all interface text and headings alike: `--font-heading` is `--font-sans`. Headings (`h1`–`h3`) take heading colour and -0.011em tracking. The body turns on Inter's `cv05` and `cv08`, so l, I and 1 differ.
+**Label/Mono Font:** JetBrains Mono (variable, ui-monospace fallback; `--font-mono`), for codes, fingerprints, IDs, versions, commands, and the rename field.
 
-**Character:** A firm geometric heading face over a soft, readable interface face, with a mono that only appears where a value must be compared character by character or pasted into a terminal.
+Both are bundled (`@fontsource-variable/inter` and `/jetbrains-mono`, loaded in `src/main.tsx`; the stacks are in `sdk/plugin/theme.css`). Settings → Appearance can replace either on a device by setting `--font-sans` or `--font-mono`, so nothing may depend on Inter's metrics.
+
+**Character:** One plain, editor-like interface face, with hierarchy from size and weight rather than a second family, and a mono that only appears where a value must be compared character by character or pasted into a terminal.
 
 ### Hierarchy
 
-- **Headline** (Manrope 800, 1.5rem / 2rem): one per page (`h1`): "Machines", a machine's name, "Projects come here". A muted DM Sans 600 1rem suffix may follow inline for a live summary ("1 of 2 online").
-- **Title** (Manrope 700, 1rem / 1.5rem): section and band headings (`h2`): "Overview", "Add a machine", "1 machine waits for approval".
-- **Side-list label** (DM Sans 700, 0.875rem, heading colour): "Settings" above the side list; not a heading element.
-- **Body** (DM Sans 400, 0.875rem / 1.25rem): everything readable; page descriptions are muted and capped at `max-w-3xl` with `text-pretty`. Names in rows are body at 600 in heading colour.
-- **Label** (DM Sans 500, 0.75rem / 1rem): table headings, row meta ("Asked just now"), status messages, field hints. Sentence case, no tracking, no uppercase.
+- **Headline** (Inter 600, 1.5rem / 2rem): one per page (`h1`): "Machines", a machine's name, "Projects come here". A muted Inter 600 1rem suffix may follow inline for a live summary ("1 of 2 online").
+- **Title** (Inter 700, 1rem / 1.5rem): section and band headings (`h2`): "Overview", "Add a machine", "1 machine waits for approval".
+- **Side-list label** (Inter 700, 0.875rem, heading colour): "Settings" above the side list; not a heading element.
+- **Body** (Inter 400, 0.875rem / 1.25rem): everything readable; page descriptions are muted and capped at `max-w-3xl` with `text-pretty`. Names in rows are body at 600 in heading colour.
+- **Label** (Inter 500, 0.75rem / 1rem): table headings, row meta ("Asked just now"), status messages, field hints. Sentence case, no tracking, no uppercase.
 - **Mono** (JetBrains Mono 400, 0.75rem inline; 0.875rem in a command box): versions, fingerprints, IDs, inline commands like `ahab setup`.
 - **Check code** (JetBrains Mono 600, 1.5rem with 0.12em tracking in the band; 2.25rem with 0.14em on the details page): the one large type in the app, sized to compare across two screens.
 
@@ -287,7 +288,7 @@ Gently rounded (8px, `--radius`) for every control: buttons, inputs, menus, sett
 Quiet and specific: each one names its action.
 
 - **Shape:** gently rounded (8px); 36px default, 32px small (in rows, bands and forms), 24px extra-small for icon-only copy buttons.
-- **Primary:** sea-glass fill, `ink-on-glass` text in dark / white in light, DM Sans 500 14px, 16px horizontal padding; hover drops to 90%. One per region.
+- **Primary:** sea-glass fill, `ink-on-glass` text in dark / white in light, Inter 500 14px, 16px horizontal padding; hover drops to 90%. One per region.
 - **Ghost:** no fill; hover takes the hover neutral (50% in dark). Used for the secondary choice next to a primary ("Reject", "Cancel", "Keep") and for icon buttons (⋯, close, copy).
 - **Destructive:** clay fill (60% in dark) with white text, only inside a confirmation that names the thing ("Remove build-box? It must join again to come back.").
 - **Outline:** bordered on the page background, for recovery actions ("Try again", "Back to home").
@@ -315,7 +316,7 @@ Quiet and specific: each one names its action.
 
 ### Navigation
 
-- **Top tabs:** DM Sans 500 14px, 48px tall, 24px apart. Inactive muted, hover to body colour; active in heading colour with a 2px sea-glass underline along the bar's bottom edge.
+- **Top tabs:** Inter 500 14px, 48px tall, 24px apart. Inactive muted, hover to body colour; active in heading colour with a 2px sea-glass underline along the bar's bottom edge.
 - **Settings side list:** 14px 500 items with a 16px icon, 8px radius; active takes the hover neutral fill and heading colour; inactive muted, hover to 50% fill. On mobile it is a horizontal row of the same items.
 - **Breadcrumb:** muted 14px, chevron separator, current item in body colour.
 
@@ -338,6 +339,24 @@ The one amber place: amber 12% fill, 50% border, 10px radius. A header row with 
 ### Inline Panel
 
 Opening an action that needs setup (Add machine) inserts a raised, hairline-bordered panel under the page header instead of a modal; its trigger hides while it is open, and a ghost × closes it.
+
+### Tasks (signature)
+
+One page per project (`src/modules/tasks/`): a 44px toolbar, the filter chips, then the open cycles as collapsible sections in order, then the Backlog. List or Board is a choice of view, not a tab; there are no pages per module.
+
+- **Section header:** sticky, hairline below, 40px minimum. A chevron folds the section; the name (14px 600, heading colour) is renamed in place by clicking it (an 8px-radius field, Enter saves, Escape cancels); then the task count and the tasks by state (to do, in progress, done) as muted 12px numerals with their status icons, which hide on an empty section. On the right, a ghost "Complete cycle" that takes its outline only on hover or focus, and the ⋯ menu (Rename, Move up, Move down, then Delete in clay). The Backlog has "Create cycle" in that place and no ⋯. A completed cycle (shown only on request, from "Show completed cycles" in the toolbar's ⋯) carries a muted "Completed" pill and "Reopen", and its rows are read-only: chips show their value without a picker, and nothing drags in or out.
+- **Create task:** every open section ends with a muted "+ Create task" row, 40px, aligned with the titles; it opens the composer in place.
+- **Row:** 40px (48px for a finger), one hairline below, sub-tasks indented 20px per level. Fixed slots, left to right: the sub-task toggle (16px), the type icon, the number (mono, muted, as wide as the project's longest number, so titles align), the title (heading colour, truncated, underline on hover), the chips that fold when short of room into "+n", the linked sessions' state (never folded: it may be asking for you), priority (24px slot; an unset priority shows its dash only on hover or focus), status (104px slot, so the column lines up), and ⋯ (shown on hover or focus). Hover and focus take 40% of the hover neutral.
+- **Card (Board):** one cycle's status columns, ruled apart rather than boxed; a collapsed column is a 40px strip with its name upright. A card is page-coloured with a hairline and 8px radius, 10px padding: type and number (muted, mono), "Needs you" while a session waits, the title in up to three lines (14px 500, heading colour), then quiet chips. Its ⋯ sits in the top corner, after the title in tab order. Hover deepens the border to the field stroke.
+- **Selection:** the open task's row or card takes a soft accent fill (70% of the hover neutral); a card also takes a hairline border in heading colour. A task that just moved is marked with the full hover neutral for a moment.
+- **Property chip:** one component for every property (status, priority, module, labels, type, cycle): a quiet chip, icon and value in 12px, 24px tall (32px for a finger), no border until hover or focus brings a hairline. Unset values read in muted foreground ("No module", "No type"), set values in heading colour. It opens one picker everywhere: a list where arrows move, Enter picks, Escape closes, and lists over eight get a search field; labels stay open between picks. On a phone the picker is a bottom sheet.
+- **Toolbar and filters:** the Board's cycle picker (heading colour, 600), search (`/`), the quick filters "Module ▾", "Type ▾", "Label ▾" (several values at once; Module adds "New module" and "Manage modules…"), and Filter (status, priority, cycle); on the right List / Board, Display (Show empty sections, and which properties rows and cards show), ⋯ (Show completed cycles, Import issues…, Recently deleted, Keyboard shortcuts) and New task. Applied filters show under the toolbar as accent-tinted chips ("Module: Refunds ×") with "+" and "Clear"; the row is absent when none apply. A dot in sea-glass marks a filter control that has values. Labels drop as room runs out, measured rather than guessed, in this order: the picker narrows, then List / Board, Display, Label, Type, Module, Filter (kept while filters apply) and New task go to icons, search folds to an icon, and the picker's name narrows last.
+- **Side panel:** opening a task puts it in a panel with a 40px header (mono number, copy link, previous / next, ⋯, ×). From 760px it sits beside the tasks with a hairline, half the window (380–720px); on the Board only while every column keeps 168px, else it goes over. From 560px it lies over the tasks from the right, leaving 240px of them in view, and casts the menu lift leftwards, the one panel that floats. Under 560px it covers the window and × becomes ←. Escape closes it and focus returns to the row.
+- **Empty states:** a project with no tasks shows the dashed empty state, "No tasks yet", with Create task and Create cycle. A search or filter that hides everything says "No tasks match “…”" with Clear search or Clear filters.
+- **Undo:** changing a task's status or cycle, or deleting it, says so in a toast with Undo for 6 seconds ("#12 moved to In Review"); the view stays where it is, and undoing leaves focus where it was.
+- **Keys:** `c` new task, `/` search, ↑↓ or `j` `k` between tasks, ←→ or `h` `l` between Board columns, Enter opens, Escape closes. In the panel, `s` `p` `m` `l` `y` open status, priority, module, labels and cycle. The tasks are one Tab stop (a roving tabindex). "Keyboard shortcuts" in ⋯ lists them.
+- **Phone (under 560px):** rows become two lines (title, then type, number, chips, sessions, priority and status, small); sections fold except the first until you choose; Complete cycle moves into ⋯ and tapping a name folds its section; Module, Type and Label fold into the Filter sheet; New task floats at the window's foot (the list gets padding for it) and adds to the Backlog unless exactly one section was unfolded by hand.
+- **Motion:** colour and state only, 150ms or less (row and card fills, chevrons turning).
 
 ## Do's and Don'ts
 
