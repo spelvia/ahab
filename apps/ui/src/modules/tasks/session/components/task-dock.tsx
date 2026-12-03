@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { AppWindow, ChevronDown, ChevronUp, Plus } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { AgentIcon } from "@/modules/machines";
 import { useProject } from "@/modules/projects";
@@ -12,6 +12,7 @@ import {
 	agentLook,
 	useMinute,
 	useSessionIndex,
+	useStartedToast,
 } from "@/modules/tasks/session/components/task-sessions";
 import { subtaskOutline, useTasks } from "@/modules/tasks/task";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
@@ -30,7 +31,9 @@ import { IconButton } from "@/shared/ui/icon-button";
 
 /** A new session, rather than one of the task's. */
 const NEW = "new";
-const MIN_HEIGHT = 160;
+const MIN_HEIGHT = 280;
+/** Unless moved, the dock takes this share of the panel's height. */
+const SHARE = 0.45;
 const FOLDED = 40;
 
 /**
@@ -68,12 +71,26 @@ export function TaskDock({
 	const current =
 		chosen === NEW ? undefined : (agents.find((agent) => agent.session.id === chosen) ?? agents[0]);
 	const [stored] = useState(taskDock);
-	const [height, setHeight] = useState(stored.height ?? 320);
+	const [height, setHeight] = useState<number | undefined>(stored.height);
+	// The split's height: the dock's share of it, until moved by hand.
+	const [room, setRoom] = useState(0);
+	const shown = Math.round(
+		Math.min(height ?? Math.max(MIN_HEIGHT, room * SHARE), Math.max(MIN_HEIGHT, room - 120)),
+	);
+	const switcher = useId();
 	const [folded, setFolded] = useState(stored.collapsed ?? false);
 	const [pulled, setPulled] = useState(false);
 	const open = sheet ? pulled : !folded;
 	const dock = useRef<HTMLElement>(null);
 	const split = useRef<HTMLDivElement>(null);
+	// The split, measured as it changes size.
+	const measured = useCallback((element: HTMLDivElement | null) => {
+		split.current = element;
+		if (!element) return;
+		const observer = new ResizeObserver(() => setRoom(element.clientHeight));
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
 	const chat = useChatContext();
 	const now = useMinute();
 
@@ -82,15 +99,26 @@ export function TaskDock({
 		setFolded(next);
 		rememberTaskDock({ collapsed: next });
 	};
-	// The focus goes into the dock at once, and on to the composer once it
-	// shows (a chat loads first), unless it has moved on meanwhile.
-	const focusComposer = useCallback(() => {
-		const until = performance.now() + 3000;
-		requestAnimationFrame(() => dock.current?.querySelector<HTMLElement>("button")?.focus());
+	// The focus goes into the dock at once, and on to that session's composer
+	// once it shows (its chat loads, or a new one replaces the first form),
+	// unless it has moved on meanwhile.
+	const focusComposer = useCallback((sessionId: string) => {
+		const until = performance.now() + 8000;
+		requestAnimationFrame(() => {
+			if (!dock.current?.contains(document.activeElement))
+				dock.current?.querySelector<HTMLElement>("button")?.focus();
+		});
 		const step = () => {
-			if (!dock.current?.contains(document.activeElement)) return;
-			const field = dock.current?.querySelector<HTMLElement>("textarea, [contenteditable=true]");
-			if (field) return field.focus();
+			const active = document.activeElement;
+			const here = !active || active === document.body || dock.current?.contains(active);
+			if (!here) return;
+			const field = dock.current?.querySelector<HTMLElement>(
+				`[data-dock-chat="${CSS.escape(sessionId)}"] :is(textarea, [contenteditable=true])`,
+			);
+			if (field) {
+				if (active !== field) field.focus();
+				return;
+			}
 			if (performance.now() < until) requestAnimationFrame(step);
 		};
 		requestAnimationFrame(step);
@@ -100,7 +128,7 @@ export function TaskDock({
 			setChosen(sessionId);
 			setFolded(false);
 			setPulled(true);
-			focusComposer();
+			focusComposer(sessionId);
 		},
 		[focusComposer],
 	);
@@ -114,14 +142,14 @@ export function TaskDock({
 
 	// The divider: dragged, or ↑↓ from the keyboard; kept for next time.
 	const resize = (next: number) => {
-		const room = (split.current?.clientHeight ?? 800) - 120;
-		const kept = Math.round(Math.max(MIN_HEIGHT, Math.min(room, next)));
+		const space = (split.current?.clientHeight ?? 800) - 120;
+		const kept = Math.round(Math.max(MIN_HEIGHT, Math.min(space, next)));
 		setHeight(kept);
 		return kept;
 	};
 	const drag = (event: React.PointerEvent<HTMLDivElement>) => {
 		const start = event.clientY;
-		const from = height;
+		const from = shown;
 		const handle = event.currentTarget;
 		handle.setPointerCapture(event.pointerId);
 		let last = from;
@@ -143,6 +171,7 @@ export function TaskDock({
 		<div className="flex h-10 shrink-0 items-center gap-1.5 border-b px-2">
 			<DropdownMenu>
 				<DropdownMenuTrigger
+					id={switcher}
 					aria-label={t("dock.switch")}
 					className="hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm outline-none focus-visible:ring-2"
 				>
@@ -203,7 +232,7 @@ export function TaskDock({
 					<IconButton
 						label={t("agents.openWindow", { name: current.session.title })}
 						onClick={() =>
-							chat.show({ sessionId: current.session.id, title: current.session.title })
+							chat.show({ sessionId: current.session.id, title: current.session.title }, true)
 						}
 					>
 						<AppWindow />
@@ -244,6 +273,7 @@ export function TaskDock({
 					<section
 						ref={dock}
 						data-chat-dock
+						data-focus-fallback={switcher}
 						aria-label={t("dock.label")}
 						className={cn(
 							"bg-background absolute inset-x-0 bottom-0 z-30 flex flex-col border-t",
@@ -258,7 +288,10 @@ export function TaskDock({
 		);
 	return (
 		<TaskDockContext.Provider value={context}>
-			<div ref={split} className={cn("flex min-h-0 flex-1 flex-col", open && "@[900px]:flex-row")}>
+			<div
+				ref={measured}
+				className={cn("flex min-h-0 flex-1 flex-col", open && "@[900px]:flex-row")}
+			>
 				<div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
 				{open ? (
 					// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a splitter is moved from the keyboard
@@ -266,14 +299,14 @@ export function TaskDock({
 						role="separator"
 						aria-orientation="horizontal"
 						aria-label={t("dock.resize")}
-						aria-valuenow={height}
+						aria-valuenow={shown}
 						aria-valuemin={MIN_HEIGHT}
 						tabIndex={0}
 						onPointerDown={drag}
 						onKeyDown={(event) => {
 							if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
 							event.preventDefault();
-							rememberTaskDock({ height: resize(height + (event.key === "ArrowUp" ? 24 : -24)) });
+							rememberTaskDock({ height: resize(shown + (event.key === "ArrowUp" ? 24 : -24)) });
 						}}
 						className="hover:bg-ring/40 focus-visible:bg-ring h-1 shrink-0 cursor-row-resize border-t outline-none @[900px]:hidden"
 					/>
@@ -281,8 +314,9 @@ export function TaskDock({
 				<section
 					ref={dock}
 					data-chat-dock
+					data-focus-fallback={switcher}
 					aria-label={t("dock.label")}
-					style={{ "--dock-h": `${open ? height : FOLDED}px` } as React.CSSProperties}
+					style={{ "--dock-h": `${open ? shown : FOLDED}px` } as React.CSSProperties}
 					className={cn(
 						"flex h-(--dock-h) shrink-0 flex-col",
 						open ? "@[900px]:h-auto @[900px]:w-[45%] @[900px]:border-l" : "border-t",
@@ -307,7 +341,11 @@ function DockChat({
 	projectId: string;
 }) {
 	const project = useProject(projectId);
-	return <ChatView compact chatId={chatId} sessionId={sessionId} root={project.data?.path} />;
+	return (
+		<div data-dock-chat={sessionId} className="h-full">
+			<ChatView compact chatId={chatId} sessionId={sessionId} root={project.data?.path} />
+		</div>
+	);
 }
 
 /** No session yet: the first message starts one to refine the task, linked to it, with its context. */
@@ -315,6 +353,7 @@ function DockStart({ task, onStarted }: { task: Task; onStarted: (sessionId: str
 	const { t } = useTranslation("tasks");
 	const project = useProject(task.projectId);
 	const create = useCreateSession();
+	const sayStarted = useStartedToast(task.projectId);
 	const all = useTasks(task.projectId).data?.items;
 	if (!project.data) return null;
 	const context = [
@@ -349,7 +388,10 @@ function DockStart({ task, onStarted }: { task: Task; onStarted: (sessionId: str
 								title: task.title,
 							},
 						})
-						.then((session) => onStarted(session.id))
+						.then((session) => {
+							onStarted(session.id);
+							void sayStarted(task);
+						})
 				}
 			/>
 		</div>

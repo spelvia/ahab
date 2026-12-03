@@ -356,8 +356,13 @@ export function WorkbenchPage({
 		if (!taskNumber) pushedTask.current = false;
 	}, [taskNumber]);
 	const routeProject = data?.id;
+	// A task's address brings Tasks forward, and keeps it there until it
+	// shows: a session window restored in front (or brought forward from
+	// Tasks before) must not take the address away first.
+	const linkingTask = useRef<string | undefined>(undefined);
 	useEffect(() => {
 		if (taskNumber && tasksReady && routeProject && tiles) {
+			linkingTask.current = taskNumber;
 			tiles.open(tasksTab(routeProject));
 		}
 	}, [taskNumber, tasksReady, routeProject, tiles]);
@@ -370,7 +375,14 @@ export function WorkbenchPage({
 			if (!data) return;
 			// A task's address stays while Tasks shows it, and until the
 			// features are known (and, when Tasks is off, its banner is dismissed).
-			if (taskNumber && (id === tasksTab(data.id).id || !tasksReady)) return;
+			if (taskNumber && (id === tasksTab(data.id).id || !tasksReady)) {
+				if (id === tasksTab(data.id).id) linkingTask.current = undefined;
+				return;
+			}
+			if (taskNumber && linkingTask.current === taskNumber) {
+				tiles?.open(tasksTab(data.id));
+				return;
+			}
 			if (!taskNumber && target === sessionId) return;
 			if (target)
 				void navigate({
@@ -379,7 +391,7 @@ export function WorkbenchPage({
 				});
 			else void navigate({ to: "/p/$project", params: { project: data.id } });
 		},
-		[data, sessionId, taskNumber, tasksReady, navigate],
+		[data, sessionId, taskNumber, tasksReady, navigate, tiles],
 	);
 
 	// A terminal is a session too: started here, shown in its own window.
@@ -524,11 +536,15 @@ export function WorkbenchPage({
 		[tabs],
 	);
 	const showSessionWindow = useCallback(
-		(shown: { id: string; title: string }) => {
-			tiles?.open({ ...sessionTab(shown), keep: true });
+		(shown: { id: string; title: string }, beside?: boolean) => {
+			const tab = sessionTab(shown);
+			const already = tabs.some((open) => open.id === tab.id);
+			tiles?.open({ ...tab, keep: true });
+			// Beside: a tile of its own, so the window it came from (Tasks) stays in front of its tile.
+			if (beside && !already && !phone) tiles?.splitActive("right");
 			if (phone) setScreen("work");
 		},
-		[tiles, phone],
+		[tiles, phone, tabs],
 	);
 	const newSessionWith = useCallback(
 		(draftKey: string) => {
@@ -1309,7 +1325,7 @@ function ChatScope({
 }: {
 	projectId?: string;
 	openSessions: string[];
-	onShowSession: (session: { id: string; title: string }) => void;
+	onShowSession: (session: { id: string; title: string }, beside?: boolean) => void;
 	onNewSessionWith: (draftKey: string) => void;
 	children: React.ReactNode;
 }) {

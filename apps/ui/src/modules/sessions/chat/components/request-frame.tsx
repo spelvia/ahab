@@ -1,7 +1,8 @@
 import { cn } from "cn";
-import { type KeyboardEvent, type ReactNode, useId } from "react";
+import { type KeyboardEvent, type ReactNode, useContext, useId } from "react";
 
 import { useAnswerRequest } from "@/modules/sessions/chat/api";
+import { ChatCompact } from "@/modules/sessions/chat/components/chat-root";
 import type {
 	AgentRequest,
 	AnswerRequest,
@@ -74,8 +75,15 @@ export function RequestFrame({
 }) {
 	const map = useKeymap();
 	const titleId = useId();
+	const compact = useContext(ChatCompact);
 	const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
 		if (!pending || event.defaultPrevented || typing(event.target)) return;
+		// Compact (a task's dock), Esc only leaves: Deny keeps its button.
+		if (compact && event.key === "Escape") {
+			event.preventDefault();
+			event.currentTarget.closest<HTMLElement>("[data-task-panel]")?.focus();
+			return;
+		}
 		const action = chatActionFor(map, event.nativeEvent);
 		const run = action === "chat.allow" ? onAllow : action === "chat.deny" ? onDeny : undefined;
 		if (!run) return;
@@ -142,7 +150,7 @@ export function RequestFrame({
 			>
 				{children}
 			</div>
-			{pending && shortcuts ? (
+			{pending && shortcuts && !compact ? (
 				<p className="text-muted-foreground mt-2 hidden pl-6.5 text-xs sm:block">{shortcuts}</p>
 			) : null}
 		</section>

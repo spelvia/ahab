@@ -15,3 +15,9 @@ export const ChatFileActions = createContext<{
 	project?: string;
 	diff?: (file: string) => Promise<void>;
 }>({});
+
+/**
+ * The chat is inside something else (a task's chat dock): Esc there leaves
+ * it rather than answering a request, and the keys' hint goes.
+ */
+export const ChatCompact = createContext(false);

@@ -43,6 +43,7 @@ import {
 	useTaskUpdates,
 } from "@/modules/tasks/task";
 import type { Session, Task } from "@/shared/api/generated/ahab.schemas";
+import { getTask } from "@/shared/api/generated/tasks-task/tasks-task";
 import { useChatContext } from "@/shared/chat-context/context";
 import { ago, agoInWords } from "@/shared/format";
 import { i18n, useTranslation } from "@/shared/i18n";
@@ -61,6 +62,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
+import { toast } from "@/shared/ui/toast";
 
 const EMPTY_SESSIONS: Session[] = [];
 const EMPTY_TASKS: Task[] = [];
@@ -279,6 +281,7 @@ function AgentPanel({
 	const [active, setActive] = useState(sessionId);
 	const project = useProject(projectId);
 	const create = useCreateSession();
+	const sayStarted = useStartedToast(projectId);
 	const all = useTasks(projectId).data?.items;
 	if (project.isError) return <p role="alert">{project.error.message}</p>;
 	if (!project.data) return null;
@@ -313,10 +316,12 @@ function AgentPanel({
 			pending={create.isPending}
 			error={create.error?.message}
 			onStart={(chat) =>
-				create.mutateAsync(
-					{ project: projectId, data: { chat, taskId: task?.id, title: task?.title } },
-					{ onSuccess: (session) => setActive(session.id) },
-				)
+				create
+					.mutateAsync({ project: projectId, data: { chat, taskId: task?.id, title: task?.title } })
+					.then((session) => {
+						setActive(session.id);
+						if (task) void sayStarted(task);
+					})
 			}
 		/>
 	);
@@ -579,7 +584,9 @@ export function TaskAgents({
 											size="icon-xs"
 											aria-label={t("agents.openWindow", { name: session.title })}
 											title={t("agents.openWindow", { name: session.title })}
-											onClick={() => chat.show({ sessionId: session.id, title: session.title })}
+											onClick={() =>
+												chat.show({ sessionId: session.id, title: session.title }, true)
+											}
 										>
 											<AppWindow />
 										</Button>
@@ -636,6 +643,27 @@ export function TaskAgents({
 }
 
 export const EMPTY_AGENTS: TaskAgent[] = [];
+
+/**
+ * After an agent starts on a task: when that moved the task to In Progress
+ * (the startInProgress setting), a toast says so, with Undo.
+ */
+export function useStartedToast(projectId: string) {
+	const { t } = useTranslation("tasks");
+	const actions = useTaskActions(projectId);
+	return async (before: Task) => {
+		const now = await getTask(before.id).catch(() => undefined);
+		if (!now || now.status === before.status || now.status !== "inProgress") return;
+		toast(t("undo.status", { number: now.number, status: t("status.inProgress") }), {
+			actions: [
+				{
+					label: t("undo.action"),
+					run: () => void actions.update(now, { status: before.status }),
+				},
+			],
+		});
+	};
+}
 
 /** The time now, a minute at a time: for "4m" that keeps up. */
 export function useMinute() {

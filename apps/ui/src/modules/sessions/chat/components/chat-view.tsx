@@ -45,7 +45,11 @@ import {
 } from "@/modules/sessions/chat/api";
 import { SubagentStrip, TaskStrip } from "@/modules/sessions/chat/components/activity-strip";
 import { PlanMeter, SessionUsageMeter } from "@/modules/sessions/chat/components/chat-meters";
-import { ChatFileActions, ChatRoot } from "@/modules/sessions/chat/components/chat-root";
+import {
+	ChatCompact,
+	ChatFileActions,
+	ChatRoot,
+} from "@/modules/sessions/chat/components/chat-root";
 import { Composer } from "@/modules/sessions/chat/components/composer";
 import { ConnectionBar } from "@/modules/sessions/chat/components/connection-bar";
 import { ConversationView } from "@/modules/sessions/chat/components/conversation";
@@ -520,678 +524,690 @@ export function ChatView({
 		);
 
 	return (
-		<ChatRoot value={root}>
-			<ChatFileActions value={fileActions}>
-				<DropZone
-					attachments={attachments}
-					onReferences={
-						writable && sessionId
-							? (references) => draftStore.add(sessionId, references)
-							: undefined
-					}
-					className="bg-background flex h-full min-h-0 flex-col"
-				>
-					<div
-						className="relative flex min-h-0 flex-1 flex-col"
-						onKeyDown={(event) => {
-							if (
-								event.defaultPrevented ||
-								event.nativeEvent.isComposing ||
-								(event.target instanceof Element &&
-									event.target.closest(
-										"input,textarea,[contenteditable=true],[role=dialog],[data-request]",
-									))
-							)
-								return;
-							if (
-								event.key === "Escape" &&
-								working &&
-								!viewing &&
-								!open.size &&
-								!interrupt.isPending
-							) {
-								event.preventDefault();
-								interrupt.mutate({ id: chatId }, { onError: toastError });
-							} else if (
-								event.key === "i" &&
-								!event.metaKey &&
-								!event.ctrlKey &&
-								!event.altKey &&
-								writable
-							) {
-								const field = event.currentTarget.parentElement?.querySelector<HTMLElement>(
-									"[data-chat-composer] textarea,[data-chat-composer] [contenteditable=true]",
-								);
-								if (field) {
-									event.preventDefault();
-									field.focus();
-								}
-							}
-						}}
+		<ChatCompact value={compact}>
+			<ChatRoot value={root}>
+				<ChatFileActions value={fileActions}>
+					<DropZone
+						attachments={attachments}
+						onReferences={
+							writable && sessionId
+								? (references) => draftStore.add(sessionId, references)
+								: undefined
+						}
+						className="bg-background flex h-full min-h-0 flex-col"
 					>
-						<ConnectionBar
-							link={conversation.link}
-							retryAt={conversation.retryAt}
-							reconnect={conversation.reconnect}
-						/>
-						{viewing ? (
-							<nav
-								aria-label={t("subagent.breadcrumb")}
-								className="bg-background/90 border-border flex h-10 shrink-0 items-center gap-1 border-b px-3 text-xs backdrop-blur"
-							>
-								<button
-									type="button"
-									aria-label={t("subagent.back", {
-										name:
-											path.length > 1
-												? nameOfAgentOr(byId.get(path.at(-2) ?? ""))
-												: t("subagent.chat"),
-									})}
-									onClick={() => goTo(path.slice(0, -1))}
-									className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-7 shrink-0 place-items-center rounded-md"
-								>
-									<ArrowLeft className="size-4" />
-								</button>
-								<button
-									type="button"
-									onClick={() => goTo([])}
-									className="text-muted-foreground hover:text-foreground shrink-0 rounded px-1 py-0.5"
-								>
-									{t("subagent.chat")}
-								</button>
-								{path.map((id, index) => (
-									<span key={id} className="flex min-w-0 items-center gap-1">
-										<ChevronRight className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-										{index === path.length - 1 ? (
-											<span className="text-heading truncate font-medium" aria-current="page">
-												{nameOfAgentOr(byId.get(id))}
-											</span>
-										) : (
-											<button
-												type="button"
-												onClick={() => goTo(path.slice(0, index + 1))}
-												className="text-muted-foreground hover:text-foreground truncate rounded px-1 py-0.5"
-											>
-												{nameOfAgentOr(byId.get(id))}
-											</button>
-										)}
-									</span>
-								))}
-							</nav>
-						) : null}
-						{viewing ? null : <TurnRail chatId={chatId} turns={turns} scroller={scroller} />}
-						<div className="flex shrink-0 justify-end px-3 py-1">
-							<DropdownMenu>
-								<DropdownMenuTrigger
-									aria-label={t("chatActions.label")}
-									className="text-muted-foreground hover:text-foreground hover:bg-accent bg-background/80 focus-visible:ring-ring grid size-7 place-items-center rounded-md backdrop-blur outline-none focus-visible:ring-2"
-								>
-									<MoreHorizontal className="size-4" />
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align="end">
-									{canFork && latest != null && (
-										<DropdownMenuSub>
-											<DropdownMenuSubTrigger>
-												<GitFork />
-												{t("turnFooter.fork")}
-											</DropdownMenuSubTrigger>
-											<DropdownMenuSubContent>
-												<DropdownMenuItem
-													disabled={archived}
-													onSelect={() => forkFrom(latest, false)}
-												>
-													{t("chatActions.forkChat")}
-												</DropdownMenuItem>
-												<DropdownMenuItem onSelect={() => forkFrom(latest, true)}>
-													{t("chatActions.forkSession")}
-												</DropdownMenuItem>
-											</DropdownMenuSubContent>
-										</DropdownMenuSub>
-									)}
-									<DropdownMenuItem disabled={entries.length === 0} onSelect={copyConversation}>
-										<Copy />
-										{t("chatActions.copy")}
-									</DropdownMenuItem>
-								</DropdownMenuContent>
-							</DropdownMenu>
-						</div>
 						<div
-							ref={scrollerRef}
-							data-chat-scroll
-							tabIndex={0}
-							className="min-h-0 flex-1 overflow-auto"
-							onWheel={(event) => {
-								if (event.deltaY < 0) {
-									following.current = false;
-									readUp.current = true;
-									if (!viewing && event.currentTarget.scrollTop <= 160) {
-										readUp.current = false;
-										void loadOlder();
-									}
-								}
-							}}
-							onTouchStart={(event) => {
-								touchTop.current = event.touches[0]?.clientY;
-							}}
-							onTouchMove={(event) => {
-								reading.current = true;
-								const y = event.touches[0]?.clientY;
-								if (
-									!viewing &&
-									y !== undefined &&
-									touchTop.current !== undefined &&
-									y - touchTop.current > 24 &&
-									event.currentTarget.scrollTop <= 160
-								) {
-									touchTop.current = undefined;
-									void loadOlder();
-								}
-							}}
-							onTouchEnd={() => {
-								reading.current = false;
-								touchTop.current = undefined;
-							}}
-							onPointerDown={(event) => {
-								// On the scroll bar (the scroller itself, not its content).
-								if (event.target === event.currentTarget) reading.current = true;
-							}}
-							onPointerUp={() => {
-								reading.current = false;
-							}}
+							className="relative flex min-h-0 flex-1 flex-col"
 							onKeyDown={(event) => {
-								if (["ArrowUp", "PageUp", "Home"].includes(event.key)) {
-									following.current = false;
-									readUp.current = true;
-									if (!viewing && event.currentTarget.scrollTop <= 160) {
-										readUp.current = false;
-										void loadOlder();
+								if (
+									event.defaultPrevented ||
+									event.nativeEvent.isComposing ||
+									(event.target instanceof Element &&
+										event.target.closest(
+											"input,textarea,[contenteditable=true],[role=dialog],[data-request]",
+										))
+								)
+									return;
+								if (
+									event.key === "Escape" &&
+									working &&
+									!viewing &&
+									!open.size &&
+									!interrupt.isPending
+								) {
+									event.preventDefault();
+									interrupt.mutate({ id: chatId }, { onError: toastError });
+								} else if (
+									event.key === "i" &&
+									!event.metaKey &&
+									!event.ctrlKey &&
+									!event.altKey &&
+									writable
+								) {
+									const field = event.currentTarget.parentElement?.querySelector<HTMLElement>(
+										"[data-chat-composer] textarea,[data-chat-composer] [contenteditable=true]",
+									);
+									if (field) {
+										event.preventDefault();
+										field.focus();
 									}
 								}
-							}}
-							onScroll={(event) => {
-								const view = event.currentTarget;
-								const movedUp = view.scrollTop < previousTop.current;
-								previousTop.current = view.scrollTop;
-								if (
-									!viewing &&
-									movedUp &&
-									view.scrollTop <= 160 &&
-									(readUp.current || reading.current)
-								) {
-									readUp.current = false;
-									void loadOlder();
-								}
-								const below = view.scrollHeight - view.scrollTop - view.clientHeight;
-								if (below < 80 && !paging.current) following.current = true;
-								else if (reading.current || readUp.current) following.current = false;
-								setAway(below > 200);
 							}}
 						>
-							<div
-								className={cn(
-									"mx-auto flex max-w-3xl flex-col gap-5",
-									compact ? "px-3 pb-4 @[640px]:px-6" : "px-4 pb-10 sm:px-6 md:px-10",
-									viewing ? "pt-4" : "pt-1",
-								)}
-							>
-								{subagent ? (
-									<>
-										<ConversationView
-											sideWork={sideWork}
-											onOpenRelated={(type, id) =>
-												type === "agent" ? goTo([...path, id]) : setTaskId(id)
-											}
-											key={viewing}
-											entries={subagent.entries}
-											projectId={data?.projectId}
-											onOpenFile={onOpenFile}
-										/>
-										{history.isPending && subagent.entries.length === 0 ? (
-											<p className="text-muted-foreground text-sm">{t("subagent.loading")}</p>
-										) : history.isError && subagent.entries.length === 0 ? (
-											<p className="text-muted-foreground text-sm">{t("subagent.unsupported")}</p>
-										) : !subagent.working && subagent.entries.length === 0 ? (
-											<p className="text-muted-foreground text-sm">{t("subagent.empty")}</p>
-										) : null}
-										{subagent.working ? (
-											<WorkingLine
-												agent={nameOfAgentOr(byId.get(viewing ?? ""))}
-												since={subagent.turnStartedAt}
+							<ConnectionBar
+								link={conversation.link}
+								retryAt={conversation.retryAt}
+								reconnect={conversation.reconnect}
+							/>
+							{viewing ? (
+								<nav
+									aria-label={t("subagent.breadcrumb")}
+									className="bg-background/90 border-border flex h-10 shrink-0 items-center gap-1 border-b px-3 text-xs backdrop-blur"
+								>
+									<button
+										type="button"
+										aria-label={t("subagent.back", {
+											name:
+												path.length > 1
+													? nameOfAgentOr(byId.get(path.at(-2) ?? ""))
+													: t("subagent.chat"),
+										})}
+										onClick={() => goTo(path.slice(0, -1))}
+										className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-7 shrink-0 place-items-center rounded-md"
+									>
+										<ArrowLeft className="size-4" />
+									</button>
+									<button
+										type="button"
+										onClick={() => goTo([])}
+										className="text-muted-foreground hover:text-foreground shrink-0 rounded px-1 py-0.5"
+									>
+										{t("subagent.chat")}
+									</button>
+									{path.map((id, index) => (
+										<span key={id} className="flex min-w-0 items-center gap-1">
+											<ChevronRight
+												className="text-muted-foreground size-3.5 shrink-0"
+												aria-hidden
 											/>
-										) : null}
-									</>
-								) : (
-									<>
-										{conversation.hasOlder ? (
-											<Button
-												variant="ghost"
-												size="sm"
-												className="self-center"
-												disabled={conversation.loadingOlder}
-												onClick={() => void loadOlder()}
-											>
-												{t(
-													conversation.loadingOlder
-														? "chatActions.loadingHistory"
-														: "chatActions.loadHistory",
-												)}
-											</Button>
-										) : null}
-										{conversation.link === "open" &&
-											data &&
-											!working &&
-											!conversation.entries.length &&
-											!pendingEcho && (
-												<p className="text-muted-foreground text-sm">{t("tools.empty")}</p>
+											{index === path.length - 1 ? (
+												<span className="text-heading truncate font-medium" aria-current="page">
+													{nameOfAgentOr(byId.get(id))}
+												</span>
+											) : (
+												<button
+													type="button"
+													onClick={() => goTo(path.slice(0, index + 1))}
+													className="text-muted-foreground hover:text-foreground truncate rounded px-1 py-0.5"
+												>
+													{nameOfAgentOr(byId.get(id))}
+												</button>
 											)}
-										<ConversationView
-											sideWork={sideWork}
-											onOpenRelated={(type, id) =>
-												type === "agent" ? goTo([...path, id]) : setTaskId(id)
-											}
-											onResend={
-												writable &&
-												!working &&
-												!send.isPending &&
-												!send.recovered &&
-												!sendUnconfirmed
-													? resendHistorical
-													: undefined
-											}
-											entries={conversation.entries}
-											projectId={data?.projectId}
-											onOpenFile={onOpenFile}
-											chatId={chatId}
-											finished={conversation.finished}
-											forkOptions={canFork ? forkOptions : undefined}
-											onAddContext={
-												writable && sessionId
-													? (references) => draftStore.add(sessionId, references)
-													: undefined
-											}
-											requests={answering}
-										/>
-										{data &&
-											(send.isError ||
-												conversation.entries.at(-1)?.kind === "turnEnd" ||
-												conversation.entries.at(-1)?.kind === "error") && (
-												<SignIn machine={data.machineId} agent={data.agent} />
-											)}
-										{pendingEcho && (
-											// Sent, not yet echoed: the message as it will show,
-											// faded, with a spinner beside it.
-											<div role="status" className="flex items-end justify-end gap-2">
-												<LoaderCircle
-													aria-hidden
-													className="text-muted-foreground mb-2.5 size-3.5 shrink-0 motion-safe:animate-spin"
-												/>
-												<p className="bg-card text-heading max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm break-words whitespace-pre-wrap opacity-70">
-													{pendingEcho.text}
-												</p>
-												<span className="sr-only">{t("composer.sending")}</span>
-											</div>
+										</span>
+									))}
+								</nav>
+							) : null}
+							{/* Compact, the turn rail would crowd the edge: there is no room for it. */}
+							{viewing || compact ? null : (
+								<TurnRail chatId={chatId} turns={turns} scroller={scroller} />
+							)}
+							<div className="flex shrink-0 justify-end px-3 py-1">
+								<DropdownMenu>
+									<DropdownMenuTrigger
+										aria-label={t("chatActions.label")}
+										className="text-muted-foreground hover:text-foreground hover:bg-accent bg-background/80 focus-visible:ring-ring grid size-7 place-items-center rounded-md backdrop-blur outline-none focus-visible:ring-2"
+									>
+										<MoreHorizontal className="size-4" />
+									</DropdownMenuTrigger>
+									<DropdownMenuContent align="end">
+										{canFork && latest != null && (
+											<DropdownMenuSub>
+												<DropdownMenuSubTrigger>
+													<GitFork />
+													{t("turnFooter.fork")}
+												</DropdownMenuSubTrigger>
+												<DropdownMenuSubContent>
+													<DropdownMenuItem
+														disabled={archived}
+														onSelect={() => forkFrom(latest, false)}
+													>
+														{t("chatActions.forkChat")}
+													</DropdownMenuItem>
+													<DropdownMenuItem onSelect={() => forkFrom(latest, true)}>
+														{t("chatActions.forkSession")}
+													</DropdownMenuItem>
+												</DropdownMenuSubContent>
+											</DropdownMenuSub>
 										)}
-										{unshown.map((request) => (
-											<RequestCard
-												key={request.id}
-												chatId={chatId}
-												request={request}
-												pending
-												agent={agentName}
-											/>
-										))}
-										{working && requests.length === 0 ? (
-											<WorkingLine agent={agentName} since={conversation.turnStartedAt} />
-										) : sending ? (
-											// Sent, and the agent's turn not started yet: still a spinner.
-											<WorkingLine agent={agentName} />
-										) : null}
-									</>
-								)}
-								<div ref={end} />
+										<DropdownMenuItem disabled={entries.length === 0} onSelect={copyConversation}>
+											<Copy />
+											{t("chatActions.copy")}
+										</DropdownMenuItem>
+									</DropdownMenuContent>
+								</DropdownMenu>
 							</div>
-						</div>
-						<p aria-live="polite" className="sr-only">
-							{announced}
-						</p>
-						{away && open.size > 0 && !viewing ? (
-							<button
-								type="button"
-								title={t("chatView.needsAnswerTitle")}
-								onClick={toRequest}
-								className="bg-popover border-warning/60 text-warning hover:bg-accent focus-visible:ring-ring mx-auto my-1 flex h-11 shrink-0 items-center gap-2 rounded-full border pr-3.5 pl-3 text-sm font-medium whitespace-nowrap shadow-lg outline-none focus-visible:ring-2 sm:h-9"
-							>
-								<ShieldQuestion className="size-4" aria-hidden />
-								{t("chatView.needsAnswer")}
-								<ArrowDown className="size-4" aria-hidden />
-							</button>
-						) : away ? (
-							<button
-								type="button"
-								aria-label={t("chatView.toBottom")}
-								title={t("chatView.toBottom")}
-								onClick={() => toBottom(true)}
-								className={cn(
-									"bg-popover border-border text-foreground hover:bg-accent focus-visible:ring-ring mx-auto my-1 flex h-9 shrink-0 items-center gap-2 rounded-full border shadow-lg outline-none focus-visible:ring-2",
-									working && !viewing ? "border-primary/60 pr-3 pl-3.5" : "w-9 justify-center",
-								)}
-							>
-								{working && !viewing ? (
-									<WorkingSummary agent={agentName} since={conversation.turnStartedAt} />
-								) : null}
-								<ArrowDown className="size-4" />
-							</button>
-						) : null}
-					</div>
-					<div
-						className={cn(
-							"mx-auto w-full max-w-3xl shrink-0",
-							compact
-								? "px-2 pt-1 pb-2 @[640px]:px-6"
-								: "px-2 pt-1.5 pb-2 sm:px-6 sm:pt-2 sm:pb-5 md:px-10",
-						)}
-					>
-						{working && steps?.length ? <PlanProgress steps={steps} pinned /> : null}
-						{children.length > 0 || (!viewing && tasks.length > 0) ? (
-							<div className="mb-2 flex flex-col gap-1.5">
-								<SubagentStrip
-									activity={(id) => {
-										const last = conversation.agents?.[id]?.findLast((event) =>
-											["itemEnd", "itemStart", "turnEnd"].includes(event.event.type),
-										);
-										const item = last?.event.item as
-											| import("@/modules/sessions/chat/model").Item
-											| undefined;
-										return item?.type === "toolCall" ? toolTarget(item.detail) : undefined;
-									}}
-									stops={sideStops.stops}
-									onStop={
-										live && conversation.observation?.canStopAgent
-											? (id, name) => sideStops.stop("agent", id, name)
-											: undefined
+							<div
+								ref={scrollerRef}
+								data-chat-scroll
+								tabIndex={0}
+								className="min-h-0 flex-1 overflow-auto"
+								onWheel={(event) => {
+									if (event.deltaY < 0) {
+										following.current = false;
+										readUp.current = true;
+										if (!viewing && event.currentTarget.scrollTop <= 160) {
+											readUp.current = false;
+											void loadOlder();
+										}
 									}
-									agents={children}
-									onOpen={(agent) => goTo([...path, agent.id])}
-								/>
-								{viewing ? null : (
-									<TaskStrip
+								}}
+								onTouchStart={(event) => {
+									touchTop.current = event.touches[0]?.clientY;
+								}}
+								onTouchMove={(event) => {
+									reading.current = true;
+									const y = event.touches[0]?.clientY;
+									if (
+										!viewing &&
+										y !== undefined &&
+										touchTop.current !== undefined &&
+										y - touchTop.current > 24 &&
+										event.currentTarget.scrollTop <= 160
+									) {
+										touchTop.current = undefined;
+										void loadOlder();
+									}
+								}}
+								onTouchEnd={() => {
+									reading.current = false;
+									touchTop.current = undefined;
+								}}
+								onPointerDown={(event) => {
+									// On the scroll bar (the scroller itself, not its content).
+									if (event.target === event.currentTarget) reading.current = true;
+								}}
+								onPointerUp={() => {
+									reading.current = false;
+								}}
+								onKeyDown={(event) => {
+									if (["ArrowUp", "PageUp", "Home"].includes(event.key)) {
+										following.current = false;
+										readUp.current = true;
+										if (!viewing && event.currentTarget.scrollTop <= 160) {
+											readUp.current = false;
+											void loadOlder();
+										}
+									}
+								}}
+								onScroll={(event) => {
+									const view = event.currentTarget;
+									const movedUp = view.scrollTop < previousTop.current;
+									previousTop.current = view.scrollTop;
+									if (
+										!viewing &&
+										movedUp &&
+										view.scrollTop <= 160 &&
+										(readUp.current || reading.current)
+									) {
+										readUp.current = false;
+										void loadOlder();
+									}
+									const below = view.scrollHeight - view.scrollTop - view.clientHeight;
+									if (below < 80 && !paging.current) following.current = true;
+									else if (reading.current || readUp.current) following.current = false;
+									setAway(below > 200);
+								}}
+							>
+								<div
+									className={cn(
+										"mx-auto flex max-w-3xl flex-col gap-5",
+										compact ? "px-3 pb-4 @[640px]:px-6" : "px-4 pb-10 sm:px-6 md:px-10",
+										viewing ? "pt-4" : "pt-1",
+									)}
+								>
+									{subagent ? (
+										<>
+											<ConversationView
+												sideWork={sideWork}
+												onOpenRelated={(type, id) =>
+													type === "agent" ? goTo([...path, id]) : setTaskId(id)
+												}
+												key={viewing}
+												entries={subagent.entries}
+												projectId={data?.projectId}
+												onOpenFile={onOpenFile}
+											/>
+											{history.isPending && subagent.entries.length === 0 ? (
+												<p className="text-muted-foreground text-sm">{t("subagent.loading")}</p>
+											) : history.isError && subagent.entries.length === 0 ? (
+												<p className="text-muted-foreground text-sm">{t("subagent.unsupported")}</p>
+											) : !subagent.working && subagent.entries.length === 0 ? (
+												<p className="text-muted-foreground text-sm">{t("subagent.empty")}</p>
+											) : null}
+											{subagent.working ? (
+												<WorkingLine
+													agent={nameOfAgentOr(byId.get(viewing ?? ""))}
+													since={subagent.turnStartedAt}
+												/>
+											) : null}
+										</>
+									) : (
+										<>
+											{conversation.hasOlder ? (
+												<Button
+													variant="ghost"
+													size="sm"
+													className="self-center"
+													disabled={conversation.loadingOlder}
+													onClick={() => void loadOlder()}
+												>
+													{t(
+														conversation.loadingOlder
+															? "chatActions.loadingHistory"
+															: "chatActions.loadHistory",
+													)}
+												</Button>
+											) : null}
+											{conversation.link === "open" &&
+												data &&
+												!working &&
+												!conversation.entries.length &&
+												!pendingEcho && (
+													<p className="text-muted-foreground text-sm">{t("tools.empty")}</p>
+												)}
+											<ConversationView
+												sideWork={sideWork}
+												onOpenRelated={(type, id) =>
+													type === "agent" ? goTo([...path, id]) : setTaskId(id)
+												}
+												onResend={
+													writable &&
+													!working &&
+													!send.isPending &&
+													!send.recovered &&
+													!sendUnconfirmed
+														? resendHistorical
+														: undefined
+												}
+												entries={conversation.entries}
+												projectId={data?.projectId}
+												onOpenFile={onOpenFile}
+												chatId={chatId}
+												finished={conversation.finished}
+												forkOptions={canFork ? forkOptions : undefined}
+												onAddContext={
+													writable && sessionId
+														? (references) => draftStore.add(sessionId, references)
+														: undefined
+												}
+												requests={answering}
+											/>
+											{data &&
+												(send.isError ||
+													conversation.entries.at(-1)?.kind === "turnEnd" ||
+													conversation.entries.at(-1)?.kind === "error") && (
+													<SignIn machine={data.machineId} agent={data.agent} />
+												)}
+											{pendingEcho && (
+												// Sent, not yet echoed: the message as it will show,
+												// faded, with a spinner beside it.
+												<div role="status" className="flex items-end justify-end gap-2">
+													<LoaderCircle
+														aria-hidden
+														className="text-muted-foreground mb-2.5 size-3.5 shrink-0 motion-safe:animate-spin"
+													/>
+													<p className="bg-card text-heading max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm break-words whitespace-pre-wrap opacity-70">
+														{pendingEcho.text}
+													</p>
+													<span className="sr-only">{t("composer.sending")}</span>
+												</div>
+											)}
+											{unshown.map((request) => (
+												<RequestCard
+													key={request.id}
+													chatId={chatId}
+													request={request}
+													pending
+													agent={agentName}
+												/>
+											))}
+											{working && requests.length === 0 ? (
+												<WorkingLine agent={agentName} since={conversation.turnStartedAt} />
+											) : sending ? (
+												// Sent, and the agent's turn not started yet: still a spinner.
+												<WorkingLine agent={agentName} />
+											) : null}
+										</>
+									)}
+									<div ref={end} />
+								</div>
+							</div>
+							<p aria-live="polite" className="sr-only">
+								{announced}
+							</p>
+							{away && open.size > 0 && !viewing ? (
+								<button
+									type="button"
+									title={t("chatView.needsAnswerTitle")}
+									onClick={toRequest}
+									className="bg-popover border-warning/60 text-warning hover:bg-accent focus-visible:ring-ring mx-auto my-1 flex h-11 shrink-0 items-center gap-2 rounded-full border pr-3.5 pl-3 text-sm font-medium whitespace-nowrap shadow-lg outline-none focus-visible:ring-2 sm:h-9"
+								>
+									<ShieldQuestion className="size-4" aria-hidden />
+									{t("chatView.needsAnswer")}
+									<ArrowDown className="size-4" aria-hidden />
+								</button>
+							) : away ? (
+								<button
+									type="button"
+									aria-label={t("chatView.toBottom")}
+									title={t("chatView.toBottom")}
+									onClick={() => toBottom(true)}
+									className={cn(
+										"bg-popover border-border text-foreground hover:bg-accent focus-visible:ring-ring mx-auto my-1 flex h-9 shrink-0 items-center gap-2 rounded-full border shadow-lg outline-none focus-visible:ring-2",
+										working && !viewing ? "border-primary/60 pr-3 pl-3.5" : "w-9 justify-center",
+									)}
+								>
+									{working && !viewing ? (
+										<WorkingSummary agent={agentName} since={conversation.turnStartedAt} />
+									) : null}
+									<ArrowDown className="size-4" />
+								</button>
+							) : null}
+						</div>
+						<div
+							className={cn(
+								"mx-auto w-full max-w-3xl shrink-0",
+								compact
+									? "px-2 pt-1 pb-2 @[640px]:px-6"
+									: "px-2 pt-1.5 pb-2 sm:px-6 sm:pt-2 sm:pb-5 md:px-10",
+							)}
+						>
+							{working && steps?.length ? <PlanProgress steps={steps} pinned /> : null}
+							{children.length > 0 || (!viewing && tasks.length > 0) ? (
+								<div className="mb-2 flex flex-col gap-1.5">
+									<SubagentStrip
+										activity={(id) => {
+											const last = conversation.agents?.[id]?.findLast((event) =>
+												["itemEnd", "itemStart", "turnEnd"].includes(event.event.type),
+											);
+											const item = last?.event.item as
+												| import("@/modules/sessions/chat/model").Item
+												| undefined;
+											return item?.type === "toolCall" ? toolTarget(item.detail) : undefined;
+										}}
 										stops={sideStops.stops}
 										onStop={
-											live && conversation.observation?.canStopTask
-												? (id, name) => sideStops.stop("task", id, name)
+											live && conversation.observation?.canStopAgent
+												? (id, name) => sideStops.stop("agent", id, name)
 												: undefined
 										}
-										tasks={tasks}
-										onOpen={(task) => setTaskId(task.id)}
+										agents={children}
+										onOpen={(agent) => goTo([...path, agent.id])}
 									/>
-								)}
-							</div>
-						) : null}
-						<TaskLog chatId={chatId} task={shownTask} onClose={() => setTaskId(undefined)} />
-						{!viewing && writable && send.recovered ? (
-							<div className="border-border bg-card mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm">
-								<div className="min-w-0 flex-1 px-1">
-									<p>{t("chatView.recoveredSubmission")}</p>
-									{send.recovered.text ? (
-										<p className="text-muted-foreground truncate" title={send.recovered.text}>
-											{send.recovered.text}
-										</p>
-									) : null}
+									{viewing ? null : (
+										<TaskStrip
+											stops={sideStops.stops}
+											onStop={
+												live && conversation.observation?.canStopTask
+													? (id, name) => sideStops.stop("task", id, name)
+													: undefined
+											}
+											tasks={tasks}
+											onOpen={(task) => setTaskId(task.id)}
+										/>
+									)}
 								</div>
-								<Button
-									size="sm"
-									variant="outline"
-									disabled={send.isPending}
-									onClick={() => {
-										if (send.recovered)
-											send.mutate(send.recovered, {
-												onSuccess: () => {
-													toBottom();
-													onSent?.();
-												},
-											});
+							) : null}
+							<TaskLog chatId={chatId} task={shownTask} onClose={() => setTaskId(undefined)} />
+							{!viewing && writable && send.recovered ? (
+								<div className="border-border bg-card mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm">
+									<div className="min-w-0 flex-1 px-1">
+										<p>{t("chatView.recoveredSubmission")}</p>
+										{send.recovered.text ? (
+											<p className="text-muted-foreground truncate" title={send.recovered.text}>
+												{send.recovered.text}
+											</p>
+										) : null}
+									</div>
+									<Button
+										size="sm"
+										variant="outline"
+										disabled={send.isPending}
+										onClick={() => {
+											if (send.recovered)
+												send.mutate(send.recovered, {
+													onSuccess: () => {
+														toBottom();
+														onSent?.();
+													},
+												});
+										}}
+									>
+										{t("chatView.retrySubmission")}
+									</Button>
+									<Button
+										size="sm"
+										variant="ghost"
+										disabled={send.isPending}
+										onClick={send.dismissSubmission}
+									>
+										{t("chatView.dismissSubmission")}
+									</Button>
+								</div>
+							) : null}
+							{!viewing && !writable && conversation.queue?.length ? (
+								<div className="mb-2">
+									<QueueList
+										queue={conversation.queue}
+										onUnqueue={(item) =>
+											unqueue.mutate({ id: chatId, item }, { onError: toastError })
+										}
+										{...queueActions}
+									/>
+								</div>
+							) : null}
+							{viewing ? (
+								<p className="text-muted-foreground border-border rounded-lg border border-dashed px-3 py-2 text-xs">
+									{t("subagent.readOnly")}
+								</p>
+							) : writable ? (
+								<Composer
+									projectId={data?.projectId}
+									commandChat={live ? chatId : undefined}
+									readCommands={readChatCommands}
+									attachments={attachments}
+									placeholder={
+										!live
+											? t("chatView.placeholder.ended")
+											: working
+												? t("chatView.placeholder.working")
+												: t("chatView.placeholder.idle")
+									}
+									working={working}
+									pending={send.isPending}
+									draftKey={sessionId}
+									messageDraftKey={chatId}
+									onOpenFile={onOpenFile}
+									onType={() => {
+										if (sessionId && data) touchChatTarget(data.projectId, sessionId);
 									}}
-								>
-									{t("chatView.retrySubmission")}
-								</Button>
-								<Button
-									size="sm"
-									variant="ghost"
-									disabled={send.isPending}
-									onClick={send.dismissSubmission}
-								>
-									{t("chatView.dismissSubmission")}
-								</Button>
-							</div>
-						) : null}
-						{!viewing && !writable && conversation.queue?.length ? (
-							<div className="mb-2">
-								<QueueList
 									queue={conversation.queue}
 									onUnqueue={(item) =>
 										unqueue.mutate({ id: chatId, item }, { onError: toastError })
 									}
-									{...queueActions}
-								/>
-							</div>
-						) : null}
-						{viewing ? (
-							<p className="text-muted-foreground border-border rounded-lg border border-dashed px-3 py-2 text-xs">
-								{t("subagent.readOnly")}
-							</p>
-						) : writable ? (
-							<Composer
-								projectId={data?.projectId}
-								commandChat={live ? chatId : undefined}
-								readCommands={readChatCommands}
-								attachments={attachments}
-								placeholder={
-									!live
-										? t("chatView.placeholder.ended")
-										: working
-											? t("chatView.placeholder.working")
-											: t("chatView.placeholder.idle")
-								}
-								working={working}
-								pending={send.isPending}
-								draftKey={sessionId}
-								messageDraftKey={chatId}
-								onOpenFile={onOpenFile}
-								onType={() => {
-									if (sessionId && data) touchChatTarget(data.projectId, sessionId);
-								}}
-								queue={conversation.queue}
-								onUnqueue={(item) => unqueue.mutate({ id: chatId, item }, { onError: toastError })}
-								onSendNow={(item) => sendNow.mutate({ id: chatId, item }, { onError: toastError })}
-								onReorder={queueActions.onReorder}
-								onEditQueued={queueActions.onEdit}
-								review={
-									startReview && sessionId && data
-										? (done) => startReview({ sessionId, title: data.title }, done)
-										: undefined
-								}
-								onSend={async (text, attached, references, delivery, command) => {
-									if (text || command) toBottom();
-									await send.mutateAsync({
-										text,
-										attachments: attached,
-										references: references.map(toWire),
-										command,
-										delivery,
-									});
-									// What you sent shows at the end, and the chat follows it.
-									toBottom();
-									onSent?.();
-									if (sessionId && references.length)
-										draftStore.remove(
-											sessionId,
-											references.map((item) => item.id),
-										);
-								}}
-								stopping={interrupt.isPending}
-								awaitingAnswer={open.size > 0}
-								settingsSummary={[modelLabel, effort].filter(Boolean).join(" · ")}
-								settingsIcon={data ? <AgentIcon agent={data.agent} /> : undefined}
-								settings={
-									<>
-										{switchable ? (
-											<Picker
-												label={t("startForm.model")}
-												// The chat's agent, beside its model: whose model it is.
-												icon={
-													data ? (
+									onSendNow={(item) =>
+										sendNow.mutate({ id: chatId, item }, { onError: toastError })
+									}
+									onReorder={queueActions.onReorder}
+									onEditQueued={queueActions.onEdit}
+									review={
+										startReview && sessionId && data
+											? (done) => startReview({ sessionId, title: data.title }, done)
+											: undefined
+									}
+									onSend={async (text, attached, references, delivery, command) => {
+										if (text || command) toBottom();
+										await send.mutateAsync({
+											text,
+											attachments: attached,
+											references: references.map(toWire),
+											command,
+											delivery,
+										});
+										// What you sent shows at the end, and the chat follows it.
+										toBottom();
+										onSent?.();
+										if (sessionId && references.length)
+											draftStore.remove(
+												sessionId,
+												references.map((item) => item.id),
+											);
+									}}
+									stopping={interrupt.isPending}
+									awaitingAnswer={open.size > 0}
+									settingsSummary={[modelLabel, effort].filter(Boolean).join(" · ")}
+									settingsIcon={data ? <AgentIcon agent={data.agent} /> : undefined}
+									settings={
+										<>
+											{switchable ? (
+												<Picker
+													label={t("startForm.model")}
+													// The chat's agent, beside its model: whose model it is.
+													icon={
+														data ? (
+															<AgentIcon agent={data.agent} className="size-3.5" />
+														) : (
+															<Sparkles />
+														)
+													}
+													value={modelId}
+													disabled={setModel.isPending}
+													options={modelList.map((item) => ({
+														value: item.id,
+														label: item.label,
+														description: item.description || undefined,
+													}))}
+													onChange={(id) => {
+														const picked = modelList.find((item) => item.id === id);
+														const keeps = picked?.efforts.some((item) => item.id === effortId);
+														choose({
+															model: id,
+															effort: keeps ? effortId : (picked?.defaultEffort ?? null),
+														});
+													}}
+												/>
+											) : modelLabel ? (
+												<span
+													className="text-muted-foreground flex items-center gap-1 px-1 text-xs"
+													title={t("chatView.modelTitle")}
+												>
+													{data ? (
 														<AgentIcon agent={data.agent} className="size-3.5" />
 													) : (
-														<Sparkles />
-													)
-												}
-												value={modelId}
-												disabled={setModel.isPending}
-												options={modelList.map((item) => ({
-													value: item.id,
-													label: item.label,
-													description: item.description || undefined,
-												}))}
-												onChange={(id) => {
-													const picked = modelList.find((item) => item.id === id);
-													const keeps = picked?.efforts.some((item) => item.id === effortId);
-													choose({
-														model: id,
-														effort: keeps ? effortId : (picked?.defaultEffort ?? null),
-													});
+														<Sparkles className="size-3.5" />
+													)}
+													{modelLabel}
+												</span>
+											) : null}
+											{switchable && current && current.efforts.length > 0 ? (
+												<Picker
+													label={t("startForm.reasoning")}
+													icon={<Brain />}
+													value={effortId ?? ""}
+													disabled={setModel.isPending}
+													options={current.efforts.map((item) => ({
+														value: item.id,
+														label: effortLabel(item.id),
+														description: item.description || undefined,
+													}))}
+													onChange={(id) => choose({ effort: id || null })}
+												/>
+											) : effort ? (
+												<span
+													className="text-muted-foreground flex items-center gap-1 px-1 text-xs"
+													title={t("chatView.effortTitle")}
+												>
+													<Brain className="size-3.5" />
+													{effort}
+												</span>
+											) : null}
+											{next ? (
+												<span
+													className="text-primary border-primary/40 rounded-md border px-1.5 py-0.5 text-xs"
+													title={t("modelSwitch.nextTitle", { model: modelLabel ?? "" })}
+												>
+													{t("modelSwitch.next")}
+												</span>
+											) : null}
+											<ModePicker
+												agent={data?.agent}
+												native={isAcp ? nativeModes.data : undefined}
+												value={isAcp ? nativeModes.data?.current : (data?.mode ?? undefined)}
+												disabled={setMode.isPending}
+												onChange={(mode) => {
+													setMode.mutate(
+														{ id: chatId, data: { mode } },
+														{
+															onSuccess: () => {
+																if (isAcp) void nativeModes.refetch();
+																else if (data) remember(data.agent, { mode });
+															},
+															onError: toastError,
+														},
+													);
+													// The next chat with this agent starts in it too.
 												}}
 											/>
-										) : modelLabel ? (
-											<span
-												className="text-muted-foreground flex items-center gap-1 px-1 text-xs"
-												title={t("chatView.modelTitle")}
-											>
-												{data ? (
-													<AgentIcon agent={data.agent} className="size-3.5" />
-												) : (
-													<Sparkles className="size-3.5" />
-												)}
-												{modelLabel}
-											</span>
-										) : null}
-										{switchable && current && current.efforts.length > 0 ? (
-											<Picker
-												label={t("startForm.reasoning")}
-												icon={<Brain />}
-												value={effortId ?? ""}
-												disabled={setModel.isPending}
-												options={current.efforts.map((item) => ({
-													value: item.id,
-													label: effortLabel(item.id),
-													description: item.description || undefined,
-												}))}
-												onChange={(id) => choose({ effort: id || null })}
+											{data?.unrestricted ? (
+												<span
+													className="text-warning border-warning/40 rounded-md border px-1.5 py-0.5 text-xs"
+													title={t("chatView.unrestrictedTitle")}
+												>
+													{t("chatView.unrestricted")}
+												</span>
+											) : null}
+											{switchable ? (
+												<FastToggle
+													fast={current?.fast}
+													value={fastNow}
+													disabled={setModel.isPending}
+													onChange={(fast) => choose({ fast })}
+												/>
+											) : null}
+										</>
+									}
+									meters={
+										<>
+											{data ? <PlanMeter machineId={data.machineId} agent={data.agent} /> : null}
+											<SessionUsageMeter
+												context={conversation.context}
+												compacting={conversation.compacting !== undefined}
+												spend={usage}
 											/>
-										) : effort ? (
-											<span
-												className="text-muted-foreground flex items-center gap-1 px-1 text-xs"
-												title={t("chatView.effortTitle")}
-											>
-												<Brain className="size-3.5" />
-												{effort}
-											</span>
-										) : null}
-										{next ? (
-											<span
-												className="text-primary border-primary/40 rounded-md border px-1.5 py-0.5 text-xs"
-												title={t("modelSwitch.nextTitle", { model: modelLabel ?? "" })}
-											>
-												{t("modelSwitch.next")}
-											</span>
-										) : null}
-										<ModePicker
-											agent={data?.agent}
-											native={isAcp ? nativeModes.data : undefined}
-											value={isAcp ? nativeModes.data?.current : (data?.mode ?? undefined)}
-											disabled={setMode.isPending}
-											onChange={(mode) => {
-												setMode.mutate(
-													{ id: chatId, data: { mode } },
-													{
-														onSuccess: () => {
-															if (isAcp) void nativeModes.refetch();
-															else if (data) remember(data.agent, { mode });
-														},
-														onError: toastError,
-													},
-												);
-												// The next chat with this agent starts in it too.
-											}}
-										/>
-										{data?.unrestricted ? (
-											<span
-												className="text-warning border-warning/40 rounded-md border px-1.5 py-0.5 text-xs"
-												title={t("chatView.unrestrictedTitle")}
-											>
-												{t("chatView.unrestricted")}
-											</span>
-										) : null}
-										{switchable ? (
-											<FastToggle
-												fast={current?.fast}
-												value={fastNow}
-												disabled={setModel.isPending}
-												onChange={(fast) => choose({ fast })}
-											/>
-										) : null}
-									</>
-								}
-								meters={
-									<>
-										{data ? <PlanMeter machineId={data.machineId} agent={data.agent} /> : null}
-										<SessionUsageMeter
-											context={conversation.context}
-											compacting={conversation.compacting !== undefined}
-											spend={usage}
-										/>
-									</>
-								}
-								onStop={() => interrupt.mutate({ id: chatId }, { onError: toastError })}
-							/>
-						) : archived ? (
-							<div className="border-border bg-card/60 flex flex-wrap items-center justify-center gap-3 rounded-xl border px-4 py-3">
-								<p className="text-muted-foreground text-sm">{t("chatView.archived")}</p>
-								{archivedActions}
-							</div>
-						) : canFork && latest ? (
-							// Its agent's session was not kept, so it cannot be resumed:
-							// it goes on in a new chat that carries its history.
-							<div className="border-border bg-card/60 flex flex-wrap items-center justify-center gap-3 rounded-xl border px-4 py-3">
-								<p className="text-muted-foreground text-sm">{t("chatView.notResumable")}</p>
-								<Button size="sm" onClick={() => forkFrom(latest, false)}>
-									{t("chatView.continueInNewChat")}
-								</Button>
-							</div>
-						) : (
-							<p className="text-muted-foreground text-center text-sm">{t("chatView.ended")}</p>
-						)}
-						{send.isError || setMode.isError || setModel.isError ? (
-							<div className="mt-2 space-y-1">
-								<p role="alert" className="text-destructive text-sm">
-									{sendUnconfirmed
-										? t(
-												supportsSubmissions
-													? "chatView.sendUnconfirmed"
-													: "chatView.sendUnconfirmedLegacy",
-											)
-										: (send.error?.message ?? setMode.error?.message ?? setModel.error?.message)}
-								</p>
-								{sendCode === "message_unconfirmed" && !send.recovered ? (
-									<Button size="sm" variant="outline" onClick={send.dismissSubmission}>
-										{t("chatView.startNewSubmission")}
+										</>
+									}
+									onStop={() => interrupt.mutate({ id: chatId }, { onError: toastError })}
+								/>
+							) : archived ? (
+								<div className="border-border bg-card/60 flex flex-wrap items-center justify-center gap-3 rounded-xl border px-4 py-3">
+									<p className="text-muted-foreground text-sm">{t("chatView.archived")}</p>
+									{archivedActions}
+								</div>
+							) : canFork && latest ? (
+								// Its agent's session was not kept, so it cannot be resumed:
+								// it goes on in a new chat that carries its history.
+								<div className="border-border bg-card/60 flex flex-wrap items-center justify-center gap-3 rounded-xl border px-4 py-3">
+									<p className="text-muted-foreground text-sm">{t("chatView.notResumable")}</p>
+									<Button size="sm" onClick={() => forkFrom(latest, false)}>
+										{t("chatView.continueInNewChat")}
 									</Button>
-								) : null}
-							</div>
-						) : null}
-					</div>
-				</DropZone>
-			</ChatFileActions>
-		</ChatRoot>
+								</div>
+							) : (
+								<p className="text-muted-foreground text-center text-sm">{t("chatView.ended")}</p>
+							)}
+							{send.isError || setMode.isError || setModel.isError ? (
+								<div className="mt-2 space-y-1">
+									<p role="alert" className="text-destructive text-sm">
+										{sendUnconfirmed
+											? t(
+													supportsSubmissions
+														? "chatView.sendUnconfirmed"
+														: "chatView.sendUnconfirmedLegacy",
+												)
+											: (send.error?.message ?? setMode.error?.message ?? setModel.error?.message)}
+									</p>
+									{sendCode === "message_unconfirmed" && !send.recovered ? (
+										<Button size="sm" variant="outline" onClick={send.dismissSubmission}>
+											{t("chatView.startNewSubmission")}
+										</Button>
+									) : null}
+								</div>
+							) : null}
+						</div>
+					</DropZone>
+				</ChatFileActions>
+			</ChatRoot>
+		</ChatCompact>
 	);
 }
 

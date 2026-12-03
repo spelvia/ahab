@@ -24,8 +24,8 @@ export function ChatContextProvider({
 	projectId: string;
 	/** Sessions with a window open, in tab order. */
 	openSessions: string[];
-	/** Brings a session's window forward (opening it if needed). */
-	onShowSession: (session: { id: string; title: string }) => void;
+	/** Brings a session's window forward (opening it if needed; `beside`, in a tile of its own). */
+	onShowSession: (session: { id: string; title: string }, beside?: boolean) => void;
 	/** Opens a New session window whose composer holds the draft under `draftKey`. */
 	onNewSessionWith: (draftKey: string) => void;
 	children: React.ReactNode;
@@ -87,7 +87,8 @@ export function ChatContextProvider({
 				draftStore.add(key, references);
 				onNewSessionWith(key);
 			},
-			show: (chosen) => onShowSession({ id: chosen.sessionId, title: chosen.title }),
+			show: (chosen, beside) =>
+				onShowSession({ id: chosen.sessionId, title: chosen.title }, beside),
 		};
 	}, [usableId, targetTitle, addTo, onNewSessionWith, onShowSession]);
 

@@ -316,7 +316,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const lit = (...fields: string[]) =>
 		cn(
 			"transition-colors duration-1000",
-			agentEdit && fields.some((field) => agentEdit.fields.includes(field)) && "bg-warning/15",
+			agentEdit && fields.some((field) => agentEdit.fields.includes(field)) && "bg-accent",
 		);
 	const [stored, setDraft] = useState<TaskDraft>(() => drafts.get(task.id) ?? {});
 	// A field that now reads as its draft was saved: the draft is done.
@@ -399,7 +399,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 				{agentEdit ? (
 					<div
 						role="status"
-						className="bg-warning/10 flex min-h-8 items-center gap-2 rounded-md px-2 text-xs"
+						className="bg-accent flex min-h-8 items-center gap-2 rounded-md px-2 text-xs"
 					>
 						<span className="min-w-0 flex-1">
 							{t("dock.edited", { fields: fieldNames(agentEdit, t) })}
