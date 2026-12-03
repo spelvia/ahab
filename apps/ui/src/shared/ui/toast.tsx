@@ -97,6 +97,11 @@ export function toastError(error: Error) {
 	toast(error.message, { duration: 8000, tone: "error" });
 }
 
+/** A change refused with its reason (a rule, a conflict): an error, gone after the usual time. */
+export function toastRefusal(error: Error) {
+	toast(error.message, { tone: "error" });
+}
+
 function subscribe(listener: () => void) {
 	listeners.add(listener);
 	return () => listeners.delete(listener);

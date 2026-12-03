@@ -12,7 +12,7 @@ import {
 	reopenTaskCycle,
 	useListTaskCycles,
 } from "@/shared/api/generated/tasks-cycle/tasks-cycle";
-import { toastError } from "@/shared/ui/toast";
+import { toastRefusal } from "@/shared/ui/toast";
 
 /** A project's cycles, open and completed, in order. */
 export function useCycles(projectId: string) {
@@ -65,7 +65,7 @@ export function useEditCycles(projectId: string, refreshTasks: () => Promise<unk
 					return undefined;
 			}
 		},
-		onError: toastError,
+		onError: toastRefusal,
 		onSettled: async () => {
 			await Promise.all([
 				client.invalidateQueries({ queryKey: getListTaskCyclesQueryKey(projectId) }),

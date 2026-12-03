@@ -8,7 +8,7 @@ import {
 	unlinkTaskSession,
 	useTaskSessionLinks,
 } from "@/shared/api/generated/tasks-session/tasks-session";
-import { toastError } from "@/shared/ui/toast";
+import { toastRefusal } from "@/shared/ui/toast";
 
 export { useTaskSessionLinks };
 export function useLinkAction(project: string) {
@@ -17,7 +17,7 @@ export function useLinkAction(project: string) {
 		mutationFn: ({ task, session, link }: { task: string; session: string; link: boolean }) =>
 			link ? linkTaskSession(task, session) : unlinkTaskSession(task, session),
 		onSuccess: () => client.invalidateQueries({ queryKey: getTaskSessionLinksQueryKey(project) }),
-		onError: toastError,
+		onError: toastRefusal,
 	});
 }
 export function useSessionLinkUpdates(projectId: string) {

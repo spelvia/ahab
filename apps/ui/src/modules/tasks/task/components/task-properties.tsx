@@ -17,7 +17,7 @@ import {
 import { PRIORITIES, STATUSES } from "@/modules/tasks/task/model";
 import type { Task, TaskPriority, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { formatList, useTranslation } from "@/shared/i18n";
-import { toastError } from "@/shared/ui/toast";
+import { toastRefusal } from "@/shared/ui/toast";
 
 const NONE = "";
 
@@ -171,7 +171,7 @@ function useOrganization(task: Task) {
 		setLabel: (labelId: string, selected: boolean) =>
 			change.mutate(
 				{ kind: "assignLabel", taskId: task.id, revision: task.revision, labelId, selected },
-				{ onError: toastError },
+				{ onError: toastRefusal },
 			),
 	};
 }
@@ -212,7 +212,7 @@ export function ModuleChip({ task, quiet = false }: { task: Task; quiet?: boolea
 						revision: task.revision,
 						moduleId: moduleId || null,
 					},
-					{ onError: toastError },
+					{ onError: toastRefusal },
 				);
 			}}
 		>

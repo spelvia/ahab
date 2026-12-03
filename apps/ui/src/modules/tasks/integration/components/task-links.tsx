@@ -7,7 +7,7 @@ import { useReferences } from "@/modules/tasks/integration/api";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { Picker } from "@/shared/ui/picker";
-import { toastError } from "@/shared/ui/toast";
+import { toastRefusal } from "@/shared/ui/toast";
 
 /**
  * A task's links: its source issue, branches and reviews. Nothing shows
@@ -82,7 +82,7 @@ export function TaskExternalLinks({
 							aria-label={t("integration.unlink", { target: link.target })}
 							disabled={links.remove.isPending}
 							onClick={() =>
-								links.remove.mutate({ id: taskId, link: link.id }, { onError: toastError })
+								links.remove.mutate({ id: taskId, link: link.id }, { onError: toastRefusal })
 							}
 						>
 							<X />

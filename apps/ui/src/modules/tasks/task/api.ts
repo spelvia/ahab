@@ -12,7 +12,7 @@ import {
 	useCreateTask as useGeneratedCreateTask,
 	useListTasks,
 } from "@/shared/api/generated/tasks-task/tasks-task";
-import { toastError } from "@/shared/ui/toast";
+import { toastRefusal } from "@/shared/ui/toast";
 
 /** A project's tasks (not deleted), by status and in order. */
 export function useTasks(projectId: string) {
@@ -91,7 +91,7 @@ export function useTaskActions(projectId: string) {
 		void client.invalidateQueries({ queryKey: getTaskHistoryQueryKey(task.id) });
 	};
 	const failed = (err: Error) => {
-		toastError(err);
+		toastRefusal(err);
 		void client.invalidateQueries({ queryKey: getListTasksQueryKey(projectId) });
 	};
 	const edit = usePatchTask({ mutation: { onSuccess: refresh, onError: failed } });
