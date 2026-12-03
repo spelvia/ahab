@@ -825,3 +825,42 @@ export function rememberGitReviews<Review>(reviews: Record<string, Review>) {
 		// Private windows may refuse storage: the review lasts while the page does.
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Sessions seen in this browser: when each was last looked at (its own
+// `updatedAt` then), and since when any are counted at all, so sessions
+// that finished before this browser kept count do not all show unseen.
+
+const SEEN = "ahab.sessionsSeen.v1";
+/** How many sessions are remembered; the ones seen longest ago go first. */
+const SEEN_KEPT = 500;
+
+export interface SessionsSeen {
+	/** When this browser started counting (an ISO time). */
+	since: string;
+	/** Each session's `updatedAt` when it was last seen. */
+	seen: Record<string, string>;
+}
+
+export function sessionsSeen(): SessionsSeen {
+	const stored = readJson<SessionsSeen>(SEEN);
+	if (stored && typeof stored.since === "string" && stored.seen && typeof stored.seen === "object")
+		return stored;
+	const fresh = { since: new Date().toISOString(), seen: {} };
+	writeJson(SEEN, fresh);
+	return fresh;
+}
+
+export function rememberSessionsSeen(seen: SessionsSeen) {
+	const entries = Object.entries(seen.seen);
+	const kept =
+		entries.length > SEEN_KEPT
+			? Object.fromEntries(
+					entries.toSorted(([, a], [, b]) => b.localeCompare(a)).slice(0, SEEN_KEPT),
+				)
+			: seen.seen;
+	writeJson(SEEN, { since: seen.since, seen: kept });
+}
+
+/** The storage key, for listening to other tabs. */
+export const SESSIONS_SEEN_KEY = SEEN;

@@ -20,6 +20,8 @@ export interface ChatContextValue {
 	addTo: (session: ChatTarget, references: ContextReference[]) => void;
 	/** Opens a New session window whose composer holds them. */
 	startNew: (references: ContextReference[]) => void;
+	/** Brings a session's window forward, opening it if needed. */
+	show: (session: ChatTarget) => void;
 }
 
 export const ChatContext = createContext<ChatContextValue | null>(null);

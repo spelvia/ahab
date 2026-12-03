@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { Bot, SquareTerminal } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ChatView, StartForm, useStartChatIn } from "@/modules/sessions/chat";
 import { draftStore } from "@/modules/sessions/reference";
@@ -8,6 +8,7 @@ import { useDeleteSession, useSession, useUnarchiveSession } from "@/modules/ses
 import { DRAGGED_PART } from "@/modules/sessions/session/components/part-tabs";
 import { showPart, useSessionParts } from "@/modules/sessions/session/hooks";
 import { type Part, partTitle } from "@/modules/sessions/session/model";
+import { markSessionsSeen } from "@/modules/sessions/session/seen";
 import { TerminalView } from "@/modules/sessions/terminal";
 import type { Session, Project } from "@/shared/api/generated/ahab.schemas";
 import { useChatContext } from "@/shared/chat-context/context";
@@ -74,6 +75,9 @@ function SessionBody({
 	} = useSessionParts(data, phone, terminals);
 	const root = project?.id === data.projectId ? project.path : undefined;
 	const chatContext = useChatContext();
+	// Shown, it is seen: as it opens, and as it changes while it shows.
+	const { updatedAt } = data;
+	useEffect(() => markSessionsSeen([{ id: sessionId, updatedAt }]), [sessionId, updatedAt]);
 	// A fork: the New chat tab (or a New session window), its composer holding
 	// the history, any agent and model to choose; a fork before replaces it.
 	const fork = (history: ContextReference, newSession: boolean) => {

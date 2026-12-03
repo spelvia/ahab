@@ -87,8 +87,9 @@ export function ChatContextProvider({
 				draftStore.add(key, references);
 				onNewSessionWith(key);
 			},
+			show: (chosen) => onShowSession({ id: chosen.sessionId, title: chosen.title }),
 		};
-	}, [usableId, targetTitle, addTo, onNewSessionWith]);
+	}, [usableId, targetTitle, addTo, onNewSessionWith, onShowSession]);
 
 	const what = choosing
 		? choosing.length === 1 && choosing[0]

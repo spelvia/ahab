@@ -75,6 +75,7 @@ export function StartForm({
 	clearReferencesOnStart = !draftKey,
 	onOpenFile,
 	onStart,
+	agentNote,
 }: {
 	/** Where attached files are uploaded to. */
 	projectId: string;
@@ -92,6 +93,8 @@ export function StartForm({
 	clearReferencesOnStart?: boolean;
 	onOpenFile?: (path: string, line?: number) => void;
 	onStart: (start: ChatStart) => void | Promise<unknown>;
+	/** A word on an agent where it starts from (Tasks: which can't edit tasks), shown with its choice. */
+	agentNote?: (agent: string) => string | undefined;
 }) {
 	const { t } = useTranslation("sessions");
 	const agents = useAgents(machineId);
@@ -196,12 +199,16 @@ export function StartForm({
 											latest: newer(item.agent) ?? "",
 										})
 									: (item.version ?? undefined),
-								description:
+								description: [
 									item.agent === "pi"
 										? t("startForm.agentDescription.pi")
 										: item.agent === "codex"
 											? t("startForm.agentDescription.codex")
 											: t("startForm.agentDescription.other"),
+									agentNote?.(item.agent),
+								]
+									.filter(Boolean)
+									.join(" "),
 							}))}
 							onChange={setAgent}
 						/>
@@ -252,6 +259,9 @@ export function StartForm({
 					</>
 				}
 			/>
+			{agent && agentNote?.(agent) ? (
+				<p className="text-muted-foreground mt-2 text-sm">{agentNote(agent)}</p>
+			) : null}
 			{models.isError ? (
 				<p className="text-muted-foreground mt-2 text-sm">{t("startForm.modelsUnlisted")}</p>
 			) : null}
