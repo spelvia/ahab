@@ -48,7 +48,7 @@ fn task_tool(
                 json!({"type":"string","minLength":1,"description":"An open cycle's name or UUID, or backlog"})
             }
             "to" => {
-                json!({"type":"string","minLength":1,"description":"Where unfinished tasks go: another open cycle's name or UUID, or backlog. By default the next open cycle after this one, else the first other open cycle, else the backlog"})
+                json!({"type":"string","minLength":1,"description":"Where unfinished tasks go: another open cycle's name or UUID, or backlog. By default the next open cycle after this one, else the first other open cycle, else the Backlog"})
             }
             "revision" => json!({"type":"integer","minimum":1}),
             "status" => json!({"type":"string","enum":["todo","inProgress","inReview","done"]}),
@@ -99,7 +99,7 @@ fn task_tools(has_session: bool) -> Vec<Tool> {
         ),
         task_tool(
             "move",
-            "Move or reorder a task within a status, and/or move it to a cycle or the backlog.",
+            "Move or reorder a task within a status, and/or move it to a cycle or the Backlog.",
             &["task"],
             &["status", "before", "cycle", "revision"],
         ),
@@ -118,7 +118,7 @@ fn task_tools(has_session: bool) -> Vec<Tool> {
         task_tool("cycle_rename", "Rename a cycle.", &["cycle", "name"], &[]),
         task_tool(
             "cycle_complete",
-            "Complete an open cycle. Unfinished tasks move to another open cycle or the backlog (by default the next open cycle after it, else the first other open cycle, else the backlog); done tasks stay.",
+            "Complete an open cycle. Unfinished tasks move to another open cycle or the Backlog (by default the next open cycle after it, else the first other open cycle, else the Backlog); done tasks stay.",
             &["cycle"],
             &["to"],
         ),

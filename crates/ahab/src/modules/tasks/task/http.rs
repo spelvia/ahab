@@ -130,7 +130,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     request_body = TaskPatchDto,
     responses(
         (status = 200, description = "Updated task", body = TaskDto),
-        (status = 409, description = "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed) or the change would put it in a completed cycle", body = Problem),
+        (status = 409, description = "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed; a field sent with the value it has, or `onBoard: true`, is no change) or the change would put it in a completed cycle", body = Problem),
     )
 )]
 pub async fn patch_task(

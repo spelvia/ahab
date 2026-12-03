@@ -298,7 +298,8 @@ async fn a_completed_cycles_tasks_are_read_only_but_can_be_moved_out() {
         json!({ "criterion": { "action": "add", "text": "Works" } }),
         json!({ "deleted": true }),
         json!({ "atEnd": true }),
-        json!({ "onBoard": true }),
+        // A no-op onBoard doesn't carry a real change through.
+        json!({ "onBoard": true, "title": "Renamed" }),
         // Moving out takes no other change with it.
         json!({ "cycleId": null, "title": "Renamed" }),
     ] {
@@ -348,6 +349,22 @@ async fn a_completed_cycles_tasks_are_read_only_but_can_be_moved_out() {
             .put(&format!("{path}/sessions/{}", session.id), json!({}))
             .await,
     );
+    // What changes nothing is no change: onBoard: true (it keeps the
+    // cycle), the cycle it is in, or a field's current value. Old clients
+    // send onBoard with their edits.
+    for no_op in [
+        json!({ "onBoard": true }),
+        json!({ "onBoard": true, "status": "done", "title": "Shipped" }),
+        json!({ "cycleId": sprint["id"] }),
+        json!({ "priority": "high", "deleted": false }),
+    ] {
+        let mut body = no_op.clone();
+        body["revision"] = json!(2);
+        let (status, same) = server.patch(&path, body).await;
+        assert_eq!(status, StatusCode::OK, "{no_op}: {same}");
+        assert_eq!(same["revision"], 2, "{same}");
+        assert_eq!(same["cycleId"], sprint["id"], "{same}");
+    }
     let (_, unchanged) = server.get(&path).await;
     assert_eq!(unchanged["revision"], 2);
     assert_eq!(unchanged["title"], "Shipped");

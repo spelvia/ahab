@@ -57,7 +57,7 @@ use crate::server::web::{self, WebApp};
         (name = "tools.setting", description = "Which language tools run, where and how they start, per machine and project"),
         (name = "tasks.cycle", description = "Cycles: named groups of a project's tasks for when they'll be done"),
         (name = "tasks.integration", description = "Branches, PRs and external issue imports"),
-        (name = "tasks.organization", description = "Task Modules and labels"),
+        (name = "tasks.organization", description = "Task modules and labels"),
         (name = "tasks.task", description = "Tasks: each project's work, in four statuses, in cycles and the Backlog"),
         (name = "notifications.notification", description = "Notifications: the inbox, reading and clearing them, and the server's settings"),
         (name = "notifications.push", description = "Web Push: browsers that get notifications while Ahab is closed"),

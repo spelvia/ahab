@@ -12954,7 +12954,7 @@
             }
           },
           "409": {
-            "description": "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed) or the change would put it in a completed cycle",
+            "description": "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed; a field sent with the value it has, or `onBoard: true`, is no change) or the change would put it in a completed cycle",
             "content": {
               "application/json": {
                 "schema": {
@@ -22891,7 +22891,7 @@
       },
       "TaskModuleOrder": {
         "type": "object",
-        "description": "The order of a project's Modules: every one of them, once.",
+        "description": "The order of a project's modules: every one of them, once.",
         "required": [
           "moduleIds"
         ],
@@ -23965,7 +23965,7 @@
     },
     {
       "name": "tasks.organization",
-      "description": "Task Modules and labels"
+      "description": "Task modules and labels"
     },
     {
       "name": "tasks.task",

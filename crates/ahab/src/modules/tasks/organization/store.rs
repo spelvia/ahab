@@ -20,7 +20,7 @@ pub const TYPE_GROUP: Uuid = Uuid::from_u128(0x018f0000_0000_7000_8000_000000000
 fn missing() -> ServiceError {
     ServiceError::NotFound {
         code: "task_organization_not_found",
-        message: "The selected task, Module, label or group is no longer available.".into(),
+        message: "The selected task, module, label or group is no longer available.".into(),
     }
 }
 
@@ -56,7 +56,7 @@ pub trait OrganizationRepository: Send + Sync {
         create: bool,
     ) -> Result<(), ServiceError>;
     async fn remove_module(&self, project: Uuid, id: Uuid) -> Result<(), ServiceError>;
-    /// Puts the project's Modules in this order; every one must be named once.
+    /// Puts the project's modules in this order; every one must be named once.
     async fn order_modules(&self, project: Uuid, ids: &[Uuid]) -> Result<(), ServiceError>;
     async fn save_group(&self, id: Uuid, name: &str, create: bool) -> Result<(), ServiceError>;
     async fn remove_group(&self, id: Uuid) -> Result<(), ServiceError>;
@@ -89,7 +89,7 @@ pub trait OrganizationRepository: Send + Sync {
 pub struct DbOrganizationRepository(pub Db);
 
 /// Called inside the same transaction that inserts the task. Database constraints also
-/// enforce the project boundary if a Module disappears between validation and insertion.
+/// enforce the project boundary if a module disappears between validation and insertion.
 pub async fn assign_on_create(
     tx: &mut Transaction<'_, Any>,
     task: &Task,
@@ -286,7 +286,7 @@ impl OrganizationRepository for DbOrganizationRepository {
         if known != given {
             return Err(ServiceError::Conflict {
                 code: "task_modules_changed",
-                message: "The project's Modules changed. Look again and retry.".into(),
+                message: "The project's modules changed. Look again and retry.".into(),
             });
         }
         let keys = crate::modules::tasks::task::model::spread_keys(ids.len());

@@ -1,4 +1,4 @@
-//! Project Modules, server-wide label definitions and task assignments.
+//! Project modules, server-wide label definitions and task assignments.
 pub mod api;
 pub mod http;
 pub mod service;

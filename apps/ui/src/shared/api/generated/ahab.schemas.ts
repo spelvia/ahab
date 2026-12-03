@@ -4753,7 +4753,7 @@ export interface TaskModuleInput {
 }
 
 /**
- * The order of a project's Modules: every one of them, once.
+ * The order of a project's modules: every one of them, once.
  */
 export interface TaskModuleOrder {
   moduleIds: string[];

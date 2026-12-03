@@ -59,7 +59,7 @@ impl ChecklistAction {
 #[derive(Debug, Subcommand, serde::Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 enum TaskCommand {
-    /// List this project's tasks, including the backlog.
+    /// List this project's tasks, including the Backlog.
     List,
     /// Read a task by project number or UUID.
     Get { task: String },

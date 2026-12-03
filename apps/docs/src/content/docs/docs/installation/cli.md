@@ -454,12 +454,13 @@ open cycle, or `backlog`); without `--to`, they go where the web app suggests:
 the next open cycle after it, else the first other open cycle, else the
 Backlog. Done tasks stay with it. A completed cycle's tasks are read-only:
 changing one reports a conflict until the cycle is reopened, except moving it
-to an open cycle or the Backlog with `move --cycle`. The older
+to an open cycle or the Backlog with `move --cycle` (an edit that leaves every
+value as it is changes nothing, and is not refused). The older
 `--on-board` flag still works and puts a task in the open cycle used most
 recently. Pass the revision with `--revision` when you
 edit a task or checklist, move a task or delete one. A stale revision reports
-a conflict. Deleted tasks can be restored in the
-Backlog.
+a conflict. Deleted tasks can be restored from **Recently deleted** in the
+web app's Tasks **⋯** menu.
 
 An Ahab chat with task access receives its project and session IDs, the
 server address and a chat-scoped credential. In its shell, `ahab tasks`

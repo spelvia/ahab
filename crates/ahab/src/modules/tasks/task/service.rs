@@ -486,7 +486,11 @@ impl TaskService {
             task.deleted_at = deleted.then(|| self.clock.now());
         }
         // A task in a completed cycle is read-only; the one change it takes
-        // is moving out (to an open cycle or the Backlog), on its own.
+        // is moving out (to an open cycle or the Backlog), on its own. Fields
+        // are compared by value, so a field sent with the value it already
+        // has (or `onBoard: true`, which keeps the cycle) is no change: such
+        // a patch is a no-op, not a refusal. Reordering within the cycle is
+        // a change.
         if self.is_completed(old.cycle_id).await? {
             let moved_out = task.cycle_id != old.cycle_id;
             let other_change = task.title != old.title
@@ -495,7 +499,8 @@ impl TaskService {
                 || task.priority != old.priority
                 || task.criteria != old.criteria
                 || task.deleted_at.is_some() != old.deleted_at.is_some();
-            if !moved_out || other_change {
+            let reordered = !moved_out && (patch.before_id.is_some() || patch.at_end);
+            if other_change || reordered {
                 return Err(task_in_completed_cycle());
             }
         }
