@@ -16616,7 +16616,8 @@
           "priority": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/TaskPriority"
+                "$ref": "#/components/schemas/TaskPriority",
+                "description": "Medium unless given."
               },
               {
                 "type": "null"
@@ -22417,6 +22418,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskActivityChange"
+            },
+            "description": "What a change did to the status and priority: their values before\nand after (`inProgress`, `high`). Absent for other fields."
+          },
           "cycle": {
             "oneOf": [
               {
@@ -22440,6 +22448,27 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "TaskActivityChange": {
+        "type": "object",
+        "description": "A field's value before and after a change.",
+        "required": [
+          "field",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "`status` or `priority`."
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
           }
         }
       },
@@ -22688,7 +22717,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "branch or pullRequest."
+            "description": "branch, pullRequest or url (an issue or item by its address)."
           },
           "repository": {
             "type": [

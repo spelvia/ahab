@@ -92,7 +92,16 @@ pub fn validated_link(link: TaskExternalLinkInput) -> Result<TaskExternalLinkInp
                 repository: None,
             })
         }
-        _ => Err(invalid("kind", "Choose a branch or pull request.")),
+        // An issue, page or item anywhere (GitHub, GitLab, Jira…), by its URL.
+        "url" => {
+            let url = web_url(target)?;
+            Ok(TaskExternalLinkInput {
+                kind: link.kind,
+                target: url.as_str().trim_end_matches('/').into(),
+                repository: None,
+            })
+        }
+        _ => Err(invalid("kind", "Choose a branch, pull request or link.")),
     }
 }
 

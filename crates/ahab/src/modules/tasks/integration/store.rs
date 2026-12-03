@@ -56,7 +56,7 @@ impl ReferenceRepository for DbReferences {
         for row in sqlx::query(
             "SELECT id, kind, target, data, data_format FROM task_links
              WHERE task_id=$1
-             AND kind IN ('branch', 'pullRequest')
+             AND kind IN ('branch', 'pullRequest', 'url')
              ORDER BY created_at, id",
         )
         .bind(task.to_string())
@@ -146,7 +146,7 @@ impl ReferenceRepository for DbReferences {
                     "DELETE FROM task_links
                      WHERE task_id=$1
                      AND id=$2
-                     AND kind IN ('branch', 'pullRequest')
+                     AND kind IN ('branch', 'pullRequest', 'url')
                      RETURNING id, kind, target, data, data_format",
                 )
                 .bind(&id)
@@ -235,7 +235,7 @@ impl ReferenceRepository for DbReferences {
                 criteria: Vec::new(),
                 status: issue.status,
                 type_id: DEFAULT_TYPE.into(),
-                priority: Priority::None,
+                priority: Priority::Medium,
                 sort_key: String::new(),
                 revision: 1,
                 created_by: actor,

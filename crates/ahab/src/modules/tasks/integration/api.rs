@@ -17,7 +17,7 @@ pub struct TaskImportResult {
 }
 #[derive(Deserialize, ToSchema)]
 pub struct TaskExternalLinkInput {
-    /// branch or pullRequest.
+    /// branch, pullRequest or url (an issue or item by its address).
     pub kind: String,
     pub target: String,
     /// Project-relative checkout path; empty for the project root.

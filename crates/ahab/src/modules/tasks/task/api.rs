@@ -229,6 +229,7 @@ pub struct CreateTaskDto {
     /// `cycleId`, it goes in the parent's cycle.
     #[serde(default)]
     pub parent_id: Option<Uuid>,
+    /// Medium unless given.
     #[serde(default)]
     pub priority: Option<PriorityDto>,
 }
@@ -312,6 +313,20 @@ pub struct ActivityDto {
     /// change moved it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cycle: Option<ActivityCycleDto>,
+    /// What a change did to the status and priority: their values before
+    /// and after (`inProgress`, `high`). Absent for other fields.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<ActivityChangeDto>,
+}
+
+/// A field's value before and after a change.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[schema(as = TaskActivityChange)]
+pub struct ActivityChangeDto {
+    /// `status` or `priority`.
+    pub field: String,
+    pub from: String,
+    pub to: String,
 }
 
 /// Where a task moved: a cycle, or the Backlog (no ID).

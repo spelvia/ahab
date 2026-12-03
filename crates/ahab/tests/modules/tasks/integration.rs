@@ -102,3 +102,23 @@ async fn issue_imports_preserve_local_changes_and_deduplicate_concurrent_retries
         "https://tracker.example/jira/browse/AHAB-16"
     );
 }
+
+#[tokio::test]
+async fn a_task_links_any_issue_by_its_address() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let (_, task) = server
+        .post("/projects/app/tasks", json!({"title":"Linked"}))
+        .await;
+    let refs = format!("/tasks/{}/references", task["id"].as_str().unwrap());
+    let jira = json!({"kind":"url","target":"https://tracker.example/browse/AHAB-16/"});
+    assert_eq!(server.post(&refs, jira).await.0, StatusCode::NO_CONTENT);
+    let bad = json!({"kind":"url","target":"javascript:void(0)"});
+    assert_eq!(
+        server.post(&refs, bad).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let links = server.get(&refs).await.1["links"].clone();
+    assert_eq!(links[0]["kind"], "url");
+    assert_eq!(links[0]["target"], "https://tracker.example/browse/AHAB-16");
+}

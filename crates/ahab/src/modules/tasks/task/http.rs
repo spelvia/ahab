@@ -9,7 +9,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::modules::tasks::task::api::{
-    ActivityDto, CreateTaskDto, TaskDto, TaskListDto, TaskPatchDto, UndoTaskDto,
+    ActivityChangeDto, ActivityDto, CreateTaskDto, TaskDto, TaskListDto, TaskPatchDto, UndoTaskDto,
 };
 use crate::modules::tasks::task::model::Actor;
 use crate::modules::tasks::task::service::{CycleChoice, NewTask, TaskPatch};
@@ -175,26 +175,50 @@ pub async fn task_history(
     State(state): State<AppState>,
     PathParams(id): PathParams<Uuid>,
 ) -> Result<Json<Vec<ActivityDto>>, ApiError> {
+    let events = state.tasks.history(id).await?;
+    let task = state.tasks.get(id).await?;
+    // Newest first: each change's "after" is what the next newer one found before it.
+    let mut after = [
+        ("status", task.status.as_str().to_owned()),
+        ("priority", task.priority.as_str().to_owned()),
+    ];
     Ok(Json(
-        state
-            .tasks
-            .history(id)
-            .await?
+        events
             .into_iter()
-            .map(|event| ActivityDto {
-                revision: event.seq,
-                kind: event.kind,
-                actor: event.actor.into(),
-                at: event.at,
-                fields: event
+            .map(|event| {
+                let fields: Vec<String> = event
                     .data
                     .get("fields")
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
-                    .unwrap_or_default(),
-                cycle: event
-                    .data
-                    .get("cycle")
-                    .and_then(|v| serde_json::from_value(v.clone()).ok()),
+                    .unwrap_or_default();
+                let mut changes = Vec::new();
+                if let Some(before) = event.data.get("before") {
+                    for (field, value) in &mut after {
+                        let Some(from) = before.get(*field).and_then(|v| v.as_str()) else {
+                            continue;
+                        };
+                        if fields.iter().any(|f| f == field) && from != value {
+                            changes.push(ActivityChangeDto {
+                                field: (*field).to_owned(),
+                                from: from.to_owned(),
+                                to: value.clone(),
+                            });
+                        }
+                        from.clone_into(value);
+                    }
+                }
+                ActivityDto {
+                    revision: event.seq,
+                    kind: event.kind,
+                    actor: event.actor.into(),
+                    at: event.at,
+                    fields,
+                    cycle: event
+                        .data
+                        .get("cycle")
+                        .and_then(|v| serde_json::from_value(v.clone()).ok()),
+                    changes,
+                }
             })
             .collect(),
     ))

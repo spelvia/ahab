@@ -4590,6 +4590,16 @@ export interface Task {
 }
 
 /**
+ * A field's value before and after a change.
+ */
+export interface TaskActivityChange {
+  /** `status` or `priority`. */
+  field: string;
+  from: string;
+  to: string;
+}
+
+/**
  * Where a task moved: a cycle, or the Backlog (no ID).
  */
 export interface TaskActivityCycle {
@@ -4602,6 +4612,11 @@ export interface TaskActivityCycle {
 export interface TaskActivity {
   actor: TaskActor;
   at: string;
+  /**
+     * What a change did to the status and priority: their values before
+     * and after (`inProgress`, `high`). Absent for other fields.
+     */
+  changes?: TaskActivityChange[];
   cycle?: TaskActivityCycle | null;
   fields: string[];
   kind: string;
@@ -4679,7 +4694,7 @@ export interface TaskExternalLink {
 }
 
 export interface TaskExternalLinkInput {
-  /** branch or pullRequest. */
+  /** branch, pullRequest or url (an issue or item by its address). */
   kind: string;
   /**
      * Project-relative checkout path; empty for the project root.

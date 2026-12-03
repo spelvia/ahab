@@ -366,7 +366,7 @@ impl TaskService {
             criteria: Vec::new(),
             status,
             type_id: DEFAULT_TYPE.to_owned(),
-            priority: new.priority.unwrap_or(Priority::None),
+            priority: new.priority.unwrap_or(Priority::Medium),
             sort_key: String::new(),
             revision: 1,
             created_by: actor,

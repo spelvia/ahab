@@ -22,7 +22,7 @@ async fn tasks_are_numbered_and_listed_in_their_status_order() {
     assert_eq!(first["title"], "Fix the flaky test");
     assert_eq!(first["status"], "todo");
     assert_eq!(first["typeId"], "task");
-    assert_eq!(first["priority"], "none");
+    assert_eq!(first["priority"], "medium");
     assert_eq!(first["revision"], 1);
     assert_eq!(first["createdBy"]["kind"], "person");
     assert_eq!(first["criteria"], json!([]));
@@ -140,6 +140,12 @@ async fn the_deprecated_on_board_flag_maps_to_cycles_and_changes_are_reversible(
     assert_eq!(history[0]["fields"], json!(["cycleId"]));
     assert_eq!(history[0]["cycle"], json!({"id":null,"name":null}));
     assert_eq!(history[1]["cycle"]["name"], "Current");
+    // A change says what the status was and became; the rest say nothing.
+    assert_eq!(
+        history[1]["changes"],
+        json!([{"field":"status","from":"todo","to":"inProgress"}])
+    );
+    assert!(history[0].get("changes").is_none());
     let (_, undone) = server
         .post(&format!("{path}/undo"), json!({"revision":3}))
         .await;
