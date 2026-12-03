@@ -39,6 +39,7 @@ import {
 	pruneDraft,
 } from "@/modules/tasks/task/model";
 import type { Task, TaskActivity, TaskCycle } from "@/shared/api/generated/ahab.schemas";
+import { MarkdownEditor } from "@/shared/editor/markdown-editor";
 import { formatDate, formatList, formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { CopyButton } from "@/shared/ui/copy-button";
@@ -383,7 +384,6 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const title = draft.title?.value ?? task.title;
 	const description = draft.description?.value ?? task.description;
 	const titleField = useAutoGrow();
-	const descriptionField = useAutoGrow();
 	const id = useId();
 	const ids = {
 		title: `${id}-title`,
@@ -481,23 +481,17 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						<Conflict field="description" saved={task.description} resolve={resolve} />
 					</div>
 				) : null}
-				{frozen ? (
-					task.description ? (
-						<p className="text-sm leading-6 break-words whitespace-pre-wrap">{task.description}</p>
-					) : null
-				) : (
-					<textarea
-						ref={descriptionField}
+				{frozen && !task.description ? null : (
+					<MarkdownEditor
 						id={`${id}-description`}
-						rows={1}
-						aria-label={t("task.description")}
+						label={t("task.description")}
 						placeholder={t("panel.describe")}
-						maxLength={100000}
-						value={description}
-						onChange={(event) => edit("description", event.target.value)}
+						readOnly={frozen}
+						value={frozen ? task.description : description}
+						onChange={(value) => edit("description", value)}
 						onBlur={() => save("description")}
 						className={cn(
-							"placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block min-h-6 w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-sm leading-6 outline-none focus-visible:ring-2",
+							"has-[.cm-focused]:ring-ring/40 -mx-1 min-h-6 rounded-md px-1 text-sm leading-6 has-[.cm-focused]:ring-2",
 							lit("description"),
 						)}
 					/>

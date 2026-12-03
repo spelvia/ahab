@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./paired";
 
@@ -173,7 +173,7 @@ test("the Tasks page plans work in cycles and the Backlog", async ({ page }) => 
 	await description.blur();
 	await details.getByRole("button", { name: /^Activity/ }).click();
 	await details.getByRole("button", { name: "Undo latest change" }).click();
-	await expect(description).toHaveValue("");
+	await expect.poll(() => editorText(description)).toBe("");
 	await details.getByRole("button", { name: "Undo latest change" }).press("Escape");
 	await expect(details).toHaveCount(0);
 	await expect(page.getByRole("button", { name: title, exact: true })).toBeFocused();
@@ -534,8 +534,11 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 	await openTasks(page);
 	await page.getByRole("radio", { name: "Board" }).click();
 	const title = "Follow the session";
-	// Still accepted: on the board means the cycle used last (here a new "Current").
-	const { stdout } = await cli("create", title, "--on-board");
+	const cycle = await page.request.post(`/api/v1/projects/${project}/task-cycles`, {
+		data: { name: "Current" },
+	});
+	expect(cycle.ok()).toBe(true);
+	const { stdout } = await cli("create", title, "--cycle", "Current");
 	const made = JSON.parse(stdout) as { id: string; number: number };
 	const ref = String(made.number);
 	const card = page.getByRole("article", { name: `Task ${ref}: ${title}` });
@@ -557,9 +560,9 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 	try {
 		await card.getByRole("button", { name: title, exact: true }).click();
 		const details = page.getByRole("complementary", { name: `Task #${ref}` });
-		await expect(details.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
-			"Check the final state",
-		);
+		await expect
+			.poll(() => editorText(details.getByRole("textbox", { name: "Description", exact: true })))
+			.toBe("Check the final state");
 		await details.getByRole("button", { name: "Link a session" }).click();
 		await page.getByRole("menuitem", { name: session.title }).click();
 		await expect(details.getByRole("button", { name: session.title, exact: true })).toBeVisible();
@@ -678,6 +681,54 @@ for (const fixture of issueExports) {
 	});
 }
 
+/** A markdown editor's text, without its placeholder. */
+function editorText(editor: Locator) {
+	return editor.evaluate((element) =>
+		[...element.querySelectorAll(".cm-line")]
+			.map((line) =>
+				[...line.childNodes]
+					.filter((node) => !(node instanceof Element && node.classList.contains("cm-placeholder")))
+					.map((node) => node.textContent)
+					.join(""),
+			)
+			.join("\n"),
+	);
+}
+
+test("the description is markdown, shown as it reads", async ({ page }) => {
+	const project = await openProject(page);
+	const title = "Write the plan";
+	const created = await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } });
+	const task = (await created.json()) as Task;
+	const path = `/api/v1/tasks/${task.id}`;
+	const saved = async () => ((await (await page.request.get(path)).json()) as Task).description;
+	await openTasks(page);
+	await page.getByRole("button", { name: title, exact: true }).click();
+	const panel = page.getByRole("complementary", { name: "Task #1" });
+	const description = panel.getByRole("textbox", { name: "Description", exact: true });
+	await description.click();
+	// The slash menu turns the line into a heading.
+	await page.keyboard.type("/h1");
+	await page.getByRole("option", { name: /Heading 1/ }).click();
+	await page.keyboard.type("Plan");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("Some **bold** words");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("- [ ] first");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("second");
+	await description.blur();
+	await expect.poll(saved).toBe("# Plan\nSome **bold** words\n- [ ] first\n- [ ] second");
+	// Off the line being edited, the marks hide and the boxes can be ticked.
+	await expect(description.locator(".cm-md-h1")).toHaveText("Plan");
+	await expect(description.locator(".cm-md-strong")).toHaveText("bold");
+	const boxes = description.getByRole("checkbox");
+	await expect(boxes).toHaveCount(2);
+	await boxes.first().click();
+	await description.blur();
+	await expect.poll(saved).toBe("# Plan\nSome **bold** words\n- [x] first\n- [ ] second");
+});
+
 test("live edits preserve a draft and identify conflicting changes", async ({ page }) => {
 	const project = await openProject(page);
 	const title = "Review task changes";
@@ -695,7 +746,7 @@ test("live edits preserve a draft and identify conflicting changes", async ({ pa
 	});
 	expect(moved.ok()).toBe(true);
 	await expect(panel.getByRole("button", { name: "Status: In Progress" })).toBeVisible();
-	await expect(description).toHaveValue("My first draft");
+	await expect.poll(() => editorText(description)).toBe("My first draft");
 	// Leaving the field saves the draft on the task's new revision.
 	await description.blur();
 	await expect.poll(saved).toBe("My first draft");
@@ -706,13 +757,13 @@ test("live edits preserve a draft and identify conflicting changes", async ({ pa
 	});
 	expect(changed.ok()).toBe(true);
 	await expect(panel.getByRole("alert")).toContainText("Another writer's proposal");
-	await expect(description).toHaveValue("Reconciled draft");
+	await expect.poll(() => editorText(description)).toBe("Reconciled draft");
 	// Neither leaving the field nor the task overwrites their change, nor loses the draft.
 	await description.press("Escape");
 	await expect(panel).toHaveCount(0);
 	expect(await saved()).toBe("Another writer's proposal");
 	await page.getByRole("button", { name: title, exact: true }).click();
-	await expect(description).toHaveValue("Reconciled draft");
+	await expect.poll(() => editorText(description)).toBe("Reconciled draft");
 	await panel.getByRole("button", { name: "Keep my draft" }).click();
 	await expect.poll(saved).toBe("Reconciled draft");
 	await expect(panel.getByRole("alert")).toHaveCount(0);
