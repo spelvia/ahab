@@ -788,8 +788,8 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 	await expect(details.getByRole("button", { name: "Show the sub-tasks of #3" })).toHaveCount(0);
 
 	// The session's first message lists them, at every depth.
-	await details.getByRole("button", { name: "Start session", exact: true }).click();
-	const start = page.getByRole("dialog", { name: "Start session" });
+	await details.getByRole("button", { name: "Start agent", exact: true }).click();
+	const start = page.getByRole("dialog", { name: "Start agent" });
 	const message = start.getByRole("textbox", { name: "Message", exact: true });
 	await expect(message).toHaveValue(
 		/\[x\] #2 Confirm the backup\n {2}\[ \] #5 Copy the dump\n {4}\[ \] #6 Checksum it/,
@@ -1230,4 +1230,166 @@ test("completing a cycle says where its tasks went, and Undo brings it all back"
 	await page.getByRole("button", { name: "Undo", exact: true }).click();
 	await expect(sprint.getByRole("button", { name: "Write the notes", exact: true })).toBeVisible();
 	await expect(sprint.getByRole("button", { name: "Tag the release", exact: true })).toBeVisible();
+});
+
+/** An agent ready on the machine, as the server lists it. */
+function readyAgent(id: string, label: string) {
+	return { agent: id, label, state: "ready", version: "1.0.0", checkedAt: "2026-01-01T00:00:00Z" };
+}
+
+/** A chat session as the server lists it, in the state asked for. */
+function fakeSession(
+	project: string,
+	id: string,
+	title: string,
+	state: "needsYou" | "working" | "idle",
+	updatedAt: string,
+) {
+	const chat = {
+		id: `${id}-chat`,
+		sessionId: id,
+		projectId: project,
+		machineId: "machine",
+		agent: "claude-code",
+		title,
+		state: "live",
+		status: state === "working" ? "working" : "idle",
+		openRequests: state === "needsYou" ? [{ id: "ask", kind: "permission" }] : [],
+		resumable: true,
+		unrestricted: false,
+		createdAt: "2026-01-01T00:00:00Z",
+		updatedAt,
+	};
+	return {
+		id,
+		projectId: project,
+		kind: "chat",
+		title,
+		state,
+		chats: [chat],
+		terminals: [],
+		waiting: state === "needsYou" ? 1 : 0,
+		createdAt: "2026-01-01T00:00:00Z",
+		updatedAt,
+	};
+}
+
+test("agents: a task's and its sub-tasks' sessions, rolled up to the cycle and Needs you", async ({
+	page,
+}) => {
+	const project = await openProject(page);
+	const sprint = (await (
+		await page.request.post(`/api/v1/projects/${project}/task-cycles`, {
+			data: { name: "Sprint A" },
+		})
+	).json()) as { id: string };
+	const make = async (title: string, extra: Record<string, unknown> = {}) =>
+		(await (
+			await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title, ...extra } })
+		).json()) as { id: string; number: number };
+	const top = await make("Ship the agents", { cycleId: sprint.id });
+	const sub = await make("Wire the roll-up", { parentId: top.id });
+	const deep = await make("Check the chip", { parentId: sub.id });
+	const other = await make("Tidy the docs");
+	// Sessions in each state, stubbed: an agent's state is the server's to say.
+	const later = new Date(Date.now() + 60_000).toISOString();
+	const sessions = [
+		fakeSession(project, "s-own", "Plan the release", "idle", "2026-01-01T00:00:00Z"),
+		fakeSession(project, "s-sub", "Build the roll-up", "working", "2026-01-01T00:00:00Z"),
+		fakeSession(project, "s-deep", "Ask about the chip", "needsYou", "2026-01-01T00:00:00Z"),
+		fakeSession(project, "s-done", "Rewrite the docs", "idle", later),
+	];
+	const links = [
+		{ taskId: top.id, sessionId: "s-own" },
+		{ taskId: sub.id, sessionId: "s-sub" },
+		{ taskId: deep.id, sessionId: "s-deep" },
+		{ taskId: other.id, sessionId: "s-done" },
+	];
+	await page.route(
+		(url) => url.pathname === `/api/v1/projects/${project}/sessions`,
+		(route) =>
+			route.request().method() === "GET"
+				? route.fulfill({ json: { items: sessions } })
+				: route.fallback(),
+	);
+	await page.route(
+		(url) => url.pathname === `/api/v1/projects/${project}/task-sessions`,
+		(route) => route.fulfill({ json: links }),
+	);
+	// Two agents ready: Pi gets no task tools.
+	await page.route("**/api/v1/machines/*/agents", (route) =>
+		route.fulfill({
+			json: { items: [readyAgent("pi", "Pi"), readyAgent("claude-code", "Claude Code")] },
+		}),
+	);
+	await page.route("**/api/v1/machines/*/agents/*/models**", (route) =>
+		route.fulfill({ json: { items: [] } }),
+	);
+	await openTasks(page);
+
+	// The most urgent state rolls up: the sub-task's, its parent's, the cycle's.
+	const header = section(page, "Sprint A");
+	await expect(header.getByRole("img", { name: "1 agent needs you" })).toBeVisible();
+	await expect(
+		section(page, "Backlog").getByRole("img", { name: "1 agent finished, not seen" }),
+	).toBeVisible();
+	await expect(rowOf(page, "Ship the agents").locator('[data-agent-state="needsYou"]')).toHaveText(
+		/needs you/,
+	);
+	await expect(
+		rowOf(page, "Wire the roll-up").locator('[data-agent-state="needsYou"]'),
+	).toBeVisible();
+
+	// Needs you, in the toolbar, shows only the tasks that need you.
+	const needsYou = page.getByRole("button", {
+		name: "Show the tasks whose agent needs you (1 agent)",
+	});
+	await needsYou.click();
+	await expect(needsYou).toHaveAttribute("aria-pressed", "true");
+	await expect(page.getByRole("button", { name: "Tidy the docs", exact: true })).toHaveCount(0);
+	for (const title of ["Ship the agents", "Wire the roll-up", "Check the chip"])
+		// eslint-disable-next-line no-await-in-loop
+		await expect(page.getByRole("button", { name: title, exact: true })).toBeVisible();
+	await expect(page.getByRole("group", { name: "Filters", exact: true })).toContainText(
+		"Needs you",
+	);
+	await needsYou.click();
+	await expect(page.getByRole("button", { name: "Tidy the docs", exact: true })).toBeVisible();
+
+	// The task's Agents: its own and its sub-tasks', each saying where.
+	await page.getByRole("button", { name: "Ship the agents", exact: true }).click();
+	const details = page.getByRole("complementary", { name: `Task #${top.number}` });
+	const agents = details.getByRole("list", { name: `Agents on #${top.number} and its sub-tasks` });
+	await expect(agents.getByRole("listitem")).toHaveCount(3);
+	await expect(agents.getByRole("listitem").nth(0)).toContainText("Ask about the chip");
+	await expect(agents.getByRole("listitem").nth(0)).toContainText(`on #${deep.number}`);
+	await expect(agents.getByRole("listitem").nth(1)).toContainText(`on #${sub.number}`);
+	await expect(agents.getByRole("listitem").nth(2)).not.toContainText(" on #");
+	await expect(
+		agents.getByRole("button", { name: "Open Plan the release in a window" }),
+	).toBeVisible();
+
+	// Start agent says which agents can't edit tasks.
+	await details.getByRole("button", { name: "Start agent", exact: true }).click();
+	const start = page.getByRole("dialog", { name: "Start agent" });
+	await expect(start.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
+		/Work on task #1/,
+	);
+	await expect(start.getByText("This agent can't edit tasks yet")).toBeVisible();
+	await start.getByRole("button", { name: "Close", exact: true }).click();
+	await expect(details.getByRole("button", { name: "Start agent", exact: true })).toBeFocused();
+	await closePanel(page);
+
+	// Finished, not seen, until its task's Agents are opened.
+	await page.getByRole("button", { name: "Tidy the docs", exact: true }).click();
+	const docs = page.getByRole("complementary", { name: `Task #${other.number}` });
+	await expect(docs.locator('li[data-agent-state="finished"]')).toContainText("finished");
+	await closePanel(page);
+	await expect(
+		section(page, "Backlog").getByRole("img", { name: "1 agent finished, not seen" }),
+	).toHaveCount(0);
+	await expect(rowOf(page, "Tidy the docs").locator('[data-agent-state="idle"]')).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole("button", { name: "Tidy the docs", exact: true })).toBeVisible();
+	await expect(rowOf(page, "Tidy the docs").locator('[data-agent-state="idle"]')).toBeVisible();
 });

@@ -219,6 +219,12 @@ describe("matchesFilters", () => {
 		expect(matchesFilters(urgent, { "labels:kind": ["docs"] }, placed)).toBe(false);
 	});
 
+	it("filters by the most urgent state of a task's agents and its sub-tasks'", () => {
+		expect(matchesFilters(urgent, { agents: ["needsYou"] }, placed, "needsYou")).toBe(true);
+		expect(matchesFilters(urgent, { agents: ["needsYou"] }, placed, "working")).toBe(false);
+		expect(matchesFilters(urgent, { agents: ["needsYou"] }, placed)).toBe(false);
+	});
+
 	it("knows cycles and the Backlog, a missing Module and empty properties", () => {
 		expect(matchesFilters(urgent, { cycle: ["c1"] }, placed)).toBe(true);
 		expect(matchesFilters(urgent, { cycle: ["backlog"] }, placed)).toBe(false);

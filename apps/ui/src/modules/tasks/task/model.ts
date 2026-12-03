@@ -253,10 +253,18 @@ export const NO_MODULE = "none";
 export const BACKLOG = "backlog";
 export const LABELS = "labels:";
 
+/** The Agents filter's value for tasks with no agents, under them or theirs. */
+const NO_AGENTS = "none";
+
+/**
+ * Whether a task matches the filters; `agents` is the most urgent state of
+ * its agents and its sub-tasks' (the Agents filter, "Needs you").
+ */
 export function matchesFilters(
 	task: Task,
 	filters: TaskFilters,
 	placement: TaskPlacement | undefined,
+	agents?: string,
 ): boolean {
 	for (const [property, values] of Object.entries(filters)) {
 		if (!values.length) continue;
@@ -266,6 +274,7 @@ export function matchesFilters(
 		else if (property === "cycle") value = [task.cycleId ?? BACKLOG];
 		else if (property === "module") value = [placement?.moduleId ?? NO_MODULE];
 		else if (property.startsWith(LABELS)) value = placement?.labelIds ?? [];
+		else if (property === "agents") value = [agents ?? NO_AGENTS];
 		else continue;
 		if (!value.some((item) => values.includes(item))) return false;
 	}
@@ -325,10 +334,11 @@ export function showsUnder(
 	words: string,
 	filters: TaskFilters,
 	placement: TaskPlacement | undefined,
+	agents?: string,
 ): boolean {
 	return (
 		(!words || `#${task.number} ${task.title} ${task.description}`.toLowerCase().includes(words)) &&
-		matchesFilters(task, filters, placement)
+		matchesFilters(task, filters, placement, agents)
 	);
 }
 

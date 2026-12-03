@@ -15,4 +15,4 @@ export { SessionMenu, useSessionMenu } from "@/modules/sessions/session/componen
 export { TitleField } from "@/modules/sessions/session/components/title-field";
 export { ProjectSessions } from "@/modules/sessions/session/components/project-sessions";
 export { SessionPartPicker } from "@/modules/sessions/session/components/part-tabs";
-export { markSessionsSeen, seenBefore, useSessionsSeen } from "@/modules/sessions/session/seen";
+export { markSessionsSeen, seenBefore, useSessionsSeen } from "@/modules/sessions/session/hooks";

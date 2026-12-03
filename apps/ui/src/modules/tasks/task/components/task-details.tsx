@@ -16,7 +16,7 @@ import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } f
 
 import { useEditCycles } from "@/modules/tasks/cycle";
 import { TaskExternalLinks } from "@/modules/tasks/integration";
-import { TaskSessionActions, TaskSessions } from "@/modules/tasks/session";
+import { TaskAgents, TaskSessionActions } from "@/modules/tasks/session";
 import { useRefreshTasks, useTaskHistory } from "@/modules/tasks/task/api";
 import { CycleMoves, useActions } from "@/modules/tasks/task/components/task-actions";
 import {
@@ -457,7 +457,13 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					readOnly={frozen}
 				/>
 			</div>
-			<TaskSessions projectId={task.projectId} task={task} headingId={ids.sessions} />
+			<TaskAgents
+				key={task.id}
+				projectId={task.projectId}
+				task={task}
+				readOnly={frozen}
+				headingId={ids.sessions}
+			/>
 			{frozen ? null : (
 				<div className="-mx-2.5 flex flex-wrap items-center gap-1">
 					{addingLink ? null : (

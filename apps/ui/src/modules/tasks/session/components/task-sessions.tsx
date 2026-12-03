@@ -1,20 +1,40 @@
-import { Link2, MessagesSquare, Unlink } from "lucide-react";
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { AppWindow, Link2, MessagesSquare, Plus, SquareTerminal, Unlink } from "lucide-react";
+import {
+	createContext,
+	useContext,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	type ReactNode,
+} from "react";
 
+import { AgentIcon } from "@/modules/machines";
 import { SettingsFields, useSettings } from "@/modules/platform";
 import { useProject } from "@/modules/projects";
 import {
 	SessionView,
 	StartForm,
+	markSessionsSeen,
+	seenBefore,
 	sessionState,
 	useCreateSession,
 	useSessions,
+	useSessionsSeen,
 } from "@/modules/sessions";
 import {
 	useLinkAction,
 	useTaskSessionLinks,
 	useSessionLinkUpdates,
 } from "@/modules/tasks/session/api";
+import {
+	type AgentRollup,
+	type AgentState,
+	type TaskAgent,
+	agentState,
+	agentsTogether,
+	rollUpAgents,
+} from "@/modules/tasks/session/model";
 import {
 	TaskPropertyChip,
 	subtaskOutline,
@@ -23,7 +43,9 @@ import {
 	useTaskUpdates,
 } from "@/modules/tasks/task";
 import type { Session, Task } from "@/shared/api/generated/ahab.schemas";
-import { useTranslation } from "@/shared/i18n";
+import { useChatContext } from "@/shared/chat-context/context";
+import { ago, agoInWords } from "@/shared/format";
+import { i18n, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import {
 	Dialog,
@@ -41,25 +63,42 @@ import {
 } from "@/shared/ui/dropdown-menu";
 
 const EMPTY_SESSIONS: Session[] = [];
-const SessionIndex = createContext<{
-	byTask: Map<string, Session[]>;
-	sessions: Session[];
-	error: Error | null;
-} | null>(null);
+const EMPTY_TASKS: Task[] = [];
+/** The agents that get Ahab's task tools (the others only read the task in their first message). */
+const TASK_AGENTS = new Set(["claude-code", "codex"]);
 
-export function TaskSessionProvider({
-	projectId,
-	children,
-}: {
-	projectId: string;
-	children: ReactNode;
-}) {
+/** What the Tasks window knows of its agents: each task's, rolled up from below. */
+export interface TaskAgentIndex {
+	/** The sessions linked to each task itself. */
+	byTask: Map<string, Session[]>;
+	/** The project's sessions. */
+	sessions: Session[];
+	/** Each task's agents with those of every task under it. */
+	rollups: Map<string, AgentRollup>;
+	/** Task numbers by ID ("on #31"). */
+	numbers: Map<string, number>;
+	error: Error | null;
+}
+
+const SessionIndex = createContext<TaskAgentIndex | null>(null);
+
+/** A session's state for Tasks, as this browser has seen it. */
+function stateIn(session: Session, seen: ReturnType<typeof useSessionsSeen>): AgentState {
+	return agentState(session, {
+		waiting: sessionState(session).waiting,
+		seen: seenBefore(session, seen),
+	});
+}
+
+/** The project's agents, by task: for the Tasks window, which hands them on. */
+export function useTaskAgents(projectId: string, tasks: readonly Task[] = EMPTY_TASKS) {
 	useSessionLinkUpdates(projectId);
 	const links = useTaskSessionLinks(projectId);
 	const query = useSessions(projectId);
+	const seen = useSessionsSeen();
 	const sessions = query.data?.items ?? EMPTY_SESSIONS;
 	const error = links.error ?? query.error;
-	const index = useMemo(() => {
+	return useMemo<TaskAgentIndex>(() => {
 		const byId = new Map(sessions.map((session) => [session.id, session]));
 		const byTask = new Map<string, Session[]>();
 		for (const link of links.data ?? []) {
@@ -69,8 +108,21 @@ export function TaskSessionProvider({
 			if (group) group.push(session);
 			else byTask.set(link.taskId, [session]);
 		}
-		return { sessions, byTask, error };
-	}, [sessions, links.data, error]);
+		const rollups = rollUpAgents(tasks, links.data ?? [], sessions, (session) =>
+			stateIn(session, seen),
+		);
+		const numbers = new Map(tasks.map((task) => [task.id, task.number]));
+		return { sessions, byTask, rollups, numbers, error };
+	}, [sessions, links.data, error, tasks, seen]);
+}
+
+export function TaskSessionProvider({
+	index,
+	children,
+}: {
+	index: TaskAgentIndex;
+	children: ReactNode;
+}) {
 	return <SessionIndex.Provider value={index}>{children}</SessionIndex.Provider>;
 }
 
@@ -80,26 +132,38 @@ function useSessionIndex() {
 	return index;
 }
 
-/** The linked session that speaks for a task: one that needs you, else one working, else the first. */
-function useLeadSession(taskId: string) {
+/** How a state looks: its dot and its word. */
+function agentLook(agent: TaskAgent): { dot: string; label: string } {
+	if (agent.state === "finished")
+		return { dot: "bg-heading", label: i18n.t("tasks:agents.finished") };
+	const { dot, label } = sessionState(agent.session);
+	return { dot, label };
+}
+
+/** A task's agents, its sub-tasks' included, the most urgent first, with a line on each. */
+function useRollup(taskId: string) {
 	const { t } = useTranslation("tasks");
-	const linked = useSessionIndex().byTask.get(taskId) ?? EMPTY_SESSIONS;
-	const lead =
-		linked.find((s) => s.waiting || s.state === "needsYou") ??
-		linked.find((s) => s.state === "working") ??
-		linked[0];
-	const summary = linked
-		.map((session) =>
-			t("sessions.stateOf", { name: session.title, state: sessionState(session).label }),
-		)
+	const { rollups, numbers } = useSessionIndex();
+	const rollup = rollups.get(taskId);
+	const agents = rollup?.agents ?? [];
+	const summary = agents
+		.map((agent) => {
+			const line = t("sessions.stateOf", {
+				name: agent.session.title,
+				state: agentLook(agent).label,
+			});
+			const number = agent.taskId === taskId ? undefined : numbers.get(agent.taskId);
+			return number === undefined ? line : `${line} ${t("agents.on", { number })}`;
+		})
 		.join("\n");
-	return { lead, linked, summary };
+	return { lead: agents[0], agents, state: rollup?.state, summary };
 }
 
 /**
- * A task's linked sessions as one state, as the sessions list shows it (a
- * dot and a word). `working` shows it only while the lead session works:
- * a card says "Needs you" on its first line instead, and idle says nothing.
+ * A task's agents as one state, its sub-tasks' included, as the sessions
+ * list shows it (a dot and a word): the most urgent. `active` shows only
+ * finished and working (a card says "Needs you" on its first line instead,
+ * and idle says nothing).
  */
 export function TaskSessionStates({
 	taskId,
@@ -107,50 +171,94 @@ export function TaskSessionStates({
 	compact = false,
 }: {
 	taskId: string;
-	only?: "any" | "working";
+	only?: "any" | "active";
 	/** The dot alone (narrow windows); the state stays its name and tooltip. */
 	compact?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
-	const { lead, linked, summary } = useLeadSession(taskId);
+	const { lead, agents, summary } = useRollup(taskId);
 	if (!lead) return null;
-	const state = sessionState(lead);
-	if (only === "working" && (state.waiting || lead.state !== "working")) return null;
+	if (only === "active" && (lead.state === "needsYou" || lead.state === "idle")) return null;
+	const look = agentLook(lead);
 	return (
 		<span
 			role={compact ? "img" : undefined}
 			title={summary}
 			aria-label={summary}
+			data-agent-state={lead.state}
 			className="text-muted-foreground flex max-w-28 min-w-0 shrink items-center gap-1 text-xs"
 		>
-			<i aria-hidden className={`size-2 shrink-0 rounded-full ${state.dot}`} />
+			<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
 			{compact ? null : (
 				<>
-					<span className={state.waiting ? "text-warning truncate font-medium" : "truncate"}>
-						{state.label}
+					<span
+						className={
+							lead.state === "needsYou"
+								? "text-warning truncate font-medium"
+								: lead.state === "finished"
+									? "text-heading truncate font-medium"
+									: "truncate"
+						}
+					>
+						{look.label}
 					</span>
-					{linked.length > 1 && <span>{t("sessions.more", { count: linked.length - 1 })}</span>}
+					{agents.length > 1 && <span>{t("sessions.more", { count: agents.length - 1 })}</span>}
 				</>
 			)}
 		</span>
 	);
 }
 
-/** "Needs you" with the amber dot, as the sessions list says it, while a linked session waits; else nothing. */
+/** "Needs you" with the amber dot, while an agent of the task or under it waits; else nothing. */
 export function TaskSessionNeedsYou({ taskId }: { taskId: string }) {
-	const { lead, summary } = useLeadSession(taskId);
-	const state = lead ? sessionState(lead) : undefined;
-	if (!state?.waiting) return null;
+	const { lead, summary } = useRollup(taskId);
+	if (lead?.state !== "needsYou") return null;
+	const look = agentLook(lead);
 	return (
 		<span
 			title={summary}
 			aria-label={summary}
 			className="text-warning flex min-w-0 items-center gap-1 text-xs font-medium"
 		>
-			<i aria-hidden className={`size-2 shrink-0 rounded-full ${state.dot}`} />
-			<span className="truncate">{state.label}</span>
+			<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
+			<span className="truncate">{look.label}</span>
 		</span>
 	);
+}
+
+/** Tasks' agents together, as a cycle's header shows them: the most urgent state's dot and count. */
+export function AgentsTogether({ taskIds }: { taskIds: readonly string[] }) {
+	const { t } = useTranslation("tasks");
+	const { rollups } = useSessionIndex();
+	const together = agentsTogether(taskIds, rollups);
+	if (!together || together.state === "idle") return null;
+	const label = t(`agents.count.${together.state}`, { count: together.count });
+	return (
+		<span
+			role="img"
+			aria-label={label}
+			title={label}
+			data-agent-state={together.state}
+			className={`flex items-center gap-1 text-xs tabular-nums ${together.state === "needsYou" ? "text-warning font-medium" : "text-muted-foreground"}`}
+		>
+			<i aria-hidden className={`size-2 shrink-0 rounded-full ${STATE_DOTS[together.state]}`} />
+			{together.count}
+		</span>
+	);
+}
+
+/** Each state's dot, where no one session speaks for it. */
+const STATE_DOTS: Record<AgentState, string> = {
+	needsYou: "bg-warning",
+	finished: "bg-heading",
+	working: "bg-success animate-pulse",
+	idle: "border border-success",
+};
+
+/** How many of the project's agents need you, linked to any task. */
+export function agentsNeedingYou(index: TaskAgentIndex): number {
+	const together = agentsTogether(index.rollups.keys(), index.rollups);
+	return together?.state === "needsYou" ? together.count : 0;
 }
 
 function AgentPanel({
@@ -191,6 +299,7 @@ function AgentPanel({
 		: t("sessions.planPrompt");
 	return (
 		<StartForm
+			agentNote={(agent) => (TASK_AGENTS.has(agent) ? undefined : t("agents.noTaskTools"))}
 			draftKey={`tasks:${projectId}:${task?.id ?? "board"}:${mode}`}
 			clearReferencesOnStart
 			projectId={projectId}
@@ -216,18 +325,20 @@ function SessionDialog({
 	mode,
 	label,
 	sessionId,
+	icon,
 }: {
 	projectId: string;
 	task?: Task;
 	mode: "plan" | "start" | "refine" | "open";
 	label: string;
 	sessionId?: string;
+	icon?: ReactNode;
 }) {
 	return (
 		<Dialog>
 			<DialogTrigger asChild>
-				<Button type="button" className="max-w-full" size="sm" variant="ghost">
-					<MessagesSquare aria-hidden />
+				<Button type="button" className="max-w-full min-w-0 shrink" size="sm" variant="ghost">
+					{icon ?? <MessagesSquare aria-hidden />}
 					<span className="truncate">{label}</span>
 				</Button>
 			</DialogTrigger>
@@ -274,11 +385,14 @@ export function StartAgentDialog({
 	task,
 	open,
 	onOpenChange,
+	label,
 	onCloseAutoFocus,
 }: {
 	task: Task;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	/** The title; else "Start agent on #n". */
+	label?: string;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const { t } = useTranslation("tasks");
@@ -288,7 +402,7 @@ export function StartAgentDialog({
 				projectId={task.projectId}
 				task={task}
 				mode="start"
-				label={t("sessions.startFor", { number: task.number })}
+				label={label ?? t("sessions.startFor", { number: task.number })}
 				onCloseAutoFocus={onCloseAutoFocus}
 			/>
 		</Dialog>
@@ -321,70 +435,158 @@ export function TaskPlanning({
 }
 
 /**
- * The sessions linked to a task, with Unlink; nothing while there are none
- * (the panel's action row starts or links one).
+ * A task's agents: every session linked to it or to a task under it, the
+ * most urgent first, each with its state, how long since it last changed,
+ * and the sub-task it works on ("on #31"); Start agent starts another here.
+ * Opening it sees them all (they no longer show finished-unseen elsewhere);
+ * its rows keep saying what was new when it opened.
  */
-export function TaskSessions({
+export function TaskAgents({
 	projectId,
 	task,
+	readOnly = false,
 	headingId,
 }: {
 	projectId: string;
 	task: Task;
+	readOnly?: boolean;
 	/** The heading's id, where focus goes when the control that had it goes. */
 	headingId?: string;
 }) {
 	const { t } = useTranslation("tasks");
-	const { byTask, error } = useSessionIndex();
-	const linked = byTask.get(task.id) ?? EMPTY_SESSIONS;
+	const { rollups, numbers, byTask, error } = useSessionIndex();
+	const agents = rollups.get(task.id)?.agents ?? EMPTY_AGENTS;
+	const own = byTask.get(task.id) ?? EMPTY_SESSIONS;
 	const change = useLinkAction(projectId);
 	const settings = useSettings("tasks");
 	const actions = useTaskActions(projectId);
+	const chat = useChatContext();
+	const [starting, setStarting] = useState(false);
+	const start = useRef<HTMLButtonElement>(null);
+	// What was seen as it opened: what was new then still says so here.
+	const seenNow = useSessionsSeen();
+	const [opened] = useState(seenNow);
+	const shown = agents.map((agent) => ({
+		...agent,
+		state: stateIn(agent.session, opened),
+	}));
+	// Seen here: as it opens, and as they change while it shows.
+	useEffect(() => {
+		if (agents.length) markSessionsSeen(agents.map((agent) => agent.session));
+	}, [agents]);
+	const now = useMinute();
 	const suggest =
 		settings.data?.values.suggestReview === true &&
 		task.status === "inProgress" &&
-		linked.length > 0 &&
-		linked.every(
+		own.length > 0 &&
+		own.every(
 			(session) =>
 				["idle", "ended"].includes(session.state) &&
 				!session.waiting &&
 				!session.terminals.some((term) => term.state === "running"),
 		);
-	if (!linked.length && !error) return null;
+	if (readOnly && !agents.length && !error) return null;
 	return (
-		<section className="grid grid-cols-1 gap-1">
-			<h3 id={headingId} tabIndex={-1} className="text-heading text-sm font-semibold outline-none">
-				{t("sessions.heading")}
-			</h3>
-			{linked.map((session) => (
-				<div key={session.id} className="-ml-2.5 flex min-w-0 items-center gap-2">
-					<SessionDialog
-						projectId={projectId}
-						label={session.title}
-						sessionId={session.id}
-						mode="open"
-					/>
-					<span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-						<i
-							aria-hidden
-							className={`size-2 shrink-0 rounded-full ${sessionState(session).dot}`}
-						/>
-						{sessionState(session).label}
-					</span>
+		<section aria-labelledby={headingId} className="grid grid-cols-1 gap-1">
+			<div className="flex min-h-7 items-center gap-2">
+				<h3
+					id={headingId}
+					tabIndex={-1}
+					className="text-heading text-sm font-semibold outline-none"
+				>
+					{t("agents.heading")}
+				</h3>
+				{readOnly ? null : (
 					<Button
+						ref={start}
 						type="button"
+						size="sm"
 						variant="ghost"
-						size="icon-xs"
 						className="ml-auto"
-						aria-label={t("sessions.unlink", { name: session.title })}
-						title={t("sessions.unlink", { name: session.title })}
-						disabled={change.isPending}
-						onClick={() => change.mutate({ task: task.id, session: session.id, link: false })}
+						onClick={() => setStarting(true)}
 					>
-						<Unlink />
+						<Plus aria-hidden />
+						{t("agents.start")}
 					</Button>
-				</div>
-			))}
+				)}
+			</div>
+			{shown.length ? (
+				<ul aria-label={t("agents.list", { number: task.number })} className="grid grid-cols-1">
+					{shown.map((agent) => {
+						const { session } = agent;
+						const look = agentLook(agent);
+						const number = agent.taskId === task.id ? undefined : numbers.get(agent.taskId);
+						return (
+							<li
+								key={session.id}
+								data-agent-state={agent.state}
+								className="-ml-2.5 flex min-h-8 min-w-0 items-center gap-2"
+							>
+								<SessionDialog
+									projectId={projectId}
+									label={session.title}
+									sessionId={session.id}
+									mode="open"
+									icon={
+										session.kind === "chat" && session.chats[0] ? (
+											<AgentIcon agent={session.chats[0].agent} />
+										) : (
+											<SquareTerminal aria-hidden />
+										)
+									}
+								/>
+								<span
+									className={`flex shrink-0 items-center gap-1.5 text-xs ${agent.state === "needsYou" ? "text-warning font-medium" : agent.state === "finished" ? "text-heading font-medium" : "text-muted-foreground"}`}
+								>
+									<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
+									{look.label}
+								</span>
+								<time
+									dateTime={session.updatedAt}
+									title={t("agents.since", { when: agoInWords(session.updatedAt, now) })}
+									className="text-muted-foreground shrink-0 text-xs tabular-nums"
+								>
+									{ago(session.updatedAt, now)}
+								</time>
+								{number === undefined ? null : (
+									<span className="text-muted-foreground shrink-0 font-mono text-xs">
+										{t("agents.on", { number })}
+									</span>
+								)}
+								<span className="ml-auto flex shrink-0 items-center">
+									{chat ? (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon-xs"
+											aria-label={t("agents.openWindow", { name: session.title })}
+											title={t("agents.openWindow", { name: session.title })}
+											onClick={() => chat.show({ sessionId: session.id, title: session.title })}
+										>
+											<AppWindow />
+										</Button>
+									) : null}
+									{readOnly ? null : (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon-xs"
+											aria-label={t("sessions.unlink", { name: session.title })}
+											title={t("sessions.unlink", { name: session.title })}
+											disabled={change.isPending}
+											onClick={() =>
+												change.mutate({ task: agent.taskId, session: session.id, link: false })
+											}
+										>
+											<Unlink />
+										</Button>
+									)}
+								</span>
+							</li>
+						);
+					})}
+				</ul>
+			) : null}
 			{error && (
 				<p role="alert" className="text-destructive text-xs">
 					{error.message}
@@ -401,8 +603,30 @@ export function TaskSessions({
 					{t("sessions.suggestReview")}
 				</Button>
 			)}
+			<StartAgentDialog
+				task={task}
+				open={starting}
+				onOpenChange={setStarting}
+				label={t("agents.start")}
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					start.current?.focus();
+				}}
+			/>
 		</section>
 	);
+}
+
+const EMPTY_AGENTS: TaskAgent[] = [];
+
+/** The time now, a minute at a time: for "4m" that keeps up. */
+function useMinute() {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const id = window.setInterval(() => setNow(Date.now()), 30_000);
+		return () => window.clearInterval(id);
+	}, []);
+	return now;
 }
 
 /** Starting, refining with, or linking a session: for the panel's action row. */
@@ -415,7 +639,6 @@ export function TaskSessionActions({ projectId, task }: { projectId: string; tas
 	const change = useLinkAction(projectId);
 	return (
 		<>
-			<SessionDialog projectId={projectId} task={task} mode="start" label={t("sessions.start")} />
 			<SessionDialog projectId={projectId} task={task} mode="refine" label={t("sessions.refine")} />
 			{available.length > 0 && (
 				<DropdownMenu>

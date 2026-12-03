@@ -147,10 +147,8 @@
 		"done": "Done"
 	},
 	"sessions": {
-		"heading": "Sessions",
 		"plan": "Plan with agent",
 		"refine": "Refine with agent",
-		"start": "Start session",
 		"link": "Link a session",
 		"linkTask": "Link a task",
 		"linked": "Linked tasks",
@@ -165,6 +163,36 @@
 		"more_one": "+{{count}}",
 		"more_other": "+{{count}}",
 		"startFor": "Start agent on #{{number}}"
+	},
+	"agents": {
+		"heading": "Agents",
+		"start": "Start agent",
+		"list": "Agents on #{{number}} and its sub-tasks",
+		"finished": "finished",
+		"on": "on #{{number}}",
+		"since": "Last changed {{when}}",
+		"openWindow": "Open {{name}} in a window",
+		"noTaskTools": "This agent can't edit tasks yet: it gets the task in its first message.",
+		"needsYou": "Needs you",
+		"needsYouFilter_one": "Show the tasks whose agent needs you ({{count}} agent)",
+		"needsYouFilter_other": "Show the tasks whose agents need you ({{count}} agents)",
+		"filter": "Agents",
+		"state": {
+			"needsYou": "Needs you",
+			"finished": "Finished, not seen",
+			"working": "Working",
+			"idle": "Idle"
+		},
+		"count": {
+			"needsYou_one": "{{count}} agent needs you",
+			"needsYou_other": "{{count}} agents need you",
+			"finished_one": "{{count}} agent finished, not seen",
+			"finished_other": "{{count}} agents finished, not seen",
+			"working_one": "{{count}} agent working",
+			"working_other": "{{count}} agents working",
+			"idle_one": "{{count}} agent idle",
+			"idle_other": "{{count}} agents idle"
+		}
 	},
 	"integration": {
 		"import": "Import issues",

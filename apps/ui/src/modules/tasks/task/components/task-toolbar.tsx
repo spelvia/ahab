@@ -294,6 +294,45 @@ export function TaskSearch({
 	);
 }
 
+/**
+ * "Needs you", while an agent on a task waits for you: it filters the tasks
+ * to those (a task counts when an agent under it waits). Pressed while that
+ * filter applies.
+ */
+export function NeedsYouChip({
+	count,
+	active,
+	onChange,
+	compact,
+}: {
+	/** How many agents need you. */
+	count: number;
+	active: boolean;
+	onChange: (active: boolean) => void;
+	compact: boolean;
+}) {
+	const { t } = useTranslation("tasks");
+	if (!count) return null;
+	return (
+		<button
+			type="button"
+			aria-pressed={active}
+			aria-label={t("agents.needsYouFilter", { count })}
+			title={t("agents.needsYouFilter", { count })}
+			onClick={() => onChange(!active)}
+			className={cn(
+				ICON_BUTTON,
+				"text-warning gap-1.5 px-2 font-medium tabular-nums",
+				active && "bg-warning/15 hover:bg-warning/20",
+			)}
+		>
+			<i aria-hidden className="bg-warning size-2 shrink-0 rounded-full" />
+			{compact ? null : <span>{t("agents.needsYou")}</span>}
+			<span>{count}</span>
+		</button>
+	);
+}
+
 /** The Display menu: whether empty sections show (List only), and which properties rows and cards show. */
 export function DisplayMenu({
 	display,

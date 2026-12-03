@@ -76,7 +76,7 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 				{properties.labels ? <LabelsChip task={task} quiet /> : null}
 				{properties.module ? <ModuleChip task={task} quiet /> : null}
 				{properties.subtasks ? <SubtaskProgressChip task={task} /> : null}
-				{properties.sessions ? <TaskSessionStates taskId={task.id} only="working" /> : null}
+				{properties.sessions ? <TaskSessionStates taskId={task.id} only="active" /> : null}
 			</div>
 		</article>
 	);

@@ -20,7 +20,12 @@ import {
 	useTaskOrganization,
 	TaskTypeIcon,
 } from "@/modules/tasks/organization";
-import { TaskPlanning, TaskSessionProvider } from "@/modules/tasks/session";
+import {
+	TaskPlanning,
+	TaskSessionProvider,
+	agentsNeedingYou,
+	useTaskAgents,
+} from "@/modules/tasks/session";
 import {
 	useDeletedTasks,
 	useTaskActions,
@@ -38,6 +43,7 @@ import {
 	CyclePicker,
 	DisplayMenu,
 	MoreMenu,
+	NeedsYouChip,
 	NewTaskButton,
 	ShortcutsDialog,
 	TaskSearch,
@@ -70,6 +76,7 @@ import {
 	descendantsOf,
 	type TaskFilters,
 	taskSections,
+	withFilter,
 } from "@/modules/tasks/task/model";
 import type { Task, TaskCycle, TaskPatch, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { agoInWords } from "@/shared/format";
@@ -133,6 +140,9 @@ export function TasksWindow({
 	const org = useTaskOrganization(projectId);
 	const cyclesQuery = useCycles(projectId);
 	const items = tasks.data?.items ?? EMPTY_TASKS;
+	// The agents on each task and under it: rows and sections show them, "Needs you" filters by them.
+	const agents = useTaskAgents(projectId, items);
+	const needingYou = agentsNeedingYou(agents);
 	const cycles = cyclesQuery.data?.items ?? EMPTY_CYCLES;
 	const [view, setView] = useState<TaskView>(() => taskView(projectId));
 	// The Board's cycle as chosen (an ID or `backlog`); it falls back while that one is gone.
@@ -495,7 +505,7 @@ export function TasksWindow({
 	const filterCount = Object.keys(applied).length;
 	const filtering = Boolean(words) || filterCount > 0;
 	const filtered = items.filter((item) =>
-		showsUnder(item, words, applied, assignments.get(item.id)),
+		showsUnder(item, words, applied, assignments.get(item.id), agents.rollups.get(item.id)?.state),
 	);
 	// Sub-tasks on the board unless Display says otherwise (their parents' rings still count them).
 	const onShownCycle = filtered.filter(
@@ -738,7 +748,7 @@ export function TasksWindow({
 	const foot = footed && !covered && !composing && !boardComposing;
 	return (
 		<TaskOrganizationProvider projectId={projectId}>
-			<TaskSessionProvider projectId={projectId}>
+			<TaskSessionProvider index={agents}>
 				<TaskActionsContext.Provider value={context}>
 					<TaskDisplayContext.Provider value={shown}>
 						<div
@@ -854,6 +864,14 @@ export function TasksWindow({
 													all={stacked}
 													// While filters apply, the label (and count) stays.
 													compact={stacked || (dropped >= 7 && !filterCount)}
+												/>
+												<NeedsYouChip
+													count={needingYou}
+													active={filters.agents?.includes("needsYou") ?? false}
+													onChange={(on) =>
+														setFilters(withFilter(filters, "agents", on ? ["needsYou"] : []))
+													}
+													compact={stacked || dropped >= 7}
 												/>
 												<div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
 													<ViewSwitch view={view} onChange={switchView} compact={dropped >= 2} />

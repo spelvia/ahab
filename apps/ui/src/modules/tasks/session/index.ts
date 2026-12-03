@@ -1,6 +1,9 @@
 export {
 	TaskPlanning,
-	TaskSessions,
+	TaskAgents,
+	AgentsTogether,
+	agentsNeedingYou,
+	useTaskAgents,
 	TaskSessionActions,
 	TaskSessionStates,
 	TaskSessionNeedsYou,

@@ -10,9 +10,18 @@ import {
 	RotateCcw,
 	Trash2,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 import { CompleteCycleDialog, useEditCycles } from "@/modules/tasks/cycle";
+import { AgentsTogether } from "@/modules/tasks/session";
 import { useRefreshTasks, useTaskActions } from "@/modules/tasks/task/api";
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { useActions, useSectionDrop } from "@/modules/tasks/task/components/task-actions";
@@ -333,6 +342,7 @@ function SectionHeader({
 	// Complete was pressed: the focus goes on to the next section, not back here.
 	const finishing = useRef(false);
 	const counts = statusCounts(tasks);
+	const taskIds = useMemo(() => tasks.map((task) => task.id), [tasks]);
 	const index = cycle ? open.findIndex((other) => other.id === cycle.id) : -1;
 	const rename = (value: string) => {
 		setRenaming(false);
@@ -441,6 +451,8 @@ function SectionHeader({
 						{t("cycle.completed")}
 					</span>
 				) : null}
+				{/* Its agents, rolled up from every task in it: the most urgent state and how many. */}
+				<AgentsTogether taskIds={taskIds} />
 			</div>
 			{/* Neutral counts by state; wrapped under the name on a phone; none when empty. */}
 			{tasks.length ? (

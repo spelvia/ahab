@@ -53,7 +53,7 @@ interface FilterProperty {
 type FilterKind = "filter" | "module" | "type" | "label" | "all";
 
 /** The Filter menu's own properties, when Module, Type and Label have menus of their own. */
-const FILTER_KEYS = new Set(["status", "priority", "cycle"]);
+const FILTER_KEYS = new Set(["status", "priority", "cycle", "agents"]);
 
 function offers(kind: FilterKind, key: string, typeGroup: string | undefined) {
 	switch (kind) {
@@ -160,10 +160,26 @@ function useFilterProperties(
 				icon: <LabelGlyph icon={label.icon} />,
 			})),
 		});
+	properties.push({
+		key: "agents",
+		name: t("agents.filter"),
+		options: (["needsYou", "finished", "working"] as const).map((state) => ({
+			value: state,
+			label: t(`agents.state.${state}`),
+			icon: <i aria-hidden className={cn("size-2 rounded-full", AGENT_DOTS[state])} />,
+		})),
+	});
 	return properties.filter(
 		(property) => !omit.includes(property.key) && offers(kind, property.key, catalog?.typeGroupId),
 	);
 }
+
+/** The Agents filter's dots, as rows show them. */
+const AGENT_DOTS = {
+	needsYou: "bg-warning",
+	finished: "bg-heading",
+	working: "bg-success",
+} as const;
 
 /** The filters' list: every property's values under its name; several per property. */
 function FilterList({
