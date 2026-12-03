@@ -25,6 +25,7 @@ import {
 	PriorityChip,
 	StatusChip,
 } from "@/modules/tasks/task/components/task-properties";
+import { ReadOnlyChips } from "@/modules/tasks/task/components/task-property-chip";
 import {
 	type DraftField,
 	type PanelLayout,
@@ -157,7 +158,8 @@ export function TaskDetails({
 
 function PanelMenu({ task, close }: { task: Task; close: () => void }) {
 	const { t } = useTranslation("tasks");
-	const { update, pending } = useActions();
+	const { update, pending, cycles } = useActions();
+	const frozen = cycles.some((cycle) => cycle.id === task.cycleId && cycle.state === "completed");
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
@@ -173,14 +175,18 @@ function PanelMenu({ task, close }: { task: Task; close: () => void }) {
 			</DropdownMenuTrigger>
 			<DropdownMenuContent>
 				<CycleMoves task={task} />
-				<DropdownMenuSeparator />
-				<DropdownMenuItem
-					variant="destructive"
-					onSelect={() => update(task, { deleted: true }, close)}
-				>
-					<Trash2 />
-					{t("task.delete")}
-				</DropdownMenuItem>
+				{frozen ? null : (
+					<>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem
+							variant="destructive"
+							onSelect={() => update(task, { deleted: true }, close)}
+						>
+							<Trash2 />
+							{t("task.delete")}
+						</DropdownMenuItem>
+					</>
+				)}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
@@ -260,7 +266,8 @@ function useAutoGrow() {
 
 function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const { t } = useTranslation("tasks");
-	const { items, open, update } = useActions();
+	const { items, open, update, cycles } = useActions();
+	const frozen = cycles.some((cycle) => cycle.id === task.cycleId && cycle.state === "completed");
 	const [stored, setDraft] = useState<TaskDraft>(() => drafts.get(task.id) ?? {});
 	// A field that now reads as its draft was saved: the draft is done.
 	const draft = pruneDraft(stored, task);
@@ -363,6 +370,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					id={ids.title}
 					rows={1}
 					aria-label={t("task.title")}
+					readOnly={frozen}
 					maxLength={200}
 					required
 					value={title}
@@ -383,9 +391,12 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					className="font-heading text-heading placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-xl leading-7 font-bold tracking-[-0.011em] outline-none focus-visible:ring-2"
 				/>
 				<div className="-mx-1.5 flex flex-wrap items-center gap-1">
-					<StatusChip task={task} />
-					<PriorityChip task={task} />
-					<OrganizationChips task={task} />
+					{/* In a completed cycle only the cycle changes: moving the task out. */}
+					<ReadOnlyChips.Provider value={frozen}>
+						<StatusChip task={task} />
+						<PriorityChip task={task} />
+						<OrganizationChips task={task} />
+					</ReadOnlyChips.Provider>
 					<CycleChip task={task} />
 				</div>
 			</div>
@@ -400,7 +411,8 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					id={`${id}-description`}
 					rows={3}
 					aria-label={t("task.description")}
-					placeholder={t("panel.describe")}
+					readOnly={frozen}
+					placeholder={frozen ? undefined : t("panel.describe")}
 					maxLength={100000}
 					value={description}
 					onChange={(event) => edit("description", event.target.value)}

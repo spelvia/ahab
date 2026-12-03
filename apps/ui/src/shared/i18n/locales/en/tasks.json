@@ -34,7 +34,9 @@
 		"adding": "Adding…",
 		"close": "Close",
 		"hint": "Enter adds it, Esc closes",
-		"keys": "Enter adds it and stays open; Shift+Enter adds it and closes; Esc closes"
+		"keys": "Enter adds it and stays open; Shift+Enter adds it and closes; Esc closes",
+		"hidden": "Created #{{number}} · hidden by filters",
+		"show": "Show"
 	},
 	"card": {
 		"label": "Task {{number}}: {{title}}",
@@ -70,7 +72,8 @@
 		"keepDraft": "Keep my draft",
 		"linkMissing": "This task is unavailable in this project.",
 		"linkLabel": "task link",
-		"linkDismiss": "Dismiss"
+		"linkDismiss": "Dismiss",
+		"open": "Open"
 	},
 	"priority": {
 		"none": "None",
@@ -126,8 +129,8 @@
 		},
 		"breadcrumb": "Breadcrumb",
 		"actions": "Actions for {{name}}",
-		"manageModules": "Manage Modules",
-		"manageModulesMenu": "Manage Modules…",
+		"manageModules": "Manage modules",
+		"manageModulesMenu": "Manage modules…",
 		"moveUp": "Move {{name}} up",
 		"moveDown": "Move {{name}} down",
 		"removeNamed": "Delete {{name}}",
@@ -298,7 +301,8 @@
 		"module": "Module",
 		"type": "Type",
 		"label": "Label",
-		"active": "{{name}}: {{count}} selected"
+		"active": "{{name}}: {{count}} selected",
+		"newModule": "New module"
 	},
 	"cycle": {
 		"backlog": "Backlog",

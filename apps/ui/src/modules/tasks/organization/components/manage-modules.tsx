@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Layers, Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useEditOrganization, useTaskOrganization } from "@/modules/tasks/organization/api";
 import { fieldClass } from "@/modules/tasks/organization/components/task-fields";
@@ -17,6 +17,18 @@ import {
 } from "@/shared/ui/dialog";
 
 type Progress = { total: number; done: number };
+
+/** Where the focus goes as a dialog closes; nothing: where it was before. */
+type ReturnFocus = () => HTMLElement | null | undefined;
+
+function returnTo(target: ReturnFocus | undefined) {
+	return (event: Event) => {
+		const element = target?.();
+		if (!element?.isConnected) return;
+		event.preventDefault();
+		element.focus();
+	};
+}
 
 /** Each Module's tasks (not deleted), and how many are done. */
 export function moduleProgress(
@@ -45,11 +57,13 @@ export function ManageModules({
 	tasks,
 	open,
 	onOpenChange,
+	returnFocus,
 }: {
 	projectId: string;
 	tasks: readonly Task[];
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	returnFocus?: ReturnFocus;
 }) {
 	const { t } = useTranslation("tasks");
 	const org = useTaskOrganization(projectId);
@@ -58,6 +72,12 @@ export function ManageModules({
 	const [removing, setRemoving] = useState<TaskModule>();
 	const modules = org.data?.modules ?? [];
 	const progress = moduleProgress(tasks, org.data);
+	// What opened the Module dialog, for the focus to go back to inside this one.
+	const opener = useRef<HTMLElement | null>(null);
+	const editModule = (next: TaskModule | "new") => {
+		opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		setEdit(next);
+	};
 	const move = (index: number, step: -1 | 1) => {
 		const ids = modules.map((module) => module.id);
 		const [moved] = ids.splice(index, 1);
@@ -68,7 +88,7 @@ export function ManageModules({
 	return (
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange}>
-				<DialogContent size="lg">
+				<DialogContent size="lg" onCloseAutoFocus={returnTo(returnFocus)}>
 					<DialogHeader>
 						<DialogTitle>{t("organization.manageModules")}</DialogTitle>
 					</DialogHeader>
@@ -124,7 +144,7 @@ export function ManageModules({
 												size="icon-sm"
 												aria-label={t("organization.editNamed", { name: module.name })}
 												title={t("organization.editNamed", { name: module.name })}
-												onClick={() => setEdit(module)}
+												onClick={() => editModule(module)}
 											>
 												<Pencil aria-hidden />
 											</Button>
@@ -144,7 +164,7 @@ export function ManageModules({
 						)}
 					</DialogBody>
 					<DialogFooter>
-						<Button variant="ghost" className="mr-auto" onClick={() => setEdit("new")}>
+						<Button variant="ghost" className="mr-auto" onClick={() => editModule("new")}>
 							{t("organization.newModule")}
 						</Button>
 						<Button onClick={() => onOpenChange(false)}>{t("organization.done")}</Button>
@@ -154,6 +174,7 @@ export function ManageModules({
 			<ModuleDialog
 				projectId={projectId}
 				module={edit}
+				returnFocus={() => opener.current}
 				onClose={() => setEdit(undefined)}
 				onRemove={(module) => {
 					setEdit(undefined);
@@ -190,9 +211,12 @@ export function ModuleDialog({
 	onClose,
 	onRemove,
 	onSaved,
+	returnFocus,
 }: {
 	projectId: string;
 	module: TaskModule | "new" | undefined;
+	/** Where the focus goes as it closes; else where it was. */
+	returnFocus?: ReturnFocus;
 	onClose: () => void;
 	onRemove?: (module: TaskModule) => void;
 	onSaved?: (id: string) => void;
@@ -203,6 +227,7 @@ export function ModuleDialog({
 	return (
 		<ModuleEditor
 			module={existing}
+			returnFocus={returnFocus}
 			pending={change.isPending}
 			error={change.error?.message}
 			close={() => {
@@ -225,7 +250,7 @@ export function ModuleDialog({
 	);
 }
 
-/** Done of total: a 64px neutral bar and the numbers. */
+/** Done of total: a 40px neutral bar and the numbers. */
 export function ModuleProgress({ progress }: { progress: Progress }) {
 	const { t } = useTranslation("tasks");
 	const share = progress.total ? progress.done / progress.total : 0;
@@ -237,14 +262,15 @@ export function ModuleProgress({ progress }: { progress: Progress }) {
 		>
 			<span
 				aria-hidden
-				className="bg-border h-1 w-16 overflow-hidden rounded-full @max-[340px]:hidden"
+				// The track is a visible rule in both themes; narrow, the bar goes.
+				className="bg-muted-foreground/30 h-1 w-10 overflow-hidden rounded-full max-[420px]:hidden @max-[340px]:hidden"
 			>
 				<span
 					className="bg-heading block h-full rounded-full"
 					style={{ width: `${Math.round(share * 100)}%` }}
 				/>
 			</span>
-			<span aria-hidden className="text-muted-foreground w-12 text-right text-xs tabular-nums">
+			<span aria-hidden className="text-muted-foreground min-w-9 text-right text-xs tabular-nums">
 				{formatNumber(progress.done)} / {formatNumber(progress.total)}
 			</span>
 		</span>
@@ -253,6 +279,7 @@ export function ModuleProgress({ progress }: { progress: Progress }) {
 
 function ModuleEditor({
 	module,
+	returnFocus,
 	close,
 	save,
 	remove,
@@ -260,6 +287,7 @@ function ModuleEditor({
 	error,
 }: {
 	module?: TaskModule;
+	returnFocus?: ReturnFocus;
 	close: () => void;
 	remove?: () => void;
 	save: (name: string, description: string) => void;
@@ -276,7 +304,7 @@ function ModuleEditor({
 				if (!open) close();
 			}}
 		>
-			<DialogContent size="sm">
+			<DialogContent size="sm" onCloseAutoFocus={returnTo(returnFocus)}>
 				<DialogHeader>
 					<DialogTitle>
 						{t(module ? "organization.editModule" : "organization.newModule")}

@@ -835,3 +835,173 @@ test("a task permalink opens its task, in its section, in the right project", as
 	await expect(fresh.getByRole("button", { name: "Expand Backlog" })).toBeVisible();
 	await expect(fresh.getByRole("button", { name: "Planned for later", exact: true })).toBeVisible();
 });
+
+/** Narrows the Tasks window to `width`, as a split or a sidebar would. */
+async function tasksWidth(page: Page, width: number) {
+	await page
+		.locator("[data-task-window]")
+		.first()
+		.evaluate((node, value) => {
+			(node as HTMLElement).style.width = `${value}px`;
+			(node as HTMLElement).style.flex = "none";
+		}, width);
+}
+
+test("the toolbar fits narrow windows, on the Board and in the List", async ({ page }) => {
+	const project = await openProject(page);
+	await page.request.post(`/api/v1/projects/${project}/task-cycles`, {
+		data: { name: "A cycle with a rather long name" },
+	});
+	await page.request.post(`/api/v1/projects/${project}/task-modules`, {
+		data: { name: "Billing", description: "" },
+	});
+	await page.setViewportSize({ width: 1440, height: 800 });
+	await openTasks(page);
+	// One after another: each width settles before the next.
+	const check = async (cases: [string, number][]): Promise<void> => {
+		const [first, ...rest] = cases;
+		if (!first) return;
+		const [view, width] = first;
+		await page.getByRole("radio", { name: view }).click();
+		await tasksWidth(page, width);
+		// The toolbar settles as its labels drop.
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const frame = document.querySelector("[data-task-window]");
+					const bar = frame?.querySelector("[role=toolbar]");
+					const last = bar?.querySelector(":scope > :last-child");
+					const controls = [...(last?.querySelectorAll("button") ?? [])];
+					const edge = controls.at(-1)?.getBoundingClientRect().right ?? Infinity;
+					return edge <= (frame?.getBoundingClientRect().right ?? 0);
+				}),
+			)
+			.toBe(true);
+		await check(rest);
+	};
+	await check(
+		["Board", "List"].flatMap((view) =>
+			[340, 420, 560, 596].map((width): [string, number] => [view, width]),
+		),
+	);
+});
+
+test("focus lands where the work goes on, and completed cycles only show", async ({ page }) => {
+	const project = await openProject(page);
+	const make = async (title: string, cycleId?: string) =>
+		(await (
+			await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title, cycleId } })
+		).json()) as Task & { number: number };
+	await openTasks(page);
+	const backlog = section(page, "Backlog");
+
+	// Create cycle: on to the new section's name.
+	await backlog.getByRole("button", { name: "Create cycle" }).click();
+	await page.getByRole("dialog").getByLabel("Cycle name").fill("Sprint 7");
+	await page.getByRole("dialog").getByRole("button", { name: "Create cycle" }).click();
+	await expect(page.getByRole("button", { name: "Sprint 7", exact: true })).toBeFocused();
+
+	// Rename from ⋯: into the field.
+	await page.getByRole("button", { name: "Actions for Sprint 7" }).click();
+	await page.getByRole("menuitem", { name: "Rename" }).click();
+	await expect(page.getByRole("textbox", { name: "Cycle name" })).toBeFocused();
+	await page.keyboard.press("Escape");
+
+	// Move to cycle: with the row, in its new section.
+	await make("Plan the launch");
+	const sprint = section(page, "Sprint 7");
+	await page.getByRole("button", { name: "Actions for Plan the launch" }).click();
+	await page.getByRole("menuitem", { name: "Move to cycle" }).click();
+	await page.getByRole("menuitem", { name: "Sprint 7" }).click();
+	await expect(sprint.getByRole("button", { name: "Plan the launch", exact: true })).toBeFocused();
+
+	// Complete cycle: on to the next section's header.
+	await setStatus(page, "Plan the launch", "Done");
+	await sprint.getByRole("button", { name: "Complete cycle" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Complete cycle" }).click();
+	await expect(page.getByRole("button", { name: "Collapse Backlog" })).toBeFocused();
+
+	// A completed cycle's rows show, and open, but change nothing.
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitemcheckbox", { name: "Show completed cycles" }).click();
+	await page.keyboard.press("Escape");
+	const row = rowOf(page, "Plan the launch");
+	await expect(row.getByRole("img", { name: "Status: Done" })).toBeVisible();
+	await expect(row.getByRole("button", { name: /^Status:/ })).toHaveCount(0);
+	await row.getByRole("button", { name: "Actions for Plan the launch" }).click();
+	await expect(page.getByRole("menuitem")).toHaveText(["Open"]);
+	await page.getByRole("menuitem", { name: "Open" }).click();
+	const panel = page.getByRole("complementary", { name: /^Task #/ });
+	await expect(panel.getByRole("button", { name: /^Status:/ })).toHaveCount(0);
+	await expect(panel.getByRole("button", { name: "Cycle: Sprint 7" })).toBeVisible();
+	await closePanel(page);
+
+	// New module: back on Module ▾; so is Done in Manage modules.
+	const modules = page.getByRole("button", { name: /^Module/ }).first();
+	await modules.click();
+	await page.getByRole("button", { name: "New module" }).click();
+	await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Billing");
+	await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+	await expect(modules).toBeFocused();
+	await modules.click();
+	await page.getByRole("button", { name: "Manage modules…" }).click();
+	const manage = page.getByRole("dialog", { name: "Manage modules" });
+	await manage.getByRole("button", { name: "Edit Billing" }).click();
+	await page
+		.getByRole("dialog", { name: "Edit Module" })
+		.getByRole("button", { name: "Save" })
+		.click();
+	await expect(manage.getByRole("button", { name: "Edit Billing" })).toBeFocused();
+	await manage.getByRole("button", { name: "Done" }).click();
+	await expect(modules).toBeFocused();
+
+	// Made under a Module filter, a task takes the Module and stays in view.
+	await modules.click();
+	await page
+		.getByRole("listbox", { name: "Module" })
+		.getByRole("option", { name: /Billing/ })
+		.click();
+	await page.keyboard.press("Escape");
+	await backlog.getByRole("button", { name: "Create task", exact: true }).click();
+	const field = backlog.getByRole("textbox", { name: "New task in Backlog" });
+	await field.fill("Send the invoices");
+	await field.press("Shift+Enter");
+	await expect(
+		rowOf(page, "Send the invoices").getByRole("button", { name: "Module: Billing" }),
+	).toBeVisible();
+	// Hidden by another filter, it says so, with a way to see it.
+	await pickFilter(page, "Done");
+	await backlog.getByRole("button", { name: "Create task", exact: true }).click();
+	await field.fill("Chase the late payers");
+	await field.press("Shift+Enter");
+	const toastMessage = page.getByText(/^Created #\d+ · hidden by filters$/);
+	await expect(toastMessage).toBeVisible();
+	await page.getByRole("button", { name: "Show", exact: true }).click();
+	await expect(rowOf(page, "Chase the late payers")).toBeVisible();
+});
+
+test("on a phone, New task goes to the Backlog unless one section is unfolded by hand", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const project = await openProject(page);
+	await page.request.post(`/api/v1/projects/${project}/task-cycles`, { data: { name: "Now" } });
+	await page.getByRole("tab", { name: "Tasks" }).click();
+	// The first section shows unfolded, but nobody chose it.
+	await expect(page.getByRole("button", { name: "Collapse Now" })).toBeVisible();
+	await page.getByRole("button", { name: "New task", exact: true }).click();
+	await expect(page.getByRole("textbox", { name: "New task in Backlog" })).toBeFocused();
+	await page.keyboard.press("Escape");
+	// The Backlog was unfolded for it; folded by hand, only Now stays open.
+	await page.getByRole("button", { name: "Collapse Backlog" }).click();
+	await page.getByRole("button", { name: "New task", exact: true }).click();
+	await expect(page.getByRole("textbox", { name: "New task in Now" })).toBeFocused();
+	await page.keyboard.press("Escape");
+	// Complete cycle is in ⋯ on a phone, and the name folds.
+	await expect(page.getByRole("button", { name: "Complete cycle" })).toHaveCount(0);
+	await page.getByRole("button", { name: "Actions for Now" }).click();
+	await expect(page.getByRole("menuitem", { name: "Complete cycle" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "Now", exact: true }).click();
+	await expect(page.getByRole("button", { name: "Expand Now" })).toBeVisible();
+});

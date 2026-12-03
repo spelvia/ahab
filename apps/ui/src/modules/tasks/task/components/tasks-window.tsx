@@ -44,7 +44,7 @@ import {
 	boardCycle,
 	columns,
 	type DisplayChoices,
-	matchesFilters,
+	showsUnder,
 	neighbour,
 	panelLayout,
 	readDisplay,
@@ -84,7 +84,11 @@ const SEARCH_FROM = 560;
  * Labels the toolbar drops, in order, as room runs out: List/Board,
  * Display, Label, Type, Module, Filter, New task.
  */
-const LABELS = 7;
+// The toolbar's labels, dropped one by one as room runs out: the cycle
+// picker narrows first, then the view switch, Display, Label, Type, Module,
+// Filter and New task lose their words, the search field folds, and last
+// the picker's name narrows further.
+const LABELS = 10;
 
 export function TasksWindow({
 	projectId,
@@ -274,6 +278,24 @@ export function TasksWindow({
 		() => new Map(org.data?.assignments.map((entry) => [entry.taskId, entry])),
 		[org.data],
 	);
+	// The Board shows one cycle: the Cycle filter means nothing there.
+	const omit = onBoard ? ["cycle"] : [];
+	const applied = useMemo<TaskFilters>(
+		() =>
+			Object.fromEntries(
+				Object.entries(filters).filter(([property]) => !(onBoard && property === "cycle")),
+			),
+		[filters, onBoard],
+	);
+	const setFilters = (next: TaskFilters) => {
+		setFilterState(next);
+		rememberTaskFilters(projectId, next);
+	};
+	const clearFilters = useCallback(() => {
+		setFilterState({});
+		rememberTaskFilters(projectId, {});
+		setQuery("");
+	}, [projectId]);
 	const context = useMemo(
 		() => ({
 			...actions,
@@ -284,30 +306,32 @@ export function TasksWindow({
 			selected,
 			dropTarget,
 			setDropTarget,
+			filters: applied,
+			query,
+			clearFilters,
 		}),
-		[actions, items, cycles, childrenByParent, dropTarget, open, selected],
+		[
+			actions,
+			items,
+			cycles,
+			childrenByParent,
+			dropTarget,
+			open,
+			selected,
+			applied,
+			query,
+			clearFilters,
+		],
 	);
 
-	// The Board shows one cycle: the Cycle filter means nothing there.
-	const omit = onBoard ? ["cycle"] : [];
-	const applied = Object.fromEntries(
-		Object.entries(filters).filter(([property]) => !omit.includes(property)),
-	);
-	const setFilters = (next: TaskFilters) => {
-		setFilterState(next);
-		rememberTaskFilters(projectId, next);
-	};
 	const changeDisplay = (next: DisplayChoices) => {
 		setDisplay(next);
 		rememberTaskDisplay(projectId, storedDisplay(next));
 	};
 	const words = query.trim().toLowerCase();
 	const filtering = Boolean(words) || Object.keys(applied).length > 0;
-	const filtered = items.filter(
-		(item) =>
-			(!words ||
-				`#${item.number} ${item.title} ${item.description}`.toLowerCase().includes(words)) &&
-			matchesFilters(item, applied, assignments.get(item.id)),
+	const filtered = items.filter((item) =>
+		showsUnder(item, words, applied, assignments.get(item.id)),
 	);
 	const boardColumns = columns(filtered.filter((item) => (item.cycleId ?? null) === shownCycle));
 	// Open cycles stay while unfiltered, as places to plan into; filtered,
@@ -351,8 +375,13 @@ export function TasksWindow({
 			setBoardComposing("todo");
 			return;
 		}
+		// Only sections unfolded by hand count: a phone's default (the first
+		// unfolded) is not a choice of where to add.
 		const expanded = sections.filter(
-			(section) => section.cycle?.state !== "completed" && !collapsed.has(section.key),
+			(section) =>
+				section.cycle?.state !== "completed" &&
+				!collapsed.has(section.key) &&
+				(folded !== undefined || !phone),
 		);
 		const key = expanded.length === 1 && expanded[0] ? expanded[0].key : BACKLOG;
 		if (collapsed.has(key)) {
@@ -447,6 +476,7 @@ export function TasksWindow({
 				onToggle={toggleSection}
 				composing={composing}
 				onCompose={setComposing}
+				narrow={stacked}
 			/>
 		);
 
@@ -507,14 +537,14 @@ export function TasksWindow({
 												cycles={cycles}
 												value={shownCycle}
 												onChange={pickCycle}
-												compact={stacked}
+												size={dropped >= 10 ? "tiny" : stacked || dropped >= 1 ? "narrow" : "full"}
 											/>
 										) : null}
 										{showsTasks ? (
 											<TaskSearch
 												query={query}
 												onChange={setQuery}
-												collapsed={stacked}
+												collapsed={stacked || dropped >= 9}
 												open={searchOpen}
 												onOpenChange={setSearchOpen}
 												field={search}
@@ -530,21 +560,21 @@ export function TasksWindow({
 															kind="module"
 															filters={filters}
 															onChange={setFilters}
-															compact={dropped >= 5}
+															compact={dropped >= 6}
 														/>
 														<QuickFilter
 															projectId={projectId}
 															kind="type"
 															filters={filters}
 															onChange={setFilters}
-															compact={dropped >= 4}
+															compact={dropped >= 5}
 														/>
 														<QuickFilter
 															projectId={projectId}
 															kind="label"
 															filters={filters}
 															onChange={setFilters}
-															compact={dropped >= 3}
+															compact={dropped >= 4}
 														/>
 													</>
 												)}
@@ -555,15 +585,15 @@ export function TasksWindow({
 													omit={omit}
 													all={stacked}
 													// While filters apply, the label (and count) stays.
-													compact={stacked || (dropped >= 6 && !filterCount)}
+													compact={stacked || (dropped >= 7 && !filterCount)}
 												/>
 												<div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
-													<ViewSwitch view={view} onChange={switchView} compact={dropped >= 1} />
+													<ViewSwitch view={view} onChange={switchView} compact={dropped >= 2} />
 													<DisplayMenu
 														display={display}
 														onChange={changeDisplay}
 														sections={!onBoard}
-														compact={dropped >= 2}
+														compact={dropped >= 3}
 													/>
 													<MoreMenu
 														triggerRef={more}
@@ -577,7 +607,7 @@ export function TasksWindow({
 														<NewTaskButton
 															onNew={newTask}
 															onPlan={() => setPlanning(true)}
-															compact={dropped >= 7}
+															compact={dropped >= 8}
 														/>
 													)}
 												</div>

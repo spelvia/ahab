@@ -2,11 +2,15 @@ import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
+import { useCatalog, useEditOrganization } from "@/modules/tasks/organization";
 import { useCreateTask } from "@/modules/tasks/task/api";
+import { useActions } from "@/modules/tasks/task/components/task-actions";
 import { TypeChoice } from "@/modules/tasks/task/components/task-properties";
+import { filterDefaults, showsUnder } from "@/modules/tasks/task/model";
 import type { TaskPriority, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
+import { toast } from "@/shared/ui/toast";
 
 /**
  * Writing a new task in place, at the end of a column or a group: Enter adds
@@ -46,6 +50,9 @@ export function TaskComposer({
 	const line = useRef<HTMLInputElement>(null);
 	const form = useRef<HTMLFormElement>(null);
 	const create = useCreateTask(projectId);
+	const organize = useEditOrganization(projectId);
+	const { filters, query, clearFilters } = useActions();
+	const typeGroupId = useCatalog().data?.typeGroupId;
 	const statusName = place ?? t(`status.${status}`);
 	const hint = `task-composer-hint-${useId()}`;
 
@@ -72,6 +79,10 @@ export function TaskComposer({
 			if (close) onClose();
 			return;
 		}
+		// Made under filters, it takes the one Module, type or label they pick.
+		const given = filterDefaults(filters, typeGroupId);
+		const module = moduleId ?? given.moduleId;
+		const typeLabelId = type || given.typeLabelId;
 		create.mutate(
 			{
 				project: projectId,
@@ -80,13 +91,29 @@ export function TaskComposer({
 					status,
 					priority,
 					cycleId: cycleId ?? undefined,
-					moduleId,
+					moduleId: module,
 					parentId,
-					typeLabelId: type || undefined,
+					typeLabelId,
 				},
 			},
 			{
-				onSuccess: () => {
+				onSuccess: (task) => {
+					const labelIds = [typeLabelId, given.labelId].filter((id): id is string => !!id);
+					if (given.labelId)
+						organize.mutate({
+							kind: "assignLabel",
+							taskId: task.id,
+							revision: task.revision,
+							labelId: given.labelId,
+							selected: true,
+						});
+					// Still hidden (a status, priority or cycle filter, or the search): say so.
+					if (
+						!showsUnder(task, query.trim().toLowerCase(), filters, { moduleId: module, labelIds })
+					)
+						toast(t("composer.hidden", { number: task.number }), {
+							action: { label: t("composer.show"), run: clearFilters },
+						});
 					setTitle("");
 					if (close) onClose();
 					else (field.current ?? line.current)?.focus();

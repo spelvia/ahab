@@ -290,6 +290,45 @@ export function withFilter(
 	return next;
 }
 
+/** The one value picked, if exactly one is. */
+function one(values: readonly string[] | undefined) {
+	return values?.length === 1 ? values[0] : undefined;
+}
+
+/**
+ * What a task made under these filters takes from them, so that it shows:
+ * the Module, the type and a label, each only when exactly one is picked.
+ */
+export function filterDefaults(
+	filters: TaskFilters,
+	typeGroupId: string | null | undefined,
+): { moduleId?: string; typeLabelId?: string; labelId?: string } {
+	const module = one(filters.module);
+	const typeKey = typeGroupId ? LABELS + typeGroupId : undefined;
+	const labels = Object.entries(filters).filter(
+		([property]) => property.startsWith(LABELS) && property !== typeKey,
+	);
+	const label = labels.length === 1 ? one(labels[0]?.[1]) : undefined;
+	return {
+		moduleId: module && module !== NO_MODULE ? module : undefined,
+		typeLabelId: typeKey ? one(filters[typeKey]) : undefined,
+		labelId: label,
+	};
+}
+
+/** Whether a task shows under the search words (lower case) and the filters. */
+export function showsUnder(
+	task: Task,
+	words: string,
+	filters: TaskFilters,
+	placement: TaskPlacement | undefined,
+): boolean {
+	return (
+		(!words || `#${task.number} ${task.title} ${task.description}`.toLowerCase().includes(words)) &&
+		matchesFilters(task, filters, placement)
+	);
+}
+
 /** Filters as stored: only properties with values, and only strings. */
 export function readFilters(stored: unknown): TaskFilters {
 	if (!stored || typeof stored !== "object") return {};

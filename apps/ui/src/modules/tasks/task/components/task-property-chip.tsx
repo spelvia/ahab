@@ -1,9 +1,11 @@
 import { cn } from "cn";
 import { Check, Search } from "lucide-react";
 import {
+	createContext,
 	type KeyboardEvent,
 	type ReactNode,
 	type Ref,
+	useContext,
 	useEffect,
 	useId,
 	useMemo,
@@ -25,6 +27,12 @@ export interface ChipOption {
 	/** Shown after the label, such as a Module's progress. */
 	trailing?: ReactNode;
 }
+
+/**
+ * Chips inside show their value without a picker: the tasks of a completed
+ * cycle, which only Reopen makes editable again.
+ */
+export const ReadOnlyChips = createContext(false);
 
 /** Lists longer than this get a search field. */
 const SEARCH_FROM = 8;
@@ -71,6 +79,20 @@ export function TaskPropertyChip({
 }) {
 	const { t } = useTranslation("tasks");
 	const [open, setOpen] = useState(false);
+	const readOnly = useContext(ReadOnlyChips);
+	if (readOnly)
+		return (
+			<span
+				role="img"
+				aria-label={label ?? t("chip.label", { property, value: valueLabel })}
+				className={cn(
+					"text-foreground inline-flex h-6 max-w-48 min-w-0 shrink-0 items-center gap-1.5 px-1.5 text-xs pointer-coarse:h-8 [&_svg]:size-3.5 [&_svg]:shrink-0",
+					className,
+				)}
+			>
+				{children}
+			</span>
+		);
 	return (
 		<PopoverSheet
 			open={open}

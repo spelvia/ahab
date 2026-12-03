@@ -20,6 +20,7 @@ import {
 	StatusChip,
 	SubtaskProgress,
 } from "@/modules/tasks/task/components/task-properties";
+import { ReadOnlyChips } from "@/modules/tasks/task/components/task-property-chip";
 import { nestTasks, PRIORITIES, type TaskRowEntry } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
@@ -54,19 +55,22 @@ export function TaskList({
 		});
 	if (!rows.length) return null;
 	return (
-		<ul>
-			{rows.map((row) => (
-				<TaskRow
-					key={row.task.id}
-					row={row}
-					peers={items}
-					cycleId={cycleId}
-					drag={drag}
-					collapsed={collapsed.has(row.task.id)}
-					onToggle={() => toggle(row.task.id)}
-				/>
-			))}
-		</ul>
+		// A completed cycle's rows only show (and open) their tasks.
+		<ReadOnlyChips.Provider value={!drag}>
+			<ul>
+				{rows.map((row) => (
+					<TaskRow
+						key={row.task.id}
+						row={row}
+						peers={items}
+						cycleId={cycleId}
+						drag={drag}
+						collapsed={collapsed.has(row.task.id)}
+						onToggle={() => toggle(row.task.id)}
+					/>
+				))}
+			</ul>
+		</ReadOnlyChips.Provider>
 	);
 }
 
@@ -93,9 +97,9 @@ function TaskRow({
 	const drop = useSectionDrop(cycleId, task);
 	const noPriority = !PRIORITIES.includes(task.priority) || task.priority === "none";
 	const priority = display.properties.priority;
-	// On a touch screen an unset priority shows nothing: its picker is in "+N".
+	// On a touch screen an unset priority shows nothing (the panel sets it).
 	const priorityShown = priority && !(coarse && noPriority);
-	const chips = useRowChips(task, priority && !priorityShown);
+	const chips = useRowChips(task);
 	// Narrow, a row is two lines: the title, then what is known about it.
 	const twoLine = display.size !== "regular";
 	const label = t("card.label", { number: task.number, title: task.title });
@@ -187,11 +191,13 @@ function TaskRow({
 		<TaskMenu
 			task={task}
 			peers={peers}
+			readOnly={!drag}
 			className="-ml-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
 		/>
 	);
 	const rowClass =
-		"group/row data-[drop-active]:ring-primary hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative min-w-0 border-b pr-1 text-sm data-[drop-active]:ring-1 data-[drop-active]:ring-inset";
+		// A drop before this row: a line along its top.
+		"group/row hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative min-w-0 border-b pr-1 text-sm data-[drop-active]:before:bg-primary data-[drop-active]:before:absolute data-[drop-active]:before:inset-x-0 data-[drop-active]:before:-top-px data-[drop-active]:before:h-0.5";
 	return (
 		<li
 			{...(drag ? drop : {})}
@@ -247,7 +253,7 @@ function TaskRow({
 }
 
 /** The chips a row folds when short of room, in order, leaving out those with nothing to say. */
-function useRowChips(task: Task, foldPriority: boolean): FoldingChip[] {
+function useRowChips(task: Task): FoldingChip[] {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
 	const { properties } = useTaskDisplay();
@@ -271,13 +277,6 @@ function useRowChips(task: Task, foldPriority: boolean): FoldingChip[] {
 				<ChecklistProgress criteria={task.criteria} />
 			</span>,
 		);
-	if (foldPriority)
-		chips.push({
-			key: "priority",
-			name: t("chip.names.priority"),
-			node: <PriorityChip task={task} />,
-			foldOnly: true,
-		});
 	return chips;
 }
 

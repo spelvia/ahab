@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
 	boardCycle,
 	columns,
+	filterDefaults,
+	showsUnder,
 	sectionKey,
 	statusCounts,
 	taskSections,
@@ -313,5 +315,34 @@ describe("boardCycle", () => {
 		expect(boardCycle(undefined, cycles)).toBe("c1");
 		expect(boardCycle("old", cycles)).toBe("c1");
 		expect(boardCycle("gone", [cycle("old", "completed")])).toBeNull();
+	});
+});
+
+describe("filterDefaults", () => {
+	it("gives a new task the one Module, type and label picked", () => {
+		expect(
+			filterDefaults({ module: ["m1"], "labels:types": ["bug"], "labels:": ["l1"] }, "types"),
+		).toEqual({ moduleId: "m1", typeLabelId: "bug", labelId: "l1" });
+	});
+
+	it("gives nothing where several, or No Module, are picked", () => {
+		expect(
+			filterDefaults(
+				{ module: ["none"], "labels:types": ["a", "b"], "labels:g1": ["x"], "labels:g2": ["y"] },
+				"types",
+			),
+		).toEqual({ moduleId: undefined, typeLabelId: undefined, labelId: undefined });
+	});
+});
+
+describe("showsUnder", () => {
+	const item = task(4, "todo", "a", { title: "Rotate keys" });
+
+	it("matches the search words and the filters", () => {
+		expect(showsUnder(item, "rotate", {}, undefined)).toBe(true);
+		expect(showsUnder(item, "#4", {}, undefined)).toBe(true);
+		expect(showsUnder(item, "billing", {}, undefined)).toBe(false);
+		expect(showsUnder(item, "", { status: ["done"] }, undefined)).toBe(false);
+		expect(showsUnder(item, "", { module: ["m1"] }, { moduleId: "m1", labelIds: [] })).toBe(true);
 	});
 });

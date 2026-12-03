@@ -1,9 +1,17 @@
 import { cn } from "cn";
-import { ArrowDown, ArrowUp, CalendarRange, Ellipsis, Inbox, Trash2 } from "lucide-react";
-import { createContext, useContext, useState, type DragEvent } from "react";
+import {
+	ArrowDown,
+	ArrowUp,
+	CalendarRange,
+	Ellipsis,
+	Inbox,
+	PanelRightOpen,
+	Trash2,
+} from "lucide-react";
+import { createContext, useContext, useRef, useState, type DragEvent } from "react";
 
 import type { useTaskActions } from "@/modules/tasks/task/api";
-import { sectionKey } from "@/modules/tasks/task/model";
+import { sectionKey, type TaskFilters } from "@/modules/tasks/task/model";
 import type { Task, TaskCycle, TaskPatch, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import {
@@ -27,6 +35,11 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	selected: string | null;
 	/** The project's cycles, in order. */
 	cycles: TaskCycle[];
+	/** What the window is filtered to, and the search: a task made here may not show. */
+	filters: TaskFilters;
+	query: string;
+	/** Clears the filters and the search. */
+	clearFilters: () => void;
 };
 export const TaskActionsContext = createContext<Actions | null>(null);
 export function useActions() {
@@ -36,9 +49,12 @@ export function useActions() {
 }
 
 const DRAG_TYPE = "application/x-ahab-task";
+// The task being dragged: a drag's data cannot be read until the drop.
+let dragging: Task | null = null;
 export function startDrag(event: DragEvent, task: Task) {
 	event.dataTransfer.setData(DRAG_TYPE, task.id);
 	event.dataTransfer.effectAllowed = "move";
+	dragging = task;
 }
 
 export function useDrop(status: TaskStatus, before?: Task) {
@@ -80,7 +96,11 @@ export function useSectionDrop(cycleId: string | null, before?: Task) {
 			if (event.dataTransfer.types.includes(DRAG_TYPE)) {
 				event.preventDefault();
 				event.stopPropagation();
-				setDropTarget(key);
+				// Over a row of its status, a line marks where it goes; otherwise
+				// it only changes cycle, and the section lights up.
+				setDropTarget(
+					before && dragging?.status === before.status ? before.id : sectionKey(cycleId),
+				);
 				event.dataTransfer.dropEffect = "move";
 			}
 		},
@@ -90,6 +110,7 @@ export function useSectionDrop(cycleId: string | null, before?: Task) {
 			event.preventDefault();
 			event.stopPropagation();
 			setDropTarget(null);
+			dragging = null;
 			const item = items.find((task) => task.id === id);
 			if (!item || id === before?.id) return;
 			const patch: Omit<TaskPatch, "revision"> = {};
@@ -101,9 +122,20 @@ export function useSectionDrop(cycleId: string | null, before?: Task) {
 }
 
 /** "Move to cycle ▸" (the open cycles it is not in) and "Move to Backlog", for a task's menus. */
-export function CycleMoves({ task }: { task: Task }) {
+export function CycleMoves({
+	task,
+	onMoved,
+}: {
+	task: Task;
+	/** After a move, with the key of the section it went to. */
+	onMoved?: (section: string) => void;
+}) {
 	const { t } = useTranslation("tasks");
 	const { update, cycles } = useActions();
+	const move = (cycleId: string | null) => {
+		update(task, { cycleId });
+		onMoved?.(sectionKey(cycleId));
+	};
 	const open = cycles.filter((cycle) => cycle.state !== "completed" && cycle.id !== task.cycleId);
 	return (
 		<>
@@ -115,7 +147,7 @@ export function CycleMoves({ task }: { task: Task }) {
 					</DropdownMenuSubTrigger>
 					<DropdownMenuSubContent>
 						{open.map((cycle) => (
-							<DropdownMenuItem key={cycle.id} onSelect={() => update(task, { cycleId: cycle.id })}>
+							<DropdownMenuItem key={cycle.id} onSelect={() => move(cycle.id)}>
 								<span className="truncate">{cycle.name}</span>
 							</DropdownMenuItem>
 						))}
@@ -123,7 +155,7 @@ export function CycleMoves({ task }: { task: Task }) {
 				</DropdownMenuSub>
 			) : null}
 			{task.cycleId ? (
-				<DropdownMenuItem onSelect={() => update(task, { cycleId: null })}>
+				<DropdownMenuItem onSelect={() => move(null)}>
 					<Inbox />
 					{t("cycle.moveToBacklog")}
 				</DropdownMenuItem>
@@ -132,25 +164,68 @@ export function CycleMoves({ task }: { task: Task }) {
 	);
 }
 
-/** A task's actions behind ⋯; `className` places and reveals the trigger. */
+/**
+ * After a row moves to another section, the focus follows it there; if it
+ * does not show there (folded, or filtered out), it goes to the row that
+ * came after it.
+ */
+function followRow(from: HTMLElement, taskId: string, section: string) {
+	const frame = from.closest<HTMLElement>("[data-task-window]");
+	if (!frame) return;
+	const rows = [...frame.querySelectorAll<HTMLElement>("li[data-task-id]")];
+	const at = rows.findIndex((row) => row.dataset.taskId === taskId);
+	const next = rows.slice(at + 1).find((row) => row.dataset.taskId !== taskId)?.dataset.taskId;
+	let tries = 0;
+	const step = () => {
+		const row = frame.querySelector<HTMLElement>(
+			`[data-section="${CSS.escape(section)}"] [data-task-id="${CSS.escape(taskId)}"] [data-task-open]`,
+		);
+		if (row) {
+			row.focus();
+			// The menu, closing as the row moves, may take the focus back: take it again.
+			setTimeout(() => {
+				if (row.isConnected && document.activeElement !== row) row.focus();
+			}, 80);
+			return;
+		}
+		if (++tries < 30) return void requestAnimationFrame(step);
+		frame
+			.querySelector<HTMLElement>(
+				next ? `[data-task-id="${CSS.escape(next)}"] [data-task-open]` : "[data-task-open]",
+			)
+			?.focus();
+	};
+	requestAnimationFrame(step);
+}
+
+/**
+ * A task's actions behind ⋯; `className` places and reveals the trigger.
+ * `readOnly` (a completed cycle's task) leaves only Open.
+ */
 export function TaskMenu({
 	task,
 	peers,
 	className,
+	readOnly = false,
 }: {
 	task: Task;
 	peers: Task[];
 	className?: string;
+	readOnly?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
-	const { update, pending } = useActions();
+	const { pending, open } = useActions();
 	const [menuOpen, setMenuOpen] = useState(false);
+	const trigger = useRef<HTMLButtonElement>(null);
+	// A move takes the row away (and this menu with it): the focus follows the row.
+	const moved = useRef(false);
 	const siblings = menuOpen ? peers.filter((item) => item.status === task.status) : [];
 	const index = siblings.findIndex((item) => task.id === item.id);
 	return (
 		<DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
 			<DropdownMenuTrigger asChild>
 				<button
+					ref={trigger}
 					type="button"
 					disabled={pending}
 					aria-label={t("task.actions", { title: task.title })}
@@ -162,30 +237,71 @@ export function TaskMenu({
 					<Ellipsis className="size-4" />
 				</button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent>
-				<CycleMoves task={task} />
-				<DropdownMenuItem
-					disabled={index <= 0}
-					onSelect={() => update(task, { beforeId: siblings[index - 1]?.id })}
-				>
-					<ArrowUp />
-					{t("task.up")}
-				</DropdownMenuItem>
-				<DropdownMenuItem
-					disabled={index < 0 || index >= siblings.length - 1}
-					onSelect={() =>
-						update(task, { beforeId: siblings[index + 2]?.id, atEnd: !siblings[index + 2] })
-					}
-				>
-					<ArrowDown />
-					{t("task.down")}
-				</DropdownMenuItem>
-				<DropdownMenuSeparator />
-				<DropdownMenuItem variant="destructive" onSelect={() => update(task, { deleted: true })}>
-					<Trash2 />
-					{t("task.delete")}
-				</DropdownMenuItem>
+			<DropdownMenuContent
+				onCloseAutoFocus={(event) => {
+					if (!moved.current) return;
+					moved.current = false;
+					event.preventDefault();
+				}}
+			>
+				{readOnly ? (
+					<DropdownMenuItem onSelect={() => open(task.id)}>
+						<PanelRightOpen />
+						{t("task.open")}
+					</DropdownMenuItem>
+				) : (
+					<TaskActions
+						task={task}
+						siblings={siblings}
+						index={index}
+						onMoved={(section) => {
+							moved.current = true;
+							if (trigger.current) followRow(trigger.current, task.id, section);
+						}}
+					/>
+				)}
 			</DropdownMenuContent>
 		</DropdownMenu>
+	);
+}
+
+function TaskActions({
+	task,
+	siblings,
+	index,
+	onMoved,
+}: {
+	task: Task;
+	siblings: Task[];
+	index: number;
+	onMoved: (section: string) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const { update } = useActions();
+	return (
+		<>
+			<CycleMoves task={task} onMoved={onMoved} />
+			<DropdownMenuItem
+				disabled={index <= 0}
+				onSelect={() => update(task, { beforeId: siblings[index - 1]?.id })}
+			>
+				<ArrowUp />
+				{t("task.up")}
+			</DropdownMenuItem>
+			<DropdownMenuItem
+				disabled={index < 0 || index >= siblings.length - 1}
+				onSelect={() =>
+					update(task, { beforeId: siblings[index + 2]?.id, atEnd: !siblings[index + 2] })
+				}
+			>
+				<ArrowDown />
+				{t("task.down")}
+			</DropdownMenuItem>
+			<DropdownMenuSeparator />
+			<DropdownMenuItem variant="destructive" onSelect={() => update(task, { deleted: true })}>
+				<Trash2 />
+				{t("task.delete")}
+			</DropdownMenuItem>
+		</>
 	);
 }

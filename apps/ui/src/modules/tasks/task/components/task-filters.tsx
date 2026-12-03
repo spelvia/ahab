@@ -11,7 +11,7 @@ import {
 	Tag,
 	X,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import {
 	LabelGlyph,
@@ -295,6 +295,7 @@ export function QuickFilter({
 	const [open, setOpen] = useState(false);
 	const [creating, setCreating] = useState(false);
 	const [managing, setManaging] = useState(false);
+	const trigger = useRef<HTMLButtonElement>(null);
 	const keys = new Set(properties.map((property) => property.key));
 	const count = filterCount(
 		Object.fromEntries(Object.entries(filters).filter(([key]) => keys.has(key))),
@@ -306,6 +307,7 @@ export function QuickFilter({
 	return (
 		<>
 			<PopoverSheet
+				triggerRef={trigger}
 				open={open}
 				onOpenChange={setOpen}
 				title={name}
@@ -359,7 +361,7 @@ export function QuickFilter({
 							className="hover:bg-accent focus-visible:bg-accent flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm outline-none pointer-coarse:h-10 [&_svg]:size-4"
 						>
 							<Plus aria-hidden className="text-muted-foreground" />
-							{t("organization.newModule")}
+							{t("quick.newModule")}
 						</button>
 						<button
 							type="button"
@@ -380,6 +382,7 @@ export function QuickFilter({
 					<ModuleDialog
 						projectId={projectId}
 						module={creating ? "new" : undefined}
+						returnFocus={() => trigger.current}
 						onClose={() => setCreating(false)}
 					/>
 					<ManageModules
@@ -387,6 +390,7 @@ export function QuickFilter({
 						tasks={items}
 						open={managing}
 						onOpenChange={setManaging}
+						returnFocus={() => trigger.current}
 					/>
 				</>
 			) : null}

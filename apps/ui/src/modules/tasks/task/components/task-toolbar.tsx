@@ -85,13 +85,14 @@ export function CyclePicker({
 	cycles,
 	value,
 	onChange,
-	compact,
+	size,
 }: {
 	cycles: readonly TaskCycle[];
 	/** The cycle shown; `null`: the Backlog. */
 	value: string | null;
 	onChange: (value: string | null) => void;
-	compact: boolean;
+	/** How much of the name shows: narrower as the toolbar runs out of room. */
+	size: "full" | "narrow" | "tiny";
 }) {
 	const { t } = useTranslation("tasks");
 	const open = cycles.filter((cycle) => cycle.state !== "completed");
@@ -101,14 +102,21 @@ export function CyclePicker({
 			<DropdownMenuTrigger
 				aria-label={t("cycle.pickerLabel", { name })}
 				title={t("cycle.pickerLabel", { name })}
-				className="text-heading hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-8 max-w-56 min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-sm font-semibold outline-none focus-visible:ring-2 [&_svg]:size-4"
+				className="text-heading hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-8 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm font-semibold outline-none focus-visible:ring-2 [&_svg]:size-4"
 			>
 				{value ? (
 					<CalendarRange aria-hidden className="text-muted-foreground shrink-0" />
 				) : (
 					<Inbox aria-hidden className="text-muted-foreground shrink-0" />
 				)}
-				<span className={cn("truncate", compact && "max-w-28")}>{name}</span>
+				<span
+					className={cn(
+						"truncate",
+						size === "full" ? "max-w-44" : size === "narrow" ? "max-w-20" : "max-w-10",
+					)}
+				>
+					{name}
+				</span>
 				<ChevronDown aria-hidden className="text-muted-foreground size-3.5! shrink-0" />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start" className="max-w-72 min-w-48">

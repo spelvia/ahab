@@ -37,11 +37,6 @@ export function useCreateTask(projectId: string) {
 	});
 }
 
-/**
- * Keeps a project's tasks current while something shows them: a change
- * anywhere (another window, the command line, an agent) refreshes them, as
- * does the event stream coming back after a gap.
- */
 /** Reloads a project's tasks. */
 export function useRefreshTasks(projectId: string) {
 	const client = useQueryClient();
@@ -51,6 +46,11 @@ export function useRefreshTasks(projectId: string) {
 	);
 }
 
+/**
+ * Keeps a project's tasks current while something shows them: a change
+ * anywhere (another window, the command line, an agent) refreshes them, as
+ * does the event stream coming back after a gap.
+ */
 export function useTaskUpdates(projectId: string) {
 	const client = useQueryClient();
 	useEffect(() => {
