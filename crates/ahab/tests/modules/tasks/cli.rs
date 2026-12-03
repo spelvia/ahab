@@ -31,6 +31,20 @@ async fn reply(output: &mut Lines<BufReader<ChildStdout>>, id: i32) -> Value {
     .unwrap()
 }
 
+async fn raw_reply(output: &mut Lines<BufReader<ChildStdout>>, id: i32) -> Value {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let line = output.next_line().await.unwrap().unwrap();
+            let msg: Value = serde_json::from_str(&line).unwrap();
+            if msg["id"] == id {
+                return msg;
+            }
+        }
+    })
+    .await
+    .unwrap()
+}
+
 #[tokio::test]
 async fn the_cli_and_stdio_tools_share_state_and_honour_the_feature_switch() {
     let server = TestServer::start().await;
@@ -96,12 +110,18 @@ async fn the_cli_and_stdio_tools_share_state_and_honour_the_feature_switch() {
         "{}",
         String::from_utf8_lossy(&criterion.stderr)
     );
-    let task: Value = serde_json::from_slice(&criterion.stdout).unwrap();
-    let item = task["criteria"][0]["id"].as_str().unwrap();
-    write(&mut input,json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"checklist","arguments":{"task":"1","action":"check","item":item,"revision":2}}})).await;
-    let got = reply(&mut output, 9).await;
-    let record: Value = serde_json::from_str(got["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(record["criteria"][0]["done"], true);
+    // "Done when" is deprecated: add makes a sub-task, the rest fail.
+    let sub: Value = serde_json::from_slice(&criterion.stdout).unwrap();
+    assert_eq!(sub["parentId"], task["id"]);
+    assert_eq!(sub["title"], "Review duplicates");
+    write(&mut input,json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"checklist","arguments":{"task":"1","action":"check","item":sub["id"],"revision":2}}})).await;
+    let refused = raw_reply(&mut output, 9).await;
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("sub-task")),
+        "{refused}"
+    );
     let (status, problem) = server
         .put("/features/tasks", json!({"enabled":false}))
         .await;
@@ -196,4 +216,71 @@ async fn the_cli_and_stdio_tools_plan_with_cycles() {
         "{listed}"
     );
     assert!(listed.contains("#2  todo  Soon  Plan it"), "{listed}");
+}
+
+#[tokio::test]
+async fn the_cli_moves_tasks_under_others_and_deletes_subtrees() {
+    let server = TestServer::start().await;
+    let project = server.stored_project("app").await;
+    let command = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .env_remove("AHAB_CHAT")
+            .env("AHAB_SERVER", &server.url)
+            .env("AHAB_PROJECT", &project)
+            .env("AHAB_TOKEN", &server.credential)
+            .arg("tasks")
+            .args(args)
+            .kill_on_drop(true);
+        command
+    };
+    let run = |args: &'static [&'static str]| {
+        let mut command = command(args);
+        command.arg("--json");
+        async move {
+            let output = command.output().await.unwrap();
+            assert!(
+                output.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            serde_json::from_slice::<Value>(&output.stdout).unwrap()
+        }
+    };
+    let sprint = run(&["cycle-create", "Sprint"]).await;
+    let parent = run(&["create", "Parent", "--cycle", "Sprint"]).await;
+    let child = run(&["create", "Child", "--parent", "#1"]).await;
+    assert_eq!(child["parentId"], parent["id"]);
+    // A sub-task takes its parent's cycle; --cycle still wins.
+    assert_eq!(child["cycleId"], sprint["id"]);
+    let elsewhere = run(&["create", "Elsewhere", "--parent", "1", "--cycle", "backlog"]).await;
+    assert!(elsewhere["cycleId"].is_null());
+    let other = run(&["create", "Other"]).await;
+
+    let moved = run(&["edit", "1", "--parent", "4"]).await;
+    assert_eq!(moved["parentId"], other["id"]);
+    let refused = command(&["edit", "4", "--parent", "#2", "--json"])
+        .output()
+        .await
+        .unwrap();
+    assert!(!refused.status.success());
+    let top = run(&["edit", "1", "--parent", "none"]).await;
+    assert!(top["parentId"].is_null());
+
+    // The human view lists sub-tasks.
+    let shown = command(&["get", "1"]).output().await.unwrap();
+    let shown = String::from_utf8(shown.stdout).unwrap();
+    assert!(shown.contains("[ ] #2 Child"), "{shown}");
+
+    // Deleting without the flag leaves the sub-tasks; with it, they go too.
+    run(&["delete", "1", "--with-subtasks"]).await;
+    let (_, list) = server.get("/projects/app/tasks").await;
+    let titles: Vec<&str> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|task| task["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Other"]);
+    run(&["delete", "4"]).await;
 }

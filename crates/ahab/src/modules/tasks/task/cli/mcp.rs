@@ -24,7 +24,9 @@ fn task_tool(
     let mut properties = Map::new();
     for field in required.iter().chain(optional) {
         let schema = match *field {
-            "action" => json!({"type":"string","enum":["add","edit","check","uncheck","remove"]}),
+            "action" => {
+                json!({"type":"string","enum":["add","edit","check","uncheck","remove"],"description":"Only add still works (it creates a sub-task); the others fail"})
+            }
             "item" => {
                 json!({"type":"string","format":"uuid","description":"Checklist item ID returned by get"})
             }
@@ -53,7 +55,16 @@ fn task_tool(
             "revision" => json!({"type":"integer","minimum":1}),
             "status" => json!({"type":"string","enum":["todo","inProgress","inReview","done"]}),
             "priority" => json!({"type":"string","enum":["none","low","medium","high","urgent"]}),
-            "task" | "before" | "parent" => {
+            "parent" if name == "edit" => {
+                json!({"type":"string","minLength":1,"description":"The new parent: a project task number or UUID, or none to make it top-level. Not the task itself or one of its sub-tasks"})
+            }
+            "parent" => {
+                json!({"type":"string","description":"Project task number or UUID of the parent. The sub-task goes in the parent's cycle unless cycle is given"})
+            }
+            "with_subtasks" => {
+                json!({"type":"boolean","description":"Also delete its sub-tasks at every depth (restorable together). Default false: only this task"})
+            }
+            "task" | "before" => {
                 json!({"type":"string","description":"Project task number or UUID"})
             }
             _ => json!({"type":"string"}),
@@ -86,7 +97,7 @@ fn task_tools(has_session: bool) -> Vec<Tool> {
         ),
         task_tool(
             "edit",
-            "Update task fields. Pass the revision from your last read.",
+            "Update task fields, or move it under another task (parent; none makes it top-level). Pass the revision from your last read.",
             &["task"],
             &[
                 "title",
@@ -94,6 +105,7 @@ fn task_tools(has_session: bool) -> Vec<Tool> {
                 "priority",
                 "cycle",
                 "on_board",
+                "parent",
                 "revision",
             ],
         ),
@@ -136,11 +148,16 @@ fn task_tools(has_session: bool) -> Vec<Tool> {
         ),
         task_tool(
             "checklist",
-            "Change a Done when criterion. Add requires text. Edit requires item and text. Check, uncheck and remove require item.",
+            "Deprecated: Done when items are sub-tasks now. Add (with text) creates a sub-task, like create with parent. Edit, check, uncheck and remove fail: change the sub-task with edit, move or delete instead.",
             &["task", "action"],
             &["item", "text", "revision"],
         ),
-        task_tool("delete", "Soft-delete one task.", &["task"], &["revision"]),
+        task_tool(
+            "delete",
+            "Soft-delete a task; with with_subtasks, its sub-tasks too.",
+            &["task"],
+            &["with_subtasks", "revision"],
+        ),
         task_tool(
             "link",
             "Link the current session to a task.",
@@ -291,6 +308,24 @@ mod tests {
         assert!(parse("delete", json!({"task":"1","revision":0}), None).is_err());
         assert!(parse("create", json!({"title":"  "}), None).is_err());
         assert!(parse("unpublished", json!({}), None).is_err());
+        assert!(parse("edit", json!({"task":"1","parent":"none"}), None).is_ok());
+        assert!(parse("delete", json!({"task":"1","with_subtasks":true}), None).is_ok());
+        let refused = parse(
+            "checklist",
+            json!({"task":"1","action":"check","item":"0190f5a2-1111-7000-8000-000000000000"}),
+            None,
+        )
+        .err()
+        .map(|error| error.message.to_string());
+        assert!(refused.is_some_and(|message| message.contains("sub-task")));
+        assert!(
+            parse(
+                "checklist",
+                json!({"task":"1","action":"add","text":"Works"}),
+                None
+            )
+            .is_ok()
+        );
         assert!(
             parse(
                 "edit",

@@ -28,30 +28,25 @@ enum ChecklistAction {
     Remove,
 }
 
+/// Why a checklist action other than `add` no longer works.
+const CHECKLIST_DEPRECATED: &str = "\"Done when\" items are sub-tasks now, so this action is \
+     no longer supported. Change the sub-task itself: its status with `ahab tasks move <#n> \
+     <status>`, its title with `ahab tasks edit <#n> --title`, or delete it with `ahab tasks \
+     delete <#n>`. `add` still works: it creates a sub-task (as `ahab tasks create --parent`).";
+
 impl ChecklistAction {
-    fn change(
-        self,
-        item: Option<Uuid>,
-        text: Option<&str>,
-    ) -> Result<super::model::CriterionChange, &'static str> {
-        use super::model::CriterionChange as Change;
-        if text.is_some_and(|s| s.trim().is_empty() || s.trim().chars().count() > 1000) {
-            return Err("Use between 1 and 1000 characters for the checklist item.");
-        }
+    /// The new sub-task's text: only `add` is left.
+    fn text(self, item: Option<Uuid>, text: Option<&str>) -> Result<String, &'static str> {
         match (self, item, text) {
-            (Self::Add, None, Some(text)) => Ok(Change::Add {
-                text: text.to_owned(),
-            }),
-            (Self::Edit, Some(item), Some(text)) => Ok(Change::Edit {
-                item,
-                text: text.to_owned(),
-            }),
-            (Self::Check, Some(item), None) => Ok(Change::Check { item }),
-            (Self::Uncheck, Some(item), None) => Ok(Change::Uncheck { item }),
-            (Self::Remove, Some(item), None) => Ok(Change::Remove { item }),
+            (Self::Add, None, Some(text)) => {
+                if text.trim().is_empty() || text.trim().chars().count() > 1000 {
+                    Err("Use between 1 and 1000 characters for the checklist item.")
+                } else {
+                    Ok(text.to_owned())
+                }
+            }
             (Self::Add, ..) => Err("Add takes --text only."),
-            (Self::Edit, ..) => Err("Edit needs --item and --text."),
-            _ => Err("Choose the checklist item's UUID with --item."),
+            _ => Err(CHECKLIST_DEPRECATED),
         }
     }
 }
@@ -63,7 +58,8 @@ enum TaskCommand {
     List,
     /// Read a task by project number or UUID.
     Get { task: String },
-    /// Capture work, in the Backlog unless --cycle names an open cycle.
+    /// Capture work, in the Backlog unless --cycle names an open cycle. A
+    /// sub-task (--parent) goes in its parent's cycle unless --cycle says.
     Create {
         title: String,
         #[arg(long)]
@@ -95,6 +91,10 @@ enum TaskCommand {
         /// Deprecated: use --cycle.
         #[arg(long, hide = true)]
         on_board: Option<bool>,
+        /// Move it under another task (number or ID), or `none` to make it
+        /// top-level.
+        #[arg(long)]
+        parent: Option<String>,
     },
     /// Move to todo, inProgress, inReview or done, and/or to a cycle.
     Move {
@@ -126,7 +126,9 @@ enum TaskCommand {
         #[arg(long)]
         to: Option<String>,
     },
-    /// Change one “Done when” checklist item. Get the task to see its item IDs.
+    /// Deprecated: “Done when” items are sub-tasks now. `add` creates a
+    /// sub-task (use `create --parent`); the other actions fail.
+    #[command(hide = true)]
     Checklist {
         task: String,
         action: ChecklistAction,
@@ -137,9 +139,13 @@ enum TaskCommand {
         #[arg(long)]
         revision: Option<i64>,
     },
-    /// Soft-delete a task.
+    /// Soft-delete a task; it can be restored for a while.
     Delete {
         task: String,
+        /// Also delete its sub-tasks, at every depth. Without it, they stay.
+        #[arg(long)]
+        #[serde(default)]
+        with_subtasks: bool,
         #[arg(long)]
         revision: Option<i64>,
     },
@@ -179,6 +185,7 @@ impl TaskCommand {
                 priority: None,
                 cycle: None,
                 on_board: None,
+                parent: None,
                 ..
             } => Err("Choose at least one field to edit."),
             Self::Move {
@@ -233,7 +240,7 @@ impl TaskCommand {
             } if *revision < 1 => Err("Use a positive task revision."),
             Self::Checklist {
                 action, item, text, ..
-            } => action.change(*item, text.as_deref()).map(|_| ()),
+            } => action.text(*item, text.as_deref()).map(|_| ()),
             Self::Label { name, .. } if name.trim().is_empty() => {
                 Err("Enter an existing label name.")
             }
@@ -258,6 +265,9 @@ async fn resolve(client: &Client, collection: &str, reference: &str) -> Result<T
 
 /// The Backlog's name for --cycle and --to.
 const BACKLOG: &str = "backlog";
+
+/// "No parent" for --parent: top-level.
+const NONE: &str = "none";
 
 /// A cycle by name (any case) or ID; `backlog` is none.
 async fn resolve_cycle(
@@ -379,6 +389,8 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
     })?;
     let cycles = matches!(command, TaskCommand::Cycles);
     let listing = matches!(command, TaskCommand::List);
+    let checklist = matches!(command, TaskCommand::Checklist { .. });
+    let getting = matches!(command, TaskCommand::Get { .. });
     let answer = execute(client, &project, command).await?;
     // The human list names each task's cycle.
     let names = if listing && !client.json() {
@@ -386,7 +398,27 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
     } else {
         std::collections::HashMap::new()
     };
-    if cycles {
+    // The human view of a task names its parent and lists its sub-tasks.
+    let family = if getting && !client.json() {
+        let list: TaskListDto = client.parse(
+            client
+                .get(&format!("/api/v1/projects/{}/tasks", urlencode(&project)))
+                .await?,
+        )?;
+        list.items
+    } else {
+        Vec::new()
+    };
+    if checklist {
+        let task: TaskDto = client.parse(answer.clone())?;
+        output::print(client.json(), &answer, || {
+            format!(
+                "Created as sub-task #{}: {}. (\"Done when\" is deprecated: use \
+                 `ahab tasks create --parent`.)",
+                task.number, task.title
+            )
+        });
+    } else if cycles {
         let list: CycleListDto = client.parse(answer.clone())?;
         output::print(client.json(), &answer, || {
             list.items
@@ -461,15 +493,27 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
                 format!("#{}  {}", task.number, task.title),
                 task.description,
             ];
-            if !task.criteria.is_empty() {
-                lines.push("Done when".into());
+            if let Some(parent) = task
+                .parent_id
+                .and_then(|id| family.iter().find(|other| other.id == id))
+            {
+                lines.push(format!("Sub-task of #{}  {}", parent.number, parent.title));
             }
-            for row in task.criteria {
+            let children: Vec<&TaskDto> = family
+                .iter()
+                .filter(|other| other.parent_id == Some(task.id))
+                .collect();
+            if !children.is_empty() {
+                lines.push("Sub-tasks".into());
+            }
+            for child in children {
+                let done =
+                    super::model::TaskStatus::from(child.status) == super::model::TaskStatus::Done;
                 lines.push(format!(
-                    "[{}] {}  ({})",
-                    if row.done { "x" } else { " " },
-                    row.text,
-                    row.id
+                    "[{}] #{} {}",
+                    if done { "x" } else { " " },
+                    child.number,
+                    child.title
                 ));
             }
             lines.join("\n")
@@ -548,10 +592,18 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
             priority,
             cycle,
             on_board,
+            parent,
             revision,
         } => {
             let task = resolve(client, &collection, &task).await?;
             let mut changes = json!({"title":title,"description":description,"priority":priority,"onBoard":on_board});
+            if let Some(reference) = parent {
+                changes["parentId"] = if reference.trim().eq_ignore_ascii_case(NONE) {
+                    Value::Null
+                } else {
+                    json!(resolve(client, &collection, &reference).await?.id)
+                };
+            }
             if let Some(reference) = cycle {
                 changes["cycleId"] = json!(
                     resolve_cycle(client, project, &reference)
@@ -634,7 +686,8 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
             text,
             revision,
         } => {
-            let change = action.change(item, text.as_deref()).map_err(|detail| {
+            let _ = revision;
+            let text = action.text(item, text.as_deref()).map_err(|detail| {
                 output::failure(
                     client.json(),
                     Exit::Usage,
@@ -643,11 +696,33 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
                 )
             })?;
             let task = resolve(client, &collection, &task).await?;
-            patch(client, &task, revision, json!({"criterion":change})).await?
+            let (title, description) = super::model::criterion_task(&text).map_err(|_| {
+                output::failure(
+                    client.json(),
+                    Exit::Usage,
+                    "Invalid checklist change",
+                    "Use between 1 and 1000 characters for the checklist item.",
+                )
+            })?;
+            client
+                .send(
+                    Method::POST,
+                    &collection,
+                    Some(json!({"title":title,"description":description,"parentId":task.id})),
+                )
+                .await?
         }
-        TaskCommand::Delete { task, revision } => {
+        TaskCommand::Delete {
+            task,
+            with_subtasks,
+            revision,
+        } => {
             let task = resolve(client, &collection, &task).await?;
-            patch(client, &task, revision, json!({"deleted":true})).await?
+            let mut changes = json!({"deleted":true});
+            if with_subtasks {
+                changes["withSubtasks"] = json!(true);
+            }
+            patch(client, &task, revision, changes).await?
         }
         TaskCommand::Link { task, session } => {
             let task = resolve(client, &collection, &task).await?;
