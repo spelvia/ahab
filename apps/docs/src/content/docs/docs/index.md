@@ -82,17 +82,21 @@ on the Backlog to add one.
 or the Backlog; done tasks stay with the completed cycle as its record.
 Completed cycles are hidden until you choose **Show completed cycles** in the
 toolbar's **⋯** menu; each then has **Reopen**. A completed cycle's tasks are
-read-only until it is reopened. Deleting a cycle moves all its tasks to the
+read-only until it is reopened. Completing a cycle says how many tasks moved
+where, with **Undo** to reopen it and move them back. Deleting a cycle moves all its tasks to the
 Backlog.
 
 Switch from **List** to **Board** for the status columns of one cycle,
 picked at the start of the toolbar. Click a task's title to open it in a
 panel beside the tasks (over them in a narrow window, the whole screen on a
 phone), where you add details, break it into sub-tasks or link a session.
-Sub-tasks nest to any depth and a new one goes in its parent's cycle;
-**Move under…** puts a task under another one, or makes it top-level again.
-Deleting a task with sub-tasks asks whether to delete them too, and
-**Undo** brings the whole set back. A sub-task restored while its parent
+In its **Sub-tasks**, Enter adds one and leaves the row open for the next,
+and pasting several lines adds one sub-task per line; a ring shows how many
+are done. Sub-tasks nest to any depth and a new one goes in its parent's
+cycle; **Move under…** (in a task's **⋯**) puts a task under another one, or
+**Make top-level** takes it out again. Deleting a task with sub-tasks asks
+"Also delete its N sub-tasks?" (yes unless you choose **Only this task**),
+and **Undo** brings the whole set back. A sub-task restored while its parent
 stays deleted becomes a top-level task. The "Done when" checklists of
 earlier versions became sub-tasks when the server was updated.
 **Modules** group related tasks by what they're part of. The toolbar's
@@ -100,7 +104,7 @@ earlier versions became sub-tasks when the server was updated.
 (status, priority, cycle); the filters that apply show as chips under the
 toolbar. **Manage modules** in the **Module** menu renames, describes,
 reorders or deletes them, and **Display** chooses what each task shows.
-Changing a task's status or cycle, or deleting it, offers **Undo** for a few
+Changing a task's status, cycle or parent, or deleting it, offers **Undo** for a few
 seconds; deleted tasks are also under **Recently deleted** in **⋯**, with
 **Keyboard shortcuts**.
 
