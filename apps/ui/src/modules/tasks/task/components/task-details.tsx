@@ -23,7 +23,7 @@ import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } f
 
 import { useEditCycles } from "@/modules/tasks/cycle";
 import { TaskExternalLinks, useReferences } from "@/modules/tasks/integration";
-import { TaskAgents, TaskDock, useSessionIndex } from "@/modules/tasks/session";
+import { AskAgentButton, TaskAgents, TaskDock, useSessionIndex } from "@/modules/tasks/session";
 import { useRefreshTasks, useTaskHistory } from "@/modules/tasks/task/api";
 import { PriorityIcon } from "@/modules/tasks/task/components/priority-icon";
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
@@ -149,56 +149,65 @@ export function TaskDetails({
 			{full || wide || !onResize || windowWidth === undefined ? null : (
 				<ResizeHandle width={layout.width} window={windowWidth} onResize={onResize} />
 			)}
-			<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
-				{full ? (
-					<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
-						<ArrowLeft />
-					</IconButton>
-				) : null}
-				<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
-					#{task.number}
-				</h2>
-				<CopyButton
-					text={new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href}
-					label={t("task.linkLabel")}
-					className={COARSE}
-				/>
-				<div className="ml-auto flex items-center gap-0.5">
-					<IconButton
-						label={t("panel.previous")}
-						className={COARSE}
-						disabled={!previous}
-						onClick={() => previous && open(previous)}
-					>
-						<ChevronUp />
-					</IconButton>
-					<IconButton
-						label={t("panel.next")}
-						className={COARSE}
-						disabled={!next}
-						onClick={() => next && open(next)}
-					>
-						<ChevronDown />
-					</IconButton>
-					{full || !onWiden ? null : (
-						<IconButton
-							label={wide ? t("dock.narrow") : t("dock.widen")}
-							aria-pressed={wide}
+			<TaskDock
+				task={task}
+				sheet={full}
+				readOnly={completedCycle(cycles, task) !== undefined}
+				wide={wide}
+				onWiden={onWiden}
+				top={
+					<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
+						{full ? (
+							<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
+								<ArrowLeft />
+							</IconButton>
+						) : null}
+						<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
+							#{task.number}
+						</h2>
+						<CopyButton
+							text={new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href}
+							label={t("task.linkLabel")}
 							className={COARSE}
-							onClick={() => onWiden(!wide)}
-						>
-							{wide ? <Minimize2 /> : <Maximize2 />}
-						</IconButton>
-					)}
-					<PanelMenu task={task} close={close} />
-					{full ? null : (
-						<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
-							<X />
-						</IconButton>
-					)}
-				</div>
-			</header>
-			<TaskDock task={task} sheet={full} readOnly={completedCycle(cycles, task) !== undefined}>
+						/>
+						<div className="ml-auto flex items-center gap-0.5">
+							<AskAgentButton className="mr-1" />
+							<IconButton
+								label={t("panel.previous")}
+								className={COARSE}
+								disabled={!previous}
+								onClick={() => previous && open(previous)}
+							>
+								<ChevronUp />
+							</IconButton>
+							<IconButton
+								label={t("panel.next")}
+								className={COARSE}
+								disabled={!next}
+								onClick={() => next && open(next)}
+							>
+								<ChevronDown />
+							</IconButton>
+							{full || !onWiden ? null : (
+								<IconButton
+									label={wide ? t("dock.narrow") : t("dock.widen")}
+									aria-pressed={wide}
+									className={COARSE}
+									onClick={() => onWiden(!wide)}
+								>
+									{wide ? <Minimize2 /> : <Maximize2 />}
+								</IconButton>
+							)}
+							<PanelMenu task={task} close={close} />
+							{full ? null : (
+								<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
+									<X />
+								</IconButton>
+							)}
+						</div>
+					</header>
+				}
+			>
 				<TaskBody key={task.id} task={task} drafts={drafts} />
 			</TaskDock>
 		</aside>

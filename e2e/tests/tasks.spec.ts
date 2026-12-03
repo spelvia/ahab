@@ -897,12 +897,14 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 
 	// The session's first message lists them, at every depth.
 	await details.getByRole("button", { name: "Start agent", exact: true }).click();
-	const start = page.getByRole("dialog", { name: "Start agent" });
+	// In the dock, the task's brief ready to send.
+	const start = details.getByRole("region", { name: "Chat" });
 	const message = start.getByRole("textbox", { name: "Message", exact: true });
 	await expect(message).toHaveValue(
 		/\[x\] #2 Confirm the backup\n {2}\[ \] #5 Copy the dump\n {4}\[ \] #6 Checksum it/,
 	);
-	await start.getByRole("button", { name: "Close", exact: true }).click();
+	await start.getByRole("button", { name: "Close the chat" }).click();
+	await expect(start).toHaveCount(0);
 
 	// Deleting it asks about its sub-tasks (yes by default); Undo brings all back.
 	await details.getByRole("button", { name: "Actions for Verify the migration" }).click();
@@ -1477,15 +1479,21 @@ test("agents: a task's and its sub-tasks' sessions, rolled up to the cycle and N
 		agents.getByRole("button", { name: "Open Plan the release in a window" }),
 	).toBeVisible();
 
-	// Start agent says which agents can't edit tasks.
+	// Start agent opens the dock, beside the details, and says which agents can't edit tasks.
 	await details.getByRole("button", { name: "Start agent", exact: true }).click();
-	const start = page.getByRole("dialog", { name: "Start agent" });
+	const start = details.getByRole("region", { name: "Chat" });
+	await expect(start.getByRole("button", { name: "Choose the session" })).toContainText(
+		"Start agent",
+	);
 	await expect(start.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
 		/Work on task #1/,
 	);
 	await expect(start.getByText("This agent can't edit tasks yet")).toBeVisible();
-	await start.getByRole("button", { name: "Close", exact: true }).click();
-	await expect(details.getByRole("button", { name: "Start agent", exact: true })).toBeFocused();
+	await expect(details.getByRole("button", { name: "Narrow the panel" })).toBeVisible();
+	// Closed, the panel it widened narrows again.
+	await start.getByRole("button", { name: "Close the chat" }).click();
+	await expect(start).toHaveCount(0);
+	await expect(details.getByRole("button", { name: "Widen the panel" })).toBeVisible();
 	await closePanel(page);
 
 	// Finished, not seen, until its task's Agents are opened.
@@ -1539,24 +1547,31 @@ test("the chat dock: below the details, its own keys, Open from Agents, a sheet 
 	await page.getByRole("button", { name: "Refine the dock", exact: true }).click();
 	const details = page.getByRole("complementary", { name: `Task #${top.number}` });
 	const dock = details.getByRole("region", { name: "Chat" });
+	// Closed until asked for, from the panel's header; it says an agent needs you.
+	await expect(dock).toHaveCount(0);
+	const ask = details.getByRole("button", { name: /^Ask an agent/ });
+	await expect(ask).toHaveAccessibleName("Ask an agent (an agent needs you)");
+	await ask.click();
 	await expect(dock).toBeVisible();
+	await expect(ask).toHaveAttribute("aria-pressed", "true");
 	await expect(dock.getByRole("button", { name: "Choose the session" })).toContainText(
 		"Ask about keys",
 	);
 	await expect(dock.getByText(`on #${sub.number}`)).toBeVisible();
 
 	// Keys in the dock stay there: no Status picker, and Esc leaves the panel open.
-	const fold = dock.getByRole("button", { name: "Fold the chat" });
+	const fold = dock.getByRole("button", { name: "Close the chat" });
 	await fold.focus();
 	await page.keyboard.press("s");
 	await expect(page.getByRole("listbox", { name: "Status" })).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await expect(details).toBeVisible();
 
-	// Folded, it is a bar; unfolded again from it.
+	// Closed, nothing of it stays; Ask an agent opens it again.
 	await fold.click();
-	await expect(dock.getByRole("button", { name: "Show the chat" })).toBeVisible();
-	await dock.getByRole("button", { name: "Show the chat" }).click();
+	await expect(dock).toHaveCount(0);
+	await ask.click();
+	await expect(dock).toBeVisible();
 
 	// A new agent: the composer asks to refine the task.
 	await dock.getByRole("button", { name: "Choose the session" }).click();
@@ -1573,11 +1588,11 @@ test("the chat dock: below the details, its own keys, Open from Agents, a sheet 
 		.toBe(true);
 	await closePanel(page);
 
-	// Narrow, the dock is a sheet pulled up from a bar.
+	// Narrow, the dock is a sheet, pulled up from the header's Ask an agent.
 	await page.setViewportSize({ width: 420, height: 800 });
 	await page.getByRole("button", { name: "Refine the dock", exact: true }).click();
 	const sheet = page.getByRole("region", { name: "Chat" });
-	await expect(sheet.getByRole("button", { name: "Show the chat" })).toBeVisible();
-	await sheet.getByRole("button", { name: "Show the chat" }).click();
-	await expect(sheet.getByRole("button", { name: "Fold the chat" })).toBeVisible();
+	await expect(sheet).toHaveCount(0);
+	await page.getByRole("button", { name: /^Ask an agent/ }).click();
+	await expect(sheet.getByRole("button", { name: "Close the chat" })).toBeVisible();
 });

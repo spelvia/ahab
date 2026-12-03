@@ -1,25 +1,37 @@
 import { cn } from "cn";
-import { AppWindow, ChevronDown, ChevronUp, MessageSquareText, Plus } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AppWindow, ChevronDown, MessageSquareText, Play, Plus, X } from "lucide-react";
+import {
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 import { AgentIcon } from "@/modules/machines";
 import { useProject } from "@/modules/projects";
 import { ChatView, StartForm, markSessionsSeen, useCreateSession } from "@/modules/sessions";
 import {
+	type DockPurpose,
 	EMPTY_AGENTS,
 	TASK_AGENTS,
 	TaskDockContext,
 	agentLook,
+	taskContext,
 	useMinute,
 	useSessionIndex,
 	useStartedToast,
 } from "@/modules/tasks/session/components/task-sessions";
-import { subtaskOutline, useTasks } from "@/modules/tasks/task";
+import { useTasks } from "@/modules/tasks/task";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useChatContext } from "@/shared/chat-context/context";
 import { ago } from "@/shared/format";
 import { useTranslation } from "@/shared/i18n";
 import { rememberTaskDock, taskDock } from "@/shared/preferences/store";
+import { Button } from "@/shared/ui/button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -34,7 +46,8 @@ const NEW = "new";
 const MIN_HEIGHT = 280;
 /** Unless moved, the dock takes this share of the panel's height. */
 const SHARE = 0.45;
-const FOLDED = 40;
+/** Narrower than this, the dock sits below the details rather than beside them. */
+const BESIDE = 900;
 
 /**
  * The task panel split: the details (`children`, their own scroll) and a
@@ -48,12 +61,24 @@ export function TaskDock({
 	task,
 	sheet,
 	readOnly = false,
+	wide = false,
+	onWiden,
+	top,
 	children,
 }: {
 	task: Task;
 	sheet: boolean;
 	/** A completed cycle's task: no new agents, so no dock without one. */
 	readOnly?: boolean;
+	/**
+	 * The panel widened (⤢). A session shown in a narrower panel widens it,
+	 * so that the chat sits beside the details; folding the dock narrows it
+	 * again, unless it was widened by hand.
+	 */
+	wide?: boolean;
+	onWiden?: (wide: boolean) => void;
+	/** The panel's header, above the details and the chat: where Ask an agent goes. */
+	top?: ReactNode;
 	children: ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
@@ -68,17 +93,21 @@ export function TaskDock({
 		[all],
 	);
 	const [chosen, setChosen] = useState<string | null>(null);
+	// What a new session would be for: refining the task unless asked to start on it.
+	const [purpose, setPurpose] = useState<DockPurpose>("refine");
 	const current =
 		chosen === NEW ? undefined : (agents.find((agent) => agent.session.id === chosen) ?? agents[0]);
 	const [stored] = useState(taskDock);
 	const [height, setHeight] = useState<number | undefined>(stored.height);
 	// The split's height: the dock's share of it, until moved by hand.
 	const [room, setRoom] = useState(0);
+	const [across, setAcross] = useState(0);
 	const shown = Math.round(
 		Math.min(height ?? Math.max(MIN_HEIGHT, room * SHARE), Math.max(MIN_HEIGHT, room - 120)),
 	);
 	const switcher = useId();
-	const [folded, setFolded] = useState(stored.collapsed ?? false);
+	// Closed until asked for (Ask an agent, in the panel's header), then as left.
+	const [folded, setFolded] = useState(stored.collapsed ?? true);
 	const [pulled, setPulled] = useState(false);
 	const open = sheet ? pulled : !folded;
 	const dock = useRef<HTMLElement>(null);
@@ -87,30 +116,69 @@ export function TaskDock({
 	const measured = useCallback((element: HTMLDivElement | null) => {
 		split.current = element;
 		if (!element) return;
-		const observer = new ResizeObserver(() => setRoom(element.clientHeight));
+		const observer = new ResizeObserver(() => {
+			setRoom(element.clientHeight);
+			setAcross(element.clientWidth);
+		});
 		observer.observe(element);
 		return () => observer.disconnect();
 	}, []);
 	const chat = useChatContext();
 	const now = useMinute();
 
-	const fold = (next: boolean) => {
-		if (sheet) return setPulled(!next);
-		setFolded(next);
-		rememberTaskDock({ collapsed: next });
-	};
+	// Whether the dock widened the panel (not the person, with ⤢).
+	const widened = useRef(false);
+	const widen = useRef(onWiden);
+	useEffect(() => {
+		widen.current = onWiden;
+	});
+	// Narrowed by hand: the panel is theirs again.
+	useEffect(() => {
+		if (!wide) widened.current = false;
+	}, [wide]);
+	// Gone (the panel closed): what the dock widened goes back.
+	useEffect(
+		() => () => {
+			if (widened.current) widen.current?.(false);
+		},
+		[],
+	);
+
+	// Beside the details: widen a panel too narrow for that.
+	const besideDetails = useCallback(() => {
+		if (sheet || wide || across >= BESIDE || !widen.current) return;
+		widened.current = true;
+		widen.current(true);
+	}, [sheet, wide, across]);
+
+	const fold = useCallback(
+		(next: boolean) => {
+			if (sheet) return setPulled(!next);
+			setFolded(next);
+			rememberTaskDock({ collapsed: next });
+			if (!next) besideDetails();
+			else if (widened.current) {
+				widened.current = false;
+				widen.current?.(false);
+			}
+		},
+		[sheet, besideDetails],
+	);
 	// The focus goes into the dock at once, and on to that session's composer
 	// once it shows (its chat loads, or a new one replaces the first form),
 	// unless it has moved on meanwhile.
 	const focusComposer = useCallback((sessionId: string) => {
 		const until = performance.now() + 8000;
+		// What opened it (the panel's Ask an agent) hands the focus on too.
+		const from = document.activeElement;
 		requestAnimationFrame(() => {
 			if (!dock.current?.contains(document.activeElement))
 				dock.current?.querySelector<HTMLElement>("button")?.focus();
 		});
 		const step = () => {
 			const active = document.activeElement;
-			const here = !active || active === document.body || dock.current?.contains(active);
+			const here =
+				!active || active === document.body || active === from || dock.current?.contains(active);
 			if (!here) return;
 			const field = dock.current?.querySelector<HTMLElement>(
 				`[data-dock-chat="${CSS.escape(sessionId)}"] :is(textarea, [contenteditable=true])`,
@@ -124,15 +192,27 @@ export function TaskDock({
 		requestAnimationFrame(step);
 	}, []);
 	const show = useCallback(
-		(sessionId: string) => {
-			setChosen(sessionId);
+		(target: string | { new: DockPurpose }) => {
+			const id = typeof target === "string" ? target : NEW;
+			if (typeof target !== "string") setPurpose(target.new);
+			setChosen(id);
 			setFolded(false);
 			setPulled(true);
-			focusComposer(sessionId);
+			besideDetails();
+			focusComposer(id);
 		},
-		[focusComposer],
+		[focusComposer, besideDetails],
 	);
-	const context = useMemo(() => ({ show }), [show]);
+	const needsYou = agents.some((agent) => agent.state === "needsYou");
+	const context = useMemo(
+		() => ({
+			show,
+			open,
+			needsYou,
+			toggle: () => (open ? fold(true) : show(current?.session.id ?? NEW)),
+		}),
+		[show, fold, open, needsYou, current],
+	);
 
 	// What shows is seen, as it changes.
 	const seen = open ? current?.session : undefined;
@@ -181,7 +261,11 @@ export function TaskDock({
 						<MessageSquareText aria-hidden className="size-4" />
 					)}
 					<span className="text-heading truncate font-medium">
-						{current ? current.session.title : t("dock.new")}
+						{current
+							? current.session.title
+							: purpose === "start"
+								? t("agents.start")
+								: t("dock.new")}
 					</span>
 					<ChevronDown aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
 				</DropdownMenuTrigger>
@@ -203,10 +287,16 @@ export function TaskDock({
 						);
 					})}
 					{agents.length ? <DropdownMenuSeparator /> : null}
-					<DropdownMenuItem onSelect={() => show(NEW)}>
+					<DropdownMenuItem onSelect={() => show({ new: "refine" })}>
 						<Plus />
 						{t("dock.newChat")}
 					</DropdownMenuItem>
+					{readOnly ? null : (
+						<DropdownMenuItem onSelect={() => show({ new: "start" })}>
+							<Play />
+							{t("agents.start")}
+						</DropdownMenuItem>
+					)}
 				</DropdownMenuContent>
 			</DropdownMenu>
 			{current && look ? (
@@ -238,12 +328,8 @@ export function TaskDock({
 						<AppWindow />
 					</IconButton>
 				) : null}
-				<IconButton
-					label={open ? t("dock.fold") : t("dock.unfold")}
-					aria-expanded={open}
-					onClick={() => fold(open)}
-				>
-					{open ? <ChevronDown /> : <ChevronUp />}
+				<IconButton label={t("dock.fold")} onClick={() => fold(true)}>
+					<X />
 				</IconButton>
 			</span>
 		</div>
@@ -258,75 +344,109 @@ export function TaskDock({
 					projectId={task.projectId}
 				/>
 			) : (
-				<DockStart task={task} onStarted={show} />
+				<DockStart key={purpose} task={task} purpose={purpose} onStarted={show} />
 			)}
 		</div>
 	) : null;
 
 	if (readOnly && !agents.length)
-		return <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>;
+		return (
+			<>
+				{top}
+				<div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+			</>
+		);
 	if (sheet)
 		return (
 			<TaskDockContext.Provider value={context}>
+				{top}
 				<div className="relative flex min-h-0 flex-1 flex-col">
-					<div className="min-h-0 flex-1 overflow-y-auto pb-12">{children}</div>
-					<section
-						ref={dock}
-						data-chat-dock
-						data-focus-fallback={switcher}
-						aria-label={t("dock.label")}
-						className={cn(
-							"bg-background absolute inset-x-0 bottom-0 z-30 flex flex-col border-t",
-							pulled ? "h-[80%] rounded-t-xl shadow-[0_-8px_24px_-8px_rgb(0_0_0/0.35)]" : "h-12",
-						)}
-					>
-						{header}
-						{body}
-					</section>
+					<div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+					{open ? (
+						<section
+							ref={dock}
+							data-chat-dock
+							data-focus-fallback={switcher}
+							aria-label={t("dock.label")}
+							className="bg-background absolute inset-x-0 bottom-0 z-30 flex h-[80%] flex-col rounded-t-xl border-t shadow-[0_-8px_24px_-8px_rgb(0_0_0/0.35)]"
+						>
+							{header}
+							{body}
+						</section>
+					) : null}
 				</div>
 			</TaskDockContext.Provider>
 		);
 	return (
 		<TaskDockContext.Provider value={context}>
+			{top}
 			<div
 				ref={measured}
 				className={cn("flex min-h-0 flex-1 flex-col", open && "@[900px]:flex-row")}
 			>
 				<div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
 				{open ? (
-					// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a splitter is moved from the keyboard
-					<div
-						role="separator"
-						aria-orientation="horizontal"
-						aria-label={t("dock.resize")}
-						aria-valuenow={shown}
-						aria-valuemin={MIN_HEIGHT}
-						tabIndex={0}
-						onPointerDown={drag}
-						onKeyDown={(event) => {
-							if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-							event.preventDefault();
-							rememberTaskDock({ height: resize(shown + (event.key === "ArrowUp" ? 24 : -24)) });
-						}}
-						className="hover:bg-ring/40 focus-visible:bg-ring h-1 shrink-0 cursor-row-resize border-t outline-none @[900px]:hidden"
-					/>
+					<>
+						{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a splitter is moved from the keyboard */}
+						<div
+							role="separator"
+							aria-orientation="horizontal"
+							aria-label={t("dock.resize")}
+							aria-valuenow={shown}
+							aria-valuemin={MIN_HEIGHT}
+							tabIndex={0}
+							onPointerDown={drag}
+							onKeyDown={(event) => {
+								if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+								event.preventDefault();
+								rememberTaskDock({ height: resize(shown + (event.key === "ArrowUp" ? 24 : -24)) });
+							}}
+							className="hover:bg-ring/40 focus-visible:bg-ring h-1 shrink-0 cursor-row-resize border-t outline-none @[900px]:hidden"
+						/>
+						<section
+							ref={dock}
+							data-chat-dock
+							data-focus-fallback={switcher}
+							aria-label={t("dock.label")}
+							style={{ "--dock-h": `${shown}px` } as React.CSSProperties}
+							className="flex h-(--dock-h) shrink-0 flex-col @[900px]:h-auto @[900px]:w-[45%] @[900px]:border-l"
+						>
+							{header}
+							{body}
+						</section>
+					</>
 				) : null}
-				<section
-					ref={dock}
-					data-chat-dock
-					data-focus-fallback={switcher}
-					aria-label={t("dock.label")}
-					style={{ "--dock-h": `${open ? shown : FOLDED}px` } as React.CSSProperties}
-					className={cn(
-						"flex h-(--dock-h) shrink-0 flex-col",
-						open ? "@[900px]:h-auto @[900px]:w-[45%] @[900px]:border-l" : "border-t",
-					)}
-				>
-					{header}
-					{body}
-				</section>
 			</div>
 		</TaskDockContext.Provider>
+	);
+}
+
+/**
+ * The panel header's way into the chat: opens it (beside the details, the
+ * panel widened if need be) or closes it. A dot says an agent needs you.
+ */
+export function AskAgentButton({ className }: { className?: string }) {
+	const { t } = useTranslation("tasks");
+	const dock = useContext(TaskDockContext);
+	if (!dock) return null;
+	return (
+		<Button
+			type="button"
+			size="sm"
+			variant="ghost"
+			aria-pressed={dock.open}
+			className={cn("relative", dock.open && "bg-accent", className)}
+			onClick={dock.toggle}
+		>
+			<MessageSquareText aria-hidden />
+			{t("dock.new")}
+			{dock.needsYou ? (
+				<>
+					<i aria-hidden className="bg-warning absolute top-1 right-1 size-2 rounded-full" />
+					<span className="sr-only">{t("dock.needsYou")}</span>
+				</>
+			) : null}
+		</Button>
 	);
 }
 
@@ -348,29 +468,40 @@ function DockChat({
 	);
 }
 
-/** No session yet: the first message starts one to refine the task, linked to it, with its context. */
-function DockStart({ task, onStarted }: { task: Task; onStarted: (sessionId: string) => void }) {
+/**
+ * No session yet: the first message starts one, linked to the task, with its
+ * context. To refine it, what is typed follows the hidden context; to work
+ * on it, the context is the message, to read and change before it goes.
+ */
+function DockStart({
+	task,
+	purpose,
+	onStarted,
+}: {
+	task: Task;
+	purpose: DockPurpose;
+	onStarted: (sessionId: string) => void;
+}) {
 	const { t } = useTranslation("tasks");
 	const project = useProject(task.projectId);
 	const create = useCreateSession();
 	const sayStarted = useStartedToast(task.projectId);
 	const all = useTasks(task.projectId).data?.items;
 	if (!project.data) return null;
-	const context = [
-		t("sessions.refinePrompt", { number: task.number }),
-		task.title,
-		task.description,
-		subtaskOutline(task, all ?? []).join("\n"),
-	]
-		.filter(Boolean)
-		.join("\n\n");
+	const refine = purpose === "refine";
+	const context = taskContext(
+		t(refine ? "sessions.refinePrompt" : "sessions.workPrompt", { number: task.number }),
+		task,
+		all ?? [],
+	);
 	return (
-		<div className="p-2">
+		<div data-dock-chat={NEW} className="p-2">
 			<StartForm
 				autoFocus={false}
-				placeholder={t("dock.ask")}
+				placeholder={refine ? t("dock.ask") : undefined}
+				initialMessage={refine ? undefined : context}
 				agentNote={(agent) => (TASK_AGENTS.has(agent) ? undefined : t("agents.noTaskTools"))}
-				draftKey={`tasks:${task.projectId}:${task.id}:dock`}
+				draftKey={`tasks:${task.projectId}:${task.id}:${refine ? "dock" : "start"}`}
 				clearReferencesOnStart
 				projectId={task.projectId}
 				machineId={project.data.machineId}
@@ -383,7 +514,7 @@ function DockStart({ task, onStarted }: { task: Task; onStarted: (sessionId: str
 						.mutateAsync({
 							project: task.projectId,
 							data: {
-								chat: { ...chat, message: `${context}\n\n${chat.message}` },
+								chat: refine ? { ...chat, message: `${context}\n\n${chat.message}` } : chat,
 								taskId: task.id,
 								title: task.title,
 							},

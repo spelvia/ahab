@@ -129,7 +129,25 @@ export function TaskSessionProvider({
 }
 
 /** The task panel's chat dock, where Agents' Open shows a session. */
-export const TaskDockContext = createContext<{ show: (sessionId: string) => void } | null>(null);
+/** What a new session in the dock is for: refining the task, or working on it. */
+export type DockPurpose = "refine" | "start";
+
+/** The task panel's chat dock: show one of the task's sessions, or start one there. */
+export const TaskDockContext = createContext<{
+	show: (target: string | { new: DockPurpose }) => void;
+	/** Whether the chat shows; `toggle` opens it on its session, or closes it. */
+	open: boolean;
+	toggle: () => void;
+	/** One of the task's agents waits for an answer. */
+	needsYou: boolean;
+} | null>(null);
+
+/** What an agent is told of a task as its session starts: `intro`, then the task. */
+export function taskContext(intro: string, task: Task, all: readonly Task[]): string {
+	return [intro, task.title, task.description, subtaskOutline(task, all).join("\n")]
+		.filter(Boolean)
+		.join("\n\n");
+}
 
 export function useSessionIndex() {
 	const index = useContext(SessionIndex);
@@ -292,16 +310,13 @@ function AgentPanel({
 			</div>
 		);
 	const context = task
-		? [
+		? taskContext(
 				t(mode === "refine" ? "sessions.refinePrompt" : "sessions.workPrompt", {
 					number: task.number,
 				}),
-				task.title,
-				task.description,
-				subtaskOutline(task, all ?? []).join("\n"),
-			]
-				.filter(Boolean)
-				.join("\n\n")
+				task,
+				all ?? [],
+			)
 		: t("sessions.planPrompt");
 	return (
 		<StartForm
@@ -517,7 +532,8 @@ export function TaskAgents({
 							size="sm"
 							variant="ghost"
 							data-field-focus="sessions"
-							onClick={() => setStarting(true)}
+							// In the dock, beside the details, when the panel has one.
+							onClick={() => (dock ? dock.show({ new: "start" }) : setStarting(true))}
 						>
 							<Plus aria-hidden />
 							{t("agents.start")}

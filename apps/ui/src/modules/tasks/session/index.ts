@@ -12,4 +12,4 @@ export {
 	StartAgentDialog,
 	useSessionIndex,
 } from "@/modules/tasks/session/components/task-sessions";
-export { TaskDock } from "@/modules/tasks/session/components/task-dock";
+export { AskAgentButton, TaskDock } from "@/modules/tasks/session/components/task-dock";
