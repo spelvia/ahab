@@ -56,6 +56,8 @@ pub trait OrganizationRepository: Send + Sync {
         create: bool,
     ) -> Result<(), ServiceError>;
     async fn remove_module(&self, project: Uuid, id: Uuid) -> Result<(), ServiceError>;
+    /// Puts the project's Modules in this order; every one must be named once.
+    async fn order_modules(&self, project: Uuid, ids: &[Uuid]) -> Result<(), ServiceError>;
     async fn save_group(&self, id: Uuid, name: &str, create: bool) -> Result<(), ServiceError>;
     async fn remove_group(&self, id: Uuid) -> Result<(), ServiceError>;
     async fn save_label(
@@ -132,21 +134,37 @@ impl OrganizationRepository for DbOrganizationRepository {
         let project = project.to_string();
         let mut modules = Vec::new();
         for row in sqlx::query(
-            "SELECT id, name, description FROM task_modules
-             WHERE project_id=$1
-             ORDER BY LOWER(name), id",
+            "SELECT m.id, m.name, m.description, p.sort_key FROM task_modules m
+             LEFT JOIN task_module_positions p ON p.module_id=m.id
+             WHERE m.project_id=$1",
         )
         .bind(&project)
         .fetch_all(&self.0)
         .await
         .map_err(storage)?
         {
-            modules.push(TaskModule {
-                id: row.uuid("id")?,
-                name: row.value("name")?,
-                description: row.value("description")?,
-            });
+            let key: Option<String> = row.value("sort_key")?;
+            modules.push((
+                key,
+                TaskModule {
+                    id: row.uuid("id")?,
+                    name: row.value("name")?,
+                    description: row.value("description")?,
+                },
+            ));
         }
+        // Placed ones in their order (keys as bytes, not the database's
+        // collation), then the rest by name.
+        modules.sort_by(|(a, x), (b, y)| {
+            match (a, b) {
+                (Some(a), Some(b)) => a.as_bytes().cmp(b.as_bytes()),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => x.name.to_lowercase().cmp(&y.name.to_lowercase()),
+            }
+            .then_with(|| x.id.cmp(&y.id))
+        });
+        let modules = modules.into_iter().map(|(_, module)| module).collect();
         let mut assignments = BTreeMap::new();
         for row in sqlx::query(
             "SELECT t.id, m.module_id, l.label_id FROM tasks t
@@ -250,6 +268,40 @@ impl OrganizationRepository for DbOrganizationRepository {
                 .map_err(storage)?
                 .rows_affected(),
         )
+    }
+
+    async fn order_modules(&self, project: Uuid, ids: &[Uuid]) -> Result<(), ServiceError> {
+        let mut tx = self.0.begin().await.map_err(storage)?;
+        let mut known: Vec<Uuid> = sqlx::query("SELECT id FROM task_modules WHERE project_id=$1")
+            .bind(project.to_string())
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(storage)?
+            .iter()
+            .map(|row| row.uuid("id"))
+            .collect::<Result<_, _>>()?;
+        let mut given = ids.to_vec();
+        known.sort_unstable();
+        given.sort_unstable();
+        if known != given {
+            return Err(ServiceError::Conflict {
+                code: "task_modules_changed",
+                message: "The project's Modules changed. Look again and retry.".into(),
+            });
+        }
+        let keys = crate::modules::tasks::task::model::spread_keys(ids.len());
+        for (id, key) in ids.iter().zip(keys) {
+            sqlx::query(
+                "INSERT INTO task_module_positions (module_id, sort_key) VALUES ($1, $2)
+                 ON CONFLICT (module_id) DO UPDATE SET sort_key=excluded.sort_key",
+            )
+            .bind(id.to_string())
+            .bind(key)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage)?;
+        }
+        tx.commit().await.map_err(storage)
     }
 
     async fn save_group(&self, id: Uuid, name: &str, create: bool) -> Result<(), ServiceError> {

@@ -55,6 +55,7 @@ use crate::server::web::{self, WebApp};
         (name = "tools.lsp", description = "The language servers each machine runs, their logs and restarting"),
         (name = "tools.problems", description = "Problems: diagnostics per project, check commands, project totals and what agent turns changed"),
         (name = "tools.setting", description = "Which language tools run, where and how they start, per machine and project"),
+        (name = "tasks.cycle", description = "Cycles: named groups of a project's tasks for when they'll be done"),
         (name = "tasks.integration", description = "Branches, PRs and external issue imports"),
         (name = "tasks.organization", description = "Task Modules and labels"),
         (name = "tasks.task", description = "Tasks: each project's board of work, in four statuses"),

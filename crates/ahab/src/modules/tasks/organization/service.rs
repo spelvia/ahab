@@ -91,6 +91,11 @@ impl OrganizationService {
         self.notify(Some(project));
         Ok(())
     }
+    pub async fn order_modules(&self, project: Uuid, ids: &[Uuid]) -> Result<(), ServiceError> {
+        self.repo.order_modules(project, ids).await?;
+        self.notify(Some(project));
+        Ok(())
+    }
     pub async fn save_group(
         &self,
         id: Option<Uuid>,

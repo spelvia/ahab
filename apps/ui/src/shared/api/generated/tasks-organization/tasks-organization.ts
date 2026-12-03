@@ -32,6 +32,7 @@ import type {
   TaskLabelCatalog,
   TaskLabelInput,
   TaskModuleInput,
+  TaskModuleOrder,
   TaskOrganization
 } from '../ahab.schemas.ts';
 
@@ -78,7 +79,75 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getCreateTaskModuleUrl = (project: string,) => {
+export const getOrderTaskModulesUrl = (project: string,) => {
+
+
+
+
+  return `/api/v1/projects/${project}/task-module-order`
+}
+
+export const orderTaskModules = async (project: string,
+    taskModuleOrder: TaskModuleOrder, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getOrderTaskModulesUrl(project),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(taskModuleOrder)
+  }
+);}
+
+
+
+
+
+export const getOrderTaskModulesMutationKey = () => ['orderTaskModules'] as const;
+
+export const getOrderTaskModulesMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof orderTaskModules>>, TError,OrderTaskModulesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof orderTaskModules>>, TError,OrderTaskModulesMutationVariables, TContext> => {
+
+const mutationKey = getOrderTaskModulesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof orderTaskModules>>, OrderTaskModulesMutationVariables> = (props) => {
+          const {project,data} = props ?? {};
+
+          return  orderTaskModules(project,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OrderTaskModulesMutationResult = NonNullable<Awaited<ReturnType<typeof orderTaskModules>>>
+    export type OrderTaskModulesMutationBody = TaskModuleOrder
+    export type OrderTaskModulesMutationError = ErrorType<Problem>
+    export type OrderTaskModulesMutationVariables = {project: string;data: TaskModuleOrder}
+
+    export const useOrderTaskModules = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof orderTaskModules>>, TError,OrderTaskModulesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof orderTaskModules>>,
+        TError,
+        OrderTaskModulesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOrderTaskModulesMutationOptions(options), queryClient);
+    }
+    export const getCreateTaskModuleUrl = (project: string,) => {
 
 
 

@@ -407,3 +407,105 @@ async fn json_in_a_newer_format_is_never_misread() {
         "a readable layout is never replaced by a first revision"
     );
 }
+
+/// A task row as the pre-cycles schema had it; `on_board: false` writes
+/// its `tasks_off_board` row.
+async fn old_task(db: &Db, project: Uuid, number: i64, on_board: bool, deleted: bool) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO tasks (id, project_id, number, title, status, sort_key, created_by_kind, \
+         created_at, updated_at, deleted_at) VALUES ($1, $2, $3, 'T', 'todo', 'V', 'person', \
+         $4, $4, $5)",
+    )
+    .bind(id.to_string())
+    .bind(project.to_string())
+    .bind(number)
+    .bind(1_000 + number)
+    .bind(deleted.then_some(5_000_i64))
+    .execute(db)
+    .await
+    .unwrap();
+    if !on_board {
+        sqlx::query("INSERT INTO tasks_off_board (task_id) VALUES ($1)")
+            .bind(id.to_string())
+            .execute(db)
+            .await
+            .unwrap();
+    }
+    id
+}
+
+#[tokio::test]
+async fn the_boards_tasks_move_into_a_current_cycle_per_project() {
+    let database = TestDatabase::empty().await;
+    let db = &database.db;
+    let (cycles, earlier): (Vec<_>, Vec<_>) = migrations()
+        .into_iter()
+        .partition(|(name, _)| name.ends_with("_task_cycles.sql"));
+    for (name, sql) in earlier {
+        db.execute(sqlx::raw_sql(sqlx::AssertSqlSafe(sql)))
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+    }
+    let rows = insert_rows(db).await;
+    let projects = DbProjectRepository::new(db.clone());
+    let other = |name: &str| Project {
+        id: Uuid::now_v7(),
+        name: ProjectName::parse(name).unwrap(),
+        path: format!("/src/{name}"),
+        ..rows.project.clone()
+    };
+    let (off, gone) = (other("off"), other("gone"));
+    projects.insert(&off).await.unwrap();
+    projects.insert(&gone).await.unwrap();
+
+    let main = rows.project.id;
+    let on = old_task(db, main, 1, true, false).await;
+    let off_board = old_task(db, main, 2, false, false).await;
+    let deleted_on = old_task(db, main, 3, true, true).await;
+    old_task(db, off.id, 1, false, false).await;
+    old_task(db, gone.id, 1, true, true).await;
+
+    // Twice: a migration that stopped half-way runs again.
+    for (_, sql) in &cycles {
+        for _ in 0..2 {
+            db.execute(sqlx::raw_sql(sqlx::AssertSqlSafe(sql.clone())))
+                .await
+                .unwrap();
+        }
+    }
+
+    let made = sqlx::query("SELECT id, project_id, name, state, used_at FROM task_cycles")
+        .fetch_all(db)
+        .await
+        .unwrap();
+    assert_eq!(
+        made.len(),
+        1,
+        "only the project with a live task on the board"
+    );
+    let cycle: String = sqlx::Row::get(&made[0], "id");
+    let cycle = Uuid::parse_str(&cycle).unwrap();
+    assert_eq!(cycle.get_version_num(), 7);
+    assert_ne!(cycle, main);
+    assert_eq!(
+        sqlx::Row::get::<String, _>(&made[0], "project_id"),
+        main.to_string()
+    );
+    assert_eq!(sqlx::Row::get::<String, _>(&made[0], "name"), "Current");
+    assert_eq!(sqlx::Row::get::<String, _>(&made[0], "state"), "open");
+    assert_eq!(sqlx::Row::get::<i64, _>(&made[0], "used_at"), 1_001);
+
+    let mut assigned: Vec<String> = sqlx::query("SELECT task_id FROM task_cycle_assignments")
+        .fetch_all(db)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| sqlx::Row::get(row, "task_id"))
+        .collect();
+    assigned.sort();
+    let mut expected = vec![on.to_string(), deleted_on.to_string()];
+    expected.sort();
+    assert_eq!(assigned, expected);
+    assert!(!assigned.contains(&off_board.to_string()));
+}

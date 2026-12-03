@@ -26,6 +26,7 @@ import type {
   TaskLabelCatalog,
   TaskLabelInput,
   TaskModuleInput,
+  TaskModuleOrder,
   TaskOrganization
 } from '../ahab.schemas';
 
@@ -46,6 +47,16 @@ export const getCreateTaskLabelResponseMock = (): string => (faker.word.sample()
 
 export const getEditTaskLabelResponseMock = (): string => (faker.word.sample())
 
+
+export const getOrderTaskModulesMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ project: string }, TaskModuleOrder>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.put<{ project: string }, TaskModuleOrder>('*/api/v1/projects/:project/task-module-order', async (info: Parameters<HttpResponseResolver<{ project: string }, TaskModuleOrder>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
 
 export const getCreateTaskModuleMockHandler = (overrideResponse?: string | ((info: Parameters<HttpResponseResolver<{ project: string }, TaskModuleInput>>[0]) => Promise<string> | string), options?: RequestHandlerOptions) => {
   return http.post<{ project: string }, TaskModuleInput>('*/api/v1/projects/:project/task-modules', async (info: Parameters<HttpResponseResolver<{ project: string }, TaskModuleInput>>[0]) => {
@@ -199,6 +210,7 @@ export const getSetTaskModuleMockHandler = (overrideResponse?: void | ((info: Pa
   }, options)
 }
 export const getTasksOrganizationMock = () => [
+  getOrderTaskModulesMockHandler(),
   getCreateTaskModuleMockHandler(),
   getEditTaskModuleMockHandler(),
   getDeleteTaskModuleMockHandler(),

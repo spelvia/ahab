@@ -7,15 +7,57 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::modules::projects::ProjectService;
-use crate::modules::tasks::task::model::{self, Actor, DEFAULT_TYPE, Priority, Task, TaskStatus};
+use crate::modules::tasks::cycle::model::{CURRENT, Cycle, CycleState};
+use crate::modules::tasks::cycle::store::{CycleRepository, TaskMove};
+use crate::modules::tasks::task::model::{
+    self, Actor, DEFAULT_TYPE, Priority, Task, TaskStatus, key_between,
+};
 use crate::modules::tasks::task::store::{NewEvent, Placement, TaskRepository};
 use crate::shared::error::ServiceError;
 use crate::shared::time::Clock;
 
 pub struct TaskService {
     repo: Arc<dyn TaskRepository>,
+    cycles: Arc<dyn CycleRepository>,
     projects: Arc<ProjectService>,
     clock: Arc<dyn Clock>,
+}
+
+fn cycle_not_found() -> ServiceError {
+    ServiceError::NotFound {
+        code: "task_cycle_not_found",
+        message: "There is no such cycle in this project.".to_owned(),
+    }
+}
+
+fn cycle_completed() -> ServiceError {
+    ServiceError::Conflict {
+        code: "task_cycle_completed",
+        message: "This cycle is completed. Reopen it before adding tasks to it.".to_owned(),
+    }
+}
+
+/// Where a write puts a task: `cycleId` wins over the deprecated `onBoard`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CycleChoice {
+    #[default]
+    Keep,
+    /// A cycle, or none: the Backlog.
+    Cycle(Option<Uuid>),
+    /// `onBoard`: true keeps a task's cycle or puts it in the open cycle
+    /// used most recently ("Current", made if there is none); false is the
+    /// Backlog.
+    OnBoard(bool),
+}
+
+impl CycleChoice {
+    pub fn from_fields(cycle_id: Option<Option<Uuid>>, on_board: Option<bool>) -> Self {
+        match (cycle_id, on_board) {
+            (Some(cycle), _) => Self::Cycle(cycle),
+            (None, Some(on)) => Self::OnBoard(on),
+            (None, None) => Self::Keep,
+        }
+    }
 }
 
 fn not_found() -> ServiceError {
@@ -30,7 +72,8 @@ fn not_found() -> ServiceError {
 pub struct NewTask<'a> {
     pub module_id: Option<Uuid>,
     pub type_label_id: Option<Uuid>,
-    pub on_board: Option<bool>,
+    /// The Backlog unless given.
+    pub cycle: Option<CycleChoice>,
     pub title: &'a str,
     pub description: Option<&'a str>,
     /// To Do unless given.
@@ -43,14 +86,115 @@ pub struct NewTask<'a> {
 impl TaskService {
     pub fn new(
         repo: Arc<dyn TaskRepository>,
+        cycles: Arc<dyn CycleRepository>,
         projects: Arc<ProjectService>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             repo,
+            cycles,
             projects,
             clock,
         }
+    }
+
+    /// A project's cycle, open or completed.
+    pub async fn cycle(&self, project: Uuid, id: Uuid) -> Result<Cycle, ServiceError> {
+        self.cycles
+            .get(id)
+            .await?
+            .filter(|cycle| cycle.project_id == project)
+            .ok_or_else(cycle_not_found)
+    }
+
+    /// The cycle a write puts a task in, from the one it is in now.
+    async fn place(
+        &self,
+        project: Uuid,
+        current: Option<Uuid>,
+        choice: CycleChoice,
+    ) -> Result<Option<Uuid>, ServiceError> {
+        match choice {
+            CycleChoice::Keep => Ok(current),
+            CycleChoice::Cycle(None) | CycleChoice::OnBoard(false) => Ok(None),
+            CycleChoice::Cycle(Some(id)) => {
+                if Some(id) != current && self.cycle(project, id).await?.state != CycleState::Open {
+                    return Err(cycle_completed());
+                }
+                Ok(Some(id))
+            }
+            CycleChoice::OnBoard(true) if current.is_some() => Ok(current),
+            CycleChoice::OnBoard(true) => {
+                if let Some(cycle) = self.cycles.most_recent_open(project).await? {
+                    return Ok(Some(cycle.id));
+                }
+                let last = self
+                    .cycles
+                    .list(project)
+                    .await?
+                    .last()
+                    .map(|summary| summary.cycle.sort_key.clone());
+                let now = self.clock.now();
+                let cycle = Cycle {
+                    id: Uuid::now_v7(),
+                    project_id: project,
+                    name: CURRENT.to_owned(),
+                    description: String::new(),
+                    state: CycleState::Open,
+                    sort_key: key_between(last.as_deref(), None),
+                    created_at: now,
+                    updated_at: now,
+                    completed_at: None,
+                    used_at: now,
+                };
+                self.cycles.insert(&cycle).await?;
+                Ok(Some(cycle.id))
+            }
+        }
+    }
+
+    /// What the activity says about a move to `cycle`: its ID and name as
+    /// they were (null for the Backlog).
+    async fn cycle_note(&self, cycle: Option<Uuid>) -> Result<serde_json::Value, ServiceError> {
+        let name = match cycle {
+            Some(id) => self.cycles.get(id).await?.map(|cycle| cycle.name),
+            None => None,
+        };
+        Ok(json!({ "id": cycle, "name": name }))
+    }
+
+    /// A cycle's tasks, deleted ones too.
+    pub async fn in_cycle(&self, cycle: Uuid) -> Result<Vec<Task>, ServiceError> {
+        Ok(self.repo.in_cycle(cycle).await?)
+    }
+
+    /// A task moving to another cycle (or the Backlog) as part of
+    /// completing or deleting its cycle: the task as it will be and the
+    /// event that records it, undoable like any edit.
+    pub fn cycle_move(&self, task: &Task, to: Option<&Cycle>, actor: Actor) -> TaskMove {
+        let before = json!(Snapshot::from(task));
+        let mut moved = task.clone();
+        moved.cycle_id = to.map(|cycle| cycle.id);
+        moved.revision += 1;
+        moved.updated_at = self.clock.now();
+        let event = NewEvent {
+            kind: "edited",
+            actor,
+            data: json!({
+                "before": before,
+                "fields": ["cycleId"],
+                "cycle": { "id": moved.cycle_id, "name": to.map(|cycle| cycle.name.clone()) },
+            }),
+            at: moved.updated_at,
+        };
+        TaskMove { task: moved, event }
+    }
+
+    /// Tells the project's watchers that its tasks or cycles changed.
+    pub fn announce_project(&self, project: Uuid) {
+        self.projects
+            .bus()
+            .publish("tasks.changed", json!({ "project": project }));
     }
 
     /// A task, deleted or not.
@@ -107,13 +251,20 @@ impl TaskService {
             }
         }
         let status = new.status.unwrap_or(TaskStatus::Todo);
+        let cycle_id = self
+            .place(
+                project.id,
+                None,
+                new.cycle.unwrap_or(CycleChoice::Cycle(None)),
+            )
+            .await?;
         let now = self.clock.now();
         let mut task = Task {
-            on_board: new.on_board.unwrap_or(true),
             id: Uuid::now_v7(),
             project_id: project.id,
             number: 0,
             parent_id: new.parent,
+            cycle_id,
             title,
             description,
             criteria: Vec::new(),
@@ -149,7 +300,7 @@ pub struct TaskPatch {
     pub description: Option<String>,
     pub status: Option<TaskStatus>,
     pub priority: Option<Priority>,
-    pub on_board: Option<bool>,
+    pub cycle: CycleChoice,
     pub deleted: Option<bool>,
     pub before_id: Option<Uuid>,
     pub at_end: bool,
@@ -171,9 +322,26 @@ struct Snapshot {
     description: String,
     status: String,
     priority: String,
-    on_board: bool,
+    /// Absent in events written before cycles.
+    #[serde(default, deserialize_with = "present")]
+    #[expect(
+        clippy::option_option,
+        reason = "absent (unchanged) differs from null (the Backlog)"
+    )]
+    cycle_id: Option<Option<Uuid>>,
     sort_key: String,
     deleted: bool,
+}
+
+/// A field that is there, even as null; absence is the default (`None`).
+#[expect(
+    clippy::option_option,
+    reason = "absent (unchanged) differs from null (the Backlog)"
+)]
+fn present<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<Uuid>>, D::Error> {
+    <Option<Uuid> as serde::Deserialize>::deserialize(deserializer).map(Some)
 }
 
 impl From<&Task> for Snapshot {
@@ -184,7 +352,7 @@ impl From<&Task> for Snapshot {
             description: task.description.clone(),
             status: task.status.as_str().into(),
             priority: task.priority.as_str().into(),
-            on_board: task.on_board,
+            cycle_id: Some(task.cycle_id),
             sort_key: task.sort_key.clone(),
             deleted: task.deleted_at.is_some(),
         }
@@ -231,10 +399,14 @@ impl TaskService {
         }
         task.revision += 1;
         task.updated_at = self.clock.now();
+        let mut data = json!({"before":before,"fields":fields});
+        if old.cycle_id != task.cycle_id {
+            data["cycle"] = self.cycle_note(task.cycle_id).await?;
+        }
         let event = NewEvent {
             kind,
             actor,
-            data: json!({"before":before,"fields":fields}),
+            data,
             at: task.updated_at,
         };
         if !self.repo.save(&mut task, &event, place).await? {
@@ -273,9 +445,9 @@ impl TaskService {
         if let Some(priority) = patch.priority {
             task.priority = priority;
         }
-        if let Some(on_board) = patch.on_board {
-            task.on_board = on_board;
-        }
+        task.cycle_id = self
+            .place(old.project_id, old.cycle_id, patch.cycle)
+            .await?;
         if let Some(deleted) = patch.deleted {
             task.deleted_at = deleted.then(|| self.clock.now());
         }
@@ -334,7 +506,18 @@ impl TaskService {
         task.priority = Priority::parse(&prior.priority);
         task.status = TaskStatus::parse(&prior.status);
         task.sort_key = prior.sort_key;
-        task.on_board = prior.on_board;
+        if let Some(cycle) = prior.cycle_id {
+            // A cycle deleted since goes back to the Backlog.
+            task.cycle_id = match cycle {
+                Some(id) => self
+                    .cycles
+                    .get(id)
+                    .await?
+                    .filter(|found| found.project_id == old.project_id)
+                    .map(|found| found.id),
+                None => None,
+            };
+        }
         task.deleted_at = prior.deleted.then(|| self.clock.now());
         let place = if old.sort_key == task.sort_key && old.status == task.status {
             Placement::Keep

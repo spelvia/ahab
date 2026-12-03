@@ -420,16 +420,22 @@ session` works as well as `ahab sessions`.
 ## Project tasks
 
 With Tasks enabled under **Settings → Features → Tasks**, use a project name
-or ID to work with the same tasks as the web app. A new task starts in To Do.
-Add `--on-board` to put it on the Active Board immediately. The Backlog
-includes every task in the project.
+or ID to work with the same tasks as the web app. A new task starts in To Do,
+in the Backlog unless `--cycle` names an open cycle. Cycles group tasks for
+when they'll be done; `--cycle backlog` takes a task out of its cycle.
 
 ```sh
 ahab tasks --project app
 ahab tasks --project app create "Review the import"
 ahab tasks --project app create "Check duplicate issues" --parent 12
-ahab tasks --project app edit 12 --description "Check how we handle duplicate issues." --on-board true
+ahab tasks --project app create "Retry webhooks" --cycle "Release 0.2"
+ahab tasks --project app edit 12 --description "Check how we handle duplicate issues."
 ahab tasks --project app move 12 inProgress
+ahab tasks --project app move 12 --cycle backlog
+ahab tasks --project app cycles
+ahab tasks --project app cycle-create "Release 0.3"
+ahab tasks --project app cycle-rename "Release 0.3" "Release 0.4"
+ahab tasks --project app cycle-complete "Release 0.2" --to "Release 0.4"
 ahab tasks --project app checklist 12 add --text "Repeated imports keep one task per issue."
 ahab tasks --project app labels
 ahab tasks --project app label 12 Bug
@@ -441,7 +447,11 @@ Use a task number such as `12` or its UUID. Status values are `todo`,
 `move` to choose a position within the destination status. For scripts,
 `ahab --json tasks --project app get 12` returns the task and its
 revision. Use the item IDs in `criteria` with `checklist 12 check --item <item-id>`
-to tick a completion criterion. Pass the revision with `--revision` when you
+to tick a completion criterion. Name a cycle by its name or UUID.
+`cycle-complete` moves the cycle's unfinished tasks to `--to` (another open
+cycle, or `backlog`, the default); done tasks stay with it. The older
+`--on-board` flag still works and puts a task in the open cycle used most
+recently. Pass the revision with `--revision` when you
 edit a task or checklist, move a task or delete one. A stale revision reports
 a conflict. Deleted tasks can be restored in the
 Backlog.
@@ -457,7 +467,8 @@ credential over MCP. Pi and added ACP agents use the CLI.
 
 For an MCP client, configure a standard-input/output server using
 `ahab mcp --project app`. The client can read, create, edit, move, delete
-and link tasks. It can also update their checklists and assign labels. The process uses the same server and authentication
+and link tasks, and list, create, rename and complete cycles. It can also
+update their checklists and assign labels. The process uses the same server and authentication
 settings as the CLI. A launcher inside an Ahab chat can inherit the
 chat's environment and run `ahab mcp` directly.
 

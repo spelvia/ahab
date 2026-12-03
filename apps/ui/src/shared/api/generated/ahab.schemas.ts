@@ -1308,6 +1308,17 @@ export const CompareMode = {
 } as const;
 
 /**
+ * Completing a cycle: where its unfinished tasks go. Done tasks stay.
+ */
+export interface CompleteTaskCycle {
+  /**
+     * Another open cycle of the project; absent or null: the Backlog.
+     * @nullable
+     */
+  destinationId?: string | null;
+}
+
+/**
  * What a reference holds.
  */
 export type ContextReferenceKind = typeof ContextReferenceKind[keyof typeof ContextReferenceKind];
@@ -1598,13 +1609,24 @@ export const TaskStatus = {
  */
 export interface CreateTask {
   /**
+     * The open cycle to put it in; the Backlog unless given.
+     * @nullable
+     */
+  cycleId?: string | null;
+  /**
      * Markdown.
      * @nullable
      */
   description?: string | null;
   /** @nullable */
   moduleId?: string | null;
-  /** @nullable */
+  /**
+     * Deprecated: use `cycleId`. True puts the task in the open cycle used
+     * most recently ("Current", made if there is none); false or absent,
+     * the Backlog. `cycleId` wins when both are given.
+     * @deprecated
+     * @nullable
+     */
   onBoard?: boolean | null;
   /**
      * Makes it a sub-task of this task, in the same project.
@@ -1616,6 +1638,15 @@ export interface CreateTask {
   title: string;
   /** @nullable */
   typeLabelId?: string | null;
+}
+
+/**
+ * A new cycle, open, after the project's others.
+ */
+export interface CreateTaskCycle {
+  /** @nullable */
+  description?: string | null;
+  name: string;
 }
 
 /**
@@ -4513,6 +4544,11 @@ export interface Task {
   /** "Done when". */
   criteria: TaskCriterion[];
   /**
+     * The cycle it is in; null: the Backlog.
+     * @nullable
+     */
+  cycleId?: string | null;
+  /**
      * When it was deleted; deleted tasks can be restored for a while.
      * @nullable
      */
@@ -4522,6 +4558,11 @@ export interface Task {
   id: string;
   /** Per project, never reused: `#42`. */
   number: number;
+  /**
+     * Deprecated: use `cycleId`. Whether the task is in a cycle (it was
+     * "on the board" before cycles).
+     * @deprecated
+     */
   onBoard?: boolean;
   /**
      * The task it is a sub-task of.
@@ -4541,9 +4582,20 @@ export interface Task {
   updatedAt: string;
 }
 
+/**
+ * Where a task moved: a cycle, or the Backlog (no ID).
+ */
+export interface TaskActivityCycle {
+  /** @nullable */
+  id?: string | null;
+  /** @nullable */
+  name?: string | null;
+}
+
 export interface TaskActivity {
   actor: TaskActor;
   at: string;
+  cycle?: TaskActivityCycle | null;
   fields: string[];
   kind: string;
   revision: number;
@@ -4554,6 +4606,61 @@ export interface TaskAssignment {
   /** @nullable */
   moduleId?: string | null;
   taskId: string;
+}
+
+export type TaskCycleState = typeof TaskCycleState[keyof typeof TaskCycleState];
+
+
+export const TaskCycleState = {
+  open: 'open',
+  completed: 'completed',
+} as const;
+
+/**
+ * A named group of a project's tasks for "when we'll do it". Completed
+ * cycles keep their done tasks as a record.
+ */
+export interface TaskCycle {
+  /** @nullable */
+  completedAt?: string | null;
+  createdAt: string;
+  description: string;
+  /** Of those, the done ones. */
+  doneCount: number;
+  id: string;
+  name: string;
+  projectId: string;
+  /** Its place among the project's cycles: cycles sort by this key as text. */
+  sortKey: string;
+  state: TaskCycleState;
+  /** Its tasks that are not deleted. */
+  taskCount: number;
+  updatedAt: string;
+}
+
+export interface TaskCycleList {
+  /** In the project's order. */
+  items: TaskCycle[];
+}
+
+/**
+ * A change to a cycle: its name, description or place.
+ */
+export interface TaskCyclePatch {
+  /**
+     * Moves it after the project's other cycles.
+     * @nullable
+     */
+  atEnd?: boolean | null;
+  /**
+     * Moves it just before this cycle of the same project.
+     * @nullable
+     */
+  beforeId?: string | null;
+  /** @nullable */
+  description?: string | null;
+  /** @nullable */
+  name?: string | null;
 }
 
 export interface TaskExternalLink {
@@ -4645,6 +4752,13 @@ export interface TaskModuleInput {
   name: string;
 }
 
+/**
+ * The order of a project's Modules: every one of them, once.
+ */
+export interface TaskModuleOrder {
+  moduleIds: string[];
+}
+
 export interface TaskOrganization {
   assignments: TaskAssignment[];
   modules: TaskModule[];
@@ -4673,11 +4787,22 @@ export interface TaskPatch {
   /** @nullable */
   beforeId?: string | null;
   criterion?: CriterionChange | null;
+  /**
+     * The open cycle to move it to; null: the Backlog; absent: unchanged.
+     * @nullable
+     */
+  cycleId?: string | null;
   /** @nullable */
   deleted?: boolean | null;
   /** @nullable */
   description?: string | null;
-  /** @nullable */
+  /**
+     * Deprecated: use `cycleId`. True keeps the task's cycle, or puts it in
+     * the open cycle used most recently ("Current", made if there is none);
+     * false moves it to the Backlog. `cycleId` wins when both are given.
+     * @deprecated
+     * @nullable
+     */
   onBoard?: boolean | null;
   priority?: TaskPriority | null;
   revision: number;

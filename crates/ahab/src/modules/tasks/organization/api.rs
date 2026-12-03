@@ -79,3 +79,10 @@ pub struct SetTaskLabel {
     pub revision: Option<i64>,
     pub selected: bool,
 }
+
+/// The order of a project's Modules: every one of them, once.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskModuleOrder {
+    pub module_ids: Vec<Uuid>,
+}

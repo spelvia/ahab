@@ -137,8 +137,18 @@ pub fn build_state_with(
         Arc::clone(&projects),
         Arc::clone(&clock),
     ));
+    let cycle_repo: Arc<dyn crate::modules::tasks::cycle::store::CycleRepository> = Arc::new(
+        crate::modules::tasks::cycle::store::DbCycleRepository::new(db.clone()),
+    );
     let tasks = Arc::new(TaskService::new(
         Arc::new(DbTaskRepository::new(db.clone())),
+        Arc::clone(&cycle_repo),
+        Arc::clone(&projects),
+        Arc::clone(&clock),
+    ));
+    let task_cycles = Arc::new(crate::modules::tasks::CycleService::new(
+        cycle_repo,
+        Arc::clone(&tasks),
         Arc::clone(&projects),
         Arc::clone(&clock),
     ));
@@ -312,6 +322,7 @@ pub fn build_state_with(
             Arc::clone(&clock),
         )),
         tasks,
+        task_cycles,
         session_origin: task_links.clone(),
         task_links,
         task_organization: Arc::new(crate::modules::tasks::OrganizationService::new(

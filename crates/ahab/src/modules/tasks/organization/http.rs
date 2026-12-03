@@ -1,6 +1,6 @@
 use super::api::{
     SetTaskLabel, SetTaskModule, TaskGroupInput, TaskLabelCatalog, TaskLabelInput, TaskModuleInput,
-    TaskOrganization,
+    TaskModuleOrder, TaskOrganization,
 };
 use crate::server::{
     error::{ApiError, Problem},
@@ -105,6 +105,30 @@ pub async fn delete_task_module(
 ) -> Result<StatusCode, ApiError> {
     let project = state.projects.find(&project).await?.id;
     state.task_organization.remove_module(project, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{project}/task-module-order",
+    tag = "tasks.organization",
+    params(("project" = String, Path, description = "project")),
+    request_body = TaskModuleOrder,
+    responses(
+        (status = 204, description = "Updated"),
+        (status = 403, description = "Tasks disabled", body = Problem),
+        (status = 409, description = "`task_modules_changed`", body = Problem),
+    )
+)]
+pub async fn order_task_modules(
+    State(state): State<AppState>,
+    PathParams(project): PathParams<String>,
+    JsonBody(body): JsonBody<TaskModuleOrder>,
+) -> Result<StatusCode, ApiError> {
+    let project = state.projects.find(&project).await?.id;
+    state
+        .task_organization
+        .order_modules(project, &body.module_ids)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 #[utoipa::path(
@@ -283,6 +307,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(get_task_label_catalog))
         .routes(routes!(create_task_module))
         .routes(routes!(edit_task_module, delete_task_module))
+        .routes(routes!(order_task_modules))
         .routes(routes!(create_task_label_group))
         .routes(routes!(edit_task_label_group, delete_task_label_group))
         .routes(routes!(create_task_label))

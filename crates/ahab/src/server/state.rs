@@ -14,7 +14,7 @@ use crate::modules::sessions::{
     AttachmentService, ChatService, ImportService, SessionService, TerminalService,
 };
 use crate::modules::tasks::ReferenceService;
-use crate::modules::tasks::{OrganizationService, TaskService};
+use crate::modules::tasks::{CycleService, OrganizationService, TaskService};
 use crate::modules::tools::{
     LanguageServerService, ProblemService, RepositoryActivityService, ToolService,
     ToolSettingService,
@@ -48,6 +48,7 @@ pub struct AppState {
     pub chats: Arc<ChatService>,
     /// Tasks: each project's board.
     pub tasks: Arc<TaskService>,
+    pub task_cycles: Arc<CycleService>,
     pub task_references: Arc<ReferenceService>,
     pub session_origin: Arc<dyn crate::modules::sessions::SessionStartOrigin>,
     pub task_links: Arc<crate::modules::tasks::TaskLinks>,

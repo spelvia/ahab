@@ -2,6 +2,7 @@
 use super::api::{TaskDto, TaskListDto};
 use crate::cli::client::{Client, urlencode};
 use crate::cli::{exit::Exit, output};
+use crate::modules::tasks::cycle::api::{CycleDto, CycleListDto, CycleStateDto};
 use crate::modules::tasks::organization::api::TaskLabelCatalog;
 use clap::{Args, Subcommand};
 use reqwest::Method;
@@ -62,14 +63,18 @@ enum TaskCommand {
     List,
     /// Read a task by project number or UUID.
     Get { task: String },
-    /// Capture work. Pass --on-board to add it to the active board.
+    /// Capture work, in the Backlog unless --cycle names an open cycle.
     Create {
         title: String,
         #[arg(long)]
         description: Option<String>,
         #[arg(long)]
         parent: Option<String>,
+        /// An open cycle's name or ID; the Backlog when not given.
         #[arg(long)]
+        cycle: Option<String>,
+        /// Deprecated: use --cycle. Puts it in the open cycle used most recently.
+        #[arg(long, hide = true)]
         #[serde(default)]
         on_board: bool,
     },
@@ -84,17 +89,41 @@ enum TaskCommand {
         description: Option<String>,
         #[arg(long)]
         priority: Option<String>,
+        /// An open cycle's name or ID, or `backlog`.
         #[arg(long)]
+        cycle: Option<String>,
+        /// Deprecated: use --cycle.
+        #[arg(long, hide = true)]
         on_board: Option<bool>,
     },
-    /// Move to todo, inProgress, inReview or done.
+    /// Move to todo, inProgress, inReview or done, and/or to a cycle.
     Move {
         task: String,
-        status: String,
+        status: Option<String>,
         #[arg(long)]
         before: Option<String>,
+        /// An open cycle's name or ID, or `backlog`.
+        #[arg(long)]
+        cycle: Option<String>,
         #[arg(long)]
         revision: Option<i64>,
+    },
+    /// List this project's cycles, open and completed.
+    Cycles,
+    /// Make an open cycle, after the others.
+    CycleCreate {
+        name: String,
+        #[arg(long)]
+        description: Option<String>,
+    },
+    /// Rename a cycle (by name or ID).
+    CycleRename { cycle: String, name: String },
+    /// Complete an open cycle. Unfinished tasks go to --to (another open
+    /// cycle, or `backlog`, the default); done ones stay.
+    CycleComplete {
+        cycle: String,
+        #[arg(long)]
+        to: Option<String>,
     },
     /// Change one “Done when” checklist item. Get the task to see its item IDs.
     Checklist {
@@ -147,19 +176,37 @@ impl TaskCommand {
                 title: None,
                 description: None,
                 priority: None,
+                cycle: None,
                 on_board: None,
                 ..
             } => Err("Choose at least one field to edit."),
+            Self::Move {
+                status: None,
+                cycle: None,
+                ..
+            } => Err("Choose a status, a cycle, or both."),
+            Self::Move {
+                status: None,
+                before: Some(_),
+                ..
+            } => Err("Moving before another task needs a status."),
+            Self::CycleCreate { name, .. } | Self::CycleRename { name, .. }
+                if name.trim().is_empty() || name.trim().chars().count() > 100 =>
+            {
+                Err("Use a cycle name between 1 and 100 characters.")
+            }
             Self::Edit {
                 priority: Some(priority),
                 ..
             } if !["none", "low", "medium", "high", "urgent"].contains(&priority.as_str()) => {
                 Err("Unknown priority. Choose none, low, medium, high or urgent.")
             }
-            Self::Move { status, .. }
-                if !super::model::TaskStatus::ALL
-                    .iter()
-                    .any(|known| known.as_str() == status) =>
+            Self::Move {
+                status: Some(status),
+                ..
+            } if !super::model::TaskStatus::ALL
+                .iter()
+                .any(|known| known.as_str() == status) =>
             {
                 Err("Unknown status. Choose todo, inProgress, inReview or done.")
             }
@@ -208,6 +255,60 @@ async fn resolve(client: &Client, collection: &str, reference: &str) -> Result<T
         .ok_or_else(|| output::failure(client.json(), Exit::Rejected, "Task not found", reference))
 }
 
+/// The Backlog's name for --cycle and --to.
+const BACKLOG: &str = "backlog";
+
+/// A cycle by name (any case) or ID; `backlog` is none.
+async fn resolve_cycle(
+    client: &Client,
+    project: &str,
+    reference: &str,
+) -> Result<Option<CycleDto>, Exit> {
+    let reference = reference.trim();
+    if reference.eq_ignore_ascii_case(BACKLOG) {
+        return Ok(None);
+    }
+    let list: CycleListDto = client.parse(client.get(&cycles_path(project)).await?)?;
+    let id = reference.parse::<Uuid>().ok();
+    let wanted = reference.to_lowercase();
+    let mut found = list
+        .items
+        .into_iter()
+        .filter(|cycle| Some(cycle.id) == id || cycle.name.to_lowercase() == wanted);
+    match (found.next(), found.next()) {
+        (Some(cycle), None) => Ok(Some(cycle)),
+        (Some(_), Some(_)) => Err(output::failure(
+            client.json(),
+            Exit::Rejected,
+            "More than one cycle has that name",
+            "Use the cycle's ID; ahab tasks cycles lists them.",
+        )),
+        (None, _) => Err(output::failure(
+            client.json(),
+            Exit::Rejected,
+            "Cycle not found",
+            reference,
+        )),
+    }
+}
+
+fn cycles_path(project: &str) -> String {
+    format!("/api/v1/projects/{}/task-cycles", urlencode(project))
+}
+
+fn cycle_line(cycle: &CycleDto) -> String {
+    format!(
+        "{}  {}  {}/{} done",
+        cycle.name,
+        match cycle.state {
+            CycleStateDto::Open => "open",
+            CycleStateDto::Completed => "completed",
+        },
+        cycle.done_count,
+        cycle.task_count
+    )
+}
+
 async fn patch(
     client: &Client,
     task: &TaskDto,
@@ -237,8 +338,21 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
     command.validate().map_err(|detail| {
         output::failure(client.json(), Exit::Usage, "Invalid task command", detail)
     })?;
+    let cycles = matches!(command, TaskCommand::Cycles);
     let answer = execute(client, &project, command).await?;
-    if answer.get("items").is_some() {
+    if cycles {
+        let list: CycleListDto = client.parse(answer.clone())?;
+        output::print(client.json(), &answer, || {
+            list.items
+                .iter()
+                .map(cycle_line)
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+    } else if answer.get("taskCount").is_some() {
+        let cycle: CycleDto = client.parse(answer.clone())?;
+        output::print(client.json(), &answer, || cycle_line(&cycle));
+    } else if answer.get("items").is_some() {
         let list: TaskListDto = client.parse(answer.clone())?;
         output::print(client.json(), &answer, || {
             list.items
@@ -358,29 +472,50 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
             title,
             description,
             parent,
+            cycle,
             on_board,
         } => {
             let parent = match parent {
                 Some(reference) => Some(resolve(client, &collection, &reference).await?.id),
                 None => None,
             };
-            client.send(Method::POST,&collection,Some(json!({"title":title,"description":description,"parentId":parent,"onBoard":on_board}))).await?
+            let mut body = json!({"title":title,"description":description,"parentId":parent});
+            if let Some(reference) = cycle {
+                body["cycleId"] = json!(
+                    resolve_cycle(client, project, &reference)
+                        .await?
+                        .map(|cycle| cycle.id)
+                );
+            } else if on_board {
+                body["onBoard"] = json!(true);
+            }
+            client.send(Method::POST, &collection, Some(body)).await?
         }
         TaskCommand::Edit {
             task,
             title,
             description,
             priority,
+            cycle,
             on_board,
             revision,
         } => {
             let task = resolve(client, &collection, &task).await?;
-            patch(client,&task,revision,json!({"title":title,"description":description,"priority":priority,"onBoard":on_board})).await?
+            let mut changes = json!({"title":title,"description":description,"priority":priority,"onBoard":on_board});
+            if let Some(reference) = cycle {
+                changes["cycleId"] = json!(
+                    resolve_cycle(client, project, &reference)
+                        .await?
+                        .map(|cycle| cycle.id)
+                );
+            }
+            patch(client, &task, revision, changes).await?
         }
         TaskCommand::Move {
             task,
             status,
             before,
+            cycle,
             revision,
         } => {
             let task = resolve(client, &collection, &task).await?;
@@ -388,13 +523,59 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
                 Some(reference) => Some(resolve(client, &collection, &reference).await?.id),
                 None => None,
             };
-            patch(
-                client,
-                &task,
-                revision,
-                json!({"status":status,"beforeId":before,"atEnd":before.is_none()}),
-            )
-            .await?
+            let mut changes = json!({"status":status});
+            if status.is_some() {
+                changes["beforeId"] = json!(before);
+                changes["atEnd"] = json!(before.is_none());
+            }
+            if let Some(reference) = cycle {
+                changes["cycleId"] = json!(
+                    resolve_cycle(client, project, &reference)
+                        .await?
+                        .map(|cycle| cycle.id)
+                );
+            }
+            patch(client, &task, revision, changes).await?
+        }
+        TaskCommand::Cycles => client.get(&cycles_path(project)).await?,
+        TaskCommand::CycleCreate { name, description } => {
+            client
+                .send(
+                    Method::POST,
+                    &cycles_path(project),
+                    Some(json!({"name":name,"description":description})),
+                )
+                .await?
+        }
+        TaskCommand::CycleRename { cycle, name } => {
+            let cycle = resolve_cycle(client, project, &cycle)
+                .await?
+                .ok_or_else(|| backlog_is_fixed(client))?;
+            client
+                .send(
+                    Method::PATCH,
+                    &format!("/api/v1/task-cycles/{}", cycle.id),
+                    Some(json!({"name":name})),
+                )
+                .await?
+        }
+        TaskCommand::CycleComplete { cycle, to } => {
+            let cycle = resolve_cycle(client, project, &cycle)
+                .await?
+                .ok_or_else(|| backlog_is_fixed(client))?;
+            let destination = match to {
+                Some(reference) => resolve_cycle(client, project, &reference)
+                    .await?
+                    .map(|cycle| cycle.id),
+                None => None,
+            };
+            client
+                .send(
+                    Method::POST,
+                    &format!("/api/v1/task-cycles/{}/complete", cycle.id),
+                    Some(json!({"destinationId":destination})),
+                )
+                .await?
         }
         TaskCommand::Checklist {
             task,
@@ -431,6 +612,15 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
         }
     };
     Ok(answer)
+}
+
+fn backlog_is_fixed(client: &Client) -> Exit {
+    output::failure(
+        client.json(),
+        Exit::Rejected,
+        "The Backlog is not a cycle",
+        "It can't be renamed or completed.",
+    )
 }
 
 mod mcp;

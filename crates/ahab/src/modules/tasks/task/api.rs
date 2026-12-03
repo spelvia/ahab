@@ -123,8 +123,14 @@ impl From<&Criterion> for CriterionDto {
 #[serde(rename_all = "camelCase")]
 #[schema(as = Task)]
 pub struct TaskDto {
+    /// Deprecated: use `cycleId`. Whether the task is in a cycle (it was
+    /// "on the board" before cycles).
     #[serde(default = "default_on_board")]
+    #[schema(deprecated)]
     pub on_board: bool,
+    /// The cycle it is in; null: the Backlog.
+    #[serde(default)]
+    pub cycle_id: Option<Uuid>,
     pub id: Uuid,
     pub project_id: Uuid,
     /// Per project, never reused: `#42`.
@@ -160,7 +166,8 @@ pub struct TaskDto {
 impl From<&Task> for TaskDto {
     fn from(task: &Task) -> Self {
         Self {
-            on_board: task.on_board,
+            on_board: task.cycle_id.is_some(),
+            cycle_id: task.cycle_id,
             id: task.id,
             project_id: task.project_id,
             number: task.number,
@@ -196,6 +203,14 @@ pub struct TaskListDto {
 pub struct CreateTaskDto {
     pub module_id: Option<Uuid>,
     pub type_label_id: Option<Uuid>,
+    /// The open cycle to put it in; the Backlog unless given.
+    #[serde(default)]
+    pub cycle_id: Option<Uuid>,
+    /// Deprecated: use `cycleId`. True puts the task in the open cycle used
+    /// most recently ("Current", made if there is none); false or absent,
+    /// the Backlog. `cycleId` wins when both are given.
+    #[serde(default)]
+    #[schema(deprecated)]
     pub on_board: Option<bool>,
     #[schema(example = "Fix the flaky join test")]
     pub title: String,
@@ -216,6 +231,17 @@ fn default_on_board() -> bool {
     true
 }
 
+/// A field that is there, even as null; absence is the default (`None`).
+#[expect(
+    clippy::option_option,
+    reason = "absent (unchanged) differs from null (the Backlog)"
+)]
+fn present<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<Uuid>>, D::Error> {
+    Option::<Uuid>::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TaskPatch)]
@@ -226,6 +252,14 @@ pub struct TaskPatchDto {
     pub description: Option<String>,
     pub status: Option<TaskStatusDto>,
     pub priority: Option<PriorityDto>,
+    /// The open cycle to move it to; null: the Backlog; absent: unchanged.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Uuid>, nullable)]
+    pub cycle_id: Option<Option<Uuid>>,
+    /// Deprecated: use `cycleId`. True keeps the task's cycle, or puts it in
+    /// the open cycle used most recently ("Current", made if there is none);
+    /// false moves it to the Backlog. `cycleId` wins when both are given.
+    #[schema(deprecated)]
     pub on_board: Option<bool>,
     pub deleted: Option<bool>,
     pub before_id: Option<Uuid>,
@@ -247,4 +281,16 @@ pub struct ActivityDto {
     #[serde(with = "crate::shared::time::rfc3339")]
     pub at: OffsetDateTime,
     pub fields: Vec<String>,
+    /// The cycle a task moved to, as it was named then; absent unless the
+    /// change moved it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cycle: Option<ActivityCycleDto>,
+}
+
+/// Where a task moved: a cycle, or the Backlog (no ID).
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[schema(as = TaskActivityCycle)]
+pub struct ActivityCycleDto {
+    pub id: Option<Uuid>,
+    pub name: Option<String>,
 }

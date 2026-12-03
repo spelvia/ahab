@@ -10940,6 +10940,162 @@
         }
       }
     },
+    "/api/v1/projects/{project}/task-cycles": {
+      "get": {
+        "tags": [
+          "tasks.cycle"
+        ],
+        "summary": "A project's cycles, open and completed, in order, with their task counts.",
+        "operationId": "list_task_cycles",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "The project's name or ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cycles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCycleList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tasks.cycle"
+        ],
+        "summary": "Adds an open cycle to a project, after its others.",
+        "operationId": "create_task_cycle",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "The project's name or ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaskCycle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCycle"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`project_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/task-module-order": {
+      "put": {
+        "tags": [
+          "tasks.organization"
+        ],
+        "operationId": "order_task_modules",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskModuleOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Updated"
+          },
+          "403": {
+            "description": "Tasks disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`task_modules_changed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project}/task-modules": {
       "post": {
         "tags": [
@@ -11250,7 +11406,17 @@
             }
           },
           "404": {
-            "description": "`project_not_found`, `task_parent_not_found`",
+            "description": "`project_not_found`, `task_parent_not_found`, `task_cycle_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`task_cycle_completed`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12190,6 +12356,229 @@
           },
           "422": {
             "description": "`validation_failed`: an unknown field or a value that does not fit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/task-cycles/{id}": {
+      "delete": {
+        "tags": [
+          "tasks.cycle"
+        ],
+        "summary": "Deletes a cycle. All its tasks, done ones too, go to the Backlog.",
+        "operationId": "delete_task_cycle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The cycle's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "`task_cycle_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`task_cycle_changed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "tasks.cycle"
+        ],
+        "summary": "Renames, describes or moves a cycle among its project's others.",
+        "operationId": "patch_task_cycle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The cycle's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskCyclePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCycle"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`task_cycle_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/task-cycles/{id}/complete": {
+      "post": {
+        "tags": [
+          "tasks.cycle"
+        ],
+        "summary": "Completes an open cycle. Its unfinished tasks move to another open\ncycle or the Backlog; done tasks stay with it as its record.",
+        "operationId": "complete_task_cycle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The cycle's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteTaskCycle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCycle"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`task_cycle_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`task_cycle_completed`, `task_cycle_changed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/task-cycles/{id}/reopen": {
+      "post": {
+        "tags": [
+          "tasks.cycle"
+        ],
+        "summary": "Opens a completed cycle again.",
+        "operationId": "reopen_task_cycle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The cycle's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCycle"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`task_cycle_not_found`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15703,6 +16092,20 @@
           "direct"
         ]
       },
+      "CompleteTaskCycle": {
+        "type": "object",
+        "description": "Completing a cycle: where its unfinished tasks go. Done tasks stay.",
+        "properties": {
+          "destinationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Another open cycle of the project; absent or null: the Backlog."
+          }
+        }
+      },
       "ContextReference": {
         "type": "object",
         "description": "Context for the agent, sent with a message.",
@@ -16092,6 +16495,14 @@
           "title"
         ],
         "properties": {
+          "cycleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The open cycle to put it in; the Backlog unless given."
+          },
           "description": {
             "type": [
               "string",
@@ -16110,7 +16521,9 @@
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "Deprecated: use `cycleId`. True puts the task in the open cycle used\nmost recently (\"Current\", made if there is none); false or absent,\nthe Backlog. `cycleId` wins when both are given.",
+            "deprecated": true
           },
           "parentId": {
             "type": [
@@ -16151,6 +16564,25 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "CreateTaskCycle": {
+        "type": "object",
+        "description": "A new cycle, open, after the project's others.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "example": "Release 0.2"
           }
         }
       },
@@ -21810,6 +22242,14 @@
             },
             "description": "\"Done when\"."
           },
+          "cycleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The cycle it is in; null: the Backlog."
+          },
           "deletedAt": {
             "type": [
               "string",
@@ -21833,7 +22273,9 @@
             "example": 42
           },
           "onBoard": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Deprecated: use `cycleId`. Whether the task is in a cycle (it was\n\"on the board\" before cycles).",
+            "deprecated": true
           },
           "parentId": {
             "type": [
@@ -21894,6 +22336,17 @@
             "type": "string",
             "format": "date-time"
           },
+          "cycle": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskActivityCycle",
+                "description": "The cycle a task moved to, as it was named then; absent unless the\nchange moved it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "fields": {
             "type": "array",
             "items": {
@@ -21906,6 +22359,25 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "TaskActivityCycle": {
+        "type": "object",
+        "description": "Where a task moved: a cycle, or the Backlog (no ID).",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -21979,6 +22451,126 @@
             "example": "The join test passes 50 runs in a row"
           }
         }
+      },
+      "TaskCycle": {
+        "type": "object",
+        "description": "A named group of a project's tasks for \"when we'll do it\". Completed\ncycles keep their done tasks as a record.",
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "description",
+          "state",
+          "sortKey",
+          "taskCount",
+          "doneCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "doneCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, the done ones."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Release 0.2"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sortKey": {
+            "type": "string",
+            "description": "Its place among the project's cycles: cycles sort by this key as text."
+          },
+          "state": {
+            "$ref": "#/components/schemas/TaskCycleState"
+          },
+          "taskCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its tasks that are not deleted."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskCycleList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskCycle"
+            },
+            "description": "In the project's order."
+          }
+        }
+      },
+      "TaskCyclePatch": {
+        "type": "object",
+        "description": "A change to a cycle: its name, description or place.",
+        "properties": {
+          "atEnd": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Moves it after the project's other cycles."
+          },
+          "beforeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Moves it just before this cycle of the same project."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TaskCycleState": {
+        "type": "string",
+        "enum": [
+          "open",
+          "completed"
+        ]
       },
       "TaskExternalLink": {
         "type": "object",
@@ -22237,6 +22829,22 @@
           }
         }
       },
+      "TaskModuleOrder": {
+        "type": "object",
+        "description": "The order of a project's Modules: every one of them, once.",
+        "required": [
+          "moduleIds"
+        ],
+        "properties": {
+          "moduleIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "TaskOrganization": {
         "type": "object",
         "required": [
@@ -22320,6 +22928,14 @@
               }
             ]
           },
+          "cycleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The open cycle to move it to; null: the Backlog; absent: unchanged."
+          },
           "deleted": {
             "type": [
               "boolean",
@@ -22336,7 +22952,9 @@
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "Deprecated: use `cycleId`. True keeps the task's cycle, or puts it in\nthe open cycle used most recently (\"Current\", made if there is none);\nfalse moves it to the Backlog. `cycleId` wins when both are given.",
+            "deprecated": true
           },
           "priority": {
             "oneOf": [
@@ -23276,6 +23894,10 @@
     {
       "name": "tools.setting",
       "description": "Which language tools run, where and how they start, per machine and project"
+    },
+    {
+      "name": "tasks.cycle",
+      "description": "Cycles: named groups of a project's tasks for when they'll be done"
     },
     {
       "name": "tasks.integration",

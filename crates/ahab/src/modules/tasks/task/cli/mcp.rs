@@ -32,6 +32,9 @@ fn task_tool(
             "remove" => {
                 json!({"type":"boolean","description":"Remove this label instead of assigning it"})
             }
+            "name" if name.starts_with("cycle") => {
+                json!({"type":"string","minLength":1,"maxLength":100,"description":"The cycle's name"})
+            }
             "name" => {
                 json!({"type":"string","minLength":1,"description":"Existing label name from labels"})
             }
@@ -39,7 +42,13 @@ fn task_tool(
             "title" => json!({"type":"string","minLength":1,"maxLength":200}),
             "description" => json!({"type":"string","maxLength":100_000}),
             "on_board" => {
-                json!({"type":"boolean","description":"Whether the task is on the Active Board"})
+                json!({"type":"boolean","description":"Deprecated: use cycle. True puts the task in the open cycle used most recently"})
+            }
+            "cycle" => {
+                json!({"type":"string","minLength":1,"description":"An open cycle's name or UUID, or backlog"})
+            }
+            "to" => {
+                json!({"type":"string","minLength":1,"description":"Where unfinished tasks go: another open cycle's name or UUID, or backlog (the default)"})
             }
             "revision" => json!({"type":"integer","minimum":1}),
             "status" => json!({"type":"string","enum":["todo","inProgress","inReview","done"]}),
@@ -73,19 +82,45 @@ fn task_tools(has_session: bool) -> Vec<Tool> {
             "create",
             "Create a task or sub-task.",
             &["title"],
-            &["description", "parent", "on_board"],
+            &["description", "parent", "cycle", "on_board"],
         ),
         task_tool(
             "edit",
             "Update task fields. Pass the revision from your last read.",
             &["task"],
-            &["title", "description", "priority", "on_board", "revision"],
+            &[
+                "title",
+                "description",
+                "priority",
+                "cycle",
+                "on_board",
+                "revision",
+            ],
         ),
         task_tool(
             "move",
-            "Move or reorder a task.",
-            &["task", "status"],
-            &["before", "revision"],
+            "Move or reorder a task within a status, and/or move it to a cycle or the backlog.",
+            &["task"],
+            &["status", "before", "cycle", "revision"],
+        ),
+        task_tool(
+            "cycles",
+            "List the project's cycles (open and completed) with their done and total task counts.",
+            &[],
+            &[],
+        ),
+        task_tool(
+            "cycle_create",
+            "Make an open cycle after the others.",
+            &["name"],
+            &["description"],
+        ),
+        task_tool("cycle_rename", "Rename a cycle.", &["cycle", "name"], &[]),
+        task_tool(
+            "cycle_complete",
+            "Complete an open cycle. Unfinished tasks move to another open cycle or the backlog; done tasks stay.",
+            &["cycle"],
+            &["to"],
         ),
         task_tool(
             "labels",

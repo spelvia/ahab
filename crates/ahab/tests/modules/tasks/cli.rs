@@ -118,3 +118,51 @@ async fn the_cli_and_stdio_tools_share_state_and_honour_the_feature_switch() {
         .unwrap()
         .unwrap();
 }
+
+#[tokio::test]
+async fn the_cli_and_stdio_tools_plan_with_cycles() {
+    let server = TestServer::start().await;
+    let project = server.stored_project("app").await;
+    let run = |args: &'static [&'static str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .env_remove("AHAB_CHAT")
+            .env("AHAB_SERVER", &server.url)
+            .env("AHAB_PROJECT", &project)
+            .env("AHAB_TOKEN", &server.credential)
+            .arg("--json")
+            .arg("tasks")
+            .args(args)
+            .kill_on_drop(true);
+        async move {
+            let output = command.output().await.unwrap();
+            assert!(
+                output.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            serde_json::from_slice::<Value>(&output.stdout).unwrap()
+        }
+    };
+    let release = run(&["cycle-create", "Release 0.2"]).await;
+    assert_eq!(release["state"], "open");
+    let next = run(&["cycle-create", "Next"]).await;
+    let task = run(&["create", "Ship it", "--cycle", "release 0.2"]).await;
+    assert_eq!(task["cycleId"], release["id"]);
+    let moved = run(&["move", "1", "--cycle", "backlog"]).await;
+    assert!(moved["cycleId"].is_null());
+    let moved = run(&["move", "1", "inProgress", "--cycle", "Release 0.2"]).await;
+    assert_eq!(moved["cycleId"], release["id"]);
+    assert_eq!(moved["status"], "inProgress");
+    let edited = run(&["edit", "1", "--cycle", "Next"]).await;
+    assert_eq!(edited["cycleId"], next["id"]);
+    run(&["edit", "1", "--cycle", "Release 0.2"]).await;
+    let renamed = run(&["cycle-rename", "Release 0.2", "Release 0.3"]).await;
+    assert_eq!(renamed["name"], "Release 0.3");
+    let completed = run(&["cycle-complete", "Release 0.3", "--to", "Next"]).await;
+    assert_eq!(completed["state"], "completed");
+    let cycles = run(&["cycles"]).await;
+    assert_eq!(cycles["items"][1]["taskCount"], 1);
+    let task = run(&["get", "1"]).await;
+    assert_eq!(task["cycleId"], next["id"]);
+}

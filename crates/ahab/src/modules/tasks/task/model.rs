@@ -9,13 +9,14 @@ use crate::shared::error::{DomainError, FieldError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
-    pub on_board: bool,
     pub id: Uuid,
     pub project_id: Uuid,
     /// Per project, never reused: `#42`.
     pub number: i64,
     /// The task it is a sub-task of.
     pub parent_id: Option<Uuid>,
+    /// The cycle it is in; none: the Backlog.
+    pub cycle_id: Option<Uuid>,
     pub title: String,
     /// Markdown.
     pub description: String,

@@ -69,16 +69,24 @@ The bundled tools are designed to cover everyday work:
 
 ## Plan work with Tasks
 
-Open **Tasks** from the project's activity bar. **Backlog** lists every task in
-the project, including completed tasks and tasks on the **Active Board**. Add
-a task to the board when you're ready to work on it. Taking it off the board
-keeps its status, history and place in the Backlog.
+Open **Tasks** from the project's activity bar. Its **List** shows the
+project's open **cycles** in order, then the **Backlog**. A cycle is a named
+group of tasks for when you'll do them, such as a release or a sprint; a task
+is in at most one cycle, and a task in none is in the Backlog. Drag a task
+between sections, or use its **Move to cycle** menu, to plan. Each section
+counts its tasks by status and ends with **Create task**.
 
-The Active Board opens in Kanban view. Switch to **List** for compact rows
-with a status dropdown on each one. Create a task in **To Do**, then click its
-title to add details, break it into sub-tasks or link a session. Use **Modules**
-to group related tasks and see their progress together. A task can belong
-to one Module, whether it's on the board or still waiting in the Backlog.
+**Complete cycle** moves the cycle's unfinished tasks to another open cycle
+or the Backlog; done tasks stay with the completed cycle as its record.
+Completed cycles are hidden until you choose **Show completed cycles** in the
+toolbar's **⋯** menu, and can be reopened there. Deleting a cycle moves all its
+tasks to the Backlog.
+
+Switch to **Board** for status columns of one cycle, picked at the start of
+the toolbar. Click a task's title to add details, break it into sub-tasks or
+link a session. **Modules** group related tasks by what they're part of: pick
+one or more in the toolbar's **Module** menu to filter the page, and use
+**Manage modules** there to rename, describe, reorder or delete them.
 
 Use **Plan with agent** on the board to turn an idea into tasks, or **Refine
 with agent** inside a task to work on its definition. Under **Settings →

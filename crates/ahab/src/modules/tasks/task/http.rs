@@ -12,7 +12,7 @@ use crate::modules::tasks::task::api::{
     ActivityDto, CreateTaskDto, TaskDto, TaskListDto, TaskPatchDto, UndoTaskDto,
 };
 use crate::modules::tasks::task::model::Actor;
-use crate::modules::tasks::task::service::{NewTask, TaskPatch};
+use crate::modules::tasks::task::service::{CycleChoice, NewTask, TaskPatch};
 use crate::server::error::{ApiError, Problem};
 use crate::server::extract::{Caller, JsonBody, PathParams};
 use crate::server::state::AppState;
@@ -56,7 +56,8 @@ pub async fn list_tasks(
     request_body = CreateTaskDto,
     responses(
         (status = 201, description = "The task", body = TaskDto),
-        (status = 404, description = "`project_not_found`, `task_parent_not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "`project_not_found`, `task_parent_not_found`, `task_cycle_not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`task_cycle_completed`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`validation_failed`", body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -78,7 +79,10 @@ pub async fn create_task(
             NewTask {
                 module_id: body.module_id,
                 type_label_id: body.type_label_id,
-                on_board: body.on_board,
+                cycle: Some(CycleChoice::from_fields(
+                    body.cycle_id.map(Some),
+                    body.on_board,
+                )),
                 title: &body.title,
                 description: body.description.as_deref(),
                 status: body.status.map(Into::into),
@@ -142,7 +146,7 @@ pub async fn patch_task(
         description: body.description,
         priority: body.priority.map(Into::into),
         status: body.status.map(Into::into),
-        on_board: body.on_board,
+        cycle: CycleChoice::from_fields(body.cycle_id, body.on_board),
         deleted: body.deleted,
         before_id: body.before_id,
         at_end: body.at_end.unwrap_or(false),
@@ -181,6 +185,10 @@ pub async fn task_history(
                     .get("fields")
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
                     .unwrap_or_default(),
+                cycle: event
+                    .data
+                    .get("cycle")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok()),
             })
             .collect(),
     ))

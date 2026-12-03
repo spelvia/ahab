@@ -568,8 +568,9 @@ pub async fn guard(State(state): State<AppState>, mut request: Request, next: Ne
     end_streams_on_revoke(response, caller)
 }
 
-/// Chat credentials can only reach the task collection of their project,
-/// individual tasks in that project, and the link to their own session.
+/// Chat credentials can only reach the task and cycle collections of their
+/// project, individual tasks in that project, renaming and completing its
+/// cycles, and the link to their own session.
 async fn task_caller(
     state: &AppState,
     secret: &str,
@@ -597,8 +598,17 @@ async fn task_caller(
         .collect();
     match (method.as_str(), parts.as_slice()) {
         ("GET", ["task-label-catalog"]) => {}
-        ("GET" | "POST", ["projects", id, "tasks"])
+        ("GET" | "POST", ["projects", id, "tasks" | "task-cycles"])
             if id.parse::<Uuid>().ok() == Some(chat.project_id) => {}
+        ("PATCH", ["task-cycles", id]) | ("POST", ["task-cycles", id, "complete"]) => {
+            let cycle = state
+                .task_cycles
+                .get(id.parse().map_err(|_| refused())?)
+                .await?;
+            if cycle.project_id != chat.project_id {
+                return Err(refused());
+            }
+        }
         ("GET" | "PATCH", ["tasks", id]) | ("PUT", ["tasks", id, "sessions" | "labels", _]) => {
             if let ["tasks", _, "sessions", session] = parts.as_slice()
                 && session.parse::<Uuid>().ok() != Some(chat.session_id)

@@ -108,13 +108,14 @@ async fn a_task_needs_a_title_and_a_known_project() {
 }
 
 #[tokio::test]
-async fn board_membership_is_independent_of_status_and_changes_are_reversible() {
+async fn the_deprecated_on_board_flag_maps_to_cycles_and_changes_are_reversible() {
     let server = TestServer::start().await;
     server.stored_project("app").await;
     let task = create(&server, json!({"title":"Unscheduled", "onBoard":false})).await;
     let id = task["id"].as_str().unwrap();
     let path = format!("/tasks/{id}");
     assert_eq!(task["onBoard"], false);
+    assert!(task["cycleId"].is_null());
     let (status, added) = server
         .patch(
             &path,
@@ -123,6 +124,10 @@ async fn board_membership_is_independent_of_status_and_changes_are_reversible() 
         .await;
     assert_eq!(status, StatusCode::OK, "{added}");
     assert_eq!(added["onBoard"], true);
+    // With no open cycle, "on the board" made one named Current.
+    let (_, cycles) = server.get("/projects/app/task-cycles").await;
+    assert_eq!(cycles["items"][0]["name"], "Current");
+    assert_eq!(added["cycleId"], cycles["items"][0]["id"]);
     let (status, stale) = server
         .patch(&path, json!({"revision":1,"description":"lost change"}))
         .await;
@@ -132,11 +137,14 @@ async fn board_membership_is_independent_of_status_and_changes_are_reversible() 
         .await;
     assert_eq!(removed["status"], "inProgress");
     let (_, history) = server.get(&format!("{path}/history")).await;
-    assert_eq!(history[0]["fields"], json!(["onBoard"]));
+    assert_eq!(history[0]["fields"], json!(["cycleId"]));
+    assert_eq!(history[0]["cycle"], json!({"id":null,"name":null}));
+    assert_eq!(history[1]["cycle"]["name"], "Current");
     let (_, undone) = server
         .post(&format!("{path}/undo"), json!({"revision":3}))
         .await;
     assert_eq!(undone["onBoard"], true);
+    assert_eq!(undone["cycleId"], added["cycleId"]);
     let (_, deleted) = server
         .patch(&path, json!({"revision":4,"deleted":true}))
         .await;

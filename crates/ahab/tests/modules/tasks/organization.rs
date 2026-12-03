@@ -197,3 +197,52 @@ async fn task_label_definitions_preserve_assignments_when_a_group_is_deleted() {
         StatusCode::CONFLICT
     );
 }
+
+#[tokio::test]
+async fn modules_keep_the_order_they_are_given() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let mut ids = Vec::new();
+    for name in ["Alpha", "Beta", "Gamma"] {
+        ids.push(
+            add(
+                &server,
+                "/projects/app/task-modules",
+                json!({ "name": name }),
+            )
+            .await,
+        );
+    }
+    let names = || async {
+        server.get("/projects/app/task-organization").await.1["modules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|module| module["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names().await, ["Alpha", "Beta", "Gamma"]);
+    let (status, _) = server
+        .put(
+            "/projects/app/task-module-order",
+            json!({ "moduleIds": [ids[2], ids[0], ids[1]] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(names().await, ["Gamma", "Alpha", "Beta"]);
+    // A new one goes after the ordered ones; a partial order is refused.
+    add(
+        &server,
+        "/projects/app/task-modules",
+        json!({ "name": "Aardvark" }),
+    )
+    .await;
+    assert_eq!(names().await, ["Gamma", "Alpha", "Beta", "Aardvark"]);
+    let (status, refused) = server
+        .put(
+            "/projects/app/task-module-order",
+            json!({ "moduleIds": [ids[0]] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+}

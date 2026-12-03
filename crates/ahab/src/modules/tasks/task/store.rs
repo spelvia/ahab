@@ -40,6 +40,8 @@ pub trait TaskRepository: Send + Sync {
     ) -> Result<bool, RepoError>;
     async fn history(&self, id: Uuid) -> Result<Vec<History>, RepoError>;
     async fn deleted(&self, project: Uuid) -> Result<Vec<Task>, RepoError>;
+    /// A cycle's tasks, deleted ones too.
+    async fn in_cycle(&self, cycle: Uuid) -> Result<Vec<Task>, RepoError>;
 }
 
 pub struct History {
@@ -50,19 +52,68 @@ pub struct History {
     pub data: Value,
 }
 
-async fn set_board(
+/// Puts a task in its cycle (none: the Backlog), marking the cycle as just
+/// used. `tasks_off_board` is kept in step for releases that still read it.
+pub(crate) async fn set_cycle(
     tx: &mut sqlx::Transaction<'_, sqlx::Any>,
     task: &Task,
 ) -> Result<(), RepoError> {
-    let sql = if task.on_board {
-        "DELETE FROM tasks_off_board WHERE task_id = $1"
-    } else {
-        "INSERT INTO tasks_off_board(task_id) VALUES($1) ON CONFLICT(task_id) DO NOTHING"
-    };
-    sqlx::query(sql)
-        .bind(task.id.to_string())
+    let id = task.id.to_string();
+    if let Some(cycle) = task.cycle_id {
+        sqlx::query(
+            "INSERT INTO task_cycle_assignments (task_id, cycle_id, project_id) VALUES ($1, $2, $3) \
+             ON CONFLICT (task_id) DO UPDATE SET cycle_id = excluded.cycle_id",
+        )
+        .bind(&id)
+        .bind(cycle.to_string())
+        .bind(task.project_id.to_string())
         .execute(&mut **tx)
         .await?;
+        sqlx::query("UPDATE task_cycles SET used_at = $1 WHERE id = $2")
+            .bind(to_unix_micros(task.updated_at))
+            .bind(cycle.to_string())
+            .execute(&mut **tx)
+            .await?;
+        sqlx::query("DELETE FROM tasks_off_board WHERE task_id = $1")
+            .bind(&id)
+            .execute(&mut **tx)
+            .await?;
+    } else {
+        sqlx::query("DELETE FROM task_cycle_assignments WHERE task_id = $1")
+            .bind(&id)
+            .execute(&mut **tx)
+            .await?;
+        sqlx::query(
+            "INSERT INTO tasks_off_board (task_id) VALUES ($1) ON CONFLICT (task_id) DO NOTHING",
+        )
+        .bind(&id)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Appends an event to a task's history, numbered by the task's revision.
+pub(crate) async fn append_event(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    task: &Task,
+    event: &NewEvent,
+) -> Result<(), RepoError> {
+    sqlx::query(
+        "INSERT INTO \
+         task_events(task_id,seq,kind,actor_kind,actor_id,data,data_format,created_at) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+    )
+    .bind(task.id.to_string())
+    .bind(task.revision)
+    .bind(event.kind)
+    .bind(event.actor.kind())
+    .bind(event.actor.id().map(|id| id.to_string()))
+    .bind(json_text(&event.data)?)
+    .bind(EVENT_FORMAT)
+    .bind(to_unix_micros(event.at))
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
@@ -137,7 +188,8 @@ pub struct NewEvent {
     pub at: OffsetDateTime,
 }
 
-const BOARD_FIELD: &str = "CASE WHEN EXISTS (SELECT 1 FROM tasks_off_board b WHERE b.task_id = tasks.id) THEN 0 ELSE 1 END AS on_board";
+const CYCLE_FIELD: &str =
+    "(SELECT a.cycle_id FROM task_cycle_assignments a WHERE a.task_id = tasks.id) AS cycle_id";
 
 const COLUMNS: &str = "id, project_id, number, parent_id, title, description, criteria, \
     criteria_format, status, type_id, priority, sort_key, revision, created_by_kind, \
@@ -175,11 +227,11 @@ fn to_task(row: &AnyRow) -> Result<Task, RepoError> {
         format => return Err(unknown_format("criteria", format)),
     };
     Ok(Task {
-        on_board: row.flag("on_board")?,
         id: row.uuid("id")?,
         project_id: row.uuid("project_id")?,
         number: row.value("number")?,
         parent_id: row.opt_uuid("parent_id")?,
+        cycle_id: row.opt_uuid("cycle_id")?,
         title: row.value("title")?,
         description: row.value("description")?,
         criteria,
@@ -202,7 +254,7 @@ fn to_task(row: &AnyRow) -> Result<Task, RepoError> {
 impl TaskRepository for DbTaskRepository {
     async fn get(&self, id: Uuid) -> Result<Option<Task>, RepoError> {
         sqlx::query(assembled(format!(
-            "SELECT {COLUMNS}, {BOARD_FIELD} FROM tasks WHERE id = $1"
+            "SELECT {COLUMNS}, {CYCLE_FIELD} FROM tasks WHERE id = $1"
         )))
         .bind(id.to_string())
         .fetch_optional(&self.db)
@@ -214,7 +266,7 @@ impl TaskRepository for DbTaskRepository {
 
     async fn by_number(&self, project: Uuid, number: i64) -> Result<Option<Task>, RepoError> {
         sqlx::query(assembled(format!(
-            "SELECT {COLUMNS}, {BOARD_FIELD} FROM tasks WHERE project_id = $1 AND number = $2"
+            "SELECT {COLUMNS}, {CYCLE_FIELD} FROM tasks WHERE project_id = $1 AND number = $2"
         )))
         .bind(project.to_string())
         .bind(number)
@@ -227,7 +279,7 @@ impl TaskRepository for DbTaskRepository {
 
     async fn list_for_project(&self, project: Uuid) -> Result<Vec<Task>, RepoError> {
         sqlx::query(assembled(format!(
-            "SELECT {COLUMNS}, {BOARD_FIELD} FROM tasks WHERE project_id = $1 AND deleted_at IS NULL"
+            "SELECT {COLUMNS}, {CYCLE_FIELD} FROM tasks WHERE project_id = $1 AND deleted_at IS NULL"
         )))
         .bind(project.to_string())
         .fetch_all(&self.db)
@@ -242,11 +294,28 @@ impl TaskRepository for DbTaskRepository {
     }
 
     async fn deleted(&self, project: Uuid) -> Result<Vec<Task>, RepoError> {
-        sqlx::query(assembled(format!("SELECT {COLUMNS}, {BOARD_FIELD} FROM tasks WHERE project_id=$1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC")))
+        sqlx::query(assembled(format!("SELECT {COLUMNS}, {CYCLE_FIELD} FROM tasks WHERE project_id=$1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC")))
             .bind(project.to_string())
             .fetch_all(&self.db).await?.iter()
             .map(to_task)
             .collect()
+    }
+
+    async fn in_cycle(&self, cycle: Uuid) -> Result<Vec<Task>, RepoError> {
+        sqlx::query(assembled(format!(
+            "SELECT {COLUMNS}, {CYCLE_FIELD} FROM tasks WHERE id IN \
+             (SELECT task_id FROM task_cycle_assignments WHERE cycle_id = $1)"
+        )))
+        .bind(cycle.to_string())
+        .fetch_all(&self.db)
+        .await?
+        .iter()
+        .map(to_task)
+        .collect::<Result<Vec<_>, _>>()
+        .map(|mut tasks| {
+            in_order(&mut tasks);
+            tasks
+        })
     }
 
     async fn history(&self, id: Uuid) -> Result<Vec<History>, RepoError> {
@@ -332,22 +401,8 @@ impl TaskRepository for DbTaskRepository {
             tx.rollback().await?;
             return Ok(false);
         }
-        set_board(&mut tx, task).await?;
-        sqlx::query(
-            "INSERT INTO \
-             task_events(task_id,seq,kind,actor_kind,actor_id,data,data_format,created_at) \
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
-        )
-        .bind(task.id.to_string())
-        .bind(task.revision)
-        .bind(event.kind)
-        .bind(event.actor.kind())
-        .bind(event.actor.id().map(|id| id.to_string()))
-        .bind(json_text(&event.data)?)
-        .bind(EVENT_FORMAT)
-        .bind(to_unix_micros(event.at))
-        .execute(&mut *tx)
-        .await?;
+        set_cycle(&mut tx, task).await?;
+        append_event(&mut tx, task, event).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -428,19 +483,7 @@ pub(crate) async fn insert_in(
         type_label_id,
     )
     .await?;
-    set_board(tx, task).await?;
-    sqlx::query(
-        "INSERT INTO task_events (task_id, seq, kind, actor_kind, actor_id, data, \
-             data_format, created_at) VALUES ($1, 1, $2, $3, $4, $5, $6, $7)",
-    )
-    .bind(task.id.to_string())
-    .bind(event.kind)
-    .bind(event.actor.kind())
-    .bind(event.actor.id().map(|id| id.to_string()))
-    .bind(json_text(&event.data)?)
-    .bind(EVENT_FORMAT)
-    .bind(to_unix_micros(event.at))
-    .execute(&mut **tx)
-    .await?;
+    set_cycle(tx, task).await?;
+    append_event(tx, task, event).await?;
     Ok(())
 }
