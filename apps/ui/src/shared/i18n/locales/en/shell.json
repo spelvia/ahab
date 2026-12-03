@@ -233,7 +233,7 @@
 			"settings": "Settings",
 			"plugins": "Plugins"
 		},
-		"tasks": "Tasks: open the board",
+		"tasks": "Tasks: show the tasks",
 		"newSession": "New session",
 		"newTerminal": "New terminal",
 		"runCommand": "Run a command…",

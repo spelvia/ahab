@@ -427,8 +427,9 @@ export function rememberTaskFilters(
 }
 
 /** The Tasks sections collapsed in a project's List. */
-export function collapsedTaskSections(project: string): string[] {
-	return read().taskSections?.[project] ?? [];
+/** The sections of a project's Tasks list folded; `undefined` while never chosen. */
+export function collapsedTaskSections(project: string): string[] | undefined {
+	return read().taskSections?.[project];
 }
 
 export function rememberCollapsedTaskSections(project: string, keys: readonly string[]) {

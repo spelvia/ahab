@@ -63,124 +63,154 @@ function openTasks(page: Page) {
 		.click();
 }
 
-test("the Tasks window adds tasks to the board and lists them", async ({ page }) => {
+/** A section of the List: a cycle's, or the Backlog. */
+function section(page: Page, name: string) {
+	return page.getByRole("region", { name, exact: true });
+}
+
+test("the Tasks page plans work in cycles and the Backlog", async ({ page }) => {
 	await openProject(page);
 	await openTasks(page);
+	// The List comes first, with the Backlog; there are no tabs.
+	await expect(page.getByRole("radio", { name: "List" })).toHaveAttribute("aria-checked", "true");
+	await expect(page.getByRole("button", { name: /^Tasks: switch/ })).toHaveCount(0);
+	const backlog = section(page, "Backlog");
 
-	const board = page.getByRole("region", { name: "To Do" });
-	await Promise.all(
-		["To Do", "In Progress", "In Review", "Done"].map((name) =>
-			expect(page.getByRole("heading", { name, exact: true })).toBeVisible(),
-		),
-	);
-
-	// Enter adds and keeps the composer open for the next one.
-	await board.getByRole("button", { name: "Add task", exact: true }).click();
-	const field = board.getByRole("textbox", { name: "New task in To Do" });
-	await field.fill("Fix the flaky join test");
-	await field.press("Enter");
-	await expect(
-		board.getByRole("article", { name: "Task 1: Fix the flaky join test" }),
-	).toBeVisible();
-	await field.fill("Write the release notes");
-	await field.press("Shift+Enter");
-	await expect(board.getByRole("article", { name: /^Task 2:/ })).toBeVisible();
-	await expect(field).toBeHidden();
-
-	const review = page.getByRole("region", { name: "In Review" });
-	await expect(review.getByRole("button", { name: /add/i })).toHaveCount(0);
-	await board.getByRole("article", { name: /^Task 2:/ }).dragTo(review);
-	await expect(review.getByRole("article", { name: /^Task 2:/ })).toBeVisible();
-
-	const title = "Check the migration on Postgres";
-	await page.getByRole("radio", { name: "List" }).click();
-	// The quick add at the end of To Do: Enter adds another, Escape closes.
-	const todo = page.getByRole("region", { name: "To Do" });
-	await todo.getByRole("button", { name: "New task", exact: true }).click();
-	const quick = todo.getByRole("textbox", { name: "New task in To Do" });
-	await quick.fill(title);
+	// Each section ends with Create task: Enter adds another, Shift+Enter closes.
+	await backlog.getByRole("button", { name: "Create task", exact: true }).click();
+	const quick = backlog.getByRole("textbox", { name: "New task in Backlog" });
+	await quick.fill("Fix the flaky join test");
 	await quick.press("Enter");
 	await expect(quick).toBeFocused();
-	await quick.press("Escape");
+	await quick.fill("Write the release notes");
+	await quick.press("Shift+Enter");
 	await expect(quick).toHaveCount(0);
-	await expect(todo.getByRole("button", { name: "New task", exact: true })).toBeFocused();
-	// The List shows every task, and created there it starts off the board.
-	await expect(
-		page.getByRole("button", { name: "Fix the flaky join test", exact: true }),
-	).toBeVisible();
-	const actions = page.getByRole("button", { name: `Actions for ${title}` });
-	await actions.press("Enter");
-	await page.getByRole("menuitem", { name: "Add to board" }).press("Enter");
+	await expect(backlog.getByRole("button", { name: "Create task", exact: true })).toBeFocused();
+	await expect(rowOf(page, "Write the release notes")).toBeVisible();
+
+	// The Backlog's header makes cycles.
+	await backlog.getByRole("button", { name: "Create cycle" }).click();
+	const dialog = page.getByRole("dialog");
+	await dialog.getByLabel("Cycle name").fill("Sprint 1");
+	await dialog.getByRole("button", { name: "Create cycle" }).click();
+	const sprint = section(page, "Sprint 1");
+	await expect(sprint).toBeVisible();
+	const title = "Check the migration on Postgres";
+	await sprint.getByRole("button", { name: "Create task", exact: true }).click();
+	const inSprint = sprint.getByRole("textbox", { name: "New task in Sprint 1" });
+	await inSprint.fill(title);
+	await inSprint.press("Shift+Enter");
+	await expect(sprint.getByRole("button", { name: title, exact: true })).toBeVisible();
+	// Rows leave the cycle to their section.
+	await expect(rowOf(page, title).getByRole("button", { name: /^Cycle:/ })).toHaveCount(0);
+
+	// A row's menu moves it between cycles and the Backlog.
+	const flaky = "Fix the flaky join test";
+	await page.getByRole("button", { name: `Actions for ${flaky}` }).click();
+	await page.getByRole("menuitem", { name: "Move to cycle" }).click();
+	await page.getByRole("menuitem", { name: "Sprint 1" }).click();
+	await expect(sprint.getByRole("button", { name: flaky, exact: true })).toBeVisible();
+	await page.getByRole("button", { name: `Actions for ${flaky}` }).click();
+	await page.getByRole("menuitem", { name: "Move to Backlog" }).click();
+	await expect(backlog.getByRole("button", { name: flaky, exact: true })).toBeVisible();
+	// Dragged onto another section, a row joins it.
+	await rowOf(page, flaky).dragTo(sprint.getByRole("button", { name: title, exact: true }));
+	await expect(sprint.getByRole("button", { name: flaky, exact: true })).toBeVisible();
+	await expect(sprint.getByRole("img", { name: "2 to do, 0 in progress, 0 done" })).toBeVisible();
+
+	// The Board shows one cycle, picked at the toolbar's start.
 	await page.getByRole("radio", { name: "Board" }).click();
-	await expect(board.getByRole("button", { name: title, exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Cycle: Sprint 1" })).toBeVisible();
+	const todo = page.getByRole("region", { name: "To Do" });
+	await expect(todo.getByRole("article", { name: `Task 3: ${title}` })).toBeVisible();
+	await expect(todo.getByRole("article", { name: /Write the release notes/ })).toHaveCount(0);
+	const review = page.getByRole("region", { name: "In Review" });
+	await todo.getByRole("article", { name: `Task 3: ${title}` }).dragTo(review);
+	await expect(review.getByRole("article", { name: `Task 3: ${title}` })).toBeVisible();
+	// Made on the Board, a task joins the cycle it shows.
+	await todo.getByRole("button", { name: "Add task", exact: true }).click();
+	const field = todo.getByRole("textbox", { name: "New task in To Do" });
+	await field.fill("Added on the board");
+	await field.press("Shift+Enter");
+	await expect(todo.getByRole("article", { name: /Added on the board/ })).toBeVisible();
+	await page.getByRole("button", { name: "Cycle: Sprint 1" }).click();
+	await page.getByRole("menuitemradio", { name: "Backlog" }).click();
+	await expect(page.getByRole("article", { name: /Write the release notes/ })).toBeVisible();
+	await expect(page.getByRole("article", { name: /Added on the board/ })).toHaveCount(0);
 	await page.getByRole("radio", { name: "List" }).click();
-	await setStatus(page, title, "In Progress");
 	await expect(
-		page
-			.getByRole("region", { name: "In Progress" })
-			.getByRole("button", { name: title, exact: true }),
+		sprint.getByRole("button", { name: "Added on the board", exact: true }),
 	).toBeVisible();
+
+	// The panel: the address, the Cycle chip, sub-tasks and undo.
 	await page.getByRole("button", { name: title, exact: true }).click();
 	const details = page.getByRole("complementary", { name: "Task #3" });
-	// The open task is in the address.
 	await expect(page).toHaveURL(/\/t\/3$/);
-	// Sub-tasks are added one after another; focus stays in the field.
+	await expect(details.getByRole("button", { name: "Cycle: Sprint 1" })).toBeVisible();
 	await details.getByRole("button", { name: "Add a sub-task" }).click();
 	const subtask = details.getByRole("textbox", { name: "New task in To Do" });
 	await subtask.fill("Run it on SQLite");
 	await subtask.press("Enter");
-	await expect(details.getByRole("button", { name: "Task 4: Run it on SQLite" })).toBeVisible();
+	await expect(details.getByRole("button", { name: "Task 5: Run it on SQLite" })).toBeVisible();
 	await expect(subtask).toBeFocused();
-	await expect(subtask).toHaveValue("");
 	await subtask.press("Escape");
 	await expect(details.getByRole("button", { name: "Add a sub-task" })).toBeFocused();
+	// A sub-task starts in its parent's cycle.
+	await expect(sprint.getByRole("button", { name: "Run it on SQLite", exact: true })).toBeVisible();
 	await expect(page.getByRole("button", { name: title, exact: true })).toHaveAttribute(
 		"aria-current",
 		"true",
 	);
 	const description = details.getByRole("textbox", { name: "Description", exact: true });
 	await description.fill("Check both databases");
-	// Leaving the field saves it.
 	await description.blur();
 	await details.getByRole("button", { name: /^Activity/ }).click();
 	await details.getByRole("button", { name: "Undo latest change" }).click();
 	await expect(description).toHaveValue("");
 	await details.getByRole("button", { name: "Undo latest change" }).press("Escape");
 	await expect(details).toHaveCount(0);
-	// Focus goes back to the task that was open.
 	await expect(page.getByRole("button", { name: title, exact: true })).toBeFocused();
-	await actions.press("Enter");
-	await page.getByRole("menuitem", { name: "Remove from board" }).press("Enter");
-	await pickFilter(page, "On board");
-	const chips = page.getByRole("group", { name: "Filters" });
-	await expect(chips.getByText("Board:")).toBeVisible();
-	await expect(page.getByRole("button", { name: title, exact: true })).toHaveCount(0);
-	// Filtered to the board's tasks, the List adds to the board.
-	await todo.getByRole("button", { name: "New task", exact: true }).click();
-	await quick.fill("Added while on board");
-	await quick.press("Shift+Enter");
-	await expect(rowOf(page, "Added while on board")).toBeVisible();
-	await pickFilter(page, "On board");
-	await pickFilter(page, "Off board");
-	// A filter's chip opens its property's list.
-	await chips.getByRole("button", { name: "Change filter Board: Off board" }).click();
-	await expect(page.getByRole("listbox", { name: "Board" })).toBeVisible();
-	await page.keyboard.press("Escape");
-	await expect(
-		rowOf(page, title).getByRole("button", { name: "Status: In Progress" }),
-	).toBeVisible();
-	await expect(
-		page.getByRole("button", { name: "Fix the flaky join test", exact: true }),
-	).toHaveCount(0);
 
+	// Renamed in place.
+	await sprint.getByRole("button", { name: "Sprint 1", exact: true }).click();
+	const name = page.getByRole("textbox", { name: "Cycle name" });
+	await name.fill("Sprint 2");
+	await name.press("Enter");
+	const renamed = section(page, "Sprint 2");
+	await expect(renamed).toBeVisible();
+
+	// Completing moves what is unfinished; the cycle hides, and shows on request.
+	await setStatus(page, "Added on the board", "Done");
+	await expect(renamed.getByRole("img", { name: "2 to do, 1 in progress, 1 done" })).toBeVisible();
+	await renamed.getByRole("button", { name: "Complete cycle" }).click();
+	const complete = page.getByRole("dialog", { name: "Complete Sprint 2?" });
+	await expect(complete.getByText("Move 3 unfinished tasks to")).toBeVisible();
+	await complete.getByRole("button", { name: "Complete cycle" }).click();
+	await expect(renamed).toHaveCount(0);
+	await expect(backlog.getByRole("button", { name: title, exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitemcheckbox", { name: "Show completed cycles" }).click();
+	await page.keyboard.press("Escape");
+	await expect(renamed.getByText("Completed", { exact: true })).toBeVisible();
+	await expect(renamed.getByRole("button", { name: "Create task" })).toHaveCount(0);
+	await renamed.getByRole("button", { name: "Reopen" }).click();
+	await expect(renamed.getByRole("button", { name: "Complete cycle" })).toBeVisible();
+
+	// Deleting asks first, naming what goes to the Backlog.
+	await renamed.getByRole("button", { name: "Actions for Sprint 2" }).click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
+	const confirm = page.getByRole("alertdialog");
+	await expect(confirm).toContainText("Its 1 task will move to the Backlog.");
+	await confirm.getByRole("button", { name: "Delete" }).click();
+	await expect(renamed).toHaveCount(0);
+
+	// Folded sections stay folded.
+	await backlog.getByRole("button", { name: "Collapse Backlog" }).click();
+	await expect(rowOf(page, flaky)).toHaveCount(0);
 	await page.reload();
 	await openTasks(page);
-	await expect(page.getByRole("radio", { name: "List" })).toHaveAttribute("aria-checked", "true");
-	// Filters are kept for the project.
-	await expect(chips.getByText("Board:")).toBeVisible();
-	await chips.getByRole("button", { name: "Clear", exact: true }).click();
-	await expect(chips).toHaveCount(0);
-	await expect(page.getByText("Fix the flaky join test")).toBeVisible();
+	await expect(backlog.getByRole("button", { name: "Expand Backlog" })).toBeVisible();
+	await backlog.getByRole("button", { name: "Expand Backlog" }).click();
 
 	// `/` searches, from anywhere in the window: here, its empty space.
 	const tasksWindow = page.locator("[data-task-window]");
@@ -190,28 +220,15 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await expect(page.getByRole("searchbox", { name: "Filter tasks" })).toBeFocused();
 	await page.keyboard.press("Tab");
 
-	// Grouped by priority, a task added to a group takes its priority.
-	await page.getByRole("button", { name: "Display", exact: true }).click();
-	await page.getByRole("menuitemradio", { name: "Priority" }).click();
-	// The menu stays open for the next choice.
-	await page.getByRole("menuitemcheckbox", { name: "Show empty groups" }).click();
-	await page.keyboard.press("Escape");
-	await page.getByRole("button", { name: "Add a task to High" }).click();
-	const high = page.getByRole("textbox", { name: "New task in High" });
-	await high.fill("Rotate the keys");
-	await high.press("Shift+Enter");
-	await expect(
-		page
-			.getByRole("region", { name: "High" })
-			.getByRole("button", { name: "Rotate the keys", exact: true }),
-	).toBeVisible();
-	// Its group says its priority, so its row does not.
-	await expect(
-		rowOf(page, "Rotate the keys").getByRole("button", { name: /^Priority:/ }),
-	).toHaveCount(0);
+	// Filters are kept for the project.
+	await pickFilter(page, "Done");
+	const chips = page.getByRole("group", { name: "Filters" });
+	await expect(chips.getByText("Status:")).toBeVisible();
 	await page.reload();
 	await openTasks(page);
-	await expect(page.getByRole("region", { name: "No priority" })).toBeVisible();
+	await expect(chips.getByText("Status:")).toBeVisible();
+	await chips.getByRole("button", { name: "Clear", exact: true }).click();
+	await expect(chips).toHaveCount(0);
 
 	// Recently deleted is a mode with a way back.
 	await page.getByRole("button", { name: "More actions" }).click();
@@ -219,7 +236,6 @@ test("the Tasks window adds tasks to the board and lists them", async ({ page })
 	await expect(page.getByRole("heading", { name: "Recently deleted" })).toBeFocused();
 	await page.getByRole("button", { name: "Back to tasks" }).click();
 	await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
-	await expect(page.getByRole("region", { name: "No priority" })).toBeVisible();
 });
 
 test("open Tasks and create a task on a phone", async ({ page }) => {
@@ -227,10 +243,11 @@ test("open Tasks and create a task on a phone", async ({ page }) => {
 	await openProject(page);
 	await page.getByRole("button", { name: "Search projects and commands" }).click();
 	const search = page.getByRole("dialog").getByRole("textbox");
-	await search.fill("Tasks: open the board");
+	await search.fill("Tasks: show the tasks");
 	await search.press("Enter");
+	// With no cycle, New task goes to the Backlog.
 	await page.getByRole("button", { name: "New task", exact: true }).click();
-	const field = page.getByRole("textbox", { name: "New task in To Do" });
+	const field = page.getByRole("textbox", { name: "New task in Backlog" });
 	await field.fill("Check the narrow layout");
 	await field.press("Shift+Enter");
 	await expect(page.getByText("Check the narrow layout", { exact: true })).toBeVisible();
@@ -313,11 +330,10 @@ test("a 340px Tasks window fits its width", async ({ page }) => {
 	expect(await fits(page)).toEqual({ page: true, tasks: true });
 	await page.getByRole("radio", { name: "List" }).click();
 	expect(await fits(page)).toEqual({ page: true, tasks: true });
-	// Tasks and Modules are a title's menu, on the toolbar's row.
-	const title = page.getByRole("button", { name: /^Tasks: switch/ });
-	const titleBox = await title.boundingBox();
+	// Filter and the view switch share the toolbar's row.
+	const filter = await page.getByRole("button", { name: "Filter", exact: true }).boundingBox();
 	const board = await page.getByRole("radio", { name: "Board" }).boundingBox();
-	expect(titleBox && board ? Math.abs(titleBox.y - board.y) < 8 : false).toBe(true);
+	expect(filter && board ? Math.abs(filter.y - board.y) < 8 : false).toBe(true);
 	// An open search takes the row, with its own Close.
 	await page.getByRole("button", { name: "Filter tasks" }).click();
 	await expect(page.getByRole("radio", { name: "Board" })).toHaveCount(0);
@@ -326,16 +342,13 @@ test("a 340px Tasks window fits its width", async ({ page }) => {
 	await page.getByRole("button", { name: "Close the search" }).click();
 	await expect(page.getByRole("radio", { name: "Board" })).toBeVisible();
 	// New task is at the foot, in reach of a thumb.
-	// (The List's To Do has a New task row of its own, above.)
+	// (Each section has a Create task row of its own, above.)
 	const add = await page
 		.getByRole("button", { name: "New task", exact: true })
 		.last()
 		.boundingBox();
 	const frame = await page.locator("[data-task-window]").boundingBox();
 	expect(add && frame ? add.y > frame.y + frame.height / 2 : false).toBe(true);
-	await title.click();
-	await page.getByRole("menuitemradio", { name: "Modules" }).click();
-	await expect(page.getByRole("button", { name: /^Modules: switch/ })).toBeVisible();
 });
 
 test("Tasks turned off elsewhere leaves a phone's tabs as it comes back", async ({ page }) => {
@@ -393,7 +406,9 @@ test("turning Tasks off hides the board and preserves its data", async ({ page }
 	}
 });
 
-test("a typed task belongs to its Module, off the board", async ({ page }) => {
+test("Modules are a toolbar filter, and a task's chips set its type, Module and cycle", async ({
+	page,
+}) => {
 	// Wide enough for the panel to open beside the list.
 	await page.setViewportSize({ width: 1800, height: 900 });
 	const project = await openProject(page);
@@ -410,74 +425,87 @@ test("a typed task belongs to its Module, off the board", async ({ page }) => {
 	await dialog.getByRole("radio", { name: "Flask" }).press("Space");
 	await dialog.getByRole("button", { name: "Save", exact: true }).click();
 	await expect(dialog).toHaveCount(0);
+	const cycle = await page.request.post(`/api/v1/projects/${project}/task-cycles`, {
+		data: { name: "Sprint A" },
+	});
+	expect(cycle.status()).toBe(201);
 	await page.goto(`/p/${project}`);
 	await openTasks(page);
-	const tabs = page.getByRole("navigation", { name: "Tasks views" });
-	await tabs.getByRole("button", { name: "Modules", exact: true }).click();
+	await expect(page.getByRole("navigation", { name: "Tasks views" })).toHaveCount(0);
+
+	// Module ▾ makes Modules and manages them.
+	const modules = page.getByRole("button", { name: /^Module/ }).first();
+	await modules.click();
 	await page.getByRole("button", { name: "New Module" }).click();
 	await dialog.getByLabel("Name", { exact: true }).fill("Issue import");
 	await dialog.getByLabel("Description", { exact: true }).fill("Bring in chosen issues");
 	await dialog.getByRole("button", { name: "Save", exact: true }).click();
-	// Saving opens the Module's page; its breadcrumb leads back to the list.
-	await expect(page.getByRole("heading", { name: "Issue import" })).toBeVisible();
-	await page
-		.getByRole("navigation", { name: "Breadcrumb" })
-		.getByRole("button", { name: "Modules" })
-		.click();
-	await page.getByRole("button", { name: /^Issue import/ }).click();
-	await expect(page.getByRole("heading", { name: "Issue import" })).toBeVisible();
-	// The page keeps to its Module; the filter says so and cannot be removed.
-	await expect(page.getByText("Module: Issue import", { exact: true })).toBeVisible();
+	await expect(dialog).toHaveCount(0);
+	await modules.click();
+	await page.getByRole("button", { name: "Manage Modules…" }).click();
+	const manage = page.getByRole("dialog", { name: "Manage Modules" });
+	await expect(manage.getByText("Bring in chosen issues")).toBeVisible();
+	await manage.getByRole("button", { name: "New Module" }).click();
+	const named = page.getByRole("dialog", { name: "New Module" });
+	await named.getByLabel("Name", { exact: true }).fill("Refunds");
+	await named.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(named).toHaveCount(0);
+	await manage.getByRole("button", { name: "Move Refunds up" }).click();
+	await expect(manage.getByRole("listitem").first()).toContainText("Refunds");
+	await manage.getByRole("button", { name: "Done" }).click();
 
+	// Made in the Backlog with a type.
 	const title = "Identify duplicates";
-	await page
-		.getByRole("region", { name: "To Do" })
-		.getByRole("button", { name: "New task", exact: true })
-		.click();
+	const backlog = page.getByRole("region", { name: "Backlog", exact: true });
+	await backlog.getByRole("button", { name: "Create task", exact: true }).click();
 	await page.getByRole("button", { name: "Type: No type" }).click();
 	await page.getByRole("listbox", { name: "Type" }).getByRole("option", { name: type }).click();
-	const field = page.getByRole("textbox", { name: "New task in To Do" });
+	const field = page.getByRole("textbox", { name: "New task in Backlog" });
 	await field.fill(title);
 	await field.press("Shift+Enter");
-	await expect(page.getByRole("img", { name: "0 of 1 done" })).toBeVisible();
-	// A Module's own page does not repeat the Module on its tasks.
-	await expect(rowOf(page, title).getByRole("button", { name: /^Module:/ })).toHaveCount(0);
-	await setStatus(page, title, "Done");
-	await expect(page.getByRole("img", { name: "1 of 1 done" })).toBeVisible();
-	await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
-	await page.getByRole("radio", { name: "Board" }).click();
-	await expect(page.getByRole("button", { name: title, exact: true })).toHaveCount(0);
-	await page.getByRole("radio", { name: "List" }).click();
-	await pickFilter(page, type);
 	const row = rowOf(page, title);
-	await expect(row.getByRole("button", { name: "Module: Issue import" })).toBeVisible();
 	await expect(row.getByTitle(type)).toBeVisible();
+
+	// The panel's chips: Module, then the cycle, by keyboard.
 	await row.getByRole("button", { name: title, exact: true }).click();
 	const panel = page.getByRole("complementary", { name: "Task #1" });
 	await expect(panel.getByRole("button", { name: "Close the task" })).toBeVisible();
-	await expect(row.getByRole("button", { name: title, exact: true })).toHaveAttribute(
-		"aria-current",
-		"true",
-	);
-	await expect(panel.getByRole("button", { name: "Module: Issue import" })).toBeVisible();
 	await expect(panel.getByRole("button", { name: `Type: ${type}` })).toBeVisible();
-	await expect(panel.getByRole("button", { name: "Board: Off board" })).toBeVisible();
-	// The chips pick with the keyboard: Board, then back.
-	await panel.getByRole("button", { name: "Board: Off board" }).press("Enter");
-	await page.getByRole("listbox", { name: "Board" }).press("ArrowUp");
-	await page.getByRole("listbox", { name: "Board" }).press("Enter");
-	await expect(panel.getByRole("button", { name: "Board: On board" })).toBeFocused();
-	await panel.getByRole("button", { name: "Status: Done" }).click();
+	await panel.getByRole("button", { name: /^Module:/ }).click();
 	await page
-		.getByRole("listbox", { name: "Status" })
-		.getByRole("option", { name: "In Review" })
+		.getByRole("listbox", { name: "Module" })
+		.getByRole("option", { name: "Issue import" })
 		.click();
-	await expect(panel.getByRole("button", { name: "Status: In Review" })).toBeVisible();
-	await expect(
-		page
-			.getByRole("region", { name: "In Review" })
-			.getByRole("button", { name: title, exact: true }),
-	).toBeVisible();
+	await expect(panel.getByRole("button", { name: "Module: Issue import" })).toBeVisible();
+	await panel.getByRole("button", { name: "Cycle: Backlog" }).press("Enter");
+	await page.getByRole("listbox", { name: "Cycle" }).press("ArrowUp");
+	await page.getByRole("listbox", { name: "Cycle" }).press("Enter");
+	await expect(panel.getByRole("button", { name: "Cycle: Sprint A" })).toBeFocused();
+	const sprint = page.getByRole("region", { name: "Sprint A", exact: true });
+	await expect(sprint.getByRole("button", { name: title, exact: true })).toBeVisible();
+	await closePanel(page);
+
+	// Module ▾ shows progress, and filters.
+	await modules.click();
+	const list = page.getByRole("listbox", { name: "Module" });
+	await expect(list.getByRole("img", { name: "0 of 1 done" })).toBeVisible();
+	await list.getByRole("option", { name: /Issue import/ }).click();
+	await page.keyboard.press("Escape");
+	const chips = page.getByRole("group", { name: "Filters" });
+	await expect(chips.getByText("Module:")).toBeVisible();
+	await expect(row.getByRole("button", { name: "Module: Issue import" })).toBeVisible();
+	await setStatus(page, title, "Done");
+	await modules.click();
+	await expect(list.getByRole("img", { name: "1 of 1 done" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await chips.getByRole("button", { name: "Clear", exact: true }).click();
+
+	// Type ▾ filters too.
+	await page.getByRole("button", { name: /^Type/ }).first().click();
+	await page.getByRole("listbox", { name: "Type" }).getByRole("option", { name: type }).click();
+	await page.keyboard.press("Escape");
+	await expect(row).toBeVisible();
+	await expect(chips.getByText("Type:")).toBeVisible();
 });
 
 test("CLI changes and a linked session appear live on the task card", async ({ page, baseURL }) => {
@@ -493,7 +521,9 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 	const cli = (...args: string[]) =>
 		promisify(execFile)(join(root, "target/debug/ahab"), ["--json", "tasks", ...args], { env });
 	await openTasks(page);
+	await page.getByRole("radio", { name: "Board" }).click();
 	const title = "Follow the session";
+	// Still accepted: on the board means the cycle used last (here a new "Current").
 	const { stdout } = await cli("create", title, "--on-board");
 	const made = JSON.parse(stdout) as { id: string; number: number };
 	const ref = String(made.number);
@@ -629,8 +659,10 @@ for (const fixture of issueExports) {
 			await panel.getByRole("button", { name: `Remove link to ${pr}` }).click();
 			await expect(panel.getByRole("link", { name: pr })).toHaveCount(0);
 			await closePanel(page);
+			// Imported into the Backlog, which the Board shows while there is no cycle.
 			await page.getByRole("radio", { name: "Board" }).click();
-			await expect(page.getByRole("article")).toHaveCount(0);
+			await expect(page.getByRole("button", { name: "Cycle: Backlog" })).toBeVisible();
+			await expect(page.getByRole("article")).toHaveCount(1);
 		}
 	});
 }
@@ -682,6 +714,7 @@ test("the Done when checklist can be edited, undone, and handed to a session", a
 		(await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } })).status(),
 	).toBe(201);
 	await openTasks(page);
+	await page.getByRole("radio", { name: "Board" }).click();
 	const card = page.getByRole("article", { name: `Task 1: ${title}` });
 	await card.getByRole("button", { name: title, exact: true }).click();
 	const details = page.getByRole("complementary", { name: "Task #1" });
@@ -719,7 +752,7 @@ test("the Done when checklist can be edited, undone, and handed to a session", a
 	).toBeVisible();
 });
 
-test("a task permalink opens its off-board task in the right project", async ({
+test("a task permalink opens its task, in its section, in the right project", async ({
 	page,
 	context,
 	baseURL,
@@ -729,7 +762,7 @@ test("a task permalink opens its off-board task in the right project", async ({
 	expect(
 		(
 			await page.request.post(`/api/v1/projects/${project}/tasks`, {
-				data: { title, onBoard: false },
+				data: { title },
 			})
 		).status(),
 	).toBe(201);
@@ -747,7 +780,7 @@ test("a task permalink opens its off-board task in the right project", async ({
 	await fresh.goto(url);
 	const detail = fresh.getByRole("complementary", { name: "Task #1" });
 	await expect(detail.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(title);
-	await expect(detail.getByRole("button", { name: "Board: Off board" })).toBeVisible();
+	await expect(detail.getByRole("button", { name: "Cycle: Backlog" })).toBeVisible();
 	// A narrow window: the panel covers the tasks, with a way back to them.
 	await expect(detail.getByRole("button", { name: "Back to the tasks" })).toBeVisible();
 	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -761,7 +794,10 @@ test("a task permalink opens its off-board task in the right project", async ({
 	).toHaveValue("Different task number one");
 	await fresh.goto(`${baseURL}/p/${project}/t/999999`);
 	await expect(
-		fresh.getByText("This task is unavailable in this project.", { exact: true }),
+		// A phone keeps its tile's Tasks window too, hidden.
+		fresh
+			.getByText("This task is unavailable in this project.", { exact: true })
+			.filter({ visible: true }),
 	).toBeVisible();
 	try {
 		await page.request.put("/api/v1/features/tasks", { data: { enabled: false } });
@@ -777,4 +813,25 @@ test("a task permalink opens its off-board task in the right project", async ({
 	} finally {
 		await page.request.put("/api/v1/features/tasks", { data: { enabled: true } });
 	}
+	// On a phone, sections after the first start folded; a link unfolds its task's.
+	// One after another, so that Sprint B comes second.
+	await page.request.post(`/api/v1/projects/${project}/task-cycles`, {
+		data: { name: "Sprint A" },
+	});
+	await page.request.post(`/api/v1/projects/${project}/task-cycles`, {
+		data: { name: "Sprint B" },
+	});
+	const cycles = (await (
+		await page.request.get(`/api/v1/projects/${project}/task-cycles`)
+	).json()) as { items: { id: string; name: string }[] };
+	const later = cycles.items.find((cycle) => cycle.name === "Sprint B");
+	await page.request.post(`/api/v1/projects/${project}/tasks`, {
+		data: { title: "Planned for later", cycleId: later?.id },
+	});
+	await fresh.goto(`${baseURL}/p/${project}/t/2`);
+	await fresh.getByRole("button", { name: "Back to the tasks" }).click();
+	await expect(fresh.getByRole("button", { name: "Collapse Sprint B" })).toBeVisible();
+	await expect(fresh.getByRole("button", { name: "Collapse Sprint A" })).toBeVisible();
+	await expect(fresh.getByRole("button", { name: "Expand Backlog" })).toBeVisible();
+	await expect(fresh.getByRole("button", { name: "Planned for later", exact: true })).toBeVisible();
 });

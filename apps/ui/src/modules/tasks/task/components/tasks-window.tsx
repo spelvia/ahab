@@ -113,9 +113,11 @@ export function TasksWindow({
 	// The Board's cycle as chosen (an ID or `backlog`); it falls back while that one is gone.
 	const [boardChoice, setBoardChoice] = useState(() => taskBoardCycle(projectId));
 	const shownCycle = boardCycle(boardChoice, cycles);
-	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
-		() => new Set(collapsedTaskSections(projectId)),
-	);
+	// The sections folded, once chosen; until then a phone folds all but the first.
+	const [folded, setFolded] = useState<ReadonlySet<string> | undefined>(() => {
+		const stored = collapsedTaskSections(projectId);
+		return stored && new Set(stored);
+	});
 	const [showCompleted, setShowCompleted] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
 	// The List's section or the board's column whose quick add is open.
@@ -149,8 +151,14 @@ export function TasksWindow({
 	const dropped = useDroppedLabels(toolbar, controls, LABELS);
 	const onBoard = view === "board";
 
+	const collapsed = useMemo<ReadonlySet<string>>(() => {
+		if (folded) return folded;
+		if (!phone) return new Set();
+		const keys = taskSections([], cycles, false).map((section) => section.key);
+		return new Set(keys.slice(1));
+	}, [folded, phone, cycles]);
 	const setCollapsedKeys = (next: ReadonlySet<string>) => {
-		setCollapsed(next);
+		setFolded(next);
 		rememberCollapsedTaskSections(projectId, [...next]);
 	};
 	const toggleSection = (key: string) => {
@@ -492,7 +500,7 @@ export function TasksWindow({
 										ref={controls}
 										role="toolbar"
 										aria-label={t("toolbar.label")}
-										className="flex w-max min-w-full items-center gap-1.5 p-0.5"
+										className="flex w-max min-w-full shrink-0 items-center gap-1.5 p-0.5"
 									>
 										{onBoard && showsTasks && !searching ? (
 											<CyclePicker
