@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { CircleDot, GitBranch, GitPullRequest, Link2, Plus, Ticket, X } from "lucide-react";
+import { CircleDot, GitBranch, GitPullRequest, Link2, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 
 import { useBranches, useRepositories } from "@/modules/projects";
@@ -132,14 +132,7 @@ function LinkRow({
 	action?: React.ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
-	const Icon =
-		item.kind === "review"
-			? GitPullRequest
-			: item.provider === "jira"
-				? Ticket
-				: item.kind === "issue"
-					? CircleDot
-					: Link2;
+	const Icon = item.kind === "review" ? GitPullRequest : item.kind === "issue" ? CircleDot : Link2;
 	const name =
 		label ??
 		(item.kind === "link"

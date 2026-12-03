@@ -235,7 +235,7 @@
 		"projectFolder": "Project folder",
 		"chooseFile": "Choose a file",
 		"noFile": "No file chosen",
-		"item": "Issue or link",
+		"item": "Link",
 		"itemUrl": "Address",
 		"itemPlaceholder": "A GitHub, GitLab or Jira issue, or any page",
 		"issueName": "{{provider}} issue {{key}}",
@@ -462,7 +462,7 @@
 		"subtasks": "Sub-tasks",
 		"links": "Links",
 		"sessions": "Agent sessions",
-		"hint": "Add sub-tasks, links to issues or reviews, or agent sessions"
+		"hint": "Add sub-tasks or links"
 	},
 	"activity": {
 		"showAll_one": "Show {{count}} more",

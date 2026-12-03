@@ -564,7 +564,6 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 		await expect
 			.poll(() => editorText(details.getByRole("textbox", { name: "Description", exact: true })))
 			.toBe("Check the final state");
-		await addField(page, details, "Agent sessions");
 		await details.getByRole("button", { name: "Link a session" }).click();
 		await page.getByRole("menuitem", { name: session.title }).click();
 		await expect(details.getByRole("button", { name: session.title, exact: true })).toBeVisible();
@@ -672,8 +671,8 @@ for (const fixture of issueExports) {
 			const pr = "https://github.com/example/app/pull/42";
 			await panel.getByRole("textbox", { name: "Review URL" }).fill(pr);
 			await add.click();
-			// Known trackers show their kind and key.
-			const review = panel.getByRole("link", { name: "GitHub review example/app#42" });
+			// Trackers come with plugins; until then a review is its address.
+			const review = panel.getByRole("link", { name: "github.com/example/app/pull/42" });
 			await expect(review).toHaveAttribute("href", pr);
 			await panel.getByRole("button", { name: `Remove link to ${pr}` }).click();
 			await expect(review).toHaveCount(0);
@@ -682,9 +681,10 @@ for (const fixture of issueExports) {
 			await panel
 				.getByRole("textbox", { name: "Address" })
 				.fill("https://tracker.example/browse/AHAB-16");
-			await expect(panel.getByRole("status").getByText("Jira issue AHAB-16")).toBeVisible();
 			await add.click();
-			await expect(panel.getByRole("link", { name: "Jira issue AHAB-16" })).toBeVisible();
+			await expect(
+				panel.getByRole("link", { name: "tracker.example/browse/AHAB-16" }),
+			).toBeVisible();
 			await closePanel(page);
 			// Imported into the Backlog, which the Board shows while there is no cycle.
 			await page.getByRole("radio", { name: "Board" }).click();
@@ -896,7 +896,6 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 	await expect(details.getByRole("button", { name: "Show the sub-tasks of #3" })).toHaveCount(0);
 
 	// The session's first message lists them, at every depth.
-	await addField(page, details, "Agent sessions");
 	await details.getByRole("button", { name: "Start agent", exact: true }).click();
 	const start = page.getByRole("dialog", { name: "Start agent" });
 	const message = start.getByRole("textbox", { name: "Message", exact: true });

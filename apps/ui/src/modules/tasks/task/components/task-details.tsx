@@ -607,13 +607,12 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	);
 }
 
-type FieldKind = "subtasks" | "links" | "sessions";
+type FieldKind = "subtasks" | "links";
 
 /**
- * A task's fields below its description: sub-tasks, links (issues, reviews,
- * branches) and agent sessions. A field with something in it always shows;
- * an empty one shows once added from "Add field", and goes when the task
- * changes. Plugins' fields will join the same menu.
+ * A task's fields below its description. Agent sessions always show; sub-tasks
+ * and links show with something in them, or once added from "Add field" (until
+ * the task changes). Plugins' fields will join the same menu.
  */
 function TaskFields({
 	task,
@@ -627,17 +626,16 @@ function TaskFields({
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
 	const references = useReferences(task.id).list.data;
-	const { rollups } = useSessionIndex();
 	const [added, setAdded] = useState<FieldKind | null>(null);
 	const [addingLink, setAddingLink] = useState(false);
 	const has: Record<FieldKind, boolean> = {
 		subtasks: (childrenByParent.get(task.id)?.length ?? 0) > 0,
 		links: Boolean(references?.source || references?.links.length),
-		sessions: (rollups.get(task.id)?.agents.length ?? 0) > 0,
 	};
 	const shown = (kind: FieldKind) =>
 		has[kind] || added === kind || (kind === "links" && addingLink);
-	const missing = (["subtasks", "links", "sessions"] as const).filter((kind) => !shown(kind));
+	// Agent sessions are always there: every task can be worked on by agents.
+	const missing = (["subtasks", "links"] as const).filter((kind) => !shown(kind));
 	const focusNext = useRef<FieldKind | null>(null);
 	const add = (kind: FieldKind) => {
 		focusNext.current = kind;
@@ -672,7 +670,7 @@ function TaskFields({
 				task={task}
 				readOnly={frozen}
 				headingId={ids.sessions}
-				optional={added !== "sessions"}
+				optional={false}
 			/>
 			{frozen || !missing.length ? null : (
 				<div className="-mx-2.5" data-focus-fallback={ids.link}>
@@ -719,7 +717,7 @@ function TaskFields({
 	);
 }
 
-const FIELD_ICONS = { subtasks: ListTree, links: Link2, sessions: Bot } as const;
+const FIELD_ICONS = { subtasks: ListTree, links: Link2 } as const;
 
 /** The completed cycle a task stays in, if it is in one: then it only reads. */
 function completedCycle(cycles: TaskCycle[], task: Task) {
