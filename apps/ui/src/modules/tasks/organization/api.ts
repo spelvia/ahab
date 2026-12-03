@@ -13,6 +13,7 @@ import {
 	createTaskModule,
 	editTaskModule,
 	deleteTaskModule,
+	orderTaskModules,
 	setTaskModule,
 	setTaskLabel,
 	getGetTaskLabelCatalogQueryKey,
@@ -88,6 +89,7 @@ export function useSaveDefinition() {
 type OrganizationEdit =
 	| { kind: "module"; id?: string; data: TaskModuleInput }
 	| { kind: "removeModule"; id: string }
+	| { kind: "orderModules"; ids: string[] }
 	| { kind: "assignModule"; taskId: string; revision: number; moduleId: string | null }
 	| { kind: "assignLabel"; taskId: string; revision: number; labelId: string; selected: boolean };
 
@@ -103,6 +105,9 @@ export function useEditOrganization(projectId: string) {
 				case "removeModule":
 					await deleteTaskModule(projectId, change.id);
 					return change.id;
+				case "orderModules":
+					await orderTaskModules(projectId, { moduleIds: change.ids });
+					return projectId;
 				case "assignModule":
 					await setTaskModule(change.taskId, {
 						moduleId: change.moduleId,

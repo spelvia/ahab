@@ -24,7 +24,7 @@ import { useTranslation } from "@/shared/i18n";
 export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 	const { t } = useTranslation("tasks");
 	const { open, selected } = useActions();
-	const { properties, hideModule } = useTaskDisplay();
+	const { properties } = useTaskDisplay();
 	const drop = useDrop(task.status, task);
 	return (
 		<article
@@ -59,7 +59,7 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 			<div className="-mx-1.5 mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 empty:hidden">
 				{properties.priority ? <PriorityChip task={task} compact quiet /> : null}
 				{properties.labels ? <LabelsChip task={task} quiet /> : null}
-				{properties.module && !hideModule ? <ModuleChip task={task} quiet /> : null}
+				{properties.module ? <ModuleChip task={task} quiet /> : null}
 				{properties.subtasks ? <SubtaskProgressChip task={task} /> : null}
 				{properties.criteria && task.criteria.length > 0 ? (
 					<span className="inline-flex h-6 items-center px-1.5">

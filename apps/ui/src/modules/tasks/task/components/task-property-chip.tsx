@@ -22,6 +22,8 @@ export interface ChipOption {
 	icon?: ReactNode;
 	/** The group heading it sits under, such as a label group's name. */
 	group?: string;
+	/** Shown after the label, such as a Module's progress. */
+	trailing?: ReactNode;
 }
 
 /** Lists longer than this get a search field. */
@@ -221,7 +223,12 @@ export function ChipOptions({
 					<span className="text-muted-foreground inline-flex shrink-0">{option.icon}</span>
 				) : null}
 				<span className="min-w-0 flex-1 truncate">{option.label}</span>
-				{chosen ? <Check aria-hidden className="text-foreground" /> : null}
+				{option.trailing}
+				{chosen ? (
+					<Check aria-hidden className="text-foreground" />
+				) : option.trailing ? (
+					<span aria-hidden className="size-4 shrink-0" />
+				) : null}
 			</div>
 		);
 	};

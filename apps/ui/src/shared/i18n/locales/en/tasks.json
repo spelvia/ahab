@@ -46,20 +46,13 @@
 		"collapse": "Hide the sub-tasks of #{{number}}",
 		"parent": "Sub-task of #{{number}}"
 	},
-	"tab": {
-		"tasks": "Tasks",
-		"modules": "Modules"
-	},
 	"task": {
 		"navigation": "Tasks views",
 		"statusFor": "Status of {{title}}",
 		"actions": "Actions for {{title}}",
-		"off": "Remove from board",
-		"on": "Add to board",
 		"up": "Move up",
 		"down": "Move down",
 		"delete": "Delete task",
-		"onBoard": "On board",
 		"progress": "Sub-tasks: {{done}} of {{total}} done",
 		"details": "Task #{{number}}",
 		"title": "Title",
@@ -74,8 +67,6 @@
 		"search": "Filter tasks",
 		"deleted": "Deleted tasks",
 		"restore": "Restore",
-		"moduleFilter": "Filter by Module",
-		"allModules": "All Modules",
 		"keepDraft": "Keep my draft",
 		"linkMissing": "This task is unavailable in this project.",
 		"linkLabel": "task link",
@@ -134,9 +125,13 @@
 			"book-open": "Book"
 		},
 		"breadcrumb": "Breadcrumb",
-		"fixedFilter": "This page always shows this Module's tasks",
-		"moduleFilter": "Module: {{name}}",
-		"actions": "Actions for {{name}}"
+		"actions": "Actions for {{name}}",
+		"manageModules": "Manage Modules",
+		"manageModulesMenu": "Manage Modules…",
+		"moveUp": "Move {{name}} up",
+		"moveDown": "Move {{name}} down",
+		"removeNamed": "Delete {{name}}",
+		"done": "Done"
 	},
 	"sessions": {
 		"heading": "Sessions",
@@ -214,13 +209,6 @@
 			"onBoard": "Board"
 		}
 	},
-	"board": {
-		"property": "Board",
-		"on": "On board",
-		"off": "Off board",
-		"all": "All tasks",
-		"filter": "Show"
-	},
 	"panel": {
 		"back": "Back to the tasks",
 		"close": "Close the task",
@@ -261,8 +249,11 @@
 			"criteria": "Done when",
 			"links": "the links",
 			"sessions": "the sessions",
-			"deleted": "deletion"
-		}
+			"deleted": "deletion",
+			"cycleId": "the cycle"
+		},
+		"movedTo": "Moved to {{name}}",
+		"movedToBacklog": "Moved to the Backlog"
 	},
 	"filter": {
 		"title": "Filter",
@@ -278,14 +269,7 @@
 	},
 	"display": {
 		"title": "Display",
-		"groupBy": "Group by",
-		"grouping": {
-			"status": "Status",
-			"module": "Module",
-			"priority": "Priority",
-			"none": "No grouping"
-		},
-		"showEmpty": "Show empty groups",
+		"showEmpty": "Show empty sections",
 		"properties": "Properties",
 		"property": {
 			"priority": "Priority",
@@ -294,8 +278,7 @@
 			"module": "Module",
 			"subtasks": "Sub-tasks",
 			"criteria": "Done when",
-			"sessions": "Sessions",
-			"onBoard": "On board"
+			"sessions": "Sessions"
 		}
 	},
 	"toolbar": {
@@ -308,7 +291,49 @@
 		"backToTasks": "Back to tasks",
 		"addMenu": "More ways to add a task",
 		"plan": "Plan with agent…",
-		"tabMenu": "{{name}}: switch between Tasks and Modules",
-		"closeSearch": "Close the search"
+		"closeSearch": "Close the search",
+		"label": "Tasks"
+	},
+	"quick": {
+		"module": "Module",
+		"type": "Type",
+		"label": "Label",
+		"active": "{{name}}: {{count}} selected"
+	},
+	"cycle": {
+		"backlog": "Backlog",
+		"property": "Cycle",
+		"completedName": "{{name}} (completed)",
+		"moveTo": "Move to cycle",
+		"moveToBacklog": "Move to Backlog",
+		"createTask": "Create task",
+		"create": "Create cycle",
+		"name": "Cycle name",
+		"empty": "No tasks",
+		"expand": "Expand {{name}}",
+		"collapse": "Collapse {{name}}",
+		"renameHint": "Rename {{name}}",
+		"completed": "Completed",
+		"counts": "{{todo}} to do, {{active}} in progress, {{done}} done",
+		"complete": "Complete cycle",
+		"reopen": "Reopen",
+		"actions": "Actions for {{name}}",
+		"rename": "Rename",
+		"moveUp": "Move up",
+		"moveDown": "Move down",
+		"delete": "Delete",
+		"deleteTitle": "Delete {{name}}?",
+		"deleteDescription_zero": "The cycle is empty.",
+		"deleteDescription_one": "Its {{count}} task will move to the Backlog.",
+		"deleteDescription_other": "Its {{count}} tasks will move to the Backlog.",
+		"completeTitle": "Complete {{name}}?",
+		"completeDone": "Done tasks stay with the cycle.",
+		"unfinished_one": "Move {{count}} unfinished task to",
+		"unfinished_other": "Move {{count}} unfinished tasks to",
+		"allDone": "Every task is done.",
+		"cancel": "Cancel",
+		"pickerLabel": "Cycle: {{name}}",
+		"cycles": "Cycles",
+		"showCompleted": "Show completed cycles"
 	}
 }

@@ -1,4 +1,4 @@
-import { Layers, ListTree, SquareDashedKanban, SquareKanban, Tag } from "lucide-react";
+import { CalendarRange, Inbox, Layers, ListTree, Tag } from "lucide-react";
 
 import {
 	LabelGlyph,
@@ -108,33 +108,42 @@ export function PriorityChip({
 	);
 }
 
-/** `compact`: the mark alone, and only for a task on the board (a list row's on-board mark). */
-export function BoardChip({ task, compact = false }: { task: Task; compact?: boolean }) {
+/** A task's cycle, or the Backlog: the panel's Cycle chip. Completed cycles take no tasks. */
+export function CycleChip({ task }: { task: Task }) {
 	const { t } = useTranslation("tasks");
-	const { update, pending } = useActions();
-	const value = task.onBoard ? "on" : "off";
-	const Icon = task.onBoard ? SquareKanban : SquareDashedKanban;
-	if (compact && !task.onBoard) return null;
+	const { update, pending, cycles } = useActions();
+	const current = cycles.find((cycle) => cycle.id === task.cycleId);
+	const choices = cycles.filter((cycle) => cycle.state !== "completed" || cycle.id === current?.id);
+	const name = current?.name ?? t("cycle.backlog");
 	return (
 		<TaskPropertyChip
-			property={t("board.property")}
-			valueLabel={t(`board.${value}`)}
+			property={t("cycle.property")}
+			valueLabel={name}
 			disabled={pending}
-			selected={[value]}
+			selected={[current?.id ?? NONE]}
 			options={[
-				{ value: "on", label: t("board.on"), icon: <SquareKanban /> },
-				{ value: "off", label: t("board.off"), icon: <SquareDashedKanban /> },
+				...choices.map((cycle) => ({
+					value: cycle.id,
+					label:
+						cycle.state === "completed"
+							? t("cycle.completedName", { name: cycle.name })
+							: cycle.name,
+					icon: <CalendarRange />,
+				})),
+				{ value: NONE, label: t("cycle.backlog"), icon: <Inbox /> },
 			]}
 			onSelect={(next) => {
-				if (next !== value) update(task, { onBoard: next === "on" });
+				if (next === (current?.id ?? NONE)) return;
+				if (cycles.find((cycle) => cycle.id === next)?.state === "completed") return;
+				update(task, { cycleId: next || null });
 			}}
 		>
-			<Icon className="text-muted-foreground" />
-			{compact ? null : (
-				<span className={task.onBoard ? undefined : "text-muted-foreground"}>
-					{t(`board.${value}`)}
-				</span>
+			{current ? (
+				<CalendarRange className="text-muted-foreground" />
+			) : (
+				<Inbox className="text-muted-foreground" />
 			)}
+			<span className={current ? "truncate" : "text-muted-foreground"}>{name}</span>
 		</TaskPropertyChip>
 	);
 }

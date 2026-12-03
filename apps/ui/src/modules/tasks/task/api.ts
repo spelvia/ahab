@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { onEvent } from "@/shared/api/events";
 import type { Task, TaskList, TaskPatch } from "@/shared/api/generated/ahab.schemas";
@@ -42,6 +42,15 @@ export function useCreateTask(projectId: string) {
  * anywhere (another window, the command line, an agent) refreshes them, as
  * does the event stream coming back after a gap.
  */
+/** Reloads a project's tasks. */
+export function useRefreshTasks(projectId: string) {
+	const client = useQueryClient();
+	return useCallback(
+		() => client.invalidateQueries({ queryKey: getListTasksQueryKey(projectId) }),
+		[client, projectId],
+	);
+}
+
 export function useTaskUpdates(projectId: string) {
 	const client = useQueryClient();
 	useEffect(() => {

@@ -1,9 +1,10 @@
 import { cn } from "cn";
-import { ArrowDown, ArrowUp, Ellipsis, ListMinus, ListPlus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarRange, Ellipsis, Inbox, Trash2 } from "lucide-react";
 import { createContext, useContext, useState, type DragEvent } from "react";
 
 import type { useTaskActions } from "@/modules/tasks/task/api";
-import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
+import { sectionKey } from "@/modules/tasks/task/model";
+import type { Task, TaskCycle, TaskPatch, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import {
 	DropdownMenu,
@@ -11,6 +12,9 @@ import {
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 } from "@/shared/ui/dropdown-menu";
 
 type Actions = ReturnType<typeof useTaskActions> & {
@@ -21,6 +25,8 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	open: (id: string) => void;
 	/** The task open in the panel, if any. */
 	selected: string | null;
+	/** The project's cycles, in order. */
+	cycles: TaskCycle[];
 };
 export const TaskActionsContext = createContext<Actions | null>(null);
 export function useActions() {
@@ -60,6 +66,72 @@ export function useDrop(status: TaskStatus, before?: Task) {
 	};
 }
 
+/**
+ * A List section's drops: a task dropped on the section goes into its cycle
+ * (or the Backlog); dropped on a row, it also goes before that row when both
+ * have the same status (a section lists each status in its own order).
+ */
+export function useSectionDrop(cycleId: string | null, before?: Task) {
+	const { items, update, dropTarget, setDropTarget } = useActions();
+	const key = before?.id ?? sectionKey(cycleId);
+	return {
+		"data-drop-active": dropTarget === key || undefined,
+		onDragOver(event: DragEvent) {
+			if (event.dataTransfer.types.includes(DRAG_TYPE)) {
+				event.preventDefault();
+				event.stopPropagation();
+				setDropTarget(key);
+				event.dataTransfer.dropEffect = "move";
+			}
+		},
+		onDrop(event: DragEvent) {
+			const id = event.dataTransfer.getData(DRAG_TYPE);
+			if (!id) return;
+			event.preventDefault();
+			event.stopPropagation();
+			setDropTarget(null);
+			const item = items.find((task) => task.id === id);
+			if (!item || id === before?.id) return;
+			const patch: Omit<TaskPatch, "revision"> = {};
+			if ((item.cycleId ?? null) !== cycleId) patch.cycleId = cycleId;
+			if (before && before.status === item.status) patch.beforeId = before.id;
+			if (Object.keys(patch).length) update(item, patch);
+		},
+	};
+}
+
+/** "Move to cycle ▸" (the open cycles it is not in) and "Move to Backlog", for a task's menus. */
+export function CycleMoves({ task }: { task: Task }) {
+	const { t } = useTranslation("tasks");
+	const { update, cycles } = useActions();
+	const open = cycles.filter((cycle) => cycle.state !== "completed" && cycle.id !== task.cycleId);
+	return (
+		<>
+			{open.length ? (
+				<DropdownMenuSub>
+					<DropdownMenuSubTrigger>
+						<CalendarRange />
+						{t("cycle.moveTo")}
+					</DropdownMenuSubTrigger>
+					<DropdownMenuSubContent>
+						{open.map((cycle) => (
+							<DropdownMenuItem key={cycle.id} onSelect={() => update(task, { cycleId: cycle.id })}>
+								<span className="truncate">{cycle.name}</span>
+							</DropdownMenuItem>
+						))}
+					</DropdownMenuSubContent>
+				</DropdownMenuSub>
+			) : null}
+			{task.cycleId ? (
+				<DropdownMenuItem onSelect={() => update(task, { cycleId: null })}>
+					<Inbox />
+					{t("cycle.moveToBacklog")}
+				</DropdownMenuItem>
+			) : null}
+		</>
+	);
+}
+
 /** A task's actions behind ⋯; `className` places and reveals the trigger. */
 export function TaskMenu({
 	task,
@@ -91,10 +163,7 @@ export function TaskMenu({
 				</button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent>
-				<DropdownMenuItem onSelect={() => update(task, { onBoard: !task.onBoard })}>
-					{task.onBoard ? <ListMinus /> : <ListPlus />}
-					{t(task.onBoard ? "task.off" : "task.on")}
-				</DropdownMenuItem>
+				<CycleMoves task={task} />
 				<DropdownMenuItem
 					disabled={index <= 0}
 					onSelect={() => update(task, { beforeId: siblings[index - 1]?.id })}

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-	addsToBoard,
+	boardCycle,
 	columns,
-	groupTasks,
+	sectionKey,
+	statusCounts,
+	taskSections,
 	matchesFilters,
 	readDisplay,
 	readFilters,
@@ -19,7 +21,7 @@ import {
 	panelLayout,
 	pruneDraft,
 } from "@/modules/tasks/task/model";
-import type { Task } from "@/shared/api/generated/ahab.schemas";
+import type { Task, TaskCycle } from "@/shared/api/generated/ahab.schemas";
 
 function task(
 	number: number,
@@ -199,7 +201,7 @@ describe("fittingChips", () => {
 });
 
 describe("matchesFilters", () => {
-	const urgent = task(1, "todo", "a", { priority: "urgent", onBoard: true });
+	const urgent = task(1, "todo", "a", { priority: "urgent", cycleId: "c1" });
 	const placed = { moduleId: "m1", labelIds: ["bug", "api"] };
 
 	it("needs every property (AND) and any of its values (OR)", () => {
@@ -209,73 +211,107 @@ describe("matchesFilters", () => {
 		expect(matchesFilters(urgent, { "labels:kind": ["docs"] }, placed)).toBe(false);
 	});
 
-	it("knows the board, a missing Module and empty properties", () => {
-		expect(matchesFilters(urgent, { board: ["on"] }, placed)).toBe(true);
-		expect(matchesFilters(urgent, { board: ["off"] }, placed)).toBe(false);
+	it("knows cycles and the Backlog, a missing Module and empty properties", () => {
+		expect(matchesFilters(urgent, { cycle: ["c1"] }, placed)).toBe(true);
+		expect(matchesFilters(urgent, { cycle: ["backlog"] }, placed)).toBe(false);
+		expect(matchesFilters({ ...urgent, cycleId: null }, { cycle: ["backlog"] }, placed)).toBe(true);
 		expect(matchesFilters(urgent, { module: ["none"] }, undefined)).toBe(true);
 		expect(matchesFilters(urgent, { module: ["m1"] }, placed)).toBe(true);
 		expect(matchesFilters(urgent, { status: [] }, placed)).toBe(true);
 	});
 });
 
-describe("toggleFilter and addsToBoard", () => {
+describe("toggleFilter", () => {
 	it("picks and drops values, and drops a property left empty", () => {
-		const one = toggleFilter({}, "board", "on");
-		expect(one).toEqual({ board: ["on"] });
-		expect(addsToBoard(one)).toBe(true);
-		const both = toggleFilter(one, "board", "off");
-		expect(addsToBoard(both)).toBe(false);
-		expect(toggleFilter(one, "board", "on")).toEqual({});
-		expect(addsToBoard({})).toBe(false);
+		const one = toggleFilter({}, "cycle", "c1");
+		expect(one).toEqual({ cycle: ["c1"] });
+		expect(toggleFilter(one, "cycle", "c2")).toEqual({ cycle: ["c1", "c2"] });
+		expect(toggleFilter(one, "cycle", "c1")).toEqual({});
 	});
 });
 
 describe("stored choices", () => {
 	it("reads Display choices back, defaulting what is unknown", () => {
-		const display = readDisplay({ groupBy: "priority", showEmpty: true, hidden: ["labels"] });
-		expect(display.groupBy).toBe("priority");
+		const display = readDisplay({ showEmpty: true, hidden: ["labels"] });
+		expect(display.showEmpty).toBe(true);
 		expect(display.properties.labels).toBe(false);
 		expect(display.properties.module).toBe(true);
 		expect(readDisplay(storedDisplay(display))).toEqual(display);
-		expect(readDisplay({ groupBy: "colour" }).groupBy).toBe("status");
+		expect(readDisplay().showEmpty).toBe(false);
 	});
 
 	it("reads filters back, keeping only lists of strings", () => {
-		expect(readFilters({ status: ["todo", 3], module: "m1", board: [] })).toEqual({
+		expect(readFilters({ status: ["todo", 3], module: "m1", board: ["on"] })).toEqual({
 			status: ["todo"],
 		});
 		expect(readFilters(null)).toEqual({});
 	});
 });
 
-/** Task 1 is in Module m1, task 2 in one since deleted. */
-function moduleOf(item: Task) {
-	return item.number === 1 ? "m1" : item.number === 2 ? "gone" : null;
+function cycle(id: string, state: TaskCycle["state"] = "open"): TaskCycle {
+	return {
+		id,
+		projectId: "p",
+		name: id,
+		description: "",
+		state,
+		taskCount: 0,
+		doneCount: 0,
+		createdAt: "2026-12-01T10:00:00Z",
+		updatedAt: "2026-12-01T10:00:00Z",
+		completedAt: null,
+		sortKey: id,
+	};
 }
 
-describe("groupTasks", () => {
-	const tasks = [
-		task(1, "todo", "b", { priority: "high" }),
-		task(2, "done", "a", { priority: "none" }),
-		task(3, "todo", "a", { priority: "high", deletedAt: "2026-12-02T10:00:00Z" }),
+describe("taskSections", () => {
+	const planned = [
+		task(1, "todo", "a", { cycleId: "c2" }),
+		task(2, "done", "a", { cycleId: "old" }),
+		task(3, "todo", "b", { cycleId: null }),
+		task(4, "todo", "c", { cycleId: "gone" }),
+		task(5, "inProgress", "a", { cycleId: "c2" }),
 	];
+	const cycles = [cycle("c1"), cycle("c2"), cycle("old", "completed")];
 
-	it("groups by priority, most urgent first", () => {
-		const groups = groupTasks(tasks, "priority", [], moduleOf);
-		expect(groups.map((group) => group.value)).toEqual(["urgent", "high", "medium", "low", "none"]);
-		expect(groups[1]?.tasks.map((item) => item.number)).toEqual([1]);
-	});
-
-	it("groups by Module, unknown Modules with none", () => {
-		const groups = groupTasks(tasks, "module", [{ id: "m1" }], moduleOf);
-		expect(groups.map((group) => [group.key, group.tasks.map((item) => item.number)])).toEqual([
-			["module:m1", [1]],
-			["module:none", [2]],
+	it("shows open cycles in order, then the Backlog with tasks of unknown cycles", () => {
+		const sections = taskSections(planned, cycles, false);
+		expect(
+			sections.map((section) => [section.key, section.tasks.map((item) => item.number)]),
+		).toEqual([
+			["cycle:c1", []],
+			["cycle:c2", [1, 5]],
+			["backlog", [3, 4]],
 		]);
 	});
 
-	it("keeps one group of every live task, in board order", () => {
-		const [all] = groupTasks(tasks, "none", [], moduleOf);
-		expect(all?.tasks.map((item) => item.number)).toEqual([2, 1]);
+	it("adds the completed cycles after the Backlog when asked", () => {
+		const sections = taskSections(planned, cycles, true);
+		expect(sections.at(-1)?.key).toBe("cycle:old");
+		expect(sections.at(-1)?.tasks.map((item) => item.number)).toEqual([2]);
+	});
+
+	it("counts to do, under way and done", () => {
+		expect(statusCounts(planned)).toEqual({ todo: 3, active: 1, done: 1 });
+	});
+
+	it("keys sections by cycle, the Backlog by name", () => {
+		expect(sectionKey("c1")).toBe("cycle:c1");
+		expect(sectionKey(null)).toBe("backlog");
+	});
+});
+
+describe("boardCycle", () => {
+	const cycles = [cycle("old", "completed"), cycle("c1"), cycle("c2")];
+
+	it("keeps the remembered open cycle, or the Backlog", () => {
+		expect(boardCycle("c2", cycles)).toBe("c2");
+		expect(boardCycle("backlog", cycles)).toBeNull();
+	});
+
+	it("falls back to the first open cycle, else the Backlog", () => {
+		expect(boardCycle(undefined, cycles)).toBe("c1");
+		expect(boardCycle("old", cycles)).toBe("c1");
+		expect(boardCycle("gone", [cycle("old", "completed")])).toBeNull();
 	});
 });

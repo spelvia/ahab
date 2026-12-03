@@ -15,7 +15,7 @@ import { Button } from "@/shared/ui/button";
  */
 export function TaskComposer({
 	projectId,
-	onBoard = true,
+	cycleId,
 	moduleId,
 	parentId,
 	status,
@@ -26,7 +26,8 @@ export function TaskComposer({
 	row = false,
 }: {
 	projectId: string;
-	onBoard?: boolean;
+	/** The cycle it goes into; the Backlog when none. */
+	cycleId?: string | null;
 	moduleId?: string;
 	parentId?: string;
 	status: TaskStatus;
@@ -78,7 +79,7 @@ export function TaskComposer({
 					title: text,
 					status,
 					priority,
-					onBoard,
+					cycleId: cycleId ?? undefined,
 					moduleId,
 					parentId,
 					typeLabelId: type || undefined,

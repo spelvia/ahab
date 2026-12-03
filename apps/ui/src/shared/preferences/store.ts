@@ -29,10 +29,14 @@ interface Preferences {
 	gitRepositories?: Record<string, string>;
 	/** How each project's Tasks window shows its tasks. */
 	taskViews?: Record<string, TaskView>;
-	/** Each project's Tasks Display choices: grouping, empty groups, properties hidden. */
+	/** Each project's Tasks Display choices: empty sections, properties hidden. */
 	taskDisplays?: Record<string, TaskDisplayPreference>;
-	/** Each project's Tasks filters (its Module pages' under `<project>/module`). */
+	/** Each project's Tasks filters. */
 	taskFilters?: Record<string, Record<string, string[]>>;
+	/** Each project's collapsed Tasks sections, by key (`cycle:<id>`, `backlog`). */
+	taskSections?: Record<string, string[]>;
+	/** The cycle (or `backlog`) each project's Tasks board shows. */
+	taskBoardCycles?: Record<string, string>;
 	/** Whether the Git view shows changes as a tree of folders, not a list. */
 	gitTree?: boolean;
 	/** The Git panel's pinned repositories, by project. */
@@ -378,7 +382,7 @@ export function rememberFileOpened(project: string, path: string) {
 export type TaskView = "board" | "list";
 
 export function taskView(project: string): TaskView {
-	return read().taskViews?.[project] === "list" ? "list" : "board";
+	return read().taskViews?.[project] === "board" ? "board" : "list";
 }
 
 export function rememberTaskView(project: string, view: TaskView) {
@@ -387,7 +391,6 @@ export function rememberTaskView(project: string, view: TaskView) {
 
 /** A Tasks window's Display choices as stored; the Tasks module reads them back. */
 export interface TaskDisplayPreference {
-	groupBy?: string;
 	showEmpty?: boolean;
 	hidden?: string[];
 }
@@ -420,6 +423,30 @@ export function rememberTaskFilters(
 				Object.entries(filters).map(([key, values]) => [key, [...values]]),
 			),
 		},
+	}));
+}
+
+/** The Tasks sections collapsed in a project's List. */
+export function collapsedTaskSections(project: string): string[] {
+	return read().taskSections?.[project] ?? [];
+}
+
+export function rememberCollapsedTaskSections(project: string, keys: readonly string[]) {
+	write((current) => ({
+		...current,
+		taskSections: { ...current.taskSections, [project]: [...keys] },
+	}));
+}
+
+/** The cycle (or `backlog`) a project's Tasks board showed last. */
+export function taskBoardCycle(project: string): string | undefined {
+	return read().taskBoardCycles?.[project];
+}
+
+export function rememberTaskBoardCycle(project: string, cycle: string) {
+	write((current) => ({
+		...current,
+		taskBoardCycles: { ...current.taskBoardCycles, [project]: cycle },
 	}));
 }
 

@@ -88,6 +88,7 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { NameDialog } from "@/shared/ui/name-dialog";
@@ -104,6 +105,10 @@ type PhoneView = ViewId;
  * project's windows (sessions, files, diffs). On a phone, one screen at a time, like a mail app: a list (sessions,
  * files, Git or search) first, then the work full-screen, with a way back.
  */
+/** The views a phone shows as tabs; the others are behind More. */
+const PHONE_TABS: ReadonlySet<string> = new Set(["sessions", "tasks", "files"]);
+type PhoneMoreView = "git" | "search";
+
 export function WorkbenchPage({
 	project: reference,
 	session: sessionId,
@@ -890,13 +895,17 @@ export function WorkbenchPage({
 		</div>
 	);
 
-	// A phone's list: sessions or files.
+	// A phone's list: sessions, tasks, files, Git or search.
 	const phoneViews = (["sessions", "tasks", "files", "git", "search"] as const).filter((item) =>
 		item === "sessions" ? true : item === "tasks" ? tasksReady && Boolean(project) : on[item],
 	);
-	// Plugins' views and windows, behind a More tab.
+	// Sessions, Tasks and Files are tabs, their names in full; Git, Search
+	// and plugins' views and windows are behind More.
+	const phoneTabs = phoneViews.filter((item) => PHONE_TABS.has(item));
+	const phoneMore = phoneViews.filter((item) => !PHONE_TABS.has(item));
 	const phonePlugins = extras.views;
 	const phonePlugin = phonePlugins.find((item) => item.key === phoneView);
+	const moreShown = phonePlugin?.title ?? phoneMore.find((item) => item === phoneView);
 	const phoneList = (
 		<>
 			<div
@@ -904,7 +913,7 @@ export function WorkbenchPage({
 				aria-label={t("workbench.views")}
 				className="bg-muted mx-2 mb-1 grid auto-cols-fr grid-flow-col gap-1 rounded-lg p-1"
 			>
-				{phoneViews.map((item) => (
+				{phoneTabs.map((item) => (
 					<button
 						key={item}
 						type="button"
@@ -912,27 +921,37 @@ export function WorkbenchPage({
 						aria-selected={phoneView === item}
 						onClick={() => setPhoneView(item)}
 						className={cn(
-							"h-9 rounded-md text-sm font-medium",
+							"h-9 min-w-0 rounded-md px-1 text-sm font-medium whitespace-nowrap",
 							phoneView === item ? "bg-background text-heading shadow-sm" : "text-muted-foreground",
 						)}
 					>
 						{t(VIEWS[item].label)}
 					</button>
 				))}
-				{phonePlugins.length ? (
+				{phoneMore.length || phonePlugins.length ? (
 					<DropdownMenu>
 						<DropdownMenuTrigger
 							role="tab"
-							aria-selected={Boolean(phonePlugin)}
+							aria-selected={Boolean(moreShown)}
 							className={cn(
 								"flex h-9 min-w-0 items-center justify-center gap-1 rounded-md px-2 text-sm font-medium",
-								phonePlugin ? "bg-background text-heading shadow-sm" : "text-muted-foreground",
+								moreShown ? "bg-background text-heading shadow-sm" : "text-muted-foreground",
 							)}
 						>
-							<span className="truncate">{phonePlugin?.title ?? t("workbench.more")}</span>
+							<span className="truncate">
+								{phonePlugin?.title ??
+									(moreShown ? t(VIEWS[moreShown as PhoneMoreView].label) : t("workbench.more"))}
+							</span>
 							<ChevronDown className="size-3.5 shrink-0" />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
+							{phoneMore.map((item) => (
+								<DropdownMenuItem key={item} onSelect={() => setPhoneView(item)}>
+									{VIEWS[item].icon}
+									{t(VIEWS[item].label)}
+								</DropdownMenuItem>
+							))}
+							{phoneMore.length && phonePlugins.length ? <DropdownMenuSeparator /> : null}
 							{phonePlugins.map((item) => (
 								<DropdownMenuItem
 									key={item.key}

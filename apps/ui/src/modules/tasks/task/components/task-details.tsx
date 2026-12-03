@@ -6,8 +6,6 @@ import {
 	ChevronUp,
 	CornerLeftUp,
 	Ellipsis,
-	ListMinus,
-	ListPlus,
 	Plus,
 	Trash2,
 	X,
@@ -18,11 +16,11 @@ import { TaskExternalLinks } from "@/modules/tasks/integration";
 import { TaskModuleTag, TaskTypeIcon, useTaskOrganization } from "@/modules/tasks/organization";
 import { TaskSessionActions, TaskSessions } from "@/modules/tasks/session";
 import { useTaskHistory } from "@/modules/tasks/task/api";
-import { TaskMenu, useActions } from "@/modules/tasks/task/components/task-actions";
+import { CycleMoves, TaskMenu, useActions } from "@/modules/tasks/task/components/task-actions";
 import { TaskChecklist } from "@/modules/tasks/task/components/task-checklist";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
 import {
-	BoardChip,
+	CycleChip,
 	OrganizationChips,
 	PriorityChip,
 	StatusChip,
@@ -35,7 +33,7 @@ import {
 	editDraft,
 	pruneDraft,
 } from "@/modules/tasks/task/model";
-import type { Task } from "@/shared/api/generated/ahab.schemas";
+import type { Task, TaskActivity } from "@/shared/api/generated/ahab.schemas";
 import { formatDate, formatList, formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { CopyButton } from "@/shared/ui/copy-button";
@@ -174,10 +172,7 @@ function PanelMenu({ task, close }: { task: Task; close: () => void }) {
 				</button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent>
-				<DropdownMenuItem onSelect={() => update(task, { onBoard: !task.onBoard })}>
-					{task.onBoard ? <ListMinus /> : <ListPlus />}
-					{t(task.onBoard ? "task.off" : "task.on")}
-				</DropdownMenuItem>
+				<CycleMoves task={task} />
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
 					variant="destructive"
@@ -391,7 +386,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					<StatusChip task={task} />
 					<PriorityChip task={task} />
 					<OrganizationChips task={task} />
-					<BoardChip task={task} />
+					<CycleChip task={task} />
 				</div>
 			</div>
 			<div className="grid grid-cols-1 gap-2">
@@ -425,7 +420,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 							<TaskComposer
 								projectId={task.projectId}
 								parentId={task.id}
-								onBoard={task.onBoard}
+								cycleId={task.cycleId}
 								status="todo"
 								onClose={() => setSubtask(false)}
 							/>
@@ -621,7 +616,7 @@ const FIELDS = [
 	"description",
 	"status",
 	"priority",
-	"onBoard",
+	"cycleId",
 	"sortKey",
 	"module",
 	"labels",
@@ -632,10 +627,12 @@ const FIELDS = [
 ] as const;
 
 /** An activity line in words: "Changed status and priority". */
-function describe(
-	event: { kind: string; fields: string[] },
-	t: ReturnType<typeof useTranslation<"tasks">>["t"],
-): string {
+function describe(event: TaskActivity, t: ReturnType<typeof useTranslation<"tasks">>["t"]): string {
+	// A move between cycles names where it went, as it was called then.
+	if (event.kind === "edited" && event.cycle && event.fields.join() === "cycleId")
+		return event.cycle.id
+			? t("history.movedTo", { name: event.cycle.name ?? "" })
+			: t("history.movedToBacklog");
 	const fields = formatList(
 		event.fields
 			.filter((field): field is (typeof FIELDS)[number] =>

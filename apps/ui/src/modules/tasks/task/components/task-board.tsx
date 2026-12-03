@@ -17,12 +17,15 @@ import { formatNumber, useTranslation } from "@/shared/i18n";
  */
 export function TaskBoard({
 	projectId,
+	cycleId,
 	columns,
 	composing,
 	onCompose,
 	covered = 0,
 }: {
 	projectId: string;
+	/** The cycle it shows (`null`: the Backlog): where tasks made here go. */
+	cycleId: string | null;
 	columns: Record<TaskStatus, Task[]>;
 	/** How much of the board's right a panel covers: room to scroll any column clear of it. */
 	covered?: number;
@@ -112,6 +115,7 @@ export function TaskBoard({
 						<Column
 							key={status}
 							projectId={projectId}
+							cycleId={cycleId}
 							status={status}
 							tasks={columns[status]}
 							composing={composing === status}
@@ -128,6 +132,7 @@ export function TaskBoard({
 
 function Column({
 	projectId,
+	cycleId,
 	status,
 	tasks,
 	composing,
@@ -135,6 +140,7 @@ function Column({
 	onCollapse,
 }: {
 	projectId: string;
+	cycleId: string | null;
 	status: TaskStatus;
 	tasks: Task[];
 	composing: boolean;
@@ -224,6 +230,7 @@ function Column({
 				{composing ? (
 					<TaskComposer
 						projectId={projectId}
+						cycleId={cycleId}
 						status={status}
 						onClose={() => onCompose(false)}
 						className={tasks.length ? "mt-1.5" : undefined}

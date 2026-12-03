@@ -1,0 +1,413 @@
+import { cn } from "cn";
+import {
+	ArrowDown,
+	ArrowUp,
+	ChevronRight,
+	Ellipsis,
+	Pencil,
+	Plus,
+	RotateCcw,
+	Trash2,
+} from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
+
+import { CompleteCycleDialog, useEditCycles } from "@/modules/tasks/cycle";
+import { useRefreshTasks } from "@/modules/tasks/task/api";
+import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
+import { useActions, useSectionDrop } from "@/modules/tasks/task/components/task-actions";
+import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
+import { TaskList } from "@/modules/tasks/task/components/task-list";
+import { statusCounts, type TaskSection } from "@/modules/tasks/task/model";
+import type { TaskCycle } from "@/shared/api/generated/ahab.schemas";
+import { formatNumber, useTranslation } from "@/shared/i18n";
+import { Button } from "@/shared/ui/button";
+import { ConfirmDialog } from "@/shared/ui/confirm-dialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
+import { NameDialog } from "@/shared/ui/name-dialog";
+
+/**
+ * The List: a collapsible section per open cycle, in order, then the
+ * Backlog, then (when shown) the completed cycles, read-only. Each open
+ * section ends with "Create task"; tasks drag between sections.
+ */
+export function TaskSections({
+	projectId,
+	sections,
+	collapsed,
+	onToggle,
+	composing,
+	onCompose,
+}: {
+	projectId: string;
+	sections: readonly TaskSection[];
+	/** The keys of the sections folded shut. */
+	collapsed: ReadonlySet<string>;
+	onToggle: (key: string) => void;
+	/** The key of the section whose quick add is open, if any. */
+	composing: string | null;
+	onCompose: (key: string | null) => void;
+}) {
+	const { cycles } = useActions();
+	const edit = useEditCycles(projectId, useRefreshTasks(projectId));
+	const [creating, setCreating] = useState(false);
+	const { t } = useTranslation("tasks");
+	// Closing a quick add (Esc, or Shift+Enter) hands focus back to its button.
+	const refocus = useRef<string | null>(null);
+	const open = cycles.filter((cycle) => cycle.state !== "completed");
+	return (
+		<>
+			{sections.map((section) => (
+				<Section
+					key={section.key}
+					projectId={projectId}
+					section={section}
+					open={open}
+					folded={collapsed.has(section.key)}
+					onToggle={() => onToggle(section.key)}
+					onCreateCycle={() => setCreating(true)}
+					composer={
+						section.cycle?.state === "completed" ? null : composing === section.key ? (
+							<TaskComposer
+								row
+								projectId={projectId}
+								status="todo"
+								cycleId={section.cycle?.id ?? null}
+								place={section.cycle?.name ?? t("cycle.backlog")}
+								onClose={() => {
+									refocus.current = section.key;
+									onCompose(null);
+								}}
+							/>
+						) : (
+							<button
+								ref={(node) => {
+									if (node && refocus.current === section.key) {
+										refocus.current = null;
+										node.focus();
+									}
+								}}
+								type="button"
+								onClick={() => onCompose(section.key)}
+								className="text-muted-foreground hover:text-foreground hover:bg-accent/40 focus-visible:ring-ring flex h-10 w-full items-center gap-2 border-b pl-9 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset"
+							>
+								<Plus aria-hidden className="size-4" />
+								{t("cycle.createTask")}
+							</button>
+						)
+					}
+				/>
+			))}
+			<NameDialog
+				open={creating}
+				onOpenChange={setCreating}
+				title={t("cycle.create")}
+				label={t("cycle.name")}
+				action={t("cycle.create")}
+				pending={edit.isPending}
+				onSubmit={(name) =>
+					edit.mutate({ kind: "create", name }, { onSuccess: () => setCreating(false) })
+				}
+			/>
+		</>
+	);
+}
+
+function Section({
+	projectId,
+	section,
+	open,
+	folded,
+	onToggle,
+	onCreateCycle,
+	composer,
+}: {
+	projectId: string;
+	section: TaskSection;
+	/** The open cycles, in order. */
+	open: readonly TaskCycle[];
+	folded: boolean;
+	onToggle: () => void;
+	onCreateCycle: () => void;
+	composer: ReactNode;
+}) {
+	const { t } = useTranslation("tasks");
+	const { cycle, tasks } = section;
+	const completed = cycle?.state === "completed";
+	const drop = useSectionDrop(cycle?.id ?? null);
+	const name = cycle?.name ?? t("cycle.backlog");
+	const heading = `task-section-${section.key.replace(/[^\w-]/g, "-")}`;
+	return (
+		<section
+			{...(completed ? {} : drop)}
+			data-section={section.key}
+			aria-labelledby={heading}
+			className="data-[drop-active]:bg-accent/50"
+		>
+			<SectionHeader
+				projectId={projectId}
+				section={section}
+				open={open}
+				name={name}
+				heading={heading}
+				folded={folded}
+				onToggle={onToggle}
+				onCreateCycle={onCreateCycle}
+			/>
+			{folded ? null : (
+				<>
+					<TaskList items={tasks} cycleId={cycle?.id ?? null} drag={!completed} />
+					{!tasks.length && completed ? (
+						<p className="text-muted-foreground border-b py-2.5 pl-9 text-sm">{t("cycle.empty")}</p>
+					) : null}
+					{composer}
+				</>
+			)}
+		</section>
+	);
+}
+
+/**
+ * A section's sticky header: its name (renamed in place), the task count,
+ * the tasks by state, then Complete cycle or Reopen (Create cycle on the
+ * Backlog) and ⋯. On a phone the counts wrap under the name.
+ */
+function SectionHeader({
+	projectId,
+	section,
+	open,
+	name,
+	heading,
+	folded,
+	onToggle,
+	onCreateCycle,
+}: {
+	projectId: string;
+	section: TaskSection;
+	open: readonly TaskCycle[];
+	name: string;
+	heading: string;
+	folded: boolean;
+	onToggle: () => void;
+	onCreateCycle: () => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const { cycles, items } = useActions();
+	const edit = useEditCycles(projectId, useRefreshTasks(projectId));
+	const { cycle, tasks } = section;
+	const completed = cycle?.state === "completed";
+	const [renaming, setRenaming] = useState(false);
+	const [completing, setCompleting] = useState(false);
+	const [removing, setRemoving] = useState(false);
+	const nameButton = useRef<HTMLButtonElement>(null);
+	const counts = statusCounts(tasks);
+	const index = cycle ? open.findIndex((other) => other.id === cycle.id) : -1;
+	const rename = (value: string) => {
+		setRenaming(false);
+		const next = value.trim();
+		if (cycle && next && next !== cycle.name)
+			edit.mutate({ kind: "edit", id: cycle.id, data: { name: next } });
+		requestAnimationFrame(() => nameButton.current?.focus());
+	};
+	// Up: before the open cycle above. Down: before the cycle after the one below, or last.
+	const moveUp = () => {
+		const above = open[index - 1];
+		if (cycle && above) edit.mutate({ kind: "edit", id: cycle.id, data: { beforeId: above.id } });
+	};
+	const moveDown = () => {
+		const below = open[index + 1];
+		if (!cycle || !below) return;
+		const after = cycles[cycles.findIndex((other) => other.id === below.id) + 1];
+		edit.mutate({
+			kind: "edit",
+			id: cycle.id,
+			data: after ? { beforeId: after.id } : { atEnd: true },
+		});
+	};
+	// All its tasks, not only those the filters show.
+	const all = cycle ? items.filter((task) => task.cycleId === cycle.id && !task.deletedAt) : [];
+	const unfinished = all.filter((task) => task.status !== "done").length;
+	return (
+		<header className="bg-background sticky top-0 z-10 flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 border-b py-1 pr-1 pl-3 @[560px]:flex-nowrap">
+			<div className="flex min-w-0 flex-1 items-center gap-2 @[560px]:flex-none">
+				<button
+					type="button"
+					aria-expanded={!folded}
+					aria-label={t(folded ? "cycle.expand" : "cycle.collapse", { name })}
+					onClick={onToggle}
+					className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-1 grid size-6 shrink-0 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:size-8"
+				>
+					<ChevronRight
+						aria-hidden
+						className={cn("size-3.5 transition-transform", !folded && "rotate-90")}
+					/>
+				</button>
+				{renaming && cycle ? (
+					<input
+						autoFocus
+						defaultValue={cycle.name}
+						aria-label={t("cycle.name")}
+						maxLength={100}
+						onFocus={(event) => event.currentTarget.select()}
+						onBlur={(event) => rename(event.currentTarget.value)}
+						onKeyDown={(event) => {
+							if (event.key === "Enter") {
+								event.preventDefault();
+								rename(event.currentTarget.value);
+							} else if (event.key === "Escape") {
+								event.preventDefault();
+								event.stopPropagation();
+								setRenaming(false);
+								requestAnimationFrame(() => nameButton.current?.focus());
+							}
+						}}
+						className="text-heading border-input focus-visible:ring-ring/40 h-7 min-w-0 flex-1 rounded-md border bg-transparent px-1.5 text-sm font-semibold outline-none focus-visible:ring-2 @[560px]:w-56 @[560px]:flex-none"
+					/>
+				) : (
+					<h3 id={heading} className="min-w-0 text-sm font-semibold">
+						{cycle && !completed ? (
+							<button
+								ref={nameButton}
+								type="button"
+								title={t("cycle.renameHint", { name })}
+								onClick={() => setRenaming(true)}
+								className="text-heading focus-visible:ring-ring block max-w-full truncate rounded text-left outline-none focus-visible:ring-2"
+							>
+								{name}
+							</button>
+						) : (
+							<span className="text-heading block truncate">{name}</span>
+						)}
+					</h3>
+				)}
+				<span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+					{t("window.count", { count: tasks.length })}
+				</span>
+				{completed ? (
+					<span className="text-muted-foreground shrink-0 rounded-full border px-2 text-xs">
+						{t("cycle.completed")}
+					</span>
+				) : null}
+			</div>
+			{/* Neutral counts by state; wrapped under the name on a phone. */}
+			<span
+				role="img"
+				aria-label={t("cycle.counts", counts)}
+				className="text-muted-foreground order-last flex basis-full items-center gap-2.5 pl-8 text-xs tabular-nums @[560px]:order-none @[560px]:basis-auto @[560px]:pl-0"
+			>
+				<span className="inline-flex items-center gap-1">
+					<StatusIcon status="todo" className="size-3.5" />
+					{formatNumber(counts.todo)}
+				</span>
+				<span className="inline-flex items-center gap-1">
+					<StatusIcon status="inProgress" className="text-muted-foreground size-3.5" />
+					{formatNumber(counts.active)}
+				</span>
+				<span className="inline-flex items-center gap-1">
+					<StatusIcon status="done" className="text-muted-foreground size-3.5" />
+					{formatNumber(counts.done)}
+				</span>
+			</span>
+			<div className="ml-auto flex shrink-0 items-center gap-1">
+				{!cycle ? (
+					<Button size="sm" variant="ghost" onClick={onCreateCycle}>
+						<Plus aria-hidden />
+						{t("cycle.create")}
+					</Button>
+				) : completed ? (
+					<Button
+						size="sm"
+						variant="ghost"
+						disabled={edit.isPending}
+						onClick={() => edit.mutate({ kind: "reopen", id: cycle.id })}
+					>
+						<RotateCcw aria-hidden />
+						{t("cycle.reopen")}
+					</Button>
+				) : (
+					<Button size="sm" variant="outline" onClick={() => setCompleting(true)}>
+						{t("cycle.complete")}
+					</Button>
+				)}
+				{cycle ? (
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							aria-label={t("cycle.actions", { name })}
+							title={t("cycle.actions", { name })}
+							className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-8"
+						>
+							<Ellipsis aria-hidden className="size-4" />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent
+							align="end"
+							// Rename puts the focus in its field, not back on ⋯.
+							onCloseAutoFocus={(event) => {
+								if (renaming) event.preventDefault();
+							}}
+						>
+							{completed ? null : (
+								<>
+									<DropdownMenuItem onSelect={() => setRenaming(true)}>
+										<Pencil />
+										{t("cycle.rename")}
+									</DropdownMenuItem>
+									<DropdownMenuItem disabled={index <= 0} onSelect={moveUp}>
+										<ArrowUp />
+										{t("cycle.moveUp")}
+									</DropdownMenuItem>
+									<DropdownMenuItem
+										disabled={index < 0 || index >= open.length - 1}
+										onSelect={moveDown}
+									>
+										<ArrowDown />
+										{t("cycle.moveDown")}
+									</DropdownMenuItem>
+									<DropdownMenuSeparator />
+								</>
+							)}
+							<DropdownMenuItem variant="destructive" onSelect={() => setRemoving(true)}>
+								<Trash2 />
+								{t("cycle.delete")}
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				) : null}
+			</div>
+			{cycle ? (
+				<>
+					<CompleteCycleDialog
+						cycle={cycle}
+						cycles={cycles}
+						unfinished={unfinished}
+						open={completing}
+						onOpenChange={setCompleting}
+						pending={edit.isPending}
+						onComplete={(destinationId) =>
+							edit.mutate(
+								{ kind: "complete", id: cycle.id, destinationId },
+								{ onSuccess: () => setCompleting(false) },
+							)
+						}
+					/>
+					<ConfirmDialog
+						open={removing}
+						onOpenChange={setRemoving}
+						title={t("cycle.deleteTitle", { name: cycle.name })}
+						description={t("cycle.deleteDescription", { count: all.length })}
+						action={t("cycle.delete")}
+						destructive
+						pending={edit.isPending}
+						onConfirm={() =>
+							edit.mutate({ kind: "delete", id: cycle.id }, { onSuccess: () => setRemoving(false) })
+						}
+					/>
+				</>
+			) : null}
+		</header>
+	);
+}

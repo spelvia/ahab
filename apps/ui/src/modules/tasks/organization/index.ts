@@ -5,7 +5,12 @@ export {
 	useOrganizationUpdates,
 } from "@/modules/tasks/organization/api";
 export { TaskLabelSettings } from "@/modules/tasks/organization/components/label-settings";
-export { ModulesView } from "@/modules/tasks/organization/components/modules-view";
+export {
+	ManageModules,
+	ModuleDialog,
+	ModuleProgress,
+	moduleProgress,
+} from "@/modules/tasks/organization/components/manage-modules";
 export {
 	LabelGlyph,
 	TaskTypeIcon,

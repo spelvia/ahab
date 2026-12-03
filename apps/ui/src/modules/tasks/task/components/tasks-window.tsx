@@ -10,9 +10,9 @@ import {
 	useState,
 } from "react";
 
+import { useCycles, useCycleUpdates } from "@/modules/tasks/cycle";
 import { TaskIssueImport } from "@/modules/tasks/integration";
 import {
-	ModulesView,
 	TaskOrganizationProvider,
 	useOrganizationUpdates,
 	useTaskOrganization,
@@ -28,38 +28,43 @@ import { TaskActionsContext } from "@/modules/tasks/task/components/task-actions
 import { TaskBoard } from "@/modules/tasks/task/components/task-board";
 import { TaskDetails, type TaskDrafts } from "@/modules/tasks/task/components/task-details";
 import { type TaskDisplay, TaskDisplayContext } from "@/modules/tasks/task/components/task-display";
-import { FilterChips, FilterMenu } from "@/modules/tasks/task/components/task-filters";
-import { TaskGroups } from "@/modules/tasks/task/components/task-groups";
+import { FilterChips, FilterMenu, QuickFilter } from "@/modules/tasks/task/components/task-filters";
+import { TaskSections } from "@/modules/tasks/task/components/task-sections";
 import {
+	CyclePicker,
 	DisplayMenu,
 	MoreMenu,
 	NewTaskButton,
-	TabMenu,
 	TaskSearch,
 	useDroppedLabels,
 	ViewSwitch,
 } from "@/modules/tasks/task/components/task-toolbar";
 import {
-	addsToBoard,
+	BACKLOG,
+	boardCycle,
 	columns,
 	type DisplayChoices,
-	groupTasks,
 	matchesFilters,
 	neighbour,
 	panelLayout,
 	readDisplay,
 	readFilters,
+	sectionKey,
 	storedDisplay,
 	type TaskFilters,
-	type TaskGroup,
+	taskSections,
 } from "@/modules/tasks/task/model";
-import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
+import type { Task, TaskCycle, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { usePhone } from "@/shared/media";
 import {
+	collapsedTaskSections,
+	rememberCollapsedTaskSections,
+	rememberTaskBoardCycle,
 	rememberTaskDisplay,
 	rememberTaskFilters,
 	rememberTaskView,
+	taskBoardCycle,
 	taskDisplay,
 	taskFilters,
 	type TaskView,
@@ -68,16 +73,18 @@ import {
 import { Button } from "@/shared/ui/button";
 
 const EMPTY_TASKS: Task[] = [];
+const EMPTY_CYCLES: TaskCycle[] = [];
 
-const TABS = ["tasks", "modules"] as const;
-type Tab = (typeof TABS)[number];
-/** Filters are kept apart for the Tasks tab and for Module pages. */
-type FilterScope = "tasks" | "module";
-
-/** Under this window width Tasks lays out for a phone: search is an icon, rows are two lines. */
+/**
+ * Under this window width Tasks lays out for a phone: search is an icon,
+ * Module, Type and Label fold into Filter, rows are two lines.
+ */
 const SEARCH_FROM = 560;
-/** Labels the toolbar drops, in order, as room runs out: Board/List, Display, Filter, New task. */
-const LABELS = 4;
+/**
+ * Labels the toolbar drops, in order, as room runs out: List/Board,
+ * Display, Label, Type, Module, Filter, New task.
+ */
+const LABELS = 7;
 
 export function TasksWindow({
 	projectId,
@@ -95,24 +102,31 @@ export function TasksWindow({
 	const { t } = useTranslation("tasks");
 	useTaskUpdates(projectId);
 	useOrganizationUpdates(projectId);
+	useCycleUpdates(projectId);
 	const tasks = useTasks(projectId);
 	const actions = useTaskActions(projectId);
 	const org = useTaskOrganization(projectId);
+	const cyclesQuery = useCycles(projectId);
 	const items = tasks.data?.items ?? EMPTY_TASKS;
-	const [tab, setTab] = useState<Tab>("tasks");
+	const cycles = cyclesQuery.data?.items ?? EMPTY_CYCLES;
 	const [view, setView] = useState<TaskView>(() => taskView(projectId));
-	const [moduleId, setModuleId] = useState<string>();
+	// The Board's cycle as chosen (an ID or `backlog`); it falls back while that one is gone.
+	const [boardChoice, setBoardChoice] = useState(() => taskBoardCycle(projectId));
+	const shownCycle = boardCycle(boardChoice, cycles);
+	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
+		() => new Set(collapsedTaskSections(projectId)),
+	);
+	const [showCompleted, setShowCompleted] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
-	// The List's group (by key) or the board's column whose quick add is open.
+	// The List's section or the board's column whose quick add is open.
 	const [composing, setComposing] = useState<string | null>(null);
 	const [boardComposing, setBoardComposing] = useState<TaskStatus | null>(null);
 	const [query, setQuery] = useState("");
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [display, setDisplay] = useState<DisplayChoices>(() => readDisplay(taskDisplay(projectId)));
-	const [filterSets, setFilterSets] = useState<Record<FilterScope, TaskFilters>>(() => ({
-		tasks: readFilters(taskFilters(projectId)),
-		module: readFilters(taskFilters(`${projectId}/module`)),
-	}));
+	const [filters, setFilterState] = useState<TaskFilters>(() =>
+		readFilters(taskFilters(projectId)),
+	);
 	const [trash, setTrash] = useState(false);
 	const [importing, setImporting] = useState(false);
 	const [planning, setPlanning] = useState(false);
@@ -133,22 +147,43 @@ export function TasksWindow({
 	// Narrow, an open search takes the toolbar's row.
 	const searching = stacked && (searchOpen || query !== "");
 	const dropped = useDroppedLabels(toolbar, controls, LABELS);
+	const onBoard = view === "board";
 
-	// A task's link opens it in the panel, in the List when it is off the board.
+	const setCollapsedKeys = (next: ReadonlySet<string>) => {
+		setCollapsed(next);
+		rememberCollapsedTaskSections(projectId, [...next]);
+	};
+	const toggleSection = (key: string) => {
+		const next = new Set(collapsed);
+		if (!next.delete(key)) next.add(key);
+		setCollapsedKeys(next);
+	};
+
+	// A task's link opens it in the panel, its section expanded (or, on the
+	// Board, its cycle shown) so that it scrolls into view.
 	const linked = linkedNumber
 		? items.find((item) => String(item.number) === linkedNumber)
 		: undefined;
 	const linkedId = linked?.id;
-	const linkedOff = linked ? !linked.onBoard : false;
 	const [followed, setFollowed] = useState<string>();
-	if (linkedId !== followed) {
+	if (linkedId !== followed && (linked?.cycleId ? cyclesQuery.data : true)) {
 		setFollowed(linkedId);
 		// A task opened here is in the address already; one from outside comes forward.
-		if (linkedId && linkedId !== selected) {
-			setTab("tasks");
+		if (linked && linkedId !== selected) {
 			setTrash(false);
-			setSelected(linkedId);
-			if (linkedOff && view === "board") setView("list");
+			setSelected(linked.id);
+			const cycle = cycles.find((item) => item.id === linked.cycleId);
+			const key = sectionKey(cycle?.id);
+			if (collapsed.has(key)) {
+				const next = new Set(collapsed);
+				next.delete(key);
+				setCollapsedKeys(next);
+			}
+			if (cycle?.state === "completed") {
+				setShowCompleted(true);
+				if (view === "board") setView("list");
+			} else if (view === "board" && (cycle?.id ?? null) !== shownCycle)
+				setBoardChoice(cycle?.id ?? BACKLOG);
 		}
 	}
 	// Back on a phone takes the task out of the address: the panel closes.
@@ -158,12 +193,9 @@ export function TasksWindow({
 		if (!linkedNumber && onShowTask && phone) setSelected(null);
 	}
 
-	const modulePage =
-		tab === "modules" ? org.data?.modules.find((module) => module.id === moduleId) : undefined;
-	const showsTasks = (tab === "tasks" || Boolean(modulePage)) && !trash;
-	const onBoardView = tab === "tasks" && view === "board";
+	const showsTasks = !trash;
 	const selectedTask = selected ? items.find((item) => item.id === selected) : undefined;
-	const layout = panelLayout(width, showsTasks && onBoardView);
+	const layout = panelLayout(width, showsTasks && onBoard);
 	const open = useCallback(
 		(id: string) => {
 			const task = items.find((item) => item.id === id);
@@ -235,54 +267,51 @@ export function TasksWindow({
 		[org.data],
 	);
 	const context = useMemo(
-		() => ({ ...actions, items, childrenByParent, open, selected, dropTarget, setDropTarget }),
-		[actions, items, childrenByParent, dropTarget, open, selected],
+		() => ({
+			...actions,
+			items,
+			cycles,
+			childrenByParent,
+			open,
+			selected,
+			dropTarget,
+			setDropTarget,
+		}),
+		[actions, items, cycles, childrenByParent, dropTarget, open, selected],
 	);
 
-	// Filters: those of the Tasks tab or of Module pages; the board leaves out
-	// the On board filter, a Module's page its Module (fixed).
-	const scope: FilterScope = modulePage ? "module" : "tasks";
-	const omit = modulePage ? ["module"] : onBoardView ? ["board"] : [];
-	const filters = filterSets[scope];
+	// The Board shows one cycle: the Cycle filter means nothing there.
+	const omit = onBoard ? ["cycle"] : [];
 	const applied = Object.fromEntries(
 		Object.entries(filters).filter(([property]) => !omit.includes(property)),
 	);
 	const setFilters = (next: TaskFilters) => {
-		setFilterSets((current) => ({ ...current, [scope]: next }));
-		rememberTaskFilters(scope === "module" ? `${projectId}/module` : projectId, next);
+		setFilterState(next);
+		rememberTaskFilters(projectId, next);
 	};
 	const changeDisplay = (next: DisplayChoices) => {
 		setDisplay(next);
 		rememberTaskDisplay(projectId, storedDisplay(next));
 	};
 	const words = query.trim().toLowerCase();
-	const moduleOf = (task: Task) => assignments.get(task.id)?.moduleId;
+	const filtering = Boolean(words) || Object.keys(applied).length > 0;
 	const filtered = items.filter(
 		(item) =>
 			(!words ||
 				`#${item.number} ${item.title} ${item.description}`.toLowerCase().includes(words)) &&
-			(!modulePage || moduleOf(item) === modulePage.id) &&
 			matchesFilters(item, applied, assignments.get(item.id)),
 	);
-	const boardColumns = columns(filtered.filter((item) => item.onBoard));
-	// A Module's page is one Module: grouped by Module, it groups by status.
-	const groupBy = modulePage && display.groupBy === "module" ? "status" : display.groupBy;
-	let groups: TaskGroup[] = groupTasks(
-		filtered,
-		groupBy,
-		modulePage ? [modulePage] : (org.data?.modules ?? []),
-		moduleOf,
+	const boardColumns = columns(filtered.filter((item) => (item.cycleId ?? null) === shownCycle));
+	// Open cycles stay while unfiltered, as places to plan into; filtered,
+	// sections with nothing to show go unless Display asks for them.
+	const sections = taskSections(filtered, cycles, showCompleted).filter(
+		(section) =>
+			!section.cycle ||
+			section.tasks.length > 0 ||
+			!filtering ||
+			display.showEmpty ||
+			section.key === composing,
 	);
-	// A Module's page has no tasks outside it.
-	if (modulePage) groups = groups.filter((group) => group.grouping !== "module" || group.value);
-	const firstGroup =
-		groupBy === "status"
-			? "status:todo"
-			: groupBy === "priority"
-				? "priority:none"
-				: groupBy === "module"
-					? `module:${modulePage?.id ?? "none"}`
-					: "none";
 
 	const digits = String(items.reduce((most, item) => Math.max(most, item.number), 0)).length;
 	const size = width < 360 ? "tiny" : width < SEARCH_FROM ? "narrow" : "regular";
@@ -290,34 +319,42 @@ export function TasksWindow({
 		() => ({
 			properties: display.properties,
 			showEmpty: display.showEmpty,
-			grouping: onBoardView ? null : groupBy,
-			hideModule: Boolean(modulePage),
 			digits,
 			size,
 		}),
-		[display, modulePage, digits, size, onBoardView, groupBy],
+		[display, digits, size],
 	);
 
-	function choose(next: Tab) {
-		setTab(next);
-		setComposing(null);
-		setBoardComposing(null);
-		setTrash(false);
-	}
 	const switchView = (next: TaskView) => {
 		setView(next);
 		rememberTaskView(projectId, next);
 		setComposing(null);
 		setBoardComposing(null);
 	};
+	const pickCycle = (cycle: string | null) => {
+		setBoardChoice(cycle ?? BACKLOG);
+		rememberTaskBoardCycle(projectId, cycle ?? BACKLOG);
+		setBoardComposing(null);
+	};
+	// New task: on the Board, into the cycle shown; in the List, into the
+	// one section expanded, else the Backlog (opened if it was folded).
 	const newTask = () => {
-		if (onBoardView) setBoardComposing("todo");
-		else setComposing(firstGroup);
+		if (onBoard) {
+			setBoardComposing("todo");
+			return;
+		}
+		const expanded = sections.filter(
+			(section) => section.cycle?.state !== "completed" && !collapsed.has(section.key),
+		);
+		const key = expanded.length === 1 && expanded[0] ? expanded[0].key : BACKLOG;
+		if (collapsed.has(key)) {
+			const next = new Set(collapsed);
+			next.delete(key);
+			setCollapsedKeys(next);
+		}
+		setComposing(key);
 	};
-	const showDeleted = () => {
-		setTab("tasks");
-		setTrash(true);
-	};
+	const showDeleted = () => setTrash(true);
 
 	let content: ReactNode;
 	if (tasks.isError)
@@ -329,7 +366,7 @@ export function TasksWindow({
 				</Button>
 			</div>
 		);
-	else if (!tasks.data)
+	else if (!tasks.data || !cyclesQuery.data)
 		content = (
 			<p role="status" className="text-muted-foreground p-4 text-sm">
 				{t("window.loading")}
@@ -382,45 +419,11 @@ export function TasksWindow({
 				</div>
 			</section>
 		);
-	else if (tab === "modules")
-		content = (
-			<ModulesView
-				projectId={projectId}
-				tasks={items}
-				selected={moduleId}
-				select={(id) => {
-					setModuleId(id);
-					setComposing(null);
-				}}
-				renderModule={(module) => (
-					<>
-						<FilterChips
-							projectId={projectId}
-							filters={filters}
-							onChange={setFilters}
-							omit={omit}
-							fixed={{
-								name: t("organization.moduleFilter", { name: module.name }),
-								title: t("organization.fixedFilter"),
-							}}
-						/>
-						<TaskGroups
-							key={module.id}
-							projectId={projectId}
-							groups={groups}
-							onBoard={addsToBoard(applied)}
-							moduleId={module.id}
-							composing={composing}
-							onCompose={setComposing}
-						/>
-					</>
-				)}
-			/>
-		);
-	else if (view === "board")
+	else if (onBoard)
 		content = (
 			<TaskBoard
 				projectId={projectId}
+				cycleId={shownCycle}
 				columns={boardColumns}
 				covered={selectedTask ? overlay : 0}
 				composing={boardComposing}
@@ -429,11 +432,11 @@ export function TasksWindow({
 		);
 	else
 		content = (
-			<TaskGroups
+			<TaskSections
 				projectId={projectId}
-				groups={groups}
-				// From the List: on the board only while it shows exactly the board's tasks.
-				onBoard={addsToBoard(applied)}
+				sections={sections}
+				collapsed={collapsed}
+				onToggle={toggleSection}
 				composing={composing}
 				onCompose={setComposing}
 			/>
@@ -445,7 +448,7 @@ export function TasksWindow({
 	// not while a task is being written (it would cover the composer).
 	const footed = stacked && showsTasks;
 	const foot = footed && !covered && !composing && !boardComposing;
-	const filtering = Object.keys(applied).length > 0;
+	const filterCount = Object.keys(applied).length;
 	return (
 		<TaskOrganizationProvider projectId={projectId}>
 			<TaskSessionProvider projectId={projectId}>
@@ -482,55 +485,24 @@ export function TasksWindow({
 							// A container: what is inside sizes to the window, not the screen.
 							className="bg-background @container relative flex h-full min-h-0 flex-col outline-none"
 						>
-							{/* Tabs and toolbar share one row; narrow, the tabs are a title's menu. */}
-							<div
-								inert={covered}
-								className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2"
-							>
-								{stacked ? (
-									searching ? null : (
-										<TabMenu
-											tabs={TABS}
-											tab={trash ? null : tab}
-											onChange={choose}
-											name={(id) => t(`tab.${id}`)}
-										/>
-									)
-								) : (
-									<nav
-										aria-label={t("task.navigation")}
-										className="flex shrink-0 items-center gap-1"
+							{/* One row: what to look at on the left, how to look and New task on the right. */}
+							<div inert={covered} className="flex h-11 shrink-0 items-center border-b px-1.5">
+								<div ref={toolbar} className="flex min-w-0 flex-1 overflow-hidden">
+									<div
+										ref={controls}
+										role="toolbar"
+										aria-label={t("toolbar.label")}
+										className="flex w-max min-w-full items-center gap-1.5 p-0.5"
 									>
-										{TABS.map((id) => (
-											<button
-												type="button"
-												key={id}
-												aria-current={tab === id && !trash ? "page" : undefined}
-												onClick={() => choose(id)}
-												className={cn(
-													"focus-visible:ring-ring h-8 shrink-0 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2",
-													tab === id && !trash
-														? "text-heading bg-accent"
-														: "text-muted-foreground hover:text-heading",
-												)}
-											>
-												{t(`tab.${id}`)}
-											</button>
-										))}
-									</nav>
-								)}
-								{showsTasks ? (
-									<div ref={toolbar} className="flex min-w-0 flex-1 justify-end overflow-hidden">
-										<div
-											ref={controls}
-											className={cn(
-												"flex items-center gap-1.5 p-0.5",
-												searching ? "min-w-0 flex-1" : "shrink-0",
-											)}
-										>
-											{tab === "tasks" && !searching ? (
-												<ViewSwitch view={view} onChange={switchView} compact={dropped >= 1} />
-											) : null}
+										{onBoard && showsTasks && !searching ? (
+											<CyclePicker
+												cycles={cycles}
+												value={shownCycle}
+												onChange={pickCycle}
+												compact={stacked}
+											/>
+										) : null}
+										{showsTasks ? (
 											<TaskSearch
 												query={query}
 												onChange={setQuery}
@@ -539,25 +511,56 @@ export function TasksWindow({
 												onOpenChange={setSearchOpen}
 												field={search}
 											/>
-											{searching ? null : (
-												<>
-													<FilterMenu
-														projectId={projectId}
-														filters={filters}
-														onChange={setFilters}
-														omit={omit}
-														// While filters apply, the label (and count) stays.
-														compact={dropped >= 3 && !filtering}
-													/>
+										) : null}
+										{showsTasks && !searching ? (
+											<>
+												{/* Narrow, Module, Type and Label fold into Filter. */}
+												{stacked ? null : (
+													<>
+														<QuickFilter
+															projectId={projectId}
+															kind="module"
+															filters={filters}
+															onChange={setFilters}
+															compact={dropped >= 5}
+														/>
+														<QuickFilter
+															projectId={projectId}
+															kind="type"
+															filters={filters}
+															onChange={setFilters}
+															compact={dropped >= 4}
+														/>
+														<QuickFilter
+															projectId={projectId}
+															kind="label"
+															filters={filters}
+															onChange={setFilters}
+															compact={dropped >= 3}
+														/>
+													</>
+												)}
+												<FilterMenu
+													projectId={projectId}
+													filters={filters}
+													onChange={setFilters}
+													omit={omit}
+													all={stacked}
+													// While filters apply, the label (and count) stays.
+													compact={stacked || (dropped >= 6 && !filterCount)}
+												/>
+												<div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+													<ViewSwitch view={view} onChange={switchView} compact={dropped >= 1} />
 													<DisplayMenu
 														display={display}
 														onChange={changeDisplay}
-														grouping={!onBoardView}
-														hidden={modulePage ? ["module"] : undefined}
+														sections={!onBoard}
 														compact={dropped >= 2}
 													/>
 													<MoreMenu
 														triggerRef={more}
+														completed={onBoard ? undefined : showCompleted}
+														onCompletedChange={setShowCompleted}
 														onImport={() => setImporting(true)}
 														onDeleted={showDeleted}
 													/>
@@ -566,16 +569,26 @@ export function TasksWindow({
 														<NewTaskButton
 															onNew={newTask}
 															onPlan={() => setPlanning(true)}
-															compact={dropped >= 4}
+															compact={dropped >= 7}
 														/>
 													)}
-												</>
-											)}
-										</div>
+												</div>
+											</>
+										) : null}
+										{trash ? (
+											<div className="ml-auto">
+												<MoreMenu
+													triggerRef={more}
+													onCompletedChange={setShowCompleted}
+													onImport={() => setImporting(true)}
+													onDeleted={showDeleted}
+												/>
+											</div>
+										) : null}
 									</div>
-								) : null}
+								</div>
 							</div>
-							{showsTasks && tab === "tasks" ? (
+							{showsTasks ? (
 								<FilterChips
 									projectId={projectId}
 									filters={filters}
@@ -597,7 +610,7 @@ export function TasksWindow({
 										"relative min-h-0 min-w-0 flex-1 overflow-auto",
 										// The board's columns keep clear of the New task button themselves.
 										footed && "[--task-foot:3.5rem]",
-										footed && !onBoardView && "pb-(--task-foot)",
+										footed && !onBoard && "pb-(--task-foot)",
 									)}
 								>
 									{content}
@@ -673,7 +686,7 @@ function useWidth(element: RefObject<HTMLElement | null>) {
 
 /**
  * The tasks in the order they show (board columns left to right, list
- * groups top to bottom, a Module's list), read from what is on screen so
+ * sections top to bottom), read from what is on screen so
  * that previous and next follow whatever the window shows.
  */
 function useShownOrder(element: RefObject<HTMLElement | null>) {

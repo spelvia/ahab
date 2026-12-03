@@ -1,12 +1,33 @@
 import { cn } from "cn";
-import { Layers, ListFilter, Plus, SquareDashedKanban, SquareKanban, X } from "lucide-react";
+import {
+	CalendarRange,
+	ChevronDown,
+	Inbox,
+	Layers,
+	ListFilter,
+	Plus,
+	Settings2,
+	Shapes,
+	Tag,
+	X,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { LabelGlyph, useCatalog, useTaskOrganization } from "@/modules/tasks/organization";
+import {
+	LabelGlyph,
+	ManageModules,
+	ModuleDialog,
+	ModuleProgress,
+	moduleProgress,
+	useCatalog,
+	useTaskOrganization,
+} from "@/modules/tasks/organization";
 import { PriorityIcon } from "@/modules/tasks/task/components/priority-icon";
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
+import { useActions } from "@/modules/tasks/task/components/task-actions";
 import { type ChipOption, ChipOptions } from "@/modules/tasks/task/components/task-property-chip";
 import {
+	BACKLOG,
 	LABELS,
 	NO_MODULE,
 	PRIORITIES,
@@ -25,18 +46,46 @@ const SEP = "=";
 interface FilterProperty {
 	key: string;
 	name: string;
-	options: { value: string; label: string; icon?: ReactNode }[];
+	options: { value: string; label: string; icon?: ReactNode; trailing?: ReactNode }[];
+}
+
+/** Which properties a filter menu offers. */
+type FilterKind = "filter" | "module" | "type" | "label" | "all";
+
+/** The Filter menu's own properties, when Module, Type and Label have menus of their own. */
+const FILTER_KEYS = new Set(["status", "priority", "cycle"]);
+
+function offers(kind: FilterKind, key: string, typeGroup: string | undefined) {
+	switch (kind) {
+		case "all":
+			return true;
+		case "filter":
+			return FILTER_KEYS.has(key);
+		case "module":
+			return key === "module";
+		case "type":
+			return key === LABELS + typeGroup;
+		case "label":
+			return key.startsWith(LABELS) && key !== LABELS + typeGroup;
+	}
 }
 
 /**
- * The properties the Filter menu offers: status, priority, Module, each
- * label group and the ungrouped labels, and the board. `omit` leaves some
- * out: the Module on a Module's page, the board on the board.
+ * The properties filters offer: status, priority, cycle, Module (with each
+ * one's progress), each label group and the ungrouped labels. `omit`
+ * leaves some out: the cycle on the Board, which shows one.
  */
-function useFilterProperties(projectId: string, omit: readonly string[]): FilterProperty[] {
+function useFilterProperties(
+	projectId: string,
+	omit: readonly string[],
+	kind: FilterKind = "all",
+): FilterProperty[] {
 	const { t } = useTranslation("tasks");
 	const catalog = useCatalog().data;
-	const modules = useTaskOrganization(projectId).data?.modules ?? [];
+	const organization = useTaskOrganization(projectId).data;
+	const modules = organization?.modules ?? [];
+	const { items, cycles } = useActions();
+	const progress = moduleProgress(items, organization);
 	const properties: FilterProperty[] = [
 		{
 			key: "status",
@@ -57,10 +106,30 @@ function useFilterProperties(projectId: string, omit: readonly string[]): Filter
 			})),
 		},
 		{
+			key: "cycle",
+			name: t("cycle.property"),
+			options: [
+				...cycles.map((cycle) => ({
+					value: cycle.id,
+					label:
+						cycle.state === "completed"
+							? t("cycle.completedName", { name: cycle.name })
+							: cycle.name,
+					icon: <CalendarRange />,
+				})),
+				{ value: BACKLOG, label: t("cycle.backlog"), icon: <Inbox /> },
+			],
+		},
+		{
 			key: "module",
 			name: t("organization.module"),
 			options: [
-				...modules.map((module) => ({ value: module.id, label: module.name, icon: <Layers /> })),
+				...modules.map((module) => ({
+					value: module.id,
+					label: module.name,
+					icon: <Layers />,
+					trailing: <ModuleProgress progress={progress(module.id)} />,
+				})),
 				{ value: NO_MODULE, label: t("organization.noModule"), icon: <Layers /> },
 			],
 		},
@@ -91,15 +160,9 @@ function useFilterProperties(projectId: string, omit: readonly string[]): Filter
 				icon: <LabelGlyph icon={label.icon} />,
 			})),
 		});
-	properties.push({
-		key: "board",
-		name: t("board.property"),
-		options: [
-			{ value: "on", label: t("board.on"), icon: <SquareKanban /> },
-			{ value: "off", label: t("board.off"), icon: <SquareDashedKanban /> },
-		],
-	});
-	return properties.filter((property) => !omit.includes(property.key));
+	return properties.filter(
+		(property) => !omit.includes(property.key) && offers(kind, property.key, catalog?.typeGroupId),
+	);
 }
 
 /** The filters' list: every property's values under its name; several per property. */
@@ -145,24 +208,34 @@ function filterCount(filters: TaskFilters) {
 	return Object.values(filters).reduce((sum, values) => sum + values.length, 0);
 }
 
-/** The toolbar's Filter button and its menu. */
+/**
+ * The toolbar's Filter button and its menu: status, priority and cycle, or
+ * every property where Module, Type and Label have no menus of their own (a
+ * phone).
+ */
 export function FilterMenu({
 	projectId,
 	filters,
 	onChange,
 	omit,
+	all,
 	compact,
 }: {
 	projectId: string;
 	filters: TaskFilters;
 	onChange: (filters: TaskFilters) => void;
 	omit: readonly string[];
+	/** Every property, Module, Type and labels too. */
+	all: boolean;
 	/** Its icon alone, in a narrow window. */
 	compact: boolean;
 }) {
 	const { t } = useTranslation("tasks");
-	const properties = useFilterProperties(projectId, omit);
-	const count = filterCount(withoutOmitted(filters, omit));
+	const properties = useFilterProperties(projectId, omit, all ? "all" : "filter");
+	const keys = new Set(properties.map((property) => property.key));
+	const count = filterCount(
+		Object.fromEntries(Object.entries(filters).filter(([key]) => keys.has(key))),
+	);
 	const label = count ? t("filter.active", { count }) : t("filter.title");
 	return (
 		<PopoverSheet
@@ -198,27 +271,143 @@ export function FilterMenu({
 	);
 }
 
-function withoutOmitted(filters: TaskFilters, omit: readonly string[]): TaskFilters {
-	return Object.fromEntries(Object.entries(filters).filter(([key]) => !omit.includes(key)));
+/**
+ * A quick filter beside Filter: `Module ▾` (each Module with its progress,
+ * then New module and Manage modules), `Type ▾` or `Label ▾`. Several values
+ * at once; nothing while there is nothing to pick.
+ */
+export function QuickFilter({
+	projectId,
+	kind,
+	filters,
+	onChange,
+	compact,
+}: {
+	projectId: string;
+	kind: "module" | "type" | "label";
+	filters: TaskFilters;
+	onChange: (filters: TaskFilters) => void;
+	compact: boolean;
+}) {
+	const { t } = useTranslation("tasks");
+	const { items } = useActions();
+	const properties = useFilterProperties(projectId, [], kind);
+	const [open, setOpen] = useState(false);
+	const [creating, setCreating] = useState(false);
+	const [managing, setManaging] = useState(false);
+	const keys = new Set(properties.map((property) => property.key));
+	const count = filterCount(
+		Object.fromEntries(Object.entries(filters).filter(([key]) => keys.has(key))),
+	);
+	if (kind !== "module" && !properties.some((property) => property.options.length)) return null;
+	const name = t(`quick.${kind}`);
+	const Icon = kind === "module" ? Layers : kind === "type" ? Shapes : Tag;
+	const modules = properties[0]?.options.length ?? 0;
+	return (
+		<>
+			<PopoverSheet
+				open={open}
+				onOpenChange={setOpen}
+				title={name}
+				label={count ? t("quick.active", { name, count }) : name}
+				align="start"
+				triggerClassName={cn(
+					"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground relative flex h-8 shrink-0 items-center gap-1 rounded-md text-sm outline-none focus-visible:ring-2 [&_svg]:size-4",
+					compact ? "w-8 justify-center" : "px-2",
+					count > 0 && "text-foreground",
+				)}
+				contentClassName={cn("p-1", kind === "module" ? "w-80" : "w-64")}
+				trigger={
+					<>
+						<Icon aria-hidden />
+						{compact ? null : (
+							<>
+								<span>{name}</span>
+								{count > 0 ? (
+									<span aria-hidden className="bg-accent rounded px-1 text-xs tabular-nums">
+										{count}
+									</span>
+								) : null}
+								<ChevronDown aria-hidden className="text-muted-foreground -mr-0.5 size-3.5!" />
+							</>
+						)}
+						{compact && count > 0 ? (
+							<span
+								aria-hidden
+								className="bg-primary absolute top-1.5 right-1.5 size-1.5 rounded-full"
+							/>
+						) : null}
+					</>
+				}
+			>
+				{/* No Module alone is no list: the foot says how to make one. */}
+				{kind === "module" && modules <= 1 ? (
+					<p className="text-muted-foreground px-2 py-1.5 text-sm">
+						{t("organization.emptyModules")}
+					</p>
+				) : (
+					<FilterList properties={properties} filters={filters} onChange={onChange} />
+				)}
+				{kind === "module" ? (
+					<div className="mt-1 border-t pt-1">
+						<button
+							type="button"
+							onClick={() => {
+								setOpen(false);
+								setCreating(true);
+							}}
+							className="hover:bg-accent focus-visible:bg-accent flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm outline-none pointer-coarse:h-10 [&_svg]:size-4"
+						>
+							<Plus aria-hidden className="text-muted-foreground" />
+							{t("organization.newModule")}
+						</button>
+						<button
+							type="button"
+							onClick={() => {
+								setOpen(false);
+								setManaging(true);
+							}}
+							className="hover:bg-accent focus-visible:bg-accent flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm outline-none pointer-coarse:h-10 [&_svg]:size-4"
+						>
+							<Settings2 aria-hidden className="text-muted-foreground" />
+							{t("organization.manageModulesMenu")}
+						</button>
+					</div>
+				) : null}
+			</PopoverSheet>
+			{kind === "module" ? (
+				<>
+					<ModuleDialog
+						projectId={projectId}
+						module={creating ? "new" : undefined}
+						onClose={() => setCreating(false)}
+					/>
+					<ManageModules
+						projectId={projectId}
+						tasks={items}
+						open={managing}
+						onOpenChange={setManaging}
+					/>
+				</>
+			) : null}
+		</>
+	);
 }
 
 /**
  * The filters that apply, as chips under the toolbar (`Module: Refunds ×`),
- * then `+` for more and Clear; nothing while none apply. `fixed` comes first
- * and cannot be removed: a Module's page keeps to its Module.
+ * then `+` for more and Clear; nothing while none apply.
  */
 export function FilterChips({
 	projectId,
 	filters,
 	onChange,
 	omit,
-	fixed,
 }: {
 	projectId: string;
 	filters: TaskFilters;
 	onChange: (filters: TaskFilters) => void;
 	omit: readonly string[];
-	fixed?: { name: string; title: string };
 }) {
 	const { t } = useTranslation("tasks");
 	const properties = useFilterProperties(projectId, omit);
@@ -230,22 +419,13 @@ export function FilterChips({
 		return names.length ? [{ property, names }] : [];
 	});
 	const [adding, setAdding] = useState(false);
-	if (!applied.length && !fixed) return null;
+	if (!applied.length) return null;
 	return (
 		<div
 			role="group"
 			aria-label={t("filter.applied")}
 			className="flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5"
 		>
-			{fixed ? (
-				<span
-					title={fixed.title}
-					className="text-foreground inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-xs"
-				>
-					<Layers aria-hidden className="text-muted-foreground size-3.5" />
-					{fixed.name}
-				</span>
-			) : null}
 			{applied.map(({ property, names }) => (
 				<AppliedFilter
 					key={property.key}

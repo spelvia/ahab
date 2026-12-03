@@ -1,9 +1,11 @@
 import { cn } from "cn";
 import {
+	CalendarRange,
 	ChevronDown,
 	Columns3,
 	Ellipsis,
 	Import,
+	Inbox,
 	List,
 	MessagesSquare,
 	Plus,
@@ -14,12 +16,8 @@ import {
 } from "lucide-react";
 import { type Ref, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
-import {
-	type DisplayChoices,
-	type Grouping,
-	GROUPINGS,
-	TASK_PROPERTIES,
-} from "@/modules/tasks/task/model";
+import { BACKLOG, type DisplayChoices, TASK_PROPERTIES } from "@/modules/tasks/task/model";
+import type { TaskCycle } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import type { TaskView } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
@@ -79,48 +77,60 @@ export function useDroppedLabels(
 	return dropped;
 }
 
-const NONE: readonly string[] = [];
-
 const ICON_BUTTON =
 	"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground flex h-8 shrink-0 items-center gap-1.5 rounded-md text-sm outline-none focus-visible:ring-2 [&_svg]:size-4";
 
-/** Narrow, Tasks and Modules are a title that opens a menu of the two. */
-export function TabMenu<Tab extends string>({
-	tabs,
-	tab,
+/** The Board's cycle: the open cycles, then the Backlog. */
+export function CyclePicker({
+	cycles,
+	value,
 	onChange,
-	name,
+	compact,
 }: {
-	tabs: readonly Tab[];
-	/** The tab showing, if any (none in Recently deleted). */
-	tab: Tab | null;
-	onChange: (tab: Tab) => void;
-	name: (tab: Tab) => string;
+	cycles: readonly TaskCycle[];
+	/** The cycle shown; `null`: the Backlog. */
+	value: string | null;
+	onChange: (value: string | null) => void;
+	compact: boolean;
 }) {
 	const { t } = useTranslation("tasks");
+	const open = cycles.filter((cycle) => cycle.state !== "completed");
+	const name = open.find((cycle) => cycle.id === value)?.name ?? t("cycle.backlog");
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
-				aria-label={t("toolbar.tabMenu", { name: tab ? name(tab) : t("toolbar.deleted") })}
-				className="text-heading hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-8 min-w-0 shrink items-center gap-1 rounded-md px-2 text-sm font-semibold outline-none focus-visible:ring-2"
+				aria-label={t("cycle.pickerLabel", { name })}
+				title={t("cycle.pickerLabel", { name })}
+				className="text-heading hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-8 max-w-56 min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-sm font-semibold outline-none focus-visible:ring-2 [&_svg]:size-4"
 			>
-				<span className="truncate">{tab ? name(tab) : t("toolbar.deleted")}</span>
-				<ChevronDown aria-hidden className="text-muted-foreground size-4 shrink-0" />
+				{value ? (
+					<CalendarRange aria-hidden className="text-muted-foreground shrink-0" />
+				) : (
+					<Inbox aria-hidden className="text-muted-foreground shrink-0" />
+				)}
+				<span className={cn("truncate", compact && "max-w-28")}>{name}</span>
+				<ChevronDown aria-hidden className="text-muted-foreground size-3.5! shrink-0" />
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start" className="min-w-40">
-				<DropdownMenuRadioGroup value={tab ?? ""} onValueChange={(value) => onChange(value as Tab)}>
-					{tabs.map((choice) => (
-						<DropdownMenuRadioItem key={choice} value={choice}>
-							{name(choice)}
+			<DropdownMenuContent align="start" className="max-w-72 min-w-48">
+				<DropdownMenuRadioGroup
+					value={value ?? BACKLOG}
+					onValueChange={(next) => onChange(next === BACKLOG ? null : next)}
+				>
+					{open.length ? <DropdownMenuLabel>{t("cycle.cycles")}</DropdownMenuLabel> : null}
+					{open.map((cycle) => (
+						<DropdownMenuRadioItem key={cycle.id} value={cycle.id}>
+							<span className="truncate">{cycle.name}</span>
 						</DropdownMenuRadioItem>
 					))}
+					{open.length ? <DropdownMenuSeparator /> : null}
+					<DropdownMenuRadioItem value={BACKLOG}>{t("cycle.backlog")}</DropdownMenuRadioItem>
 				</DropdownMenuRadioGroup>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
 }
 
-/** Board or List; icons alone in a narrow window. */
+/** List or Board; icons alone in a narrow window. */
 export function ViewSwitch({
 	view,
 	onChange,
@@ -139,8 +149,8 @@ export function ViewSwitch({
 		>
 			{(
 				[
-					["board", Columns3],
 					["list", List],
+					["board", Columns3],
 				] as const
 			).map(([value, Icon]) => (
 				<button
@@ -269,26 +279,19 @@ export function TaskSearch({
 	);
 }
 
-/**
- * The Display menu: how the List groups (List only), whether empty groups
- * show, and which properties rows and cards show.
- */
+/** The Display menu: whether empty sections show (List only), and which properties rows and cards show. */
 export function DisplayMenu({
 	display,
 	onChange,
-	grouping,
-	hidden = NONE,
+	sections,
 	compact,
 }: {
 	display: DisplayChoices;
 	onChange: (display: DisplayChoices) => void;
-	/** The List's grouping choices show; the board is always by status. */
-	grouping: boolean;
-	/** Properties and groupings that mean nothing here: the Module, on its own page. */
-	hidden?: readonly string[];
+	/** The List's "Show empty sections"; the Board always shows its columns. */
+	sections: boolean;
 	compact: boolean;
 }) {
-	const groupings = GROUPINGS.filter((choice) => !hidden.includes(choice));
 	const { t } = useTranslation("tasks");
 	return (
 		<DropdownMenu>
@@ -301,25 +304,8 @@ export function DisplayMenu({
 				{compact ? null : <span>{t("display.title")}</span>}
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-56">
-				{grouping ? (
+				{sections ? (
 					<>
-						<DropdownMenuLabel>{t("display.groupBy")}</DropdownMenuLabel>
-						<DropdownMenuRadioGroup
-							value={display.groupBy}
-							onValueChange={(value) => onChange({ ...display, groupBy: value as Grouping })}
-						>
-							{groupings.map((choice) => (
-								<DropdownMenuRadioItem
-									key={choice}
-									value={choice}
-									// It stays open: grouping, then empty groups or properties.
-									onSelect={(event) => event.preventDefault()}
-								>
-									{t(`display.grouping.${choice}`)}
-								</DropdownMenuRadioItem>
-							))}
-						</DropdownMenuRadioGroup>
-						<DropdownMenuSeparator />
 						<DropdownMenuCheckboxItem
 							checked={display.showEmpty}
 							onSelect={(event) => event.preventDefault()}
@@ -331,7 +317,7 @@ export function DisplayMenu({
 					</>
 				) : null}
 				<DropdownMenuLabel>{t("display.properties")}</DropdownMenuLabel>
-				{TASK_PROPERTIES.filter((property) => !hidden.includes(property)).map((property) => (
+				{TASK_PROPERTIES.map((property) => (
 					<DropdownMenuCheckboxItem
 						key={property}
 						checked={display.properties[property]}
@@ -349,15 +335,23 @@ export function DisplayMenu({
 	);
 }
 
-/** The toolbar's ⋯: Import issues, and Recently deleted (a mode, left from its own bar). */
+/**
+ * The toolbar's ⋯: Show completed cycles (List only), Import issues, and
+ * Recently deleted (a mode, left from its own bar).
+ */
 export function MoreMenu({
 	onImport,
 	onDeleted,
+	completed,
+	onCompletedChange,
 	triggerRef,
 }: {
 	onImport: () => void;
 	/** Recently deleted takes the focus to its own heading. */
 	onDeleted: () => void;
+	/** Whether completed cycles show; `undefined` where it means nothing (the Board). */
+	completed?: boolean;
+	onCompletedChange: (shown: boolean) => void;
 	triggerRef: Ref<HTMLButtonElement>;
 }) {
 	const { t } = useTranslation("tasks");
@@ -380,6 +374,14 @@ export function MoreMenu({
 					setLeaving(false);
 				}}
 			>
+				{completed === undefined ? null : (
+					<>
+						<DropdownMenuCheckboxItem checked={completed} onCheckedChange={onCompletedChange}>
+							{t("cycle.showCompleted")}
+						</DropdownMenuCheckboxItem>
+						<DropdownMenuSeparator />
+					</>
+				)}
 				<DropdownMenuItem onSelect={onImport}>
 					<Import />
 					{t("toolbar.import")}

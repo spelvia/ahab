@@ -9,12 +9,11 @@ import {
 	TaskMenu,
 	useActions,
 	startDrag,
-	useDrop,
+	useSectionDrop,
 } from "@/modules/tasks/task/components/task-actions";
 import { ChecklistProgress } from "@/modules/tasks/task/components/task-checklist";
 import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
 import {
-	BoardChip,
 	LabelsChip,
 	ModuleChip,
 	PriorityChip,
@@ -35,10 +34,13 @@ const INDENT = 20;
  */
 export function TaskList({
 	items,
+	cycleId,
 	drag,
 }: {
 	items: Task[];
-	/** Rows drag to other groups and take drops (grouped by status only). */
+	/** The section's cycle (`null`: the Backlog): what a row dropped here joins. */
+	cycleId: string | null;
+	/** Rows drag to other sections and take drops (not in a completed cycle). */
 	drag: boolean;
 }) {
 	const { items: all } = useActions();
@@ -58,6 +60,7 @@ export function TaskList({
 					key={row.task.id}
 					row={row}
 					peers={items}
+					cycleId={cycleId}
 					drag={drag}
 					collapsed={collapsed.has(row.task.id)}
 					onToggle={() => toggle(row.task.id)}
@@ -70,12 +73,14 @@ export function TaskList({
 function TaskRow({
 	row,
 	peers,
+	cycleId,
 	collapsed,
 	onToggle,
 	drag,
 }: {
 	row: TaskRowEntry;
 	peers: Task[];
+	cycleId: string | null;
 	drag: boolean;
 	collapsed: boolean;
 	onToggle: () => void;
@@ -85,9 +90,9 @@ function TaskRow({
 	const display = useTaskDisplay();
 	const coarse = useCoarsePointer();
 	const { task, depth } = row;
-	const drop = useDrop(task.status, task);
+	const drop = useSectionDrop(cycleId, task);
 	const noPriority = !PRIORITIES.includes(task.priority) || task.priority === "none";
-	const priority = display.properties.priority && display.grouping !== "priority";
+	const priority = display.properties.priority;
 	// On a touch screen an unset priority shows nothing: its picker is in "+N".
 	const priorityShown = priority && !(coarse && noPriority);
 	const chips = useRowChips(task, priority && !priorityShown);
@@ -245,14 +250,13 @@ function TaskRow({
 function useRowChips(task: Task, foldPriority: boolean): FoldingChip[] {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
-	const { properties, hideModule, grouping } = useTaskDisplay();
+	const { properties } = useTaskDisplay();
 	const markers = useTaskMarkers(task.id);
 	const chips: FoldingChip[] = [];
 	const add = (key: keyof typeof properties, node: ReactNode) =>
 		chips.push({ key, name: t(`chip.names.${key as ChipName}`), node });
 	if (properties.labels && markers?.labels.length) add("labels", <LabelsChip task={task} quiet />);
-	if (properties.module && !hideModule && grouping !== "module" && markers?.module)
-		add("module", <ModuleChip task={task} quiet />);
+	if (properties.module && markers?.module) add("module", <ModuleChip task={task} quiet />);
 	if (properties.subtasks && childrenByParent.get(task.id)?.length)
 		add(
 			"subtasks",
@@ -267,13 +271,6 @@ function useRowChips(task: Task, foldPriority: boolean): FoldingChip[] {
 				<ChecklistProgress criteria={task.criteria} />
 			</span>,
 		);
-	if (properties.onBoard && task.onBoard)
-		chips.push({
-			key: "onBoard",
-			name: t("chip.names.onBoard"),
-			node: <BoardChip task={task} compact />,
-			full: <BoardChip task={task} />,
-		});
 	if (foldPriority)
 		chips.push({
 			key: "priority",
@@ -284,4 +281,4 @@ function useRowChips(task: Task, foldPriority: boolean): FoldingChip[] {
 	return chips;
 }
 
-type ChipName = "labels" | "module" | "subtasks" | "criteria" | "onBoard";
+type ChipName = "labels" | "module" | "subtasks" | "criteria";
