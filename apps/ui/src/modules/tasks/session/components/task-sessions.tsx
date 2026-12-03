@@ -15,7 +15,13 @@ import {
 	useTaskSessionLinks,
 	useSessionLinkUpdates,
 } from "@/modules/tasks/session/api";
-import { TaskPropertyChip, useTasks, useTaskActions, useTaskUpdates } from "@/modules/tasks/task";
+import {
+	TaskPropertyChip,
+	subtaskOutline,
+	useTasks,
+	useTaskActions,
+	useTaskUpdates,
+} from "@/modules/tasks/task";
 import type { Session, Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
@@ -162,6 +168,7 @@ function AgentPanel({
 	const [active, setActive] = useState(sessionId);
 	const project = useProject(projectId);
 	const create = useCreateSession();
+	const all = useTasks(projectId).data?.items;
 	if (project.isError) return <p role="alert">{project.error.message}</p>;
 	if (!project.data) return null;
 	if (active)
@@ -177,7 +184,7 @@ function AgentPanel({
 				}),
 				task.title,
 				task.description,
-				...task.criteria.map((item) => `[${item.done ? "x" : " "}] ${item.text}`),
+				subtaskOutline(task, all ?? []).join("\n"),
 			]
 				.filter(Boolean)
 				.join("\n\n")
@@ -224,14 +231,66 @@ function SessionDialog({
 					<span className="truncate">{label}</span>
 				</Button>
 			</DialogTrigger>
-			<DialogContent size="lg" aria-describedby={undefined}>
-				<DialogHeader>
-					<DialogTitle>{label}</DialogTitle>
-				</DialogHeader>
-				<DialogBody>
-					<AgentPanel projectId={projectId} task={task} mode={mode} sessionId={sessionId} />
-				</DialogBody>
-			</DialogContent>
+			<AgentDialogContent
+				projectId={projectId}
+				task={task}
+				mode={mode}
+				label={label}
+				sessionId={sessionId}
+			/>
+		</Dialog>
+	);
+}
+
+function AgentDialogContent({
+	projectId,
+	task,
+	mode,
+	label,
+	sessionId,
+	onCloseAutoFocus,
+}: {
+	projectId: string;
+	task?: Task;
+	mode: "plan" | "start" | "refine" | "open";
+	label: string;
+	sessionId?: string;
+	onCloseAutoFocus?: (event: Event) => void;
+}) {
+	return (
+		<DialogContent size="lg" aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus}>
+			<DialogHeader>
+				<DialogTitle>{label}</DialogTitle>
+			</DialogHeader>
+			<DialogBody>
+				<AgentPanel projectId={projectId} task={task} mode={mode} sessionId={sessionId} />
+			</DialogBody>
+		</DialogContent>
+	);
+}
+
+/** Start agent for a task, opened from elsewhere (a sub-task's ⋯): the same flow as the panel's. */
+export function StartAgentDialog({
+	task,
+	open,
+	onOpenChange,
+	onCloseAutoFocus,
+}: {
+	task: Task;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	onCloseAutoFocus?: (event: Event) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<AgentDialogContent
+				projectId={task.projectId}
+				task={task}
+				mode="start"
+				label={t("sessions.startFor", { number: task.number })}
+				onCloseAutoFocus={onCloseAutoFocus}
+			/>
 		</Dialog>
 	);
 }

@@ -10,16 +10,16 @@ import {
 	RotateCcw,
 	Trash2,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { CompleteCycleDialog, useEditCycles } from "@/modules/tasks/cycle";
-import { useRefreshTasks } from "@/modules/tasks/task/api";
+import { useRefreshTasks, useTaskActions } from "@/modules/tasks/task/api";
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { useActions, useSectionDrop } from "@/modules/tasks/task/components/task-actions";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
 import { TaskList } from "@/modules/tasks/task/components/task-list";
 import { sectionKey, statusCounts, type TaskSection } from "@/modules/tasks/task/model";
-import type { TaskCycle } from "@/shared/api/generated/ahab.schemas";
+import type { Task, TaskCycle } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/confirm-dialog";
@@ -31,6 +31,10 @@ import {
 	DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { NameDialog } from "@/shared/ui/name-dialog";
+import { toast } from "@/shared/ui/toast";
+
+/** How long a completion's Undo stays, as a task's does. */
+const UNDO_FOR = 6000;
 
 /**
  * The List: a collapsible section per open cycle, in order, then the
@@ -57,10 +61,57 @@ export function TaskSections({
 	composing: string | null;
 	onCompose: (key: string | null) => void;
 }) {
-	const { cycles } = useActions();
-	const edit = useEditCycles(projectId, useRefreshTasks(projectId));
-	const [creating, setCreating] = useState(false);
+	const { cycles, items } = useActions();
 	const { t } = useTranslation("tasks");
+	const refreshTasks = useRefreshTasks(projectId);
+	const edit = useEditCycles(projectId, refreshTasks);
+	const tasks = useTaskActions(projectId);
+	const latest = useRef(items);
+	useLayoutEffect(() => {
+		latest.current = items;
+	});
+	// Completions asked for, until the cycle reads completed: then their toast.
+	const asked = useRef(new Map<string, { destinationId: string | null; moved: Task[] }>());
+	const completing = useCallback(
+		(cycle: TaskCycle, destinationId: string | null, moved: Task[]) =>
+			asked.current.set(cycle.id, { destinationId, moved }),
+		[],
+	);
+	useEffect(() => {
+		for (const [id, { destinationId, moved }] of asked.current) {
+			const cycle = cycles.find((item) => item.id === id);
+			if (cycle?.state !== "completed") continue;
+			asked.current.delete(id);
+			const destination =
+				cycles.find((item) => item.id === destinationId)?.name ?? t("cycle.backlog");
+			// One toast at a time: it replaces any before it.
+			toast(t("cycle.completedToast", { name: cycle.name, count: moved.length, destination }), {
+				duration: UNDO_FOR,
+				native: false,
+				action: {
+					label: t("undo.action"),
+					// Reopened, and its tasks back in it, each on its latest revision.
+					run: () =>
+						void edit
+							.mutateAsync({ kind: "reopen", id })
+							.then(() =>
+								moved.reduce<Promise<unknown>>(
+									(previous, task) =>
+										previous.then(() => {
+											const current = latest.current.find((item) => item.id === task.id) ?? task;
+											return tasks.update(current, { cycleId: id });
+										}),
+									Promise.resolve(),
+								),
+							)
+							.then(() => refreshTasks())
+							// Refused (said in its own toast): nothing more to do.
+							.catch(() => undefined),
+				},
+			});
+		}
+	}, [cycles, edit, tasks, refreshTasks, t]);
+	const [creating, setCreating] = useState(false);
 	// Closing a quick add (Esc, or Shift+Enter) hands focus back to its button.
 	const refocus = useRef<string | null>(null);
 	const open = cycles.filter((cycle) => cycle.state !== "completed");
@@ -106,6 +157,7 @@ export function TaskSections({
 					// Where the focus goes when this one is completed: the section after, or before.
 					after={(sections[index + 1] ?? sections[index - 1])?.key ?? null}
 					onFocusSection={focusSection}
+					onCompleting={completing}
 					open={open}
 					folded={collapsed.has(section.key)}
 					onToggle={() => onToggle(section.key)}
@@ -171,6 +223,7 @@ function Section({
 	narrow,
 	after,
 	onFocusSection,
+	onCompleting,
 	open,
 	folded,
 	onToggle,
@@ -182,6 +235,8 @@ function Section({
 	narrow: boolean;
 	after: string | null;
 	onFocusSection: (key: string, part: "name" | "toggle", gone?: string) => void;
+	/** Completing `cycle` was asked: the toast that says so, with Undo, once it is done. */
+	onCompleting: (cycle: TaskCycle, destinationId: string | null, moved: Task[]) => void;
 	/** The open cycles, in order. */
 	open: readonly TaskCycle[];
 	folded: boolean;
@@ -209,6 +264,7 @@ function Section({
 				narrow={narrow}
 				after={after}
 				onFocusSection={onFocusSection}
+				onCompleting={onCompleting}
 				open={open}
 				name={name}
 				heading={heading}
@@ -240,6 +296,7 @@ function SectionHeader({
 	narrow,
 	after,
 	onFocusSection,
+	onCompleting,
 	open,
 	name,
 	heading,
@@ -252,6 +309,8 @@ function SectionHeader({
 	narrow: boolean;
 	after: string | null;
 	onFocusSection: (key: string, part: "name" | "toggle", gone?: string) => void;
+	/** Completing `cycle` was asked: the toast that says so, with Undo, once it is done. */
+	onCompleting: (cycle: TaskCycle, destinationId: string | null, moved: Task[]) => void;
 	open: readonly TaskCycle[];
 	name: string;
 	heading: string;
@@ -502,6 +561,10 @@ function SectionHeader({
 							// Asked now, not on success: by then this header has gone with its section.
 							finishing.current = true;
 							if (after) onFocusSection(after, "toggle", section.key);
+							// What moves out with it: its unfinished tasks, filtered or not.
+							const moved = items.filter(
+								(item) => item.cycleId === cycle.id && item.status !== "done",
+							);
 							edit.mutate(
 								{ kind: "complete", id: cycle.id, destinationId },
 								{
@@ -509,6 +572,7 @@ function SectionHeader({
 									onError: () => (finishing.current = false),
 								},
 							);
+							onCompleting(cycle, destinationId, moved);
 						}}
 						// The focus goes to the next section, not back to Complete cycle.
 						onCloseAutoFocus={(event) => {

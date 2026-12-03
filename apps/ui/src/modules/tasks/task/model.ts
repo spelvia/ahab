@@ -186,7 +186,6 @@ export const TASK_PROPERTIES = [
 	"labels",
 	"module",
 	"subtasks",
-	"criteria",
 	"sessions",
 ] as const;
 type TaskProperty = (typeof TASK_PROPERTIES)[number];
@@ -197,7 +196,6 @@ export const DEFAULT_PROPERTIES: TaskProperties = {
 	labels: true,
 	module: true,
 	subtasks: true,
-	criteria: true,
 	sessions: true,
 };
 
@@ -502,20 +500,36 @@ export type TaskMove =
 			undo: { status: TaskStatus; beforeId?: string; atEnd?: boolean };
 	  }
 	| { kind: "cycle"; to: string | null; undo: { cycleId: string | null } }
-	| { kind: "delete"; undo: { deleted: false } };
+	| { kind: "parent"; to: string | null; undo: { parentId: string | null } }
+	| { kind: "delete"; subtasks: boolean; undo: { deleted: false; withSubtasks?: boolean } };
 
 /**
  * What a change to `task` moves, if anything, and the change that puts it
  * back: its status (back before the task it was before, among `peers`, its
- * status's tasks), its cycle, or deletion.
+ * status's tasks), its cycle, its parent, or deletion (with its sub-tasks:
+ * Undo brings them all back).
  */
 export function taskMove(
 	task: Task,
-	patch: { status?: TaskStatus | null; cycleId?: string | null; deleted?: boolean | null },
+	patch: {
+		status?: TaskStatus | null;
+		cycleId?: string | null;
+		parentId?: string | null;
+		deleted?: boolean | null;
+		withSubtasks?: boolean | null;
+	},
 	peers: readonly Task[] = [],
 ): TaskMove | undefined {
 	if (patch.deleted === true && !task.deletedAt)
-		return { kind: "delete", undo: { deleted: false } };
+		return patch.withSubtasks
+			? { kind: "delete", subtasks: true, undo: { deleted: false, withSubtasks: true } }
+			: { kind: "delete", subtasks: false, undo: { deleted: false } };
+	if (patch.parentId !== undefined && (patch.parentId ?? null) !== (task.parentId ?? null))
+		return {
+			kind: "parent",
+			to: patch.parentId ?? null,
+			undo: { parentId: task.parentId ?? null },
+		};
 	if (patch.status && patch.status !== task.status) {
 		const index = peers.findIndex((peer) => peer.id === task.id);
 		const after = index >= 0 ? peers[index + 1] : undefined;
@@ -606,4 +620,67 @@ export function stepTask(
 		if (size > 0) return { lane, index: Math.min(at.index, size - 1) };
 	}
 	return undefined;
+}
+
+/** Each task's direct sub-tasks, in the order they were made (by number): a status change keeps their place. */
+export function childrenOf(all: readonly Task[]): Map<string, Task[]> {
+	const children = new Map<string, Task[]>();
+	for (const task of all) {
+		if (!task.parentId) continue;
+		const siblings = children.get(task.parentId);
+		if (siblings) siblings.push(task);
+		else children.set(task.parentId, [task]);
+	}
+	for (const siblings of children.values()) siblings.sort((a, b) => a.number - b.number);
+	return children;
+}
+
+/** A task's sub-tasks at every depth, one line each, indented: "  [x] #31 Title". */
+export function subtaskOutline(task: Task, all: readonly Task[]): string[] {
+	const children = childrenOf(all);
+	const seen = new Set([task.id]);
+	const lines: string[] = [];
+	const visit = (id: string, depth: number) => {
+		for (const child of children.get(id) ?? []) {
+			if (seen.has(child.id)) continue;
+			seen.add(child.id);
+			lines.push(
+				`${"  ".repeat(depth)}[${child.status === "done" ? "x" : " "}] #${child.number} ${child.title}`,
+			);
+			visit(child.id, depth + 1);
+		}
+	};
+	visit(task.id, 0);
+	return lines;
+}
+
+/** A task's ancestors, the top one first; a loop (which the server refuses) stops it. */
+export function ancestorsOf(task: Task, all: readonly Task[]): Task[] {
+	const byId = new Map(all.map((item) => [item.id, item]));
+	const path: Task[] = [];
+	const seen = new Set([task.id]);
+	let parent = task.parentId ? byId.get(task.parentId) : undefined;
+	while (parent && !seen.has(parent.id)) {
+		seen.add(parent.id);
+		path.unshift(parent);
+		parent = parent.parentId ? byId.get(parent.parentId) : undefined;
+	}
+	return path;
+}
+
+/** A task's descendants at every depth (not the task itself). */
+export function descendantsOf(task: Task, all: readonly Task[]): Task[] {
+	const children = childrenOf(all);
+	const found: Task[] = [];
+	const seen = new Set([task.id]);
+	const visit = (id: string) => {
+		for (const child of children.get(id) ?? []) {
+			if (seen.has(child.id)) continue;
+			seen.add(child.id);
+			found.push(child);
+			visit(child.id);
+		}
+	};
+	visit(task.id);
+	return found;
 }

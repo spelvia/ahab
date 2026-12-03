@@ -7,4 +7,5 @@ export {
 	TaskSessionProvider,
 	SessionTaskPicker,
 	TaskSessionSettings,
+	StartAgentDialog,
 } from "@/modules/tasks/session/components/task-sessions";

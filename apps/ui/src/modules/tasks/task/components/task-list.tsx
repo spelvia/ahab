@@ -11,7 +11,6 @@ import {
 	startDrag,
 	useSectionDrop,
 } from "@/modules/tasks/task/components/task-actions";
-import { ChecklistProgress } from "@/modules/tasks/task/components/task-checklist";
 import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
 import {
 	LabelsChip,
@@ -21,13 +20,15 @@ import {
 	SubtaskProgress,
 } from "@/modules/tasks/task/components/task-properties";
 import { ReadOnlyChips } from "@/modules/tasks/task/components/task-property-chip";
-import { nestTasks, PRIORITIES, type TaskRowEntry } from "@/modules/tasks/task/model";
+import { LABELS, nestTasks, PRIORITIES, type TaskRowEntry } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { useCoarsePointer } from "@/shared/media";
 
 /** Left padding per level of sub-task. */
 const INDENT = 20;
+/** The deepest level that still indents; deeper ones say their level instead. */
+const MAX_INDENT = 4;
 
 /**
  * Tasks as rows, each sub-task under its parent (collapsible) when both are
@@ -129,6 +130,19 @@ function TaskRow({
 		</span>
 	);
 	const type = display.properties.type ? <TaskTypeIcon taskId={task.id} /> : null;
+	// Past the deepest indent, the level, muted.
+	const level =
+		depth > MAX_INDENT ? (
+			<span
+				role="img"
+				title={t("subtasks.level", { level: depth + 1 })}
+				aria-label={t("subtasks.level", { level: depth + 1 })}
+				className="text-muted-foreground flex shrink-0 items-center font-mono text-[10px]"
+			>
+				<CornerDownRight aria-hidden className="size-3" />
+				{depth + 1}
+			</span>
+		) : null;
 	const number =
 		display.size === "tiny" && !twoLine ? null : (
 			<span
@@ -205,7 +219,7 @@ function TaskRow({
 			data-selected={selected === task.id || undefined}
 			draggable={drag || undefined}
 			onDragStart={drag ? (e) => startDrag(e, task) : undefined}
-			style={{ paddingLeft: 12 + depth * INDENT }}
+			style={{ paddingLeft: 12 + Math.min(depth, MAX_INDENT) * INDENT }}
 			className={cn(
 				rowClass,
 				twoLine
@@ -217,6 +231,7 @@ function TaskRow({
 				<>
 					<div className="flex min-w-0 items-start gap-2">
 						<span className="flex h-6 shrink-0 items-center">{slot}</span>
+						{level}
 						{title}
 						{menu}
 					</div>
@@ -236,6 +251,7 @@ function TaskRow({
 			) : (
 				<>
 					{slot}
+					{level}
 					{type}
 					{number}
 					{parent}
@@ -255,14 +271,20 @@ function TaskRow({
 /** The chips a row folds when short of room, in order, leaving out those with nothing to say. */
 function useRowChips(task: Task): FoldingChip[] {
 	const { t } = useTranslation("tasks");
-	const { childrenByParent } = useActions();
+	const { childrenByParent, filters } = useActions();
 	const { properties } = useTaskDisplay();
 	const markers = useTaskMarkers(task.id);
 	const chips: FoldingChip[] = [];
-	const add = (key: keyof typeof properties, node: ReactNode) =>
-		chips.push({ key, name: t(`chip.names.${key as ChipName}`), node });
-	if (properties.labels && markers?.labels.length) add("labels", <LabelsChip task={task} quiet />);
-	if (properties.module && markers?.module) add("module", <ModuleChip task={task} quiet />);
+	const add = (key: keyof typeof properties, node: ReactNode, extra?: Partial<FoldingChip>) =>
+		chips.push({ key, name: t(`chip.names.${key as ChipName}`), node, ...extra });
+	const filtered = Object.keys(filters);
+	if (properties.labels && markers?.labels.length)
+		add("labels", <LabelsChip task={task} quiet />, {
+			pinned: filtered.some((key) => key.startsWith(LABELS)),
+			more: markers.labels.length > 1,
+		});
+	if (properties.module && markers?.module)
+		add("module", <ModuleChip task={task} quiet />, { pinned: filtered.includes("module") });
 	if (properties.subtasks && childrenByParent.get(task.id)?.length)
 		add(
 			"subtasks",
@@ -270,14 +292,7 @@ function useRowChips(task: Task): FoldingChip[] {
 				<SubtaskProgress task={task} />
 			</span>,
 		);
-	if (properties.criteria && task.criteria.length)
-		add(
-			"criteria",
-			<span className="px-1">
-				<ChecklistProgress criteria={task.criteria} />
-			</span>,
-		);
 	return chips;
 }
 
-type ChipName = "labels" | "module" | "subtasks" | "criteria";
+type ChipName = "labels" | "module" | "subtasks";

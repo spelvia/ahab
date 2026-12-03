@@ -1,3 +1,5 @@
+import { CornerDownRight } from "lucide-react";
+
 import { TaskTypeIcon } from "@/modules/tasks/organization";
 import { TaskSessionNeedsYou, TaskSessionStates } from "@/modules/tasks/session";
 import {
@@ -6,7 +8,6 @@ import {
 	startDrag,
 	useDrop,
 } from "@/modules/tasks/task/components/task-actions";
-import { ChecklistProgress } from "@/modules/tasks/task/components/task-checklist";
 import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
 import {
 	LabelsChip,
@@ -23,8 +24,9 @@ import { useTranslation } from "@/shared/i18n";
  */
 export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 	const { t } = useTranslation("tasks");
-	const { open, selected } = useActions();
+	const { open, selected, items } = useActions();
 	const { properties } = useTaskDisplay();
+	const parent = task.parentId ? items.find((item) => item.id === task.parentId) : undefined;
 	const drop = useDrop(task.status, task);
 	return (
 		<article
@@ -39,6 +41,16 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 			<div className="text-muted-foreground flex h-5 min-w-0 items-center gap-1.5 pr-7 text-xs">
 				{properties.type ? <TaskTypeIcon taskId={task.id} /> : null}
 				<span className="shrink-0 font-mono tabular-nums">#{task.number}</span>
+				{parent ? (
+					// A sub-task says whose, muted: "↳ #4".
+					<span
+						title={t("list.parent", { number: parent.number })}
+						aria-label={t("list.parent", { number: parent.number })}
+						className="flex shrink-0 items-center gap-0.5 font-mono tabular-nums"
+					>
+						<CornerDownRight aria-hidden className="size-3" />#{parent.number}
+					</span>
+				) : null}
 				{properties.sessions ? <TaskSessionNeedsYou taskId={task.id} /> : null}
 			</div>
 			<button
@@ -61,11 +73,6 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 				{properties.labels ? <LabelsChip task={task} quiet /> : null}
 				{properties.module ? <ModuleChip task={task} quiet /> : null}
 				{properties.subtasks ? <SubtaskProgressChip task={task} /> : null}
-				{properties.criteria && task.criteria.length > 0 ? (
-					<span className="inline-flex h-6 items-center px-1.5">
-						<ChecklistProgress criteria={task.criteria} />
-					</span>
-				) : null}
 				{properties.sessions ? <TaskSessionStates taskId={task.id} only="working" /> : null}
 			</div>
 		</article>

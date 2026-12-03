@@ -715,49 +715,107 @@ test("live edits preserve a draft and identify conflicting changes", async ({ pa
 	await expect(panel.getByRole("alert")).toHaveCount(0);
 });
 
-test("the Done when checklist can be edited, undone, and handed to a session", async ({ page }) => {
+test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deleting with them", async ({
+	page,
+}) => {
 	const project = await openProject(page);
-	const title = "Verify the migration";
-	expect(
-		(await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } })).status(),
-	).toBe(201);
+	const make = async (title: string, parentId?: string) =>
+		(await (
+			await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title, parentId } })
+		).json()) as Task & { number: number };
+	const top = await make("Verify the migration");
 	await openTasks(page);
-	await page.getByRole("radio", { name: "Board" }).click();
-	const card = page.getByRole("article", { name: `Task 1: ${title}` });
-	await card.getByRole("button", { name: title, exact: true }).click();
+	await page.getByRole("button", { name: "Verify the migration", exact: true }).click();
 	const details = page.getByRole("complementary", { name: "Task #1" });
-	const input = details.getByRole("textbox", { name: "Add a completion criterion" });
-	await input.fill("Confirm the backup");
-	await input.press("Enter");
-	const backup = details.getByRole("checkbox", { name: "Confirm the backup" });
-	await backup.click();
-	await expect(backup).toBeChecked();
-	await input.fill("Verify restoration");
-	await details.getByRole("button", { name: "Add item" }).click();
-	await details.getByRole("button", { name: "Edit Verify restoration", exact: true }).click();
-	await details.getByRole("textbox", { name: "Checklist item text" }).fill("Restore the database");
-	await details.getByRole("button", { name: "Save changes", exact: true }).click();
-	await details.getByRole("button", { name: "Remove Restore the database", exact: true }).click();
-	await expect(details.getByRole("checkbox", { name: "Restore the database" })).toHaveCount(0);
-	await details.getByRole("button", { name: /^Activity/ }).click();
-	await details.getByRole("button", { name: "Undo latest change" }).click();
-	await expect(details.getByRole("checkbox", { name: "Restore the database" })).not.toBeChecked();
-	await expect(details.getByRole("checkbox", { name: "Confirm the backup" })).toBeChecked();
+	// No Done when: sub-tasks are the checklist.
+	await expect(details.getByText("Done when")).toHaveCount(0);
+
+	// Enter adds one and stays for the next; several lines pasted add one each.
+	await details.getByRole("button", { name: "Add a sub-task" }).click();
+	const entry = details.getByRole("textbox", { name: "Add a sub-task" });
+	await expect(entry).toBeFocused();
+	await entry.fill("Confirm the backup");
+	await entry.press("Enter");
+	await expect(entry).toHaveValue("");
+	await expect(entry).toBeFocused();
+	await entry.evaluate((node) => {
+		const data = new DataTransfer();
+		data.setData("text/plain", "Restore the database\nCheck the counts\n");
+		node.dispatchEvent(
+			new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+		);
+	});
+	const rows = details.locator("[data-subtask-id]");
+	await expect(rows).toHaveCount(3);
+	await expect(rows.nth(0)).toContainText("Confirm the backup");
+	await expect(rows.nth(1)).toContainText("Restore the database");
+	await expect(rows.nth(2)).toContainText("Check the counts");
+	// Its ring counts them, and breaks them down.
+	await rows
+		.nth(0)
+		.getByRole("button", { name: /^Status:/ })
+		.click();
+	await page.getByRole("listbox", { name: "Status" }).getByRole("option", { name: "Done" }).click();
+	await expect(
+		details.getByRole("img", { name: "1 of 3 sub-tasks done: 2 To Do and 1 Done" }),
+	).toBeVisible();
+
+	// A tree at any depth: #2 › #5 › #6, unfolding in place.
+	const two = (await rows.nth(0).getAttribute("data-subtask-id")) ?? undefined;
+	const five = await make("Copy the dump", two);
+	await make("Checksum it", five.id);
+	await details.getByRole("button", { name: "Show the sub-tasks of #2" }).click();
+	await details.getByRole("button", { name: "Show the sub-tasks of #5" }).click();
+	await expect(rows).toHaveCount(5);
+	await expect(details.getByRole("button", { name: /^Task 6: Checksum it/ })).toBeVisible();
+	// Opened, the deepest shows its whole path.
+	await details.getByRole("button", { name: /^Task 6: Checksum it/ }).click();
+	const six = page.getByRole("complementary", { name: "Task #6" });
+	await expect(six.getByRole("navigation", { name: "Parent tasks" })).toContainText("#1›#2›#5");
+	await six.getByRole("button", { name: /^Open the parent task, #1 / }).click();
+
+	// Move under…: #4 under #3, then Undo.
+	await details.getByRole("button", { name: "Actions for Check the counts" }).click();
+	await page.getByRole("menuitem", { name: "Move under…" }).click();
+	const move = page.getByRole("dialog", { name: "Move #4 under…" });
+	await move.getByRole("textbox", { name: "Find a task by number or title" }).fill("#3");
+	await move.getByRole("textbox", { name: "Find a task by number or title" }).press("Enter");
+	await expect(page.getByText("#4 moved under #3")).toBeVisible();
+	await expect(details.getByRole("button", { name: "Show the sub-tasks of #3" })).toBeVisible();
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	await expect(details.getByRole("button", { name: "Show the sub-tasks of #3" })).toHaveCount(0);
+
+	// The session's first message lists them, at every depth.
 	await details.getByRole("button", { name: "Start session", exact: true }).click();
 	const start = page.getByRole("dialog", { name: "Start session" });
 	const message = start.getByRole("textbox", { name: "Message", exact: true });
-	await expect(message).toHaveValue(/\[x\] Confirm the backup/);
-	await expect(message).toHaveValue(/\[ \] Restore the database/);
+	await expect(message).toHaveValue(
+		/\[x\] #2 Confirm the backup\n {2}\[ \] #5 Copy the dump\n {4}\[ \] #6 Checksum it/,
+	);
 	await start.getByRole("button", { name: "Close", exact: true }).click();
-	await closePanel(page);
-	await expect(card.getByTitle("Done when: 1 of 2 met")).toBeVisible();
-	await page.getByRole("radio", { name: "List", exact: true }).click();
+
+	// Deleting it asks about its sub-tasks (yes by default); Undo brings all back.
+	await details.getByRole("button", { name: "Actions for Verify the migration" }).click();
+	await page.getByRole("menuitem", { name: "Delete task" }).click();
+	const ask = page.getByRole("alertdialog", { name: "Also delete its 5 sub-tasks?" });
+	await expect(ask.getByRole("button", { name: "Delete 6 tasks" })).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(page.getByText("#1 and 5 sub-tasks deleted")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Verify the migration", exact: true })).toHaveCount(
+		0,
+	);
+	await expect(page.getByRole("button", { name: "Checksum it", exact: true })).toHaveCount(0);
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
 	await expect(
-		page
-			.getByRole("listitem")
-			.filter({ has: page.getByRole("button", { name: title, exact: true }) })
-			.getByTitle("Done when: 1 of 2 met"),
+		page.getByRole("button", { name: "Verify the migration", exact: true }),
 	).toBeVisible();
+
+	// A card says whose sub-task it is, and its ring.
+	await page.getByRole("radio", { name: "Board" }).click();
+	const card = page.getByRole("article", { name: "Task 2: Confirm the backup" });
+	await expect(card.getByLabel("Sub-task of #1")).toBeVisible();
+	await expect(card.getByRole("img", { name: /^0 of 1 sub-tasks done/ })).toBeVisible();
+	expect(top.number).toBe(1);
 });
 
 test("a task permalink opens its task, in its section, in the right project", async ({
@@ -934,6 +992,7 @@ test("focus lands where the work goes on, and completed cycles only show", async
 	await sprint.getByRole("button", { name: "Complete cycle" }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Complete cycle" }).click();
 	await expect(page.getByRole("button", { name: "Collapse Backlog" })).toBeFocused();
+	await expect(page.getByText("Sprint 7 completed", { exact: true })).toBeVisible();
 
 	// A completed cycle's rows show, and open, but change nothing.
 	await page.getByRole("button", { name: "More actions" }).click();
@@ -1131,4 +1190,28 @@ test("keys, undo, and the view keeps its place as tasks change", async ({ page }
 	await page.getByRole("button", { name: "Undo", exact: true }).click();
 	await expect(title(26)).toBeVisible();
 	await expect(live).toHaveText("#26 restored");
+});
+
+test("completing a cycle says where its tasks went, and Undo brings it all back", async ({
+	page,
+}) => {
+	const project = await openProject(page);
+	const now = (await (
+		await page.request.post(`/api/v1/projects/${project}/task-cycles`, { data: { name: "Now" } })
+	).json()) as { id: string };
+	await Promise.all(
+		["Write the notes", "Tag the release"].map((title) =>
+			page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title, cycleId: now.id } }),
+		),
+	);
+	await openTasks(page);
+	const sprint = section(page, "Now");
+	await sprint.getByRole("button", { name: "Complete cycle" }).click();
+	const dialog = page.getByRole("dialog");
+	await dialog.getByRole("button", { name: "Complete cycle" }).click();
+	await expect(page.getByText("Now completed · 2 moved to Backlog")).toBeVisible();
+	await expect(sprint).toHaveCount(0);
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	await expect(sprint.getByRole("button", { name: "Write the notes", exact: true })).toBeVisible();
+	await expect(sprint.getByRole("button", { name: "Tag the release", exact: true })).toBeVisible();
 });

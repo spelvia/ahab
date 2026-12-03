@@ -27,7 +27,7 @@ import {
 	useTasks,
 	useTaskUpdates,
 } from "@/modules/tasks/task/api";
-import { TaskActionsContext } from "@/modules/tasks/task/components/task-actions";
+import { TaskActionsContext, leaveRow } from "@/modules/tasks/task/components/task-actions";
 import { TaskBoard } from "@/modules/tasks/task/components/task-board";
 import { TaskDetails, type TaskDrafts } from "@/modules/tasks/task/components/task-details";
 import { type TaskDisplay, TaskDisplayContext } from "@/modules/tasks/task/components/task-display";
@@ -44,6 +44,10 @@ import {
 	useDroppedLabels,
 	ViewSwitch,
 } from "@/modules/tasks/task/components/task-toolbar";
+import {
+	DeleteTreeDialog,
+	MoveUnderDialog,
+} from "@/modules/tasks/task/components/task-tree-dialogs";
 import { useKeptPlace, useRovingTasks } from "@/modules/tasks/task/hooks";
 import {
 	BACKLOG,
@@ -62,6 +66,8 @@ import {
 	taskKey,
 	type TaskMove,
 	taskMove,
+	childrenOf,
+	descendantsOf,
 	type TaskFilters,
 	taskSections,
 } from "@/modules/tasks/task/model";
@@ -281,16 +287,7 @@ export function TasksWindow({
 		return () => cancelAnimationFrame(id);
 	}, [selected, overlay]);
 
-	const childrenByParent = useMemo(() => {
-		const children = new Map<string, Task[]>();
-		for (const task of items) {
-			if (!task.parentId) continue;
-			const siblings = children.get(task.parentId);
-			if (siblings) siblings.push(task);
-			else children.set(task.parentId, [task]);
-		}
-		return children;
-	}, [items]);
+	const childrenByParent = useMemo(() => childrenOf(items), [items]);
 	const assignments = useMemo(
 		() => new Map(org.data?.assignments.map((entry) => [entry.taskId, entry])),
 		[org.data],
@@ -325,6 +322,10 @@ export function TasksWindow({
 			cycles.find((cycle) => cycle.id === id)?.name ?? t("cycle.backlog"),
 		[cycles, t],
 	);
+	const numberOf = useCallback(
+		(id: string) => latest.current.find((task) => task.id === id)?.number,
+		[],
+	);
 	const expect = useKeptPlace({
 		main,
 		say: (text) => {
@@ -337,6 +338,7 @@ export function TasksWindow({
 				task.priority,
 				assignments.get(task.id)?.moduleId ?? "",
 				task.cycleId ?? "",
+				task.parentId ?? "",
 				Boolean(task.deletedAt),
 			].join("|"),
 	});
@@ -344,6 +346,9 @@ export function TasksWindow({
 	const update = useCallback(
 		(task: Task, patch: Omit<TaskPatch, "revision">, after?: (saved: Task) => void) => {
 			const move = taskMove(task, patch, columns(latest.current)[task.status]);
+			// Deleted with it, and back with Undo.
+			const subtasks =
+				move?.kind === "delete" && move.subtasks ? descendantsOf(task, latest.current).length : 0;
 			// The undo toast says where it went; the live region stays quiet.
 			if (move || (patch.priority && patch.priority !== task.priority)) expect(task);
 			const result = save(task, patch, after);
@@ -352,7 +357,7 @@ export function TasksWindow({
 					if (!saved) return;
 					// Undo leaves the focus where it was as the change was made.
 					const back = document.activeElement;
-					toast(moveMessage(t, saved, move, cycleName), {
+					toast(moveMessage(t, saved, move, cycleName, numberOf, subtasks), {
 						duration: UNDO_FOR,
 						native: false,
 						action: {
@@ -368,10 +373,11 @@ export function TasksWindow({
 								);
 								expect(current, (moved) => {
 									if (!moved) return undefined;
-									if (reverse) return moveMessage(t, moved, reverse, cycleName);
-									return move.kind === "delete"
-										? t("undo.restored", { number: moved.number })
-										: undefined;
+									if (reverse) return moveMessage(t, moved, reverse, cycleName, numberOf);
+									if (move.kind !== "delete") return undefined;
+									return move.subtasks
+										? t("undo.restoredTree", { number: moved.number })
+										: t("undo.restored", { number: moved.number });
 								});
 								void save(current, move.undo);
 								requestAnimationFrame(() => {
@@ -384,9 +390,37 @@ export function TasksWindow({
 				});
 			return result;
 		},
-		[expect, save, t, cycleName],
+		[expect, save, t, cycleName, numberOf],
 	);
 	const expectMove = useCallback((task: Task) => expect(task), [expect]);
+	// Deleting asks first when sub-tasks would go too; Move under… picks a parent.
+	const [removing, setRemoving] = useState<{
+		task: Task;
+		from: HTMLElement | null;
+		after?: () => void;
+	} | null>(null);
+	const [moving, setMoving] = useState<{ task: Task; from: HTMLElement | null } | null>(null);
+	// What the dialog's closing does with the focus: back to what asked, or on.
+	const answered = useRef<"back" | "on">("back");
+	const deleteNow = useCallback(
+		(task: Task, from: HTMLElement | null, withSubtasks: boolean, after?: () => void) => {
+			// A row's ⋯ goes with its row: on to the row next to it.
+			if (from?.closest("li[data-task-id]")) leaveRow(from, task.id);
+			void update(task, withSubtasks ? { deleted: true, withSubtasks } : { deleted: true }, after);
+		},
+		[update],
+	);
+	const remove = useCallback(
+		(task: Task, from: HTMLElement | null, after?: () => void) => {
+			if (descendantsOf(task, latest.current).length) setRemoving({ task, from, after });
+			else deleteNow(task, from, false, after);
+		},
+		[deleteNow, setRemoving],
+	);
+	const moveUnder = useCallback(
+		(task: Task, from: HTMLElement | null) => setMoving({ task, from }),
+		[setMoving],
+	);
 	const context = useMemo(
 		() => ({
 			...actions,
@@ -402,8 +436,12 @@ export function TasksWindow({
 			filters: applied,
 			query,
 			clearFilters,
+			remove,
+			moveUnder,
 		}),
 		[
+			remove,
+			moveUnder,
 			actions,
 			update,
 			expectMove,
@@ -912,6 +950,39 @@ export function TasksWindow({
 							<TaskIssueImport projectId={projectId} open={importing} onOpenChange={setImporting} />
 							<TaskPlanning projectId={projectId} open={planning} onOpenChange={setPlanning} />
 							<ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} returnFocus={more} />
+							<DeleteTreeDialog
+								task={removing?.task ?? null}
+								count={removing ? descendantsOf(removing.task, items).length : 0}
+								onAnswer={(withSubtasks) => {
+									if (!removing) return;
+									answered.current = withSubtasks === null ? "back" : "on";
+									setRemoving(null);
+									if (withSubtasks !== null)
+										deleteNow(removing.task, removing.from, withSubtasks, removing.after);
+								}}
+								onCloseAutoFocus={(event) => {
+									event.preventDefault();
+									// Kept: back to what asked. Deleted: its row's neighbour has it.
+									const from = removing?.from;
+									if (answered.current === "back" && from?.isConnected) from.focus();
+								}}
+							/>
+							<MoveUnderDialog
+								task={moving?.task ?? null}
+								items={items}
+								onPick={(parentId) => {
+									if (!moving) return;
+									setMoving(null);
+									if (parentId === undefined) return;
+									const current = items.find((item) => item.id === moving.task.id) ?? moving.task;
+									void update(current, { parentId });
+								}}
+								onCloseAutoFocus={(event) => {
+									event.preventDefault();
+									const from = moving?.from;
+									if (from?.isConnected) from.focus();
+								}}
+							/>
 							{/* Where a task went, as it moves. */}
 							<div ref={live} role="status" aria-live="polite" className="sr-only" />
 						</div>
@@ -1010,6 +1081,8 @@ function moveMessage(
 	task: Task,
 	move: TaskMove,
 	cycleName: (id: string | null) => string,
+	numberOf: (id: string) => number | undefined = () => undefined,
+	subtasks = 0,
 ) {
 	switch (move.kind) {
 		case "status":
@@ -1018,8 +1091,16 @@ function moveMessage(
 			return move.to
 				? t("undo.cycle", { number: task.number, place: cycleName(move.to) })
 				: t("undo.backlog", { number: task.number });
+		case "parent": {
+			const parent = move.to ? numberOf(move.to) : undefined;
+			return parent === undefined
+				? t("undo.topLevel", { number: task.number })
+				: t("undo.parent", { number: task.number, parent });
+		}
 		case "delete":
-			return t("undo.deleted", { number: task.number });
+			return move.subtasks
+				? t("undo.deletedTree", { number: task.number, count: subtasks })
+				: t("undo.deleted", { number: task.number });
 	}
 }
 

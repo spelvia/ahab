@@ -5,6 +5,7 @@ import {
 	ChevronRight,
 	ChevronUp,
 	CircleCheck,
+	CornerDownRight,
 	CornerLeftUp,
 	Ellipsis,
 	Plus,
@@ -15,12 +16,9 @@ import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } f
 
 import { useEditCycles } from "@/modules/tasks/cycle";
 import { TaskExternalLinks } from "@/modules/tasks/integration";
-import { TaskModuleTag, TaskTypeIcon, useTaskOrganization } from "@/modules/tasks/organization";
 import { TaskSessionActions, TaskSessions } from "@/modules/tasks/session";
 import { useRefreshTasks, useTaskHistory } from "@/modules/tasks/task/api";
-import { CycleMoves, TaskMenu, useActions } from "@/modules/tasks/task/components/task-actions";
-import { TaskChecklist } from "@/modules/tasks/task/components/task-checklist";
-import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
+import { CycleMoves, useActions } from "@/modules/tasks/task/components/task-actions";
 import {
 	CycleChip,
 	OrganizationChips,
@@ -28,10 +26,12 @@ import {
 	StatusChip,
 } from "@/modules/tasks/task/components/task-properties";
 import { ReadOnlyChips } from "@/modules/tasks/task/components/task-property-chip";
+import { TaskSubtasks } from "@/modules/tasks/task/components/task-subtasks";
 import {
 	type DraftField,
 	type PanelLayout,
 	type TaskDraft,
+	ancestorsOf,
 	draftConflicts,
 	editDraft,
 	pruneDraft,
@@ -160,12 +160,16 @@ export function TaskDetails({
 
 function PanelMenu({ task, close }: { task: Task; close: () => void }) {
 	const { t } = useTranslation("tasks");
-	const { update, pending, cycles } = useActions();
+	const { remove, moveUnder, pending, cycles } = useActions();
 	const frozen = completedCycle(cycles, task) !== undefined;
+	const trigger = useRef<HTMLButtonElement>(null);
+	// Move under… and Delete open dialogs of their own: the menu leaves the focus to them.
+	const handedOn = useRef(false);
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
 				<button
+					ref={trigger}
 					type="button"
 					disabled={pending}
 					aria-label={t("task.actions", { title: task.title })}
@@ -175,14 +179,32 @@ function PanelMenu({ task, close }: { task: Task; close: () => void }) {
 					<Ellipsis />
 				</button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent>
+			<DropdownMenuContent
+				onCloseAutoFocus={(event) => {
+					if (!handedOn.current) return;
+					handedOn.current = false;
+					event.preventDefault();
+				}}
+			>
 				<CycleMoves task={task} />
 				{frozen ? null : (
 					<>
+						<DropdownMenuItem
+							onSelect={() => {
+								handedOn.current = true;
+								moveUnder(task, trigger.current);
+							}}
+						>
+							<CornerDownRight />
+							{t("move.menu")}
+						</DropdownMenuItem>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem
 							variant="destructive"
-							onSelect={() => update(task, { deleted: true }, close)}
+							onSelect={() => {
+								handedOn.current = true;
+								remove(task, trigger.current, close);
+							}}
 						>
 							<Trash2 />
 							{t("task.delete")}
@@ -268,7 +290,7 @@ function useAutoGrow() {
 
 function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const { t } = useTranslation("tasks");
-	const { items, open, update, cycles } = useActions();
+	const { update, cycles } = useActions();
 	const frozen = completedCycle(cycles, task) !== undefined;
 	const [stored, setDraft] = useState<TaskDraft>(() => drafts.get(task.id) ?? {});
 	// A field that now reads as its draft was saved: the draft is done.
@@ -337,12 +359,11 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const description = draft.description?.value ?? task.description;
 	const titleField = useAutoGrow();
 	const descriptionField = useAutoGrow();
-	const parent = task.parentId ? items.find((item) => item.id === task.parentId) : undefined;
-	const children = items.filter((item) => item.parentId === task.id);
 	const id = useId();
 	const ids = {
 		title: `${id}-title`,
 		subtask: `${id}-subtask`,
+		subtaskEntry: `${id}-subtask-entry`,
 		link: `${id}-link`,
 		sessions: `${id}-sessions`,
 	};
@@ -351,18 +372,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 		<div className="grid grid-cols-1 gap-6 p-6 @max-[560px]:p-4">
 			<div className="grid grid-cols-1 gap-3">
 				{frozen ? <FrozenLine task={task} /> : null}
-				{parent ? (
-					<button
-						type="button"
-						onClick={() => open(parent.id)}
-						className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex max-w-full min-w-0 items-center gap-1.5 justify-self-start rounded text-xs outline-none focus-visible:ring-2"
-						aria-label={t("panel.parent", { number: parent.number, title: parent.title })}
-					>
-						<CornerLeftUp aria-hidden className="size-3.5 shrink-0" />
-						<span className="font-mono">#{parent.number}</span>
-						<span className="truncate">{parent.title}</span>
-					</button>
-				) : null}
+				<Ancestors task={task} />
 				{conflicts.includes("title") ? (
 					<div data-focus-fallback={ids.title}>
 						<Conflict field="title" saved={task.title} resolve={resolve} />
@@ -437,26 +447,15 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					/>
 				)}
 			</div>
-			<TaskChecklist task={task} readOnly={frozen} />
-			{children.length > 0 || subtask ? (
-				<section className="grid grid-cols-1 gap-2">
-					<h3 tabIndex={-1} className="text-heading text-sm font-semibold outline-none">
-						{t("task.subtasks")}
-					</h3>
-					{children.length > 0 && <Subtasks parent={task} items={children} />}
-					{subtask && !frozen ? (
-						<div data-focus-fallback={ids.subtask}>
-							<TaskComposer
-								projectId={task.projectId}
-								parentId={task.id}
-								cycleId={task.cycleId}
-								status="todo"
-								onClose={() => setSubtask(false)}
-							/>
-						</div>
-					) : null}
-				</section>
-			) : null}
+			<div data-focus-fallback={ids.subtask} className="contents">
+				<TaskSubtasks
+					task={task}
+					frozen={frozen}
+					adding={subtask}
+					onAddingChange={setSubtask}
+					entryId={ids.subtaskEntry}
+				/>
+			</div>
 			<div data-focus-fallback={ids.link} className="contents">
 				<TaskExternalLinks
 					projectId={task.projectId}
@@ -470,7 +469,17 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 			{frozen ? null : (
 				<div className="-mx-2.5 flex flex-wrap items-center gap-1">
 					{subtask ? null : (
-						<Button id={ids.subtask} size="sm" variant="ghost" onClick={() => setSubtask(true)}>
+						<Button
+							id={ids.subtask}
+							size="sm"
+							variant="ghost"
+							onClick={() => {
+								// With sub-tasks, the add row is there already: into it.
+								const entry = document.getElementById(ids.subtaskEntry);
+								if (entry) entry.focus();
+								else setSubtask(true);
+							}}
+						>
 							<Plus aria-hidden />
 							<span aria-hidden>{t("panel.subtask")}</span>
 							<span className="sr-only">{t("panel.addSubtask")}</span>
@@ -522,38 +531,53 @@ function FrozenLine({ task }: { task: Task }) {
 	);
 }
 
-/** A task's sub-tasks, each with its status; its Module only when not the parent's. */
-function Subtasks({ parent, items }: { parent: Task; items: Task[] }) {
+/**
+ * The panel's breadcrumb: every task above this one, the top first
+ * (`#4 › #12 › #31`); a long path folds its middle into "…", which unfolds.
+ */
+function Ancestors({ task }: { task: Task }) {
 	const { t } = useTranslation("tasks");
-	const { open } = useActions();
-	const assignments = useTaskOrganization(parent.projectId).data?.assignments;
-	const moduleOf = (id: string) => assignments?.find((row) => row.taskId === id)?.moduleId ?? null;
-	const parentModule = moduleOf(parent.id);
+	const { items, open } = useActions();
+	const [full, setFull] = useState(false);
+	const path = ancestorsOf(task, items);
+	if (!path.length) return null;
+	const folded = !full && path.length > 3;
+	const shown = folded ? [path[0], null, ...path.slice(-2)] : path;
+	const last = path.at(-1);
 	return (
-		<ul className="grid grid-cols-1 border-t">
-			{items.map((task) => (
-				<li key={task.id} className="flex min-h-9 min-w-0 items-center gap-2 border-b">
-					<TaskTypeIcon taskId={task.id} />
-					<span className="text-muted-foreground shrink-0 font-mono text-xs">#{task.number}</span>
-					<button
-						type="button"
-						onClick={() => open(task.id)}
-						title={task.title}
-						aria-label={t("card.label", { number: task.number, title: task.title })}
-						className="text-heading focus-visible:ring-ring min-w-0 flex-1 truncate rounded py-1 text-left text-sm outline-none hover:underline focus-visible:ring-2 pointer-coarse:py-2"
-					>
-						{task.title}
-					</button>
-					{moduleOf(task.id) !== parentModule ? (
-						<span className="max-w-28 min-w-0 shrink">
-							<TaskModuleTag taskId={task.id} />
-						</span>
-					) : null}
-					<StatusChip task={task} />
-					<TaskMenu task={task} peers={items} />
-				</li>
-			))}
-		</ul>
+		<nav aria-label={t("panel.ancestors")} className="min-w-0">
+			<ol className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs">
+				<CornerLeftUp aria-hidden className="size-3.5 shrink-0" />
+				{shown.map((item, index) => (
+					<li key={item?.id ?? "fold"} className="flex min-w-0 items-center gap-1">
+						{index > 0 ? <span aria-hidden>›</span> : null}
+						{item ? (
+							<button
+								type="button"
+								onClick={() => open(item.id)}
+								title={item.title}
+								aria-label={t("panel.parent", { number: item.number, title: item.title })}
+								className="hover:text-foreground focus-visible:ring-ring flex min-w-0 items-center gap-1.5 rounded outline-none focus-visible:ring-2"
+							>
+								<span className="font-mono">#{item.number}</span>
+								{/* The nearest parent says its title too, as far as it fits. */}
+								{item === last ? <span className="truncate">{item.title}</span> : null}
+							</button>
+						) : (
+							<button
+								type="button"
+								onClick={() => setFull(true)}
+								aria-label={t("panel.showAncestors", { count: path.length - 3 })}
+								title={t("panel.showAncestors", { count: path.length - 3 })}
+								className="hover:text-foreground focus-visible:ring-ring rounded px-0.5 outline-none focus-visible:ring-2"
+							>
+								…
+							</button>
+						)}
+					</li>
+				))}
+			</ol>
+		</nav>
 	);
 }
 
@@ -682,6 +706,7 @@ const FIELDS = [
 	"module",
 	"labels",
 	"criteria",
+	"parentId",
 	"links",
 	"sessions",
 	"deleted",

@@ -3,6 +3,7 @@ import {
 	ArrowDown,
 	ArrowUp,
 	CalendarRange,
+	CornerDownRight,
 	Ellipsis,
 	Inbox,
 	PanelRightOpen,
@@ -42,6 +43,13 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	clearFilters: () => void;
 	/** Says a task is about to move to another place (`place`, a Module): the view keeps its place. */
 	expectMove?: (task: Task, place?: string) => void;
+	/**
+	 * Deletes a task, asking first whether its sub-tasks go too; `from` (what
+	 * asked) gets the focus back if nothing is deleted; `after` hears it done.
+	 */
+	remove: (task: Task, from: HTMLElement | null, after?: () => void) => void;
+	/** Move under…: picks a new parent for a task, or the top level. */
+	moveUnder: (task: Task, from: HTMLElement | null) => void;
 };
 export const TaskActionsContext = createContext<Actions | null>(null);
 export function useActions() {
@@ -204,7 +212,7 @@ function followRow(from: HTMLElement, taskId: string, section: string) {
  * After a row is deleted, the focus goes to the row after it (the one before,
  * if it was last) once it has gone.
  */
-function leaveRow(from: HTMLElement, taskId: string) {
+export function leaveRow(from: HTMLElement, taskId: string) {
 	const frame = from.closest<HTMLElement>("[data-task-window]");
 	if (!frame) return;
 	const rows = [...frame.querySelectorAll<HTMLElement>("li[data-task-id]")];
@@ -246,7 +254,7 @@ export function TaskMenu({
 	readOnly?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
-	const { pending, open } = useActions();
+	const { pending, open, remove, moveUnder } = useActions();
 	const [menuOpen, setMenuOpen] = useState(false);
 	const trigger = useRef<HTMLButtonElement>(null);
 	// A move takes the row away (and this menu with it): the focus follows the row.
@@ -292,7 +300,11 @@ export function TaskMenu({
 						}}
 						onDeleted={() => {
 							moved.current = true;
-							if (trigger.current) leaveRow(trigger.current, task.id);
+							remove(task, trigger.current);
+						}}
+						onMoveUnder={() => {
+							moved.current = true;
+							moveUnder(task, trigger.current);
 						}}
 					/>
 				)}
@@ -307,12 +319,14 @@ function TaskActions({
 	index,
 	onMoved,
 	onDeleted,
+	onMoveUnder,
 }: {
 	task: Task;
 	siblings: Task[];
 	index: number;
 	onMoved: (section: string) => void;
 	onDeleted: () => void;
+	onMoveUnder: () => void;
 }) {
 	const { t } = useTranslation("tasks");
 	const { update } = useActions();
@@ -335,14 +349,12 @@ function TaskActions({
 				<ArrowDown />
 				{t("task.down")}
 			</DropdownMenuItem>
+			<DropdownMenuItem onSelect={onMoveUnder}>
+				<CornerDownRight />
+				{t("move.menu")}
+			</DropdownMenuItem>
 			<DropdownMenuSeparator />
-			<DropdownMenuItem
-				variant="destructive"
-				onSelect={() => {
-					onDeleted();
-					void update(task, { deleted: true });
-				}}
-			>
+			<DropdownMenuItem variant="destructive" onSelect={onDeleted}>
 				<Trash2 />
 				{t("task.delete")}
 			</DropdownMenuItem>

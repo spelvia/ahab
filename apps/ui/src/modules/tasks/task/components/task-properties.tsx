@@ -1,4 +1,4 @@
-import { CalendarRange, Inbox, Layers, ListTree, Tag } from "lucide-react";
+import { CalendarRange, Inbox, Layers, Tag } from "lucide-react";
 import { useContext } from "react";
 
 import {
@@ -21,25 +21,70 @@ import { toastRefusal } from "@/shared/ui/toast";
 
 const NONE = "";
 
-/** A task's sub-tasks done out of all, named for assistive technology; nothing without any. */
-export function SubtaskProgress({ task }: { task: Task }) {
+/**
+ * A task's direct sub-tasks as a ring filled by the share done, with
+ * `done/total`; its tooltip (hover, or focus where `focusable`) breaks them
+ * down by status. Nothing without any.
+ */
+export function SubtaskProgress({ task, focusable = false }: { task: Task; focusable?: boolean }) {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
 	const children = childrenByParent.get(task.id) ?? [];
 	if (!children.length) return null;
 	const done = children.filter((item) => item.status === "done").length;
-	const label = t("task.progress", { done, total: children.length });
+	const breakdown = formatList(
+		STATUSES.flatMap((status) => {
+			const count = children.filter((item) => item.status === status).length;
+			return count ? [t("task.statusCount", { count, status: t(`status.${status}`) })] : [];
+		}),
+	);
+	const label = t("task.progress", { done, total: children.length, breakdown });
 	return (
 		<span
+			role="img"
+			aria-label={label}
 			title={label}
-			className="text-muted-foreground inline-flex items-center gap-1 text-xs whitespace-nowrap tabular-nums"
+			tabIndex={focusable ? 0 : undefined}
+			data-progress
+			className="text-muted-foreground focus-visible:ring-ring inline-flex items-center gap-1 rounded text-xs whitespace-nowrap tabular-nums outline-none focus-visible:ring-2"
 		>
-			<ListTree aria-hidden className="size-3.5" />
+			<ProgressRing share={done / children.length} />
 			<span aria-hidden>
 				{done}/{children.length}
 			</span>
-			<span className="sr-only">{label}</span>
 		</span>
+	);
+}
+
+/** A 14px ring, filled clockwise from the top by `share` (0–1). */
+function ProgressRing({ share }: { share: number }) {
+	const radius = 5.25;
+	const length = 2 * Math.PI * radius;
+	return (
+		<svg aria-hidden viewBox="0 0 14 14" className="size-3.5 shrink-0 -rotate-90">
+			<circle
+				cx="7"
+				cy="7"
+				r={radius}
+				fill="none"
+				stroke="currentColor"
+				strokeOpacity={0.3}
+				strokeWidth={1.5}
+			/>
+			{share > 0 ? (
+				<circle
+					cx="7"
+					cy="7"
+					r={radius}
+					fill="none"
+					stroke="currentColor"
+					strokeWidth={1.5}
+					strokeLinecap={share < 1 ? "round" : undefined}
+					strokeDasharray={`${share * length} ${length}`}
+					className={share >= 1 ? "text-success" : "text-heading"}
+				/>
+			) : null}
+		</svg>
 	);
 }
 

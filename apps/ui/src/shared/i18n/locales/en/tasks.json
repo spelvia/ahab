@@ -64,7 +64,7 @@
 		"up": "Move up",
 		"down": "Move down",
 		"delete": "Delete task",
-		"progress": "Sub-tasks: {{done}} of {{total}} done",
+		"progress": "{{done}} of {{total}} sub-tasks done: {{breakdown}}",
 		"details": "Task #{{number}}",
 		"title": "Title",
 		"description": "Description",
@@ -82,7 +82,8 @@
 		"linkMissing": "This task is unavailable in this project.",
 		"linkLabel": "task link",
 		"linkDismiss": "Dismiss",
-		"open": "Open"
+		"open": "Open",
+		"statusCount": "{{count}} {{status}}"
 	},
 	"priority": {
 		"none": "None",
@@ -162,7 +163,8 @@
 		"missing": "The project could not be loaded.",
 		"stateOf": "{{name}} · {{state}}",
 		"more_one": "+{{count}}",
-		"more_other": "+{{count}}"
+		"more_other": "+{{count}}",
+		"startFor": "Start agent on #{{number}}"
 	},
 	"integration": {
 		"import": "Import issues",
@@ -194,16 +196,6 @@
 		"chooseFile": "Choose a file",
 		"noFile": "No file chosen"
 	},
-	"checklist": {
-		"heading": "Done when",
-		"progress": "Done when: {{done}} of {{total}} met",
-		"newItem": "Add a completion criterion",
-		"add": "Add item",
-		"itemText": "Checklist item text",
-		"conflict": "The saved item now reads “{{text}}”.",
-		"edit": "Edit {{text}}",
-		"remove": "Remove {{text}}"
-	},
 	"chip": {
 		"label": "{{property}}: {{value}}",
 		"search": "Search {{property}}",
@@ -216,7 +208,6 @@
 			"labels": "Labels",
 			"module": "Module",
 			"subtasks": "Sub-tasks",
-			"criteria": "Done when",
 			"sessions": "Sessions",
 			"onBoard": "Board"
 		}
@@ -236,7 +227,10 @@
 		"conflictTitle": "Someone else changed the title while you were editing it. Theirs reads:",
 		"conflictDescription": "Someone else changed the description while you were editing it. Theirs reads:",
 		"takeTheirs": "Take theirs",
-		"empty": "(empty)"
+		"empty": "(empty)",
+		"ancestors": "Parent tasks",
+		"showAncestors_one": "Show {{count}} more parent task",
+		"showAncestors_other": "Show {{count}} more parent tasks"
 	},
 	"history": {
 		"created": "Created the task",
@@ -262,7 +256,8 @@
 			"links": "the links",
 			"sessions": "the sessions",
 			"deleted": "deletion",
-			"cycleId": "the cycle"
+			"cycleId": "the cycle",
+			"parentId": "the parent"
 		},
 		"movedTo": "Moved to {{name}}",
 		"movedToBacklog": "Moved to the Backlog"
@@ -289,7 +284,6 @@
 			"labels": "Labels",
 			"module": "Module",
 			"subtasks": "Sub-tasks",
-			"criteria": "Done when",
 			"sessions": "Sessions"
 		}
 	},
@@ -349,7 +343,10 @@
 		"cancel": "Cancel",
 		"pickerLabel": "Cycle: {{name}}",
 		"cycles": "Cycles",
-		"showCompleted": "Show completed cycles"
+		"showCompleted": "Show completed cycles",
+		"completedToast_one": "{{name}} completed · {{count}} moved to {{destination}}",
+		"completedToast_other": "{{name}} completed · {{count}} moved to {{destination}}",
+		"completedToast_zero": "{{name}} completed"
 	},
 	"keys": {
 		"title": "Keyboard shortcuts",
@@ -380,6 +377,36 @@
 		"restored": "#{{number}} restored",
 		"moved": "#{{number}} moved to {{place}}",
 		"cycle": "#{{number}} moved to {{place}}",
-		"backlog": "#{{number}} moved to the Backlog"
+		"backlog": "#{{number}} moved to the Backlog",
+		"parent": "#{{number}} moved under #{{parent}}",
+		"topLevel": "#{{number}} moved to the top level",
+		"deletedTree_one": "#{{number}} and its sub-task deleted",
+		"deletedTree_other": "#{{number}} and {{count}} sub-tasks deleted",
+		"restoredTree": "#{{number}} and its sub-tasks restored"
+	},
+	"deleteTree": {
+		"title_one": "Also delete its sub-task?",
+		"title_other": "Also delete its {{count}} sub-tasks?",
+		"description": "#{{number}} {{title}} has sub-tasks. Undo brings back everything deleted here.",
+		"cancel": "Cancel",
+		"alone": "Only this task",
+		"all_one": "Delete {{count}} task",
+		"all_other": "Delete {{count}} tasks"
+	},
+	"move": {
+		"menu": "Move under…",
+		"title": "Move #{{number}} under…",
+		"search": "Find a task by number or title",
+		"candidates": "Tasks",
+		"topLevel": "Make top-level",
+		"none": "No tasks match"
+	},
+	"subtasks": {
+		"add": "Add a sub-task",
+		"hint": "Enter adds it and stays for the next; paste several lines to add one per line; Esc leaves.",
+		"adding_one": "Adding {{count}}…",
+		"adding_other": "Adding {{count}}…",
+		"level": "Level {{level}}",
+		"startAgent": "Start agent"
 	}
 }

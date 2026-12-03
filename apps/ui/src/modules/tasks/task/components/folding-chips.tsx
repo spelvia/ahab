@@ -19,12 +19,17 @@ export interface FoldingChip {
 	full?: ReactNode;
 	/** Only ever in the "+N" list: a picker with nothing to show in the row. */
 	foldOnly?: boolean;
+	/** What the window is filtered on: never folded, and shown first. */
+	pinned?: boolean;
+	/** It shows a "+N" of its own (more labels): folded whenever others are, so a row has one "+N". */
+	more?: boolean;
 }
 
 /**
  * A row's chips, right-aligned. Those that do not fit beside the title
  * (keeping its own width, up to 40% of the row) fold, from the end, into a
- * "+N" chip that lists them (the same chips, the same pickers).
+ * "+N" chip that lists them (the same chips, the same pickers). A row has
+ * one "+N" at most, and what the window is filtered on never folds.
  */
 export function FoldingChips({
 	chips,
@@ -36,9 +41,17 @@ export function FoldingChips({
 }) {
 	const { t } = useTranslation("tasks");
 	const box = useRef<HTMLDivElement>(null);
-	const inline = chips.filter((chip) => !chip.foldOnly);
+	const inline = [
+		...chips.filter((chip) => !chip.foldOnly && chip.pinned),
+		...chips.filter((chip) => !chip.foldOnly && !chip.pinned),
+	];
+	const pinned = inline.filter((chip) => chip.pinned).length;
 	const [shown, setShown] = useState(inline.length);
-	const visible = Math.min(shown, inline.length);
+	const visible = Math.max(pinned, Math.min(shown, inline.length));
+	const folding = visible < inline.length || chips.some((chip) => chip.foldOnly);
+	// Folded: past what fits, or (while others fold) one with a "+N" of its own.
+	const hidden = (chip: FoldingChip, index: number) =>
+		index >= visible || (folding && Boolean(chip.more) && !chip.pinned);
 
 	// How many chips fit now; chips are measured even when folded, as
 	// invisible copies out of the flow.
@@ -88,18 +101,21 @@ export function FoldingChips({
 			watch.current?.observe(chip);
 	});
 
-	const folded = [...inline.slice(visible), ...chips.filter((chip) => chip.foldOnly)];
+	const folded = [
+		...inline.filter((chip, index) => hidden(chip, index)),
+		...chips.filter((chip) => chip.foldOnly),
+	];
 	return (
 		<div ref={box} data-chips className="flex min-w-0 shrink-0 items-center justify-end gap-1">
 			{inline.map((chip, index) => (
 				<div
 					key={chip.key}
 					data-chip
-					aria-hidden={index >= visible || undefined}
-					inert={index >= visible}
+					aria-hidden={hidden(chip, index) || undefined}
+					inert={hidden(chip, index)}
 					className={cn(
 						"flex shrink-0 items-center",
-						index >= visible && "pointer-events-none invisible absolute",
+						hidden(chip, index) && "pointer-events-none invisible absolute",
 					)}
 				>
 					{chip.node}

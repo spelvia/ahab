@@ -11,11 +11,7 @@ export {
 	ModuleProgress,
 	moduleProgress,
 } from "@/modules/tasks/organization/components/manage-modules";
-export {
-	LabelGlyph,
-	TaskTypeIcon,
-	TaskModuleTag,
-} from "@/modules/tasks/organization/components/task-fields";
+export { LabelGlyph, TaskTypeIcon } from "@/modules/tasks/organization/components/task-fields";
 export {
 	TaskOrganizationProvider,
 	useTaskMarkers,

@@ -25,6 +25,9 @@ import {
 	stepTask,
 	taskKey,
 	taskMove,
+	subtaskOutline,
+	ancestorsOf,
+	descendantsOf,
 } from "@/modules/tasks/task/model";
 import type { Task, TaskCycle } from "@/shared/api/generated/ahab.schemas";
 
@@ -368,7 +371,24 @@ describe("taskMove", () => {
 			undo: { cycleId: "c1" },
 		});
 		expect(taskMove(a, { cycleId: "c2" })?.undo).toEqual({ cycleId: null });
-		expect(taskMove(a, { deleted: true })).toEqual({ kind: "delete", undo: { deleted: false } });
+		expect(taskMove(a, { deleted: true })).toEqual({
+			kind: "delete",
+			subtasks: false,
+			undo: { deleted: false },
+		});
+		// With its sub-tasks, Undo brings them back too.
+		expect(taskMove(a, { deleted: true, withSubtasks: true })).toEqual({
+			kind: "delete",
+			subtasks: true,
+			undo: { deleted: false, withSubtasks: true },
+		});
+		// A new parent, or the top level, and back.
+		expect(taskMove({ ...a, parentId: "p" }, { parentId: null })).toEqual({
+			kind: "parent",
+			to: null,
+			undo: { parentId: "p" },
+		});
+		expect(taskMove(a, { parentId: a.parentId ?? null })).toBeUndefined();
 	});
 	it("moves nothing when nothing changes", () => {
 		expect(taskMove(a, { status: "todo" })).toBeUndefined();
@@ -416,5 +436,28 @@ describe("stepTask", () => {
 		expect(stepTask([3, 0, 1], { lane: 0, index: 2 }, "right")).toEqual({ lane: 2, index: 0 });
 		expect(stepTask([3, 0, 1], { lane: 2, index: 0 }, "left")).toEqual({ lane: 0, index: 0 });
 		expect(stepTask([3], { lane: 0, index: 0 }, "left")).toBeUndefined();
+	});
+});
+
+describe("sub-task trees", () => {
+	const top = task(1, "todo", "a");
+	const mid = task(2, "done", "b", { parentId: top.id, title: "Mid" });
+	const leaf = task(3, "todo", "c", { parentId: mid.id, title: "Leaf" });
+	const other = task(4, "inProgress", "d", { parentId: top.id, title: "Other" });
+	const all = [top, mid, leaf, other];
+	it("outlines every depth, indented, done ticked", () => {
+		expect(subtaskOutline(top, all)).toEqual(["[x] #2 Mid", "  [ ] #3 Leaf", "[ ] #4 Other"]);
+		expect(subtaskOutline(leaf, all)).toEqual([]);
+	});
+	it("finds the path above, the top first, and everything below", () => {
+		expect(ancestorsOf(leaf, all).map((item) => item.number)).toEqual([1, 2]);
+		expect(ancestorsOf(top, all)).toEqual([]);
+		expect(descendantsOf(top, all).map((item) => item.number)).toEqual([2, 3, 4]);
+	});
+	it("stops at a loop", () => {
+		const a = task(5, "todo", "e", { parentId: "id-6" });
+		const b = task(6, "todo", "f", { parentId: "id-5" });
+		expect(ancestorsOf(a, [a, b]).map((item) => item.number)).toEqual([6]);
+		expect(descendantsOf(a, [a, b]).map((item) => item.number)).toEqual([6]);
 	});
 });

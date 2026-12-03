@@ -45,14 +45,3 @@ export function TaskTypeIcon({ taskId }: { projectId?: string; taskId: string })
 	const type = useTaskMarkers(taskId)?.type;
 	return <LabelIcon icon={type?.icon ?? "square-check"} name={type?.name ?? t("card.type")} />;
 }
-export function TaskModuleTag({ taskId }: { projectId?: string; taskId: string }) {
-	const module = useTaskMarkers(taskId)?.module;
-	return module ? (
-		<span
-			className="text-muted-foreground hidden max-w-36 truncate rounded border px-1.5 text-xs @min-[420px]:inline"
-			title={module.name}
-		>
-			{module.name}
-		</span>
-	) : null;
-}
