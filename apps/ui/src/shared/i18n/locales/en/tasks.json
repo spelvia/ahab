@@ -339,5 +339,35 @@
 		"pickerLabel": "Cycle: {{name}}",
 		"cycles": "Cycles",
 		"showCompleted": "Show completed cycles"
+	},
+	"keys": {
+		"title": "Keyboard shortcuts",
+		"when": "In the Tasks window, while you are not typing in a field.",
+		"or": "or",
+		"group": {
+			"tasks": "Tasks",
+			"panel": "In a task's panel"
+		},
+		"does": {
+			"new": "New task",
+			"search": "Search the tasks",
+			"move": "Previous or next task",
+			"columns": "Previous or next column (board)",
+			"open": "Open the task",
+			"close": "Close the panel",
+			"status": "Change status",
+			"priority": "Change priority",
+			"module": "Change Module",
+			"labels": "Change labels",
+			"cycle": "Change cycle"
+		}
+	},
+	"undo": {
+		"action": "Undo",
+		"status": "#{{number}} moved to {{status}}",
+		"deleted": "#{{number}} deleted",
+		"moved": "#{{number}} moved to {{place}}",
+		"cycle": "#{{number}} moved to {{place}}",
+		"backlog": "#{{number}} moved to the Backlog"
 	}
 }

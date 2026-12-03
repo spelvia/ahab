@@ -40,6 +40,8 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	query: string;
 	/** Clears the filters and the search. */
 	clearFilters: () => void;
+	/** Says a task is about to move to another place (`place`, a Module): the view keeps its place. */
+	expectMove?: (task: Task, place?: string) => void;
 };
 export const TaskActionsContext = createContext<Actions | null>(null);
 export function useActions() {

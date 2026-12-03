@@ -1,4 +1,5 @@
 import { CalendarRange, Inbox, Layers, ListTree, Tag } from "lucide-react";
+import { useContext } from "react";
 
 import {
 	LabelGlyph,
@@ -8,7 +9,7 @@ import {
 } from "@/modules/tasks/organization";
 import { PriorityIcon } from "@/modules/tasks/task/components/priority-icon";
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
-import { useActions } from "@/modules/tasks/task/components/task-actions";
+import { TaskActionsContext, useActions } from "@/modules/tasks/task/components/task-actions";
 import {
 	type ChipOption,
 	TaskPropertyChip,
@@ -50,6 +51,7 @@ export function StatusChip({ task, compact = false }: { task: Task; compact?: bo
 	return (
 		<TaskPropertyChip
 			property={t("task.status")}
+			kind="status"
 			valueLabel={name}
 			disabled={pending}
 			selected={[task.status]}
@@ -86,6 +88,7 @@ export function PriorityChip({
 	return (
 		<TaskPropertyChip
 			property={t("task.priority")}
+			kind="priority"
 			valueLabel={name}
 			disabled={pending}
 			selected={[priority]}
@@ -118,6 +121,7 @@ export function CycleChip({ task }: { task: Task }) {
 	return (
 		<TaskPropertyChip
 			property={t("cycle.property")}
+			kind="cycle"
 			valueLabel={name}
 			disabled={pending}
 			selected={[current?.id ?? NONE]}
@@ -179,6 +183,7 @@ function useOrganization(task: Task) {
 export function ModuleChip({ task, quiet = false }: { task: Task; quiet?: boolean }) {
 	const { t } = useTranslation("tasks");
 	const { organization, assignment, busy, change } = useOrganization(task);
+	const expectMove = useContext(TaskActionsContext)?.expectMove;
 	if (!organization?.modules.length) return null;
 	const { modules } = organization;
 	const module = modules.find((item) => item.id === assignment?.moduleId);
@@ -186,6 +191,7 @@ export function ModuleChip({ task, quiet = false }: { task: Task; quiet?: boolea
 	return (
 		<TaskPropertyChip
 			property={t("organization.module")}
+			kind="module"
 			valueLabel={module?.name ?? t("organization.noModule")}
 			disabled={busy}
 			selected={[module?.id ?? NONE]}
@@ -195,6 +201,10 @@ export function ModuleChip({ task, quiet = false }: { task: Task; quiet?: boolea
 			]}
 			onSelect={(moduleId) => {
 				if (moduleId === (module?.id ?? NONE)) return;
+				expectMove?.(
+					task,
+					modules.find((item) => item.id === moduleId)?.name ?? t("organization.noModule"),
+				);
 				change.mutate(
 					{
 						kind: "assignModule",
@@ -272,6 +282,7 @@ export function LabelsChip({ task, quiet = false }: { task: Task; quiet?: boolea
 	return (
 		<TaskPropertyChip
 			property={t("organization.labels")}
+			kind="labels"
 			valueLabel={
 				chosen.length ? formatList(chosen.map((label) => label.name)) : t("organization.none")
 			}

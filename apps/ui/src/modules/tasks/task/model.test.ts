@@ -22,6 +22,9 @@ import {
 	neighbour,
 	panelLayout,
 	pruneDraft,
+	stepTask,
+	taskKey,
+	taskMove,
 } from "@/modules/tasks/task/model";
 import type { Task, TaskCycle } from "@/shared/api/generated/ahab.schemas";
 
@@ -344,5 +347,74 @@ describe("showsUnder", () => {
 		expect(showsUnder(item, "billing", {}, undefined)).toBe(false);
 		expect(showsUnder(item, "", { status: ["done"] }, undefined)).toBe(false);
 		expect(showsUnder(item, "", { module: ["m1"] }, { moduleId: "m1", labelIds: [] })).toBe(true);
+	});
+});
+
+describe("taskMove", () => {
+	const a = task(1, "todo", "a");
+	const b = task(2, "todo", "b");
+	it("undoes a status change back before the task it was before", () => {
+		expect(taskMove(a, { status: "inReview" }, [a, b])).toEqual({
+			kind: "status",
+			to: "inReview",
+			undo: { status: "todo", beforeId: b.id },
+		});
+		expect(taskMove(b, { status: "done" }, [a, b])?.undo).toEqual({ status: "todo", atEnd: true });
+	});
+	it("undoes a cycle move and deletion", () => {
+		expect(taskMove({ ...a, cycleId: "c1" }, { cycleId: null })).toEqual({
+			kind: "cycle",
+			to: null,
+			undo: { cycleId: "c1" },
+		});
+		expect(taskMove(a, { cycleId: "c2" })?.undo).toEqual({ cycleId: null });
+		expect(taskMove(a, { deleted: true })).toEqual({ kind: "delete", undo: { deleted: false } });
+	});
+	it("moves nothing when nothing changes", () => {
+		expect(taskMove(a, { status: "todo" })).toBeUndefined();
+		expect(taskMove({ ...a, cycleId: "c1" }, { cycleId: "c1" })).toBeUndefined();
+		expect(taskMove(a, { title: "x" } as never)).toBeUndefined();
+	});
+});
+
+function press(key: string, more: Partial<{ ctrlKey: boolean }> = {}) {
+	return { key, ctrlKey: false, metaKey: false, altKey: false, ...more };
+}
+
+describe("taskKey", () => {
+	it("reads the tasks' keys", () => {
+		expect(taskKey(press("c"), false)).toBe("new");
+		expect(taskKey(press("/"), false)).toBe("search");
+		expect(taskKey(press("j"), false)).toBe("down");
+		expect(taskKey(press("ArrowUp"), false)).toBe("up");
+		expect(taskKey(press("h"), false)).toBe("left");
+		expect(taskKey(press("l"), false)).toBe("right");
+		expect(taskKey(press("Escape"), false)).toBe("close");
+	});
+	it("reads the panel's letters, and nothing with a modifier", () => {
+		expect(taskKey(press("s"), true)).toBe("status");
+		expect(taskKey(press("p"), true)).toBe("priority");
+		expect(taskKey(press("m"), true)).toBe("module");
+		expect(taskKey(press("l"), true)).toBe("labels");
+		expect(taskKey(press("y"), true)).toBe("cycle");
+		expect(taskKey(press("c"), true)).toBeUndefined();
+		expect(taskKey(press("c", { ctrlKey: true }), false)).toBeUndefined();
+	});
+});
+
+describe("stepTask", () => {
+	it("starts at the first task", () => {
+		expect(stepTask([0, 2], undefined, "down")).toEqual({ lane: 1, index: 0 });
+		expect(stepTask([0, 0], undefined, "down")).toBeUndefined();
+	});
+	it("moves within a lane, and stops at its ends", () => {
+		expect(stepTask([3], { lane: 0, index: 1 }, "down")).toEqual({ lane: 0, index: 2 });
+		expect(stepTask([3], { lane: 0, index: 2 }, "down")).toBeUndefined();
+		expect(stepTask([3], { lane: 0, index: 0 }, "up")).toBeUndefined();
+	});
+	it("moves to the nearest lane with tasks, at about the same height", () => {
+		expect(stepTask([3, 0, 1], { lane: 0, index: 2 }, "right")).toEqual({ lane: 2, index: 0 });
+		expect(stepTask([3, 0, 1], { lane: 2, index: 0 }, "left")).toEqual({ lane: 0, index: 0 });
+		expect(stepTask([3], { lane: 0, index: 0 }, "left")).toBeUndefined();
 	});
 });

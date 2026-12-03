@@ -1,10 +1,12 @@
 import { cn } from "cn";
+import type { TFunction } from "i18next";
 import { ArrowLeft } from "lucide-react";
 import {
 	type ReactNode,
 	type RefObject,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -35,10 +37,12 @@ import {
 	DisplayMenu,
 	MoreMenu,
 	NewTaskButton,
+	ShortcutsDialog,
 	TaskSearch,
 	useDroppedLabels,
 	ViewSwitch,
 } from "@/modules/tasks/task/components/task-toolbar";
+import { useKeptPlace, useRovingTasks } from "@/modules/tasks/task/hooks";
 import {
 	BACKLOG,
 	boardCycle,
@@ -50,11 +54,16 @@ import {
 	readDisplay,
 	readFilters,
 	sectionKey,
+	stepTask,
 	storedDisplay,
+	type TaskKey,
+	taskKey,
+	type TaskMove,
+	taskMove,
 	type TaskFilters,
 	taskSections,
 } from "@/modules/tasks/task/model";
-import type { Task, TaskCycle, TaskStatus } from "@/shared/api/generated/ahab.schemas";
+import type { Task, TaskCycle, TaskPatch, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { usePhone } from "@/shared/media";
 import {
@@ -71,6 +80,7 @@ import {
 	taskView,
 } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
+import { toast } from "@/shared/ui/toast";
 
 const EMPTY_TASKS: Task[] = [];
 const EMPTY_CYCLES: TaskCycle[] = [];
@@ -136,6 +146,7 @@ export function TasksWindow({
 	const [trash, setTrash] = useState(false);
 	const [importing, setImporting] = useState(false);
 	const [planning, setPlanning] = useState(false);
+	const [shortcuts, setShortcuts] = useState(false);
 	const deleted = useDeletedTasks(projectId, { query: { enabled: trash } });
 	const [dropTarget, setDropTarget] = useState<string | null>(null);
 	const [drafts] = useState<TaskDrafts>(() => new Map());
@@ -149,6 +160,7 @@ export function TasksWindow({
 	const width = useWidth(frame);
 	const phone = usePhone();
 	const order = useShownOrder(main);
+	useRovingTasks(main);
 	const stacked = width < SEARCH_FROM;
 	// Narrow, an open search takes the toolbar's row.
 	const searching = stacked && (searchOpen || query !== "");
@@ -296,9 +308,75 @@ export function TasksWindow({
 		rememberTaskFilters(projectId, {});
 		setQuery("");
 	}, [projectId]);
+	// Changing a task keeps the view where it is, marks where the task went,
+	// says so, and (for its status, its cycle or its deletion) offers to undo it.
+	const live = useRef<HTMLDivElement>(null);
+	const latest = useRef(items);
+	useLayoutEffect(() => {
+		latest.current = items;
+	});
+	const cycleName = useCallback(
+		(id: string | null | undefined) =>
+			cycles.find((cycle) => cycle.id === id)?.name ?? t("cycle.backlog"),
+		[cycles, t],
+	);
+	const expect = useKeptPlace({
+		main,
+		say: (text) => {
+			if (live.current) live.current.textContent = text;
+		},
+		items,
+		placeOf: (task) =>
+			[
+				task.status,
+				task.priority,
+				assignments.get(task.id)?.moduleId ?? "",
+				task.cycleId ?? "",
+				Boolean(task.deletedAt),
+			].join("|"),
+	});
+	const { update: save } = actions;
+	const update = useCallback(
+		(task: Task, patch: Omit<TaskPatch, "revision">, after?: (saved: Task) => void) => {
+			const move = taskMove(task, patch, columns(latest.current)[task.status]);
+			if (move || (patch.priority && patch.priority !== task.priority))
+				expect(task, (moved) =>
+					moved && move ? moveMessage(t, moved, move, cycleName) : undefined,
+				);
+			const result = save(task, patch, after);
+			if (move)
+				void result.then((saved) => {
+					if (!saved) return;
+					// Undo leaves the focus where it was as the change was made.
+					const back = document.activeElement;
+					toast(moveMessage(t, saved, move, cycleName), {
+						duration: UNDO_FOR,
+						native: false,
+						action: {
+							label: t("undo.action"),
+							run: () => {
+								// Back as it was, on its latest revision.
+								const current = latest.current.find((item) => item.id === saved.id) ?? saved;
+								expect(current);
+								void save(current, move.undo);
+								requestAnimationFrame(() => {
+									if (back instanceof HTMLElement && back.isConnected && back !== document.body)
+										back.focus({ preventScroll: true });
+								});
+							},
+						},
+					});
+				});
+			return result;
+		},
+		[expect, save, t, cycleName],
+	);
+	const expectMove = useCallback((task: Task) => expect(task), [expect]);
 	const context = useMemo(
 		() => ({
 			...actions,
+			update,
+			expectMove,
 			items,
 			cycles,
 			childrenByParent,
@@ -312,6 +390,8 @@ export function TasksWindow({
 		}),
 		[
 			actions,
+			update,
+			expectMove,
 			items,
 			cycles,
 			childrenByParent,
@@ -481,6 +561,46 @@ export function TasksWindow({
 		);
 
 	const panelOpen = Boolean(selectedTask);
+	/** Does what a key means (see `taskKey`); false when it means nothing here. */
+	const keyed = (key: TaskKey, target: HTMLElement, inPanel: boolean) => {
+		const box = main.current;
+		const amongTasks = target === frame.current || Boolean(box?.contains(target));
+		switch (key) {
+			case "search":
+				if (!showsTasks) return false;
+				setSearchOpen(true);
+				requestAnimationFrame(() => search.current?.focus());
+				return true;
+			case "new": {
+				if (!showsTasks) return false;
+				// In the List, into the section with the focus, if it takes tasks.
+				const section = target.closest<HTMLElement>("[data-section]")?.dataset.section;
+				const here = sections.find((item) => item.key === section);
+				if (!onBoard && here && here.cycle?.state !== "completed") {
+					if (collapsed.has(here.key)) toggleSection(here.key);
+					setComposing(here.key);
+				} else newTask();
+				return true;
+			}
+			case "close":
+				if (!panelOpen || !(inPanel || amongTasks)) return false;
+				close();
+				return true;
+			case "status":
+			case "priority":
+			case "module":
+			case "labels":
+			case "cycle": {
+				const chip = target
+					.closest("[data-task-panel]")
+					?.querySelector<HTMLElement>(`[data-property-chip="${key}"]`);
+				chip?.click();
+				return Boolean(chip);
+			}
+			default:
+				return showsTasks && amongTasks && box ? stepFocus(box, key, onBoard) : false;
+		}
+	};
 	const covered = panelOpen && layout.mode === "full";
 	// Narrow, New task is a button over the window's foot, in reach of a thumb;
 	// not while a task is being written (it would cover the composer).
@@ -497,26 +617,12 @@ export function TasksWindow({
 							data-task-window
 							onDragEndCapture={() => setDropTarget(null)}
 							onKeyDown={(event) => {
-								if (event.defaultPrevented || isTextField(event.target)) return;
-								// `/` searches the tasks.
-								if (
-									event.key === "/" &&
-									showsTasks &&
-									!event.ctrlKey &&
-									!event.metaKey &&
-									!event.altKey
-								) {
-									event.preventDefault();
-									setSearchOpen(true);
-									requestAnimationFrame(() => search.current?.focus());
-								}
-								// Esc from the tasks (not from a field) closes the panel too.
-								else if (
-									event.key === "Escape" &&
-									panelOpen &&
-									main.current?.contains(event.target as Node)
-								)
-									close();
+								const target = event.target as HTMLElement;
+								if (event.defaultPrevented || isTextField(target) || inPicker(target)) return;
+								const inPanel = Boolean(target.closest?.("[data-task-panel]"));
+								const key = taskKey(event, inPanel);
+								if (!key || !keyed(key, target, inPanel)) return;
+								event.preventDefault();
 							}}
 							// Focusable, so that a click on empty space keeps the keys (`/`) here.
 							tabIndex={-1}
@@ -601,6 +707,7 @@ export function TasksWindow({
 														onCompletedChange={setShowCompleted}
 														onImport={() => setImporting(true)}
 														onDeleted={showDeleted}
+														onShortcuts={() => setShortcuts(true)}
 													/>
 													{/* Narrow, New task is at the foot, in reach of a thumb. */}
 													{stacked ? null : (
@@ -620,6 +727,7 @@ export function TasksWindow({
 													onCompletedChange={setShowCompleted}
 													onImport={() => setImporting(true)}
 													onDeleted={showDeleted}
+													onShortcuts={() => setShortcuts(true)}
 												/>
 											</div>
 										) : null}
@@ -686,6 +794,9 @@ export function TasksWindow({
 							) : null}
 							<TaskIssueImport projectId={projectId} open={importing} onOpenChange={setImporting} />
 							<TaskPlanning projectId={projectId} open={planning} onOpenChange={setPlanning} />
+							<ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
+							{/* Where a task went, as it moves. */}
+							<div ref={live} role="status" aria-live="polite" className="sr-only" />
 						</div>
 					</TaskDisplayContext.Provider>
 				</TaskActionsContext.Provider>
@@ -755,4 +866,63 @@ function useShownOrder(element: RefObject<HTMLElement | null>) {
 		};
 	}, [element]);
 	return order;
+}
+
+/** How long a toast offers to undo a move. */
+const UNDO_FOR = 6000;
+
+/** What a move says: "#12 moved to In Review", "#12 moved to Release 0.2". */
+function moveMessage(
+	t: TFunction<"tasks">,
+	task: Task,
+	move: TaskMove,
+	cycleName: (id: string | null) => string,
+) {
+	switch (move.kind) {
+		case "status":
+			return t("undo.status", { number: task.number, status: t(`status.${move.to}`) });
+		case "cycle":
+			return move.to
+				? t("undo.cycle", { number: task.number, place: cycleName(move.to) })
+				: t("undo.backlog", { number: task.number });
+		case "delete":
+			return t("undo.deleted", { number: task.number });
+	}
+}
+
+/** Inside a picker, a menu or a dialog: its keys are its own. */
+function inPicker(target: HTMLElement) {
+	return Boolean(
+		target.closest?.(
+			'[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]',
+		),
+	);
+}
+
+/**
+ * Moves the focus to the next task up or down (or, on the board, the next
+ * column's), from the one with the focus: the screen reader follows it.
+ */
+function stepFocus(box: HTMLElement, key: "up" | "down" | "left" | "right", board: boolean) {
+	const lanes = (board ? [...box.querySelectorAll<HTMLElement>("[data-board-column]")] : [box]).map(
+		(lane) => Array.from(lane.querySelectorAll<HTMLElement>("[data-task-id] [data-task-open]")),
+	);
+	const active = document.activeElement
+		?.closest("[data-task-id]")
+		?.querySelector<HTMLElement>("[data-task-open]");
+	let at: { lane: number; index: number } | undefined;
+	for (const [lane, items] of lanes.entries()) {
+		const index = active ? items.indexOf(active) : -1;
+		if (index >= 0) at = { lane, index };
+	}
+	const next = stepTask(
+		lanes.map((items) => items.length),
+		at,
+		key,
+	);
+	const node = next ? lanes[next.lane]?.[next.index] : undefined;
+	if (!node) return false;
+	node.focus({ preventScroll: true });
+	node.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	return true;
 }

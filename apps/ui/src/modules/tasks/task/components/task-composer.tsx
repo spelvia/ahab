@@ -73,8 +73,9 @@ export function TaskComposer({
 	}, []);
 
 	const submit = (close: boolean) => {
-		if (create.isPending) return;
 		const text = title.trim();
+		// Not the same title twice while it saves; the next one may go.
+		if (create.isPending && create.variables?.data.title === text) return;
 		if (!text) {
 			if (close) onClose();
 			return;
@@ -114,7 +115,8 @@ export function TaskComposer({
 						toast(t("composer.hidden", { number: task.number }), {
 							action: { label: t("composer.show"), run: clearFilters },
 						});
-					setTitle("");
+					// Typed on while it saved, the next title stays.
+					setTitle((current) => (current.trim() === text ? "" : current));
 					if (close) onClose();
 					else (field.current ?? line.current)?.focus();
 				},

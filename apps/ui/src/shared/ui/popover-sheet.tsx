@@ -36,7 +36,8 @@ export function PopoverSheet({
 	align?: "start" | "center" | "end";
 	triggerRef?: React.Ref<HTMLButtonElement>;
 	/** More for the trigger: `disabled`, `aria-haspopup`, data attributes. */
-	triggerProps?: Omit<React.ComponentProps<"button">, "children" | "className" | "ref">;
+	triggerProps?: Omit<React.ComponentProps<"button">, "children" | "className" | "ref"> &
+		Record<`data-${string}`, string | undefined>;
 	children: React.ReactNode;
 }) {
 	const phone = usePhone();

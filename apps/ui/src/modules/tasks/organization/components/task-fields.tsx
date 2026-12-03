@@ -23,7 +23,7 @@ export const icons = {
 	"book-open": BookOpen,
 };
 export const fieldClass =
-	"bg-background border-input text-foreground focus-visible:ring-ring h-8 max-w-full rounded-md border px-2 text-sm outline-none focus-visible:ring-2";
+	"bg-background border-input text-foreground placeholder:text-muted-foreground focus-visible:ring-ring h-8 max-w-full rounded-md border px-2 text-sm outline-none focus-visible:ring-2";
 
 /** A label's icon alone, for menus and chips that name the label beside it. */
 export function LabelGlyph({ icon, className }: { icon: string; className?: string }) {

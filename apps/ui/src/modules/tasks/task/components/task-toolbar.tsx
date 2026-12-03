@@ -6,6 +6,7 @@ import {
 	Ellipsis,
 	Import,
 	Inbox,
+	Keyboard,
 	List,
 	MessagesSquare,
 	Plus,
@@ -21,6 +22,7 @@ import type { TaskCycle } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import type { TaskView } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuCheckboxItem,
@@ -352,9 +354,11 @@ export function MoreMenu({
 	onDeleted,
 	completed,
 	onCompletedChange,
+	onShortcuts,
 	triggerRef,
 }: {
 	onImport: () => void;
+	onShortcuts: () => void;
 	/** Recently deleted takes the focus to its own heading. */
 	onDeleted: () => void;
 	/** Whether completed cycles show; `undefined` where it means nothing (the Board). */
@@ -402,6 +406,11 @@ export function MoreMenu({
 				>
 					<Trash2 />
 					{t("toolbar.deleted")}
+				</DropdownMenuItem>
+				<DropdownMenuSeparator />
+				<DropdownMenuItem onSelect={onShortcuts}>
+					<Keyboard />
+					{t("keys.title")}
 				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>
@@ -455,4 +464,89 @@ export function NewTaskButton({
 			</DropdownMenu>
 		</div>
 	);
+}
+
+/** The Tasks window's keys, in groups, as the ⋯ menu's Keyboard shortcuts lists them. */
+const SHORTCUTS = [
+	{
+		group: "tasks",
+		keys: [
+			{ keys: ["C"], does: "new" },
+			{ keys: ["/"], does: "search" },
+			{ keys: ["↑", "↓"], also: ["K", "J"], does: "move" },
+			{ keys: ["←", "→"], also: ["H", "L"], does: "columns" },
+			{ keys: ["Enter"], does: "open" },
+			{ keys: ["Esc"], does: "close" },
+		],
+	},
+	{
+		group: "panel",
+		keys: [
+			{ keys: ["S"], does: "status" },
+			{ keys: ["P"], does: "priority" },
+			{ keys: ["M"], does: "module" },
+			{ keys: ["L"], does: "labels" },
+			{ keys: ["Y"], does: "cycle" },
+		],
+	},
+] as const;
+
+/** The Keyboard shortcuts dialog. */
+export function ShortcutsDialog({
+	open,
+	onOpenChange,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent size="sm" aria-describedby={undefined}>
+				<DialogHeader>
+					<DialogTitle>{t("keys.title")}</DialogTitle>
+				</DialogHeader>
+				<DialogBody className="space-y-4">
+					<p className="text-muted-foreground text-xs">{t("keys.when")}</p>
+					{SHORTCUTS.map((section) => (
+						<section key={section.group} aria-labelledby={`task-keys-${section.group}`}>
+							<h3
+								id={`task-keys-${section.group}`}
+								className="text-heading mb-1 text-sm font-semibold"
+							>
+								{t(`keys.group.${section.group}`)}
+							</h3>
+							<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
+								{section.keys.map((entry) => (
+									<div key={entry.does} className="contents">
+										<dt>{t(`keys.does.${entry.does}`)}</dt>
+										<dd className="flex items-center gap-1">
+											<Keys keys={entry.keys} />
+											{"also" in entry ? (
+												<>
+													<span className="text-muted-foreground text-xs">{t("keys.or")}</span>
+													<Keys keys={entry.also} />
+												</>
+											) : null}
+										</dd>
+									</div>
+								))}
+							</dl>
+						</section>
+					))}
+				</DialogBody>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function Keys({ keys }: { keys: readonly string[] }) {
+	return keys.map((key) => (
+		<kbd
+			key={key}
+			className="bg-muted text-foreground min-w-6 rounded border px-1.5 text-center font-mono text-xs"
+		>
+			{key}
+		</kbd>
+	));
 }

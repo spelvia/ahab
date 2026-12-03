@@ -1005,3 +1005,101 @@ test("on a phone, New task goes to the Backlog unless one section is unfolded by
 	await page.getByRole("button", { name: "Now", exact: true }).click();
 	await expect(page.getByRole("button", { name: "Expand Now" })).toBeVisible();
 });
+
+test("keys, undo, and the view keeps its place as tasks change", async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 700 });
+	const project = await openProject(page);
+	const path = `/api/v1/projects/${project}/tasks`;
+	await page.request.post(`/api/v1/projects/${project}/task-cycles`, { data: { name: "Now" } });
+	// One after another, so the numbers come in order.
+	await [...Array(30).keys()].reduce(
+		(previous, index) =>
+			previous.then(async () => {
+				await page.request.post(path, { data: { title: `Task ${index + 1}` } });
+			}),
+		Promise.resolve(),
+	);
+	await openTasks(page);
+	const backlog = section(page, "Backlog");
+	const title = (n: number) => backlog.getByRole("button", { name: `Task ${n}`, exact: true });
+
+	// One tab stop for the tasks; the arrows and j/k move between them.
+	await title(1).focus();
+	expect(await page.locator("[data-task-window] [data-task-open][tabindex='0']").count()).toBe(1);
+	await page.keyboard.press("j");
+	await expect(title(2)).toBeFocused();
+	await page.keyboard.press("ArrowDown");
+	await expect(title(3)).toBeFocused();
+	await page.keyboard.press("k");
+	await expect(title(2)).toBeFocused();
+	// c adds to the section with the focus.
+	await page.keyboard.press("c");
+	await expect(backlog.getByRole("textbox", { name: "New task in Backlog" })).toBeFocused();
+	await page.keyboard.press("Escape");
+	await page.keyboard.press("/");
+	await expect(page.getByRole("searchbox", { name: "Filter tasks" })).toBeFocused();
+	// Enter opens; in the panel, letters open its chips; Esc closes.
+	await title(2).focus();
+	await page.keyboard.press("Enter");
+	const panel = page.getByRole("complementary", { name: "Task #2" });
+	await panel.focus();
+	await page.keyboard.press("s");
+	await expect(page.getByRole("listbox", { name: "Status" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("listbox", { name: "Status" })).toHaveCount(0);
+	await page.keyboard.press("y");
+	await expect(page.getByRole("listbox", { name: "Cycle" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("listbox", { name: "Cycle" })).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(panel).toHaveCount(0);
+	// The list of keys is in ⋯.
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
+	const keys = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+	await expect(keys.getByText("Change cycle")).toBeVisible();
+	await page.keyboard.press("Escape");
+
+	// Scrolled down, a status change keeps the view where it is, and says so.
+	const box = page.locator("[data-task-window] .overflow-auto").first();
+	await box.evaluate((node) => (node.scrollTop = 500));
+	const topRow = () =>
+		box.evaluate((node) => {
+			const top = node.getBoundingClientRect().top;
+			const row = [...node.querySelectorAll<HTMLElement>("li[data-task-id]")].find(
+				(item) => item.getBoundingClientRect().bottom > top + 1,
+			);
+			return {
+				id: row?.dataset.taskId,
+				at: Math.round((row?.getBoundingClientRect().top ?? 0) - top),
+			};
+		});
+	const before = await topRow();
+	await setStatus(page, "Task 20", "Done");
+	const live = page.locator("[data-task-window] [role=status][aria-live=polite]");
+	await expect(live).toHaveText("#20 moved to Done");
+	expect(await topRow()).toEqual(before);
+	// Its toast undoes it, and the focus stays where it was.
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	await expect(rowOf(page, "Task 20").getByRole("button", { name: "Status: To Do" })).toBeVisible();
+	await expect(page.locator("body")).not.toBeFocused();
+
+	// A cycle move, undone.
+	await page.getByRole("button", { name: "Actions for Task 25" }).click();
+	await page.getByRole("menuitem", { name: "Move to cycle" }).click();
+	await page.getByRole("menuitem", { name: "Now" }).click();
+	await expect(page.locator("span").getByText("#25 moved to Now")).toBeVisible();
+	await expect(
+		section(page, "Now").getByRole("button", { name: "Task 25", exact: true }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	await expect(title(25)).toBeVisible();
+
+	// A delete, undone: the task is back.
+	await page.getByRole("button", { name: "Actions for Task 26" }).click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
+	await expect(page.locator("span").getByText("#26 deleted")).toBeVisible();
+	await expect(title(26)).toHaveCount(0);
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	await expect(title(26)).toBeVisible();
+});

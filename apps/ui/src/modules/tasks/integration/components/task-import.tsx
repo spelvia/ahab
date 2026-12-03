@@ -17,7 +17,7 @@ import {
 import { toast } from "@/shared/ui/toast";
 
 const field =
-	"border-input bg-background focus-visible:ring-ring rounded-md border px-2 py-1.5 text-sm focus-visible:ring-2";
+	"border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring rounded-md border px-2 py-1.5 text-sm focus-visible:ring-2";
 type Provider = "github" | "gitlab" | "jira";
 /** Importing issues from an export, opened from the toolbar's ⋯ menu. */
 export function TaskIssueImport({

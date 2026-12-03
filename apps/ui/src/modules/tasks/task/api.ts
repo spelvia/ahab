@@ -101,7 +101,12 @@ export function useTaskActions(projectId: string) {
 	// revision it returned, instead of failing as a conflict with itself.
 	const queue = useRef(new Map<string, Promise<Task | undefined>>());
 	return {
-		update(task: Task, patch: Omit<TaskPatch, "revision">, after?: () => void) {
+		/** Changes a task; `after` hears of it saved. Answers the saved task, or nothing if it failed. */
+		update(
+			task: Task,
+			patch: Omit<TaskPatch, "revision">,
+			after?: (saved: Task) => void,
+		): Promise<Task | undefined> {
 			const before = queue.current.get(task.id);
 			const run = (previous?: Task) =>
 				edit
@@ -114,7 +119,7 @@ export function useTaskActions(projectId: string) {
 						},
 					})
 					.then((saved) => {
-						after?.();
+						after?.(saved);
 						return saved;
 					})
 					.catch(() => undefined);
@@ -123,6 +128,7 @@ export function useTaskActions(projectId: string) {
 			void next.then(() => {
 				if (queue.current.get(task.id) === next) queue.current.delete(task.id);
 			});
+			return next;
 		},
 		undo(task: Task) {
 			revert.mutate({ id: task.id, data: { revision: task.revision } });

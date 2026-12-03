@@ -56,10 +56,13 @@ export function TaskPropertyChip({
 	triggerRef,
 	label,
 	contentClassName,
+	kind,
 	children,
 }: {
 	/** What the chip sets: "Status". */
 	property: string;
+	/** Which property, for the panel's keys (`s` opens "status"). */
+	kind?: string;
 	/** What it is set to, in words, for assistive technology: "In Review". */
 	valueLabel: string;
 	options: readonly ChipOption[];
@@ -101,7 +104,13 @@ export function TaskPropertyChip({
 			label={label ?? t("chip.label", { property, value: valueLabel })}
 			align="start"
 			triggerRef={triggerRef}
-			triggerProps={{ type: "button", disabled, "aria-haspopup": "listbox", title: undefined }}
+			triggerProps={{
+				type: "button",
+				disabled,
+				"aria-haspopup": "listbox",
+				title: undefined,
+				"data-property-chip": kind,
+			}}
 			triggerClassName={cn(
 				"text-foreground hover:border-border data-[state=open]:border-border focus-visible:border-input focus-visible:ring-ring/40 inline-flex h-6 max-w-48 pointer-coarse:h-8 pointer-coarse:min-w-8 min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 text-xs outline-none focus-visible:ring-2 disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
 				className,

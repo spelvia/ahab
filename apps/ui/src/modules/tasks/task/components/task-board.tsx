@@ -209,6 +209,7 @@ function Column({
 				</header>
 			)}
 			<div
+				data-column-tasks
 				className={cn(
 					"min-h-0 flex-1 overflow-y-auto px-2",
 					// Clear of the New task button over the window's foot.

@@ -493,3 +493,117 @@ export function fittingChips(
 	}
 	return count;
 }
+
+/** A change that moves a task out of where it shows, and so can be undone from a toast. */
+export type TaskMove =
+	| {
+			kind: "status";
+			to: TaskStatus;
+			undo: { status: TaskStatus; beforeId?: string; atEnd?: boolean };
+	  }
+	| { kind: "cycle"; to: string | null; undo: { cycleId: string | null } }
+	| { kind: "delete"; undo: { deleted: false } };
+
+/**
+ * What a change to `task` moves, if anything, and the change that puts it
+ * back: its status (back before the task it was before, among `peers`, its
+ * status's tasks), its cycle, or deletion.
+ */
+export function taskMove(
+	task: Task,
+	patch: { status?: TaskStatus | null; cycleId?: string | null; deleted?: boolean | null },
+	peers: readonly Task[] = [],
+): TaskMove | undefined {
+	if (patch.deleted === true && !task.deletedAt)
+		return { kind: "delete", undo: { deleted: false } };
+	if (patch.status && patch.status !== task.status) {
+		const index = peers.findIndex((peer) => peer.id === task.id);
+		const after = index >= 0 ? peers[index + 1] : undefined;
+		return {
+			kind: "status",
+			to: patch.status,
+			undo: after
+				? { status: task.status, beforeId: after.id }
+				: { status: task.status, atEnd: true },
+		};
+	}
+	if (patch.cycleId !== undefined && (patch.cycleId ?? null) !== (task.cycleId ?? null))
+		return {
+			kind: "cycle",
+			to: patch.cycleId ?? null,
+			undo: { cycleId: task.cycleId ?? null },
+		};
+	return undefined;
+}
+
+/** What the Tasks window's keys do, with focus outside text fields. */
+export type TaskKey =
+	| "new"
+	| "search"
+	| "up"
+	| "down"
+	| "left"
+	| "right"
+	| "close"
+	| "status"
+	| "priority"
+	| "module"
+	| "labels"
+	| "cycle";
+
+const KEYS: Record<string, TaskKey> = {
+	c: "new",
+	"/": "search",
+	ArrowUp: "up",
+	k: "up",
+	ArrowDown: "down",
+	j: "down",
+	ArrowLeft: "left",
+	h: "left",
+	ArrowRight: "right",
+	l: "right",
+	Escape: "close",
+};
+/** In the panel, the letters open its chips (`l` is Labels there, not a column). */
+const PANEL_KEYS: Record<string, TaskKey> = {
+	s: "status",
+	p: "priority",
+	m: "module",
+	l: "labels",
+	y: "cycle",
+	Escape: "close",
+};
+
+/** The command a key press means, in the panel or among the tasks; none with a modifier. */
+export function taskKey(
+	event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean },
+	inPanel: boolean,
+): TaskKey | undefined {
+	if (event.ctrlKey || event.metaKey || event.altKey) return undefined;
+	return (inPanel ? PANEL_KEYS : KEYS)[event.key];
+}
+
+/**
+ * Where a step goes among `lanes` (board columns, or one list), from the
+ * item at `lane`/`index`: up and down within a lane, left and right to the
+ * nearest lane with items, at about the same height. Undefined: nowhere.
+ */
+export function stepTask(
+	lanes: readonly number[],
+	at: { lane: number; index: number } | undefined,
+	key: "up" | "down" | "left" | "right",
+): { lane: number; index: number } | undefined {
+	const first = lanes.findIndex((count) => count > 0);
+	if (first < 0) return undefined;
+	if (!at) return { lane: first, index: 0 };
+	const count = lanes[at.lane] ?? 0;
+	if (key === "up") return at.index > 0 ? { lane: at.lane, index: at.index - 1 } : undefined;
+	if (key === "down")
+		return at.index < count - 1 ? { lane: at.lane, index: at.index + 1 } : undefined;
+	const way = key === "left" ? -1 : 1;
+	for (let lane = at.lane + way; lane >= 0 && lane < lanes.length; lane += way) {
+		const size = lanes[lane] ?? 0;
+		if (size > 0) return { lane, index: Math.min(at.index, size - 1) };
+	}
+	return undefined;
+}
