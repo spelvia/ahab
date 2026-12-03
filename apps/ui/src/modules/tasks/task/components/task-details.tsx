@@ -1,25 +1,32 @@
 import { cn } from "cn";
 import {
 	ArrowLeft,
+	ArrowRight,
+	Bot,
 	ChevronDown,
-	ChevronRight,
 	ChevronUp,
 	CircleCheck,
 	CornerDownRight,
 	CornerLeftUp,
 	Ellipsis,
+	Link2,
+	ListTree,
 	Maximize2,
 	Minimize2,
 	Plus,
 	Trash2,
+	Undo2,
+	User,
 	X,
 } from "lucide-react";
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useEditCycles } from "@/modules/tasks/cycle";
-import { TaskExternalLinks } from "@/modules/tasks/integration";
-import { TaskAgents, TaskDock, TaskSessionActions } from "@/modules/tasks/session";
+import { TaskExternalLinks, useReferences } from "@/modules/tasks/integration";
+import { TaskAgents, TaskDock, useSessionIndex } from "@/modules/tasks/session";
 import { useRefreshTasks, useTaskHistory } from "@/modules/tasks/task/api";
+import { PriorityIcon } from "@/modules/tasks/task/components/priority-icon";
+import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { CycleMoves, useActions } from "@/modules/tasks/task/components/task-actions";
 import {
 	CycleChip,
@@ -36,11 +43,22 @@ import {
 	ancestorsOf,
 	draftConflicts,
 	editDraft,
+	panelBounds,
+	PRIORITIES,
 	pruneDraft,
+	STATUSES,
 } from "@/modules/tasks/task/model";
-import type { Task, TaskActivity, TaskCycle } from "@/shared/api/generated/ahab.schemas";
+import type {
+	Task,
+	TaskActivity,
+	TaskActivityChange,
+	TaskCycle,
+	TaskPriority,
+	TaskStatus,
+} from "@/shared/api/generated/ahab.schemas";
 import { MarkdownEditor } from "@/shared/editor/markdown-editor";
-import { formatDate, formatList, formatNumber, useTranslation } from "@/shared/i18n";
+import { agoInWords } from "@/shared/format";
+import { formatDate, formatList, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { CopyButton } from "@/shared/ui/copy-button";
 import {
@@ -70,6 +88,8 @@ export function TaskDetails({
 	close,
 	wide = false,
 	onWiden,
+	window: windowWidth,
+	onResize,
 }: {
 	task: Task;
 	drafts: TaskDrafts;
@@ -82,6 +102,10 @@ export function TaskDetails({
 	/** Widened (⤢) over the tasks; `onWiden` turns it on or off. */
 	wide?: boolean;
 	onWiden?: (wide: boolean) => void;
+	/** The Tasks window's width, which bounds a dragged panel. */
+	window?: number;
+	/** Dragged by its edge (`done` as the drag ends); `undefined`: back to fitting the window. */
+	onResize?: (width: number | undefined, done: boolean) => void;
 }) {
 	const { t } = useTranslation("tasks");
 	const { open, cycles } = useActions();
@@ -119,9 +143,12 @@ export function TaskDetails({
 				layout.mode === "full" && "absolute inset-0 z-20",
 				layout.mode === "over" &&
 					"absolute inset-y-0 right-0 z-20 max-w-full border-l shadow-[-8px_0_24px_-8px_rgb(0_0_0/0.35)]",
-				layout.mode === "beside" && "shrink-0 border-l",
+				layout.mode === "beside" && "relative shrink-0 border-l",
 			)}
 		>
+			{full || wide || !onResize || windowWidth === undefined ? null : (
+				<ResizeHandle width={layout.width} window={windowWidth} onResize={onResize} />
+			)}
 			<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
 				{full ? (
 					<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
@@ -175,6 +202,81 @@ export function TaskDetails({
 				<TaskBody key={task.id} task={task} drafts={drafts} />
 			</TaskDock>
 		</aside>
+	);
+}
+
+/**
+ * The panel's left edge: drag it, or focus it and use ← and →, to make the
+ * panel wider or narrower; double-click it to fit the window again.
+ */
+function ResizeHandle({
+	width,
+	window: windowWidth,
+	onResize,
+}: {
+	width: number;
+	window: number;
+	onResize: (width: number | undefined, done: boolean) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const { min, max } = panelBounds(windowWidth);
+	const clamp = (value: number) => Math.round(Math.min(max, Math.max(min, value)));
+	return (
+		// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a focusable separator is the ARIA way to resize
+		<div
+			role="separator"
+			aria-orientation="vertical"
+			aria-label={t("panel.resize")}
+			aria-valuemin={min}
+			aria-valuemax={max}
+			aria-valuenow={width}
+			tabIndex={0}
+			data-panel-resize
+			onPointerDown={(event) => {
+				if (event.button !== 0) return;
+				event.preventDefault();
+				const handle = event.currentTarget;
+				const start = event.clientX;
+				let last = width;
+				handle.setPointerCapture(event.pointerId);
+				const move = (moved: PointerEvent) => {
+					last = clamp(width + start - moved.clientX);
+					onResize(last, false);
+				};
+				const up = () => {
+					handle.removeEventListener("pointermove", move);
+					handle.removeEventListener("pointerup", up);
+					handle.removeEventListener("pointercancel", up);
+					onResize(last, true);
+				};
+				handle.addEventListener("pointermove", move);
+				handle.addEventListener("pointerup", up);
+				handle.addEventListener("pointercancel", up);
+			}}
+			onDoubleClick={() => onResize(undefined, true)}
+			onKeyDown={(event) => {
+				const step = event.shiftKey ? 64 : 16;
+				const next =
+					event.key === "ArrowLeft"
+						? width + step
+						: event.key === "ArrowRight"
+							? width - step
+							: event.key === "Home"
+								? max
+								: event.key === "End"
+									? min
+									: undefined;
+				if (next === undefined) return;
+				event.preventDefault();
+				onResize(clamp(next), true);
+			}}
+			className="group/resize focus-visible:ring-ring absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none outline-none focus-visible:ring-2"
+		>
+			<span
+				aria-hidden
+				className="bg-ring/60 absolute inset-y-0 left-[3px] w-0.5 opacity-0 transition-opacity duration-150 group-hover/resize:opacity-100 group-focus-visible/resize:opacity-100 group-active/resize:opacity-100"
+			/>
+		</div>
 	);
 }
 
@@ -324,7 +426,6 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const draft = pruneDraft(stored, task);
 	if (draft !== stored) setDraft(draft);
 	const conflicts = draftConflicts(draft, task);
-	const [addingLink, setAddingLink] = useState(false);
 
 	useEffect(() => {
 		if (Object.keys(draft).length) drafts.set(task.id, draft);
@@ -491,21 +592,77 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						onChange={(value) => edit("description", value)}
 						onBlur={() => save("description")}
 						className={cn(
-							"has-[.cm-focused]:ring-ring/40 -mx-1 min-h-6 rounded-md px-1 text-sm leading-6 has-[.cm-focused]:ring-2",
+							// Editing, it gets room and a quiet surface; reading, it is just text.
+							"-mx-2 min-h-6 rounded-lg border border-transparent px-2 py-1 text-sm leading-6 transition-[background-color,border-color] duration-150",
+							!frozen &&
+								"hover:bg-accent/30 has-[.cm-focused]:border-border has-[.cm-focused]:bg-muted/30 has-[.cm-focused]:py-2 [&_.cm-focused_.cm-content]:min-h-36",
 							lit("description"),
 						)}
 					/>
 				)}
 			</div>
+			<TaskFields task={task} frozen={frozen} ids={ids} />
+			<Activity task={task} />
+		</div>
+	);
+}
+
+type FieldKind = "subtasks" | "links" | "sessions";
+
+/**
+ * A task's fields below its description: sub-tasks, links (issues, reviews,
+ * branches) and agent sessions. A field with something in it always shows;
+ * an empty one shows once added from "Add field", and goes when the task
+ * changes. Plugins' fields will join the same menu.
+ */
+function TaskFields({
+	task,
+	frozen,
+	ids,
+}: {
+	task: Task;
+	frozen: boolean;
+	ids: { subtaskEntry: string; link: string; sessions: string };
+}) {
+	const { t } = useTranslation("tasks");
+	const { childrenByParent } = useActions();
+	const references = useReferences(task.id).list.data;
+	const { rollups } = useSessionIndex();
+	const [added, setAdded] = useState<FieldKind | null>(null);
+	const [addingLink, setAddingLink] = useState(false);
+	const has: Record<FieldKind, boolean> = {
+		subtasks: (childrenByParent.get(task.id)?.length ?? 0) > 0,
+		links: Boolean(references?.source || references?.links.length),
+		sessions: (rollups.get(task.id)?.agents.length ?? 0) > 0,
+	};
+	const shown = (kind: FieldKind) =>
+		has[kind] || added === kind || (kind === "links" && addingLink);
+	const missing = (["subtasks", "links", "sessions"] as const).filter((kind) => !shown(kind));
+	const focusNext = useRef<FieldKind | null>(null);
+	const add = (kind: FieldKind) => {
+		focusNext.current = kind;
+		setAdded(kind);
+		if (kind === "links") setAddingLink(true);
+	};
+	return (
+		<div role="group" aria-label={t("fields.label")} className="grid grid-cols-1 gap-6">
 			<div data-focus-fallback={ids.subtaskEntry} className="contents">
-				<TaskSubtasks task={task} frozen={frozen} entryId={ids.subtaskEntry} />
+				<TaskSubtasks
+					task={task}
+					frozen={frozen}
+					entryId={ids.subtaskEntry}
+					optional={added !== "subtasks"}
+				/>
 			</div>
 			<div data-focus-fallback={ids.link} className="contents">
 				<TaskExternalLinks
 					projectId={task.projectId}
 					taskId={task.id}
 					adding={addingLink}
-					onAddingChange={setAddingLink}
+					onAddingChange={(adding) => {
+						setAddingLink(adding);
+						if (!adding && added === "links") setAdded(null);
+					}}
 					readOnly={frozen}
 				/>
 			</div>
@@ -515,25 +672,54 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 				task={task}
 				readOnly={frozen}
 				headingId={ids.sessions}
+				optional={added !== "sessions"}
 			/>
-			{frozen ? null : (
-				<div className="-mx-2.5 flex flex-wrap items-center gap-1">
-					{addingLink ? null : (
-						<Button id={ids.link} size="sm" variant="ghost" onClick={() => setAddingLink(true)}>
-							<Plus aria-hidden />
-							<span aria-hidden>{t("panel.link")}</span>
-							<span className="sr-only">{t("panel.addLink")}</span>
-						</Button>
-					)}
-					<div className="contents" data-focus-fallback={ids.sessions}>
-						<TaskSessionActions projectId={task.projectId} task={task} />
-					</div>
+			{frozen || !missing.length ? null : (
+				<div className="-mx-2.5" data-focus-fallback={ids.link}>
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								id={ids.link}
+								size="sm"
+								variant="ghost"
+								className="text-muted-foreground"
+								title={t("fields.hint")}
+							>
+								<Plus aria-hidden />
+								{t("fields.add")}
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent
+							align="start"
+							// The new field takes the focus, not the menu's button.
+							onCloseAutoFocus={(event) => {
+								const kind = focusNext.current;
+								if (!kind) return;
+								focusNext.current = null;
+								event.preventDefault();
+								requestAnimationFrame(() =>
+									document.querySelector<HTMLElement>(`[data-field-focus="${kind}"]`)?.focus(),
+								);
+							}}
+						>
+							{missing.map((kind) => {
+								const Icon = FIELD_ICONS[kind];
+								return (
+									<DropdownMenuItem key={kind} onSelect={() => add(kind)}>
+										<Icon />
+										{t(`fields.${kind}`)}
+									</DropdownMenuItem>
+								);
+							})}
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</div>
 			)}
-			<Activity task={task} />
 		</div>
 	);
 }
+
+const FIELD_ICONS = { subtasks: ListTree, links: Link2, sessions: Bot } as const;
 
 /** The completed cycle a task stays in, if it is in one: then it only reads. */
 function completedCycle(cycles: TaskCycle[], task: Task) {
@@ -643,6 +829,39 @@ function Conflict({
 	);
 }
 
+/** Changes by one actor within a few minutes read as one entry. */
+const GROUP_WITHIN = 5 * 60_000;
+/** Entries shown before "Show more". */
+const SHOWN = 3;
+
+interface ActivityGroup {
+	actor: TaskActivity["actor"];
+	events: TaskActivity[];
+}
+
+function groupActivity(events: readonly TaskActivity[]): ActivityGroup[] {
+	const groups: ActivityGroup[] = [];
+	for (const event of events) {
+		const last = groups.at(-1);
+		const previous = last?.events.at(-1);
+		if (
+			last &&
+			previous &&
+			last.actor.kind === event.actor.kind &&
+			last.actor.id === event.actor.id &&
+			Date.parse(previous.at) - Date.parse(event.at) < GROUP_WITHIN
+		)
+			last.events.push(event);
+		else groups.push({ actor: event.actor, events: [event] });
+	}
+	return groups;
+}
+
+/**
+ * The task's activity, newest first: who did what, a quiet timeline. Close
+ * changes by the same person or agent read as one entry; the latest few
+ * show, the rest unfold. Undo takes back the latest change.
+ */
 function Activity({ task }: { task: Task }) {
 	const { t } = useTranslation("tasks");
 	const { pending, undo } = useActions();
@@ -652,81 +871,166 @@ function Activity({ task }: { task: Task }) {
 	const latest = events[0];
 	const undoable = latest && (latest.fields.length > 0 || latest.kind === "created");
 	const blocked = pending || latest?.revision !== task.revision;
-	const toggle = `task-activity-toggle-${task.id}`;
+	const groups = groupActivity(events);
+	const shown = expanded ? groups : groups.slice(0, SHOWN);
+	const hidden = groups.length - shown.length;
+	const now = useNow();
+	const heading = `task-activity-${task.id}`;
 	return (
-		<section className="grid grid-cols-1 gap-2 border-t pt-4">
-			<button
-				id={toggle}
-				type="button"
-				aria-expanded={expanded}
-				aria-controls={`task-activity-${task.id}`}
-				onClick={() => setExpanded(!expanded)}
-				className="text-heading hover:text-foreground focus-visible:ring-ring flex min-h-6 items-center gap-1.5 justify-self-start rounded pr-1 text-sm font-semibold outline-none focus-visible:ring-2 pointer-coarse:min-h-8"
-			>
-				<ChevronRight
-					aria-hidden
-					className={cn(
-						"text-muted-foreground size-4 transition-transform",
-						expanded && "rotate-90",
-					)}
-				/>
-				{t("task.history")}
-				{history.data ? (
-					<span className="text-muted-foreground font-normal tabular-nums">
-						· {formatNumber(events.length)}
-					</span>
+		<section aria-labelledby={heading} className="grid grid-cols-1 gap-3 border-t pt-5">
+			<div className="flex min-h-7 items-center gap-2">
+				<h3 id={heading} tabIndex={-1} className="text-heading text-sm font-semibold outline-none">
+					{t("task.history")}
+				</h3>
+				{undoable ? (
+					// Never disabled while it works: focus stays on it.
+					<Button
+						size="sm"
+						variant="ghost"
+						className="text-muted-foreground ml-auto aria-disabled:opacity-50"
+						aria-disabled={blocked || undefined}
+						onClick={() => {
+							if (!blocked) undo(task);
+						}}
+					>
+						<Undo2 aria-hidden />
+						{t("task.undo")}
+					</Button>
 				) : null}
-			</button>
-			{expanded ? (
-				<div
-					id={`task-activity-${task.id}`}
-					data-focus-fallback={toggle}
-					className="grid grid-cols-1 gap-2"
+			</div>
+			{history.error && (
+				<p role="alert" className="text-destructive text-xs">
+					{history.error.message}
+				</p>
+			)}
+			<ol data-focus-fallback={heading} className="relative grid grid-cols-1 gap-4">
+				{/* The timeline's thread, behind the avatars. */}
+				{shown.length > 1 ? (
+					<span aria-hidden className="absolute inset-y-3 left-[11px] border-l" />
+				) : null}
+				{shown.map((group) => (
+					<ActivityEntry key={group.events[0]?.revision} group={group} now={now} />
+				))}
+			</ol>
+			{hidden > 0 || expanded ? (
+				<button
+					type="button"
+					aria-expanded={expanded}
+					onClick={() => setExpanded(!expanded)}
+					className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-6 items-center gap-1 justify-self-start rounded pr-1 pl-8 text-xs outline-none focus-visible:ring-2 pointer-coarse:min-h-8"
 				>
-					{history.error && (
-						<p role="alert" className="text-destructive text-xs">
-							{history.error.message}
-						</p>
-					)}
-					{undoable ? (
-						// Never disabled while it works: focus stays on it.
-						<Button
-							size="sm"
-							variant="outline"
-							className="justify-self-start aria-disabled:opacity-50"
-							aria-disabled={blocked || undefined}
-							onClick={() => {
-								if (!blocked) undo(task);
-							}}
-						>
-							{t("task.undo")}
-						</Button>
-					) : null}
-					<ol className="grid gap-1.5 text-xs">
-						{events.map((event) => (
-							<li key={event.revision} className="flex min-w-0 items-baseline gap-x-2">
-								<span className="text-foreground min-w-0">{describe(event, t)}</span>
-								{event.actor.kind === "session" ? (
-									<span className="text-muted-foreground shrink-0">{t("history.byAgent")}</span>
-								) : null}
-								<time
-									dateTime={event.at}
-									className="text-muted-foreground ml-auto shrink-0 tabular-nums"
-								>
-									{formatDate(event.at, {
-										month: "short",
-										day: "numeric",
-										hour: "numeric",
-										minute: "2-digit",
-									})}
-								</time>
-							</li>
-						))}
-					</ol>
-				</div>
+					<ChevronDown
+						aria-hidden
+						className={cn("size-3.5 transition-transform", expanded && "rotate-180")}
+					/>
+					{expanded ? t("activity.showLess") : t("activity.showAll", { count: hidden })}
+				</button>
 			) : null}
 		</section>
 	);
+}
+
+function ActivityEntry({ group, now }: { group: ActivityGroup; now: number }) {
+	const { t } = useTranslation("tasks");
+	const { sessions } = useSessionIndex();
+	const first = group.events[0];
+	if (!first) return null;
+	const agent = group.actor.kind === "session";
+	const session = agent ? sessions.find((each) => each.id === group.actor.id) : undefined;
+	const name = agent ? (session?.title ?? t("activity.agent")) : t("activity.you");
+	return (
+		<li className="relative flex min-w-0 gap-2.5">
+			<span
+				aria-hidden
+				className={cn(
+					"bg-background relative grid size-6 shrink-0 place-items-center rounded-full border",
+					agent ? "text-heading" : "text-muted-foreground",
+				)}
+			>
+				{agent ? <Bot className="size-3.5" /> : <User className="size-3.5" />}
+			</span>
+			<div className="grid min-w-0 flex-1 gap-1 pt-0.5">
+				<p className="flex min-w-0 items-baseline gap-2 text-xs">
+					<span className="text-heading min-w-0 truncate font-medium" title={name}>
+						{name}
+					</span>
+					<time
+						dateTime={first.at}
+						title={formatDate(first.at, {
+							dateStyle: "medium",
+							timeStyle: "short",
+						})}
+						className="text-muted-foreground ml-auto shrink-0 tabular-nums"
+					>
+						{agoInWords(first.at, now)}
+					</time>
+				</p>
+				<ul className="grid gap-1">
+					{group.events.map((event) => (
+						<li key={event.revision} className="text-muted-foreground min-w-0 text-xs leading-5">
+							{event.changes?.length ? (
+								<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+									{event.changes.map((change) => (
+										<ChangeLine key={change.field} change={change} />
+									))}
+									{otherFields(event, t)}
+								</span>
+							) : (
+								describe(event, t)
+							)}
+						</li>
+					))}
+				</ul>
+			</div>
+		</li>
+	);
+}
+
+/** "Status: ◌ To Do → ◐ In Progress", as chips. */
+function ChangeLine({ change }: { change: TaskActivityChange }) {
+	const { t } = useTranslation("tasks");
+	const chip = (value: string) => (
+		<span className="bg-muted/60 text-heading inline-flex h-5 items-center gap-1 rounded px-1.5">
+			{change.field === "status" && isStatus(value) ? <StatusIcon status={value} /> : null}
+			{change.field === "priority" && isPriority(value) ? <PriorityIcon priority={value} /> : null}
+			{change.field === "status" && isStatus(value)
+				? t(`status.${value}`)
+				: change.field === "priority" && isPriority(value)
+					? t(`priority.${value}`)
+					: value}
+		</span>
+	);
+	return (
+		<span className="inline-flex flex-wrap items-center gap-1">
+			<span>{change.field === "status" ? t("task.status") : t("task.priority")}</span>
+			{chip(change.from)}
+			<ArrowRight aria-label="→" className="size-3" />
+			{chip(change.to)}
+		</span>
+	);
+}
+
+/** The rest of what an event with value changes changed: "and the title". */
+function otherFields(event: TaskActivity, t: ReturnType<typeof useTranslation<"tasks">>["t"]) {
+	// A status change moves the task in its new column too: that says nothing more.
+	const covered = new Set(["sortKey", ...(event.changes?.map((change) => change.field) ?? [])]);
+	const rest = { ...event, fields: event.fields.filter((field) => !covered.has(field)) };
+	return rest.fields.length ? <span>{describe(rest, t)}</span> : null;
+}
+
+const isStatus = (value: string): value is TaskStatus =>
+	(STATUSES as readonly string[]).includes(value);
+const isPriority = (value: string): value is TaskPriority =>
+	(PRIORITIES as readonly string[]).includes(value);
+
+/** The time now, kept to the half minute: for "5 min ago" that keeps up. */
+function useNow() {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const id = window.setInterval(() => setNow(Date.now()), 30_000);
+		return () => window.clearInterval(id);
+	}, []);
+	return now;
 }
 
 const FIELDS = [

@@ -36,6 +36,7 @@ import {
 	rollUpAgents,
 } from "@/modules/tasks/session/model";
 import {
+	getTask,
 	TaskPropertyChip,
 	subtaskOutline,
 	useTasks,
@@ -43,7 +44,6 @@ import {
 	useTaskUpdates,
 } from "@/modules/tasks/task";
 import type { Session, Task } from "@/shared/api/generated/ahab.schemas";
-import { getTask } from "@/shared/api/generated/tasks-task/tasks-task";
 import { useChatContext } from "@/shared/chat-context/context";
 import { ago, agoInWords } from "@/shared/format";
 import { i18n, useTranslation } from "@/shared/i18n";
@@ -454,12 +454,15 @@ export function TaskAgents({
 	task,
 	readOnly = false,
 	headingId,
+	optional = false,
 }: {
 	projectId: string;
 	task: Task;
 	readOnly?: boolean;
 	/** The heading's id, where focus goes when the control that had it goes. */
 	headingId?: string;
+	/** A field not added yet: nothing shows while no agent works on it. */
+	optional?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
 	const { rollups, numbers, byTask, error } = useSessionIndex();
@@ -494,7 +497,7 @@ export function TaskAgents({
 				!session.waiting &&
 				!session.terminals.some((term) => term.state === "running"),
 		);
-	if (readOnly && !agents.length && !error) return null;
+	if ((readOnly || optional) && !agents.length && !error) return null;
 	return (
 		<section aria-labelledby={headingId} className="grid grid-cols-1 gap-1">
 			<div className="flex min-h-7 items-center gap-2">
@@ -506,17 +509,20 @@ export function TaskAgents({
 					{t("agents.heading")}
 				</h3>
 				{readOnly ? null : (
-					<Button
-						ref={start}
-						type="button"
-						size="sm"
-						variant="ghost"
-						className="ml-auto"
-						onClick={() => setStarting(true)}
-					>
-						<Plus aria-hidden />
-						{t("agents.start")}
-					</Button>
+					<span className="ml-auto flex items-center gap-0.5">
+						<LinkSession projectId={projectId} task={task} />
+						<Button
+							ref={start}
+							type="button"
+							size="sm"
+							variant="ghost"
+							data-field-focus="sessions"
+							onClick={() => setStarting(true)}
+						>
+							<Plus aria-hidden />
+							{t("agents.start")}
+						</Button>
+					</span>
 				)}
 			</div>
 			{shown.length ? (
@@ -675,42 +681,38 @@ export function useMinute() {
 	return now;
 }
 
-/** Starting, refining with, or linking a session: for the panel's action row. */
-export function TaskSessionActions({ projectId, task }: { projectId: string; task: Task }) {
+/** Linking a session that already runs: from the Agents field's header. */
+function LinkSession({ projectId, task }: { projectId: string; task: Task }) {
 	const { t } = useTranslation("tasks");
 	const { byTask, sessions } = useSessionIndex();
 	const linked = byTask.get(task.id) ?? EMPTY_SESSIONS;
 	const ids = new Set(linked.map((session) => session.id));
 	const available = sessions.filter((session) => !ids.has(session.id));
 	const change = useLinkAction(projectId);
+	if (!available.length) return null;
 	return (
-		<>
-			<SessionDialog projectId={projectId} task={task} mode="refine" label={t("sessions.refine")} />
-			{available.length > 0 && (
-				<DropdownMenu>
-					<DropdownMenuTrigger asChild>
-						<Button type="button" size="sm" variant="ghost" disabled={change.isPending}>
-							<Link2 aria-hidden />
-							{t("sessions.link")}
-						</Button>
-					</DropdownMenuTrigger>
-					<DropdownMenuContent align="start" className="max-h-72 w-64 overflow-y-auto">
-						{available.map((session) => (
-							<DropdownMenuItem
-								key={session.id}
-								onSelect={() => change.mutate({ task: task.id, session: session.id, link: true })}
-							>
-								<i
-									aria-hidden
-									className={`size-2 shrink-0 rounded-full ${sessionState(session).dot}`}
-								/>
-								<span className="min-w-0 flex-1 truncate">{session.title}</span>
-							</DropdownMenuItem>
-						))}
-					</DropdownMenuContent>
-				</DropdownMenu>
-			)}
-		</>
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button type="button" size="sm" variant="ghost" disabled={change.isPending}>
+					<Link2 aria-hidden />
+					{t("sessions.link")}
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="max-h-72 w-64 overflow-y-auto">
+				{available.map((session) => (
+					<DropdownMenuItem
+						key={session.id}
+						onSelect={() => change.mutate({ task: task.id, session: session.id, link: true })}
+					>
+						<i
+							aria-hidden
+							className={`size-2 shrink-0 rounded-full ${sessionState(session).dot}`}
+						/>
+						<span className="min-w-0 flex-1 truncate">{session.title}</span>
+					</DropdownMenuItem>
+				))}
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
 

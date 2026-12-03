@@ -91,7 +91,9 @@ import {
 	rememberTaskView,
 	taskBoardCycle,
 	taskDisplay,
+	rememberTaskPanelWidth,
 	taskFilters,
+	taskPanelWidth,
 	type TaskView,
 	taskView,
 } from "@/shared/preferences/store";
@@ -249,7 +251,9 @@ export function TasksWindow({
 	const selectedTask = selected ? items.find((item) => item.id === selected) : undefined;
 	// ⤢ widens the panel over the whole window (the chat dock then sits beside the details).
 	const [wide, setWide] = useState(false);
-	const fitted = panelLayout(width, showsTasks && onBoard);
+	// Dragged by its edge, the panel keeps its width (on this device).
+	const [preferredWidth, setPreferredWidth] = useState(taskPanelWidth);
+	const fitted = panelLayout(width, showsTasks && onBoard, preferredWidth);
 	const layout = wide && fitted.mode !== "full" ? { mode: "over" as const, width } : fitted;
 	const open = useCallback(
 		(id: string) => {
@@ -992,6 +996,11 @@ export function TasksWindow({
 										close={close}
 										wide={wide}
 										onWiden={setWide}
+										window={width}
+										onResize={(next, done) => {
+											setPreferredWidth(next);
+											if (done) rememberTaskPanelWidth(next);
+										}}
 									/>
 								)}
 							</div>

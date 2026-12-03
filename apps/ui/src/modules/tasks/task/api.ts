@@ -75,7 +75,11 @@ export function useTaskUpdates(projectId: string) {
 	}, [client, projectId]);
 }
 
-export { useDeletedTasks, useTaskHistory } from "@/shared/api/generated/tasks-task/tasks-task";
+export {
+	getTask,
+	useDeletedTasks,
+	useTaskHistory,
+} from "@/shared/api/generated/tasks-task/tasks-task";
 
 export function useTaskActions(projectId: string) {
 	const client = useQueryClient();

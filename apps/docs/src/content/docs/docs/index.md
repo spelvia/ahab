@@ -89,7 +89,17 @@ Backlog.
 Switch from **List** to **Board** for the status columns of one cycle,
 picked at the start of the toolbar. Click a task's title to open it in a
 panel beside the tasks (over them in a narrow window, the whole screen on a
-phone), where you add details, break it into sub-tasks or link a session.
+phone); drag its left edge to make it wider or narrower (double-click it to
+fit the window again). New tasks start at Medium priority. The description
+is markdown, shown as it reads while you type; `/` offers headings, lists,
+to-dos, quotes, code and dividers. Below it are the task's fields:
+**Sub-tasks**, **Links** (an issue or page by its address, with GitHub,
+GitLab and Jira issues and reviews recognised, a branch, or a pull request)
+and **Agent sessions** (start an agent on the task or link a running
+session). A field shows once it has something; **Add field** adds an empty
+one. **Ask an agent**, at the bottom of the panel, chats with an agent
+about the task to refine it or split it into sub-tasks. **Activity** lists
+who changed what, the latest first, with **Undo latest change**.
 In its **Sub-tasks**, Enter adds one and leaves the row open for the next,
 and pasting several lines adds one sub-task per line; a ring shows how many
 are done. Sub-tasks nest to any depth and a new one goes in its parent's

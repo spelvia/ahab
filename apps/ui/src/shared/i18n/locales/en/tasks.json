@@ -148,7 +148,6 @@
 	},
 	"sessions": {
 		"plan": "Plan with agent",
-		"refine": "Refine with agent",
 		"link": "Link a session",
 		"linkTask": "Link a task",
 		"linked": "Linked tasks",
@@ -167,14 +166,15 @@
 	"dock": {
 		"label": "Chat",
 		"switch": "Choose the session",
-		"new": "New agent",
-		"ask": "Ask an agent to refine this task…",
+		"new": "Ask an agent",
+		"ask": "Ask an agent to refine this task or split it into sub-tasks…",
 		"fold": "Fold the chat",
 		"unfold": "Show the chat",
 		"resize": "Resize the chat",
 		"widen": "Widen the panel",
 		"narrow": "Narrow the panel",
-		"edited": "An agent changed {{fields}}"
+		"edited": "An agent changed {{fields}}",
+		"newChat": "New chat about this task"
 	},
 	"agents": {
 		"heading": "Agents",
@@ -234,7 +234,14 @@
 		"repository": "Repository",
 		"projectFolder": "Project folder",
 		"chooseFile": "Choose a file",
-		"noFile": "No file chosen"
+		"noFile": "No file chosen",
+		"item": "Issue or link",
+		"itemUrl": "Address",
+		"itemPlaceholder": "A GitHub, GitLab or Jira issue, or any page",
+		"issueName": "{{provider}} issue {{key}}",
+		"reviewName": "{{provider}} review {{key}}",
+		"web": "Web",
+		"sourceNote": "Source"
 	},
 	"chip": {
 		"label": "{{property}}: {{value}}",
@@ -268,7 +275,8 @@
 		"empty": "(empty)",
 		"ancestors": "Parent tasks",
 		"showAncestors_one": "Show {{count}} more parent task",
-		"showAncestors_other": "Show {{count}} more parent tasks"
+		"showAncestors_other": "Show {{count}} more parent tasks",
+		"resize": "Resize the panel"
 	},
 	"history": {
 		"created": "Created the task",
@@ -447,5 +455,23 @@
 		"adding_other": "Adding {{count}}…",
 		"level": "Level {{level}}",
 		"startAgent": "Start agent"
+	},
+	"fields": {
+		"add": "Add field",
+		"label": "Fields",
+		"subtasks": "Sub-tasks",
+		"links": "Links",
+		"sessions": "Agent sessions",
+		"hint": "Add sub-tasks, links to issues or reviews, or agent sessions"
+	},
+	"activity": {
+		"showAll_one": "Show {{count}} more",
+		"showAll_other": "Show {{count}} more",
+		"showLess": "Show less",
+		"you": "You",
+		"agent": "Agent",
+		"system": "Ahab",
+		"change": "{{field}}: {{from}} → {{to}}",
+		"set": "{{field}}: {{to}}"
 	}
 }

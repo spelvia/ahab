@@ -163,13 +163,26 @@ export interface PanelLayout {
 	width: number;
 }
 
+/** How wide the panel can be dragged in a window `window` pixels wide. */
+export function panelBounds(window: number) {
+	return { min: PANEL_MIN, max: Math.max(PANEL_MIN, Math.floor(window * 0.7)) };
+}
+
 /**
  * Where the task panel goes in a Tasks window `window` pixels wide: beside
  * the tasks from 760px (on the Board, only while all four columns keep
  * their width), over them from the right from 560px, else the whole window.
+ * A `preferred` width (dragged) holds, within bounds, and goes over the
+ * tasks when they would not keep their room beside it.
  */
-export function panelLayout(window: number, board: boolean): PanelLayout {
+export function panelLayout(window: number, board: boolean, preferred?: number): PanelLayout {
 	if (window < 560) return { mode: "full", width: window };
+	if (preferred !== undefined) {
+		const { min, max } = panelBounds(window);
+		const width = Math.round(Math.min(max, Math.max(min, preferred)));
+		const needs = board ? STATUSES.length * BOARD_COLUMN + BOARD_GAPS : PANEL_MIN;
+		return { mode: window >= 760 && window - width >= needs ? "beside" : "over", width };
+	}
 	if (window >= 760) {
 		const width = board
 			? Math.min(PANEL_MAX, window - STATUSES.length * BOARD_COLUMN - BOARD_GAPS)

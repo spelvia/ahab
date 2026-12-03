@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { AppWindow, ChevronDown, ChevronUp, Plus } from "lucide-react";
+import { AppWindow, ChevronDown, ChevronUp, MessageSquareText, Plus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { AgentIcon } from "@/modules/machines";
@@ -178,7 +178,7 @@ export function TaskDock({
 					{current ? (
 						<AgentIcon agent={current.session.chats[0]?.agent ?? ""} />
 					) : (
-						<Plus aria-hidden className="size-4" />
+						<MessageSquareText aria-hidden className="size-4" />
 					)}
 					<span className="text-heading truncate font-medium">
 						{current ? current.session.title : t("dock.new")}
@@ -205,7 +205,7 @@ export function TaskDock({
 					{agents.length ? <DropdownMenuSeparator /> : null}
 					<DropdownMenuItem onSelect={() => show(NEW)}>
 						<Plus />
-						{t("dock.new")}
+						{t("dock.newChat")}
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>

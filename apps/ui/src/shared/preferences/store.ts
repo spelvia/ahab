@@ -33,6 +33,8 @@ interface Preferences {
 	taskDisplays?: Record<string, TaskDisplayPreference>;
 	/** The task panel's chat dock: its height and whether it is folded. */
 	taskDock?: TaskDock;
+	/** The task panel's width, as last dragged; unset: it fits the window. */
+	taskPanelWidth?: number;
 	/** Each project's Tasks filters. */
 	taskFilters?: Record<string, Record<string, string[]>>;
 	/** Each project's collapsed Tasks sections, by key (`cycle:<id>`, `backlog`). */
@@ -422,6 +424,15 @@ export function taskDock(): TaskDock {
 
 export function rememberTaskDock(dock: TaskDock) {
 	write((current) => ({ ...current, taskDock: { ...current.taskDock, ...dock } }));
+}
+
+export function taskPanelWidth(): number | undefined {
+	const width = read().taskPanelWidth;
+	return typeof width === "number" && Number.isFinite(width) ? width : undefined;
+}
+
+export function rememberTaskPanelWidth(width: number | undefined) {
+	write((current) => ({ ...current, taskPanelWidth: width }));
 }
 
 export function taskFilters(scope: string): unknown {

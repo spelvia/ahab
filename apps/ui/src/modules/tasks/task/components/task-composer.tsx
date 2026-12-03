@@ -23,7 +23,7 @@ export function TaskComposer({
 	moduleId,
 	parentId,
 	status,
-	priority,
+	priority = "medium",
 	place,
 	onClose,
 	className,
@@ -35,6 +35,7 @@ export function TaskComposer({
 	moduleId?: string;
 	parentId?: string;
 	status: TaskStatus;
+	/** Medium unless given. */
 	priority?: TaskPriority;
 	/** Where the task is added, when not its status's column or group: "High". */
 	place?: string;

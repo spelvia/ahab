@@ -151,8 +151,10 @@ test("the Tasks page plans work in cycles and the Backlog", async ({ page }) => 
 	const details = page.getByRole("complementary", { name: "Task #3" });
 	await expect(page).toHaveURL(/\/t\/3$/);
 	await expect(details.getByRole("button", { name: "Cycle: Sprint 1" })).toBeVisible();
-	// The Sub-tasks section is always there with its add row.
+	// Sub-tasks are a field, added from the Fields menu; the add row takes the focus.
+	await addField(page, details, "Sub-tasks");
 	const subtask = details.getByRole("textbox", { name: "Add a sub-task" });
+	await expect(subtask).toBeFocused();
 	await subtask.fill("Run it on SQLite");
 	await subtask.press("Enter");
 	await expect(details.getByRole("button", { name: "Task 5: Run it on SQLite" })).toBeVisible();
@@ -171,7 +173,6 @@ test("the Tasks page plans work in cycles and the Backlog", async ({ page }) => 
 	const description = details.getByRole("textbox", { name: "Description", exact: true });
 	await description.fill("Check both databases");
 	await description.blur();
-	await details.getByRole("button", { name: /^Activity/ }).click();
 	await details.getByRole("button", { name: "Undo latest change" }).click();
 	await expect.poll(() => editorText(description)).toBe("");
 	await details.getByRole("button", { name: "Undo latest change" }).press("Escape");
@@ -563,6 +564,7 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 		await expect
 			.poll(() => editorText(details.getByRole("textbox", { name: "Description", exact: true })))
 			.toBe("Check the final state");
+		await addField(page, details, "Agent sessions");
 		await details.getByRole("button", { name: "Link a session" }).click();
 		await page.getByRole("menuitem", { name: session.title }).click();
 		await expect(details.getByRole("button", { name: session.title, exact: true })).toBeVisible();
@@ -661,6 +663,7 @@ for (const fixture of issueExports) {
 			const addLink = panel.getByRole("button", { name: "Add a link", exact: true });
 			const add = panel.getByRole("button", { name: "Add link", exact: true });
 			await addLink.click();
+			await panel.getByRole("radio", { name: "Local branch" }).click();
 			await panel.getByRole("combobox", { name: "Branch name" }).fill("feature/legacy-labels");
 			await add.click();
 			await expect(panel.getByText("feature/legacy-labels", { exact: true })).toBeVisible();
@@ -669,9 +672,19 @@ for (const fixture of issueExports) {
 			const pr = "https://github.com/example/app/pull/42";
 			await panel.getByRole("textbox", { name: "Review URL" }).fill(pr);
 			await add.click();
-			await expect(panel.getByRole("link", { name: pr })).toHaveAttribute("href", pr);
+			// Known trackers show their kind and key.
+			const review = panel.getByRole("link", { name: "GitHub review example/app#42" });
+			await expect(review).toHaveAttribute("href", pr);
 			await panel.getByRole("button", { name: `Remove link to ${pr}` }).click();
-			await expect(panel.getByRole("link", { name: pr })).toHaveCount(0);
+			await expect(review).toHaveCount(0);
+			// Any issue or page links by its address.
+			await addLink.click();
+			await panel
+				.getByRole("textbox", { name: "Address" })
+				.fill("https://tracker.example/browse/AHAB-16");
+			await expect(panel.getByRole("status").getByText("Jira issue AHAB-16")).toBeVisible();
+			await add.click();
+			await expect(panel.getByRole("link", { name: "Jira issue AHAB-16" })).toBeVisible();
 			await closePanel(page);
 			// Imported into the Backlog, which the Board shows while there is no cycle.
 			await page.getByRole("radio", { name: "Board" }).click();
@@ -679,6 +692,12 @@ for (const fixture of issueExports) {
 			await expect(page.getByRole("article")).toHaveCount(1);
 		}
 	});
+}
+
+/** Adds a field to the task panel from its Fields menu. */
+async function addField(page: Page, panel: Locator, field: string) {
+	await panel.getByRole("button", { name: "Add field" }).click();
+	await page.getByRole("menuitem", { name: field }).click();
 }
 
 /** A markdown editor's text, without its placeholder. */
@@ -694,6 +713,43 @@ function editorText(editor: Locator) {
 			.join("\n"),
 	);
 }
+
+test("the panel resizes, new tasks are Medium, and Activity shows what changed", async ({
+	page,
+}) => {
+	const project = await openProject(page);
+	const title = "Tune the panel";
+	await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } });
+	await page.setViewportSize({ width: 1400, height: 900 });
+	await openTasks(page);
+	await page.getByRole("radio", { name: "List" }).click();
+	await page.getByRole("button", { name: title, exact: true }).click();
+	const panel = page.getByRole("complementary", { name: "Task #1" });
+	await expect(panel.getByRole("button", { name: "Priority: Medium" })).toBeVisible();
+
+	// Its edge resizes it from the keyboard, and the width stays.
+	const edge = panel.getByRole("separator", { name: "Resize the panel" });
+	const before = Number(await edge.getAttribute("aria-valuenow"));
+	await edge.focus();
+	await edge.press("ArrowLeft");
+	await expect(edge).toHaveAttribute("aria-valuenow", String(before + 16));
+	await expect.poll(async () => (await panel.boundingBox())?.width).toBeCloseTo(before + 16, 0);
+	await page.reload();
+	await expect(edge).toHaveAttribute("aria-valuenow", String(before + 16));
+	// Double-clicked, it fits the window again.
+	await edge.dblclick();
+	await expect(edge).toHaveAttribute("aria-valuenow", String(before));
+
+	// A status change reads as its values.
+	await panel.getByRole("button", { name: "Status: To Do" }).click();
+	await page
+		.getByRole("listbox", { name: "Status" })
+		.getByRole("option", { name: "In Progress" })
+		.click();
+	const activity = panel.getByRole("region", { name: "Activity" });
+	await expect(activity.getByRole("listitem").first()).toContainText("StatusTo DoIn Progress");
+	await expect(activity).toContainText("You");
+});
 
 test("the description is markdown, shown as it reads", async ({ page }) => {
 	const project = await openProject(page);
@@ -785,7 +841,8 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 	await expect(details.getByText("Done when")).toHaveCount(0);
 
 	// Enter adds one and stays for the next; several lines pasted add one each.
-	await expect(details.getByRole("button", { name: "Add a sub-task" })).toHaveCount(0);
+	await expect(details.getByRole("textbox", { name: "Add a sub-task" })).toHaveCount(0);
+	await addField(page, details, "Sub-tasks");
 	const entry = details.getByRole("textbox", { name: "Add a sub-task" });
 	await entry.fill("Confirm the backup");
 	await entry.press("Enter");
@@ -839,6 +896,7 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 	await expect(details.getByRole("button", { name: "Show the sub-tasks of #3" })).toHaveCount(0);
 
 	// The session's first message lists them, at every depth.
+	await addField(page, details, "Agent sessions");
 	await details.getByRole("button", { name: "Start agent", exact: true }).click();
 	const start = page.getByRole("dialog", { name: "Start agent" });
 	const message = start.getByRole("textbox", { name: "Message", exact: true });
@@ -1503,7 +1561,7 @@ test("the chat dock: below the details, its own keys, Open from Agents, a sheet 
 
 	// A new agent: the composer asks to refine the task.
 	await dock.getByRole("button", { name: "Choose the session" }).click();
-	await page.getByRole("menuitem", { name: "New agent" }).click();
+	await page.getByRole("menuitem", { name: "New chat about this task" }).click();
 	await expect(dock.getByPlaceholder(/Ask an agent to refine this task/)).toBeVisible();
 
 	// Agents' Open shows the session in the dock, with the focus.

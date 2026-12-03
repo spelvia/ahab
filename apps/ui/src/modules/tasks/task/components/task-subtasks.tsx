@@ -30,8 +30,7 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import { toastRefusal } from "@/shared/ui/toast";
 
-/** Indent per level of the tree, and the deepest level that still indents. */
-const INDENT = 16;
+/** The deepest level of the tree that still indents. */
 const MAX_INDENT = 4;
 
 /** A row of the tree: a sub-task at its depth below the panel's task (0: a direct one). */
@@ -51,17 +50,20 @@ export function TaskSubtasks({
 	task,
 	frozen,
 	entryId,
+	optional = false,
 }: {
 	task: Task;
 	/** A completed cycle's task: the tree shows, nothing changes. */
 	frozen: boolean;
 	entryId: string;
+	/** A field not added yet: nothing shows while there are no sub-tasks. */
+	optional?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
 	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
 	const direct = childrenByParent.get(task.id) ?? [];
-	if (!direct.length && frozen) return null;
+	if (!direct.length && (frozen || optional)) return null;
 	const rows: Row[] = [];
 	const seen = new Set([task.id]);
 	const visit = (parent: string, depth: number) => {
@@ -82,16 +84,17 @@ export function TaskSubtasks({
 		});
 	return (
 		// A container: a narrow panel overlays each row's ⋯ rather than giving it room.
-		<section className="@container grid grid-cols-1 gap-1" data-subtasks>
-			<div className="flex items-center gap-2">
+		<section className="@container grid grid-cols-1 gap-1.5" data-subtasks>
+			<div className="flex min-h-7 items-center gap-2">
 				<h3 tabIndex={-1} className="text-heading text-sm font-semibold outline-none">
 					{t("task.subtasks")}
 				</h3>
 				<SubtaskProgress task={task} />
+				{direct.length ? <ProgressBar tasks={direct} /> : null}
 			</div>
 			{rows.length ? (
 				<ReadOnlyChips.Provider value={frozen}>
-					<ul className="grid grid-cols-1 border-t">
+					<ul className="-mx-1.5 grid grid-cols-1">
 						{rows.map((row) => (
 							<SubtaskRow
 								key={row.task.id}
@@ -106,6 +109,19 @@ export function TaskSubtasks({
 			) : null}
 			{frozen ? null : <SubtaskEntry parent={task} id={entryId} />}
 		</section>
+	);
+}
+
+/** How far the direct sub-tasks are: a thin bar beside the count. */
+function ProgressBar({ tasks }: { tasks: readonly Task[] }) {
+	const done = tasks.filter((item) => item.status === "done").length;
+	return (
+		<span aria-hidden className="bg-muted ml-auto h-1 w-16 shrink-0 overflow-hidden rounded-full">
+			<span
+				className="bg-heading/60 block h-full rounded-full transition-[width] duration-300"
+				style={{ width: `${(done / tasks.length) * 100}%` }}
+			/>
+		</span>
 	);
 }
 
@@ -127,9 +143,16 @@ function SubtaskRow({
 	return (
 		<li
 			data-subtask-id={task.id}
-			className="group/sub hover:bg-accent/40 focus-within:bg-accent/40 relative flex min-h-9 min-w-0 items-center gap-1.5 border-b pr-0.5 transition-colors duration-150"
-			style={{ paddingLeft: Math.min(depth, MAX_INDENT) * INDENT }}
+			className="group/sub hover:bg-accent/50 focus-within:bg-accent/50 relative flex min-h-8 min-w-0 items-center gap-1.5 rounded-md pr-1 pl-1.5 transition-colors duration-150 pointer-coarse:min-h-10"
 		>
+			{/* One guide per level above it: the tree reads without boxes. */}
+			{Array.from({ length: Math.min(depth, MAX_INDENT) }, (_, level) => (
+				<span
+					key={level}
+					aria-hidden
+					className="relative w-3.5 shrink-0 self-stretch before:absolute before:inset-y-0 before:left-[7px] before:border-l"
+				/>
+			))}
 			<span className="grid size-4 shrink-0 place-items-center pointer-coarse:size-8">
 				{children ? (
 					<button
@@ -157,9 +180,8 @@ function SubtaskRow({
 					L{depth + 1}
 				</span>
 			) : null}
-			<StatusChip task={task} compact />
-			<span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
-				#{task.number}
+			<span className="-mx-1 shrink-0">
+				<StatusChip task={task} compact />
 			</span>
 			<button
 				type="button"
@@ -167,16 +189,29 @@ function SubtaskRow({
 				title={task.title}
 				aria-label={t("card.label", { number: task.number, title: task.title })}
 				className={cn(
-					"focus-visible:ring-ring min-w-0 flex-1 truncate rounded py-1 text-left text-sm outline-none hover:underline focus-visible:ring-2 pointer-coarse:py-2",
-					task.status === "done" ? "text-muted-foreground" : "text-heading",
+					"focus-visible:ring-ring min-w-0 flex-1 truncate rounded py-1 text-left text-sm outline-none focus-visible:ring-2 pointer-coarse:py-2",
+					task.status === "done"
+						? "text-muted-foreground line-through decoration-1"
+						: "text-heading",
 				)}
 			>
 				{task.title}
 			</button>
 			<SubtaskProgress task={task} single={false} />
 			<TaskSessionStates taskId={task.id} compact />
-			<span className="flex w-6 shrink-0 justify-center pointer-coarse:w-8">
+			{/* Priority shows on hover, unless it asks for attention. */}
+			<span
+				className={cn(
+					"flex w-6 shrink-0 justify-center transition-opacity pointer-coarse:w-8",
+					task.priority !== "high" &&
+						task.priority !== "urgent" &&
+						"opacity-0 group-focus-within/sub:opacity-100 group-hover/sub:opacity-100 pointer-coarse:opacity-100",
+				)}
+			>
 				<PriorityChip task={task} compact quiet />
+			</span>
+			<span className="text-muted-foreground w-8 shrink-0 text-right font-mono text-[11px] tabular-nums @max-[380px]:hidden">
+				#{task.number}
 			</span>
 			<SubtaskMenu task={task} frozen={frozen} />
 		</li>
@@ -334,10 +369,15 @@ function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 		add(lines);
 	};
 	return (
-		<div className="flex h-9 min-w-0 items-center gap-1.5 pr-1">
-			<Plus aria-hidden className="text-muted-foreground size-4 shrink-0" />
+		<div className="group/add focus-within:bg-accent/50 hover:bg-accent/30 -mx-1.5 flex h-8 min-w-0 items-center gap-1.5 rounded-md pr-1 pl-1.5 transition-colors pointer-coarse:h-10">
+			<span className="grid size-4 shrink-0 place-items-center" />
+			<Plus
+				aria-hidden
+				className="text-muted-foreground group-focus-within/add:text-heading size-4 shrink-0"
+			/>
 			<input
 				id={id}
+				data-field-focus="subtasks"
 				value={title}
 				maxLength={200}
 				aria-label={t("subtasks.add")}
@@ -346,7 +386,7 @@ function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 				onChange={(event) => setTitle(event.target.value)}
 				onKeyDown={keys}
 				onPaste={paste}
-				className="placeholder:text-muted-foreground focus-visible:ring-ring/40 h-8 min-w-0 flex-1 rounded-md bg-transparent px-1 text-sm outline-none focus-visible:ring-2"
+				className="placeholder:text-muted-foreground h-7 min-w-0 flex-1 bg-transparent px-1 text-sm outline-none"
 			/>
 			<span id={`${id}-hint`} className="sr-only">
 				{t("subtasks.hint")}
