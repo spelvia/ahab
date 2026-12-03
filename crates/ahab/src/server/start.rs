@@ -395,6 +395,15 @@ pub async fn start(settings: &Settings) -> Result<Started, StartupError> {
         backend = database::backend(&settings.database_url),
         "database ready"
     );
+    // "Done when" items became sub-tasks: once, then never again. Left for
+    // the next start if it fails.
+    match crate::modules::tasks::task::store::convert_criteria(&db, time::OffsetDateTime::now_utc())
+        .await
+    {
+        Ok(0) => {}
+        Ok(made) => tracing::info!(made, "converted done-when items into sub-tasks"),
+        Err(error) => tracing::error!(%error, "cannot convert done-when items into sub-tasks"),
+    }
     let server_key = identity::load_or_create(&settings.paths.data_dir.join("server.key"))
         .map_err(StartupError::Key)?;
     tracing::info!(fingerprint = %server_key.public_key().fingerprint(), "server key");

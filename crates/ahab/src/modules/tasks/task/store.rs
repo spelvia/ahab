@@ -8,7 +8,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::modules::tasks::task::model::{
-    Actor, Criterion, LONG_KEY, Priority, Task, TaskStatus, key_between, spread_keys,
+    Actor, Criterion, DEFAULT_TYPE, LONG_KEY, Priority, Task, TaskStatus, criterion_task,
+    key_between, spread_keys,
 };
 use crate::shared::database::{Db, RowExt, assembled, json_text, unknown_format};
 use crate::shared::error::RepoError;
@@ -61,6 +62,15 @@ pub(crate) async fn set_cycle(
     tx: &mut sqlx::Transaction<'_, sqlx::Any>,
     task: &Task,
 ) -> Result<(), RepoError> {
+    assign_cycle(tx, task, true).await
+}
+
+/// [`set_cycle`], marking the cycle as just used only when `touch`.
+async fn assign_cycle(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    task: &Task,
+    touch: bool,
+) -> Result<(), RepoError> {
     let id = task.id.to_string();
     if let Some(cycle) = task.cycle_id {
         sqlx::query(
@@ -72,11 +82,13 @@ pub(crate) async fn set_cycle(
         .bind(task.project_id.to_string())
         .execute(&mut **tx)
         .await?;
-        sqlx::query("UPDATE task_cycles SET used_at = $1 WHERE id = $2")
-            .bind(to_unix_micros(task.updated_at))
-            .bind(cycle.to_string())
-            .execute(&mut **tx)
-            .await?;
+        if touch {
+            sqlx::query("UPDATE task_cycles SET used_at = $1 WHERE id = $2")
+                .bind(to_unix_micros(task.updated_at))
+                .bind(cycle.to_string())
+                .execute(&mut **tx)
+                .await?;
+        }
         sqlx::query("DELETE FROM tasks_off_board WHERE task_id = $1")
             .bind(&id)
             .execute(&mut **tx)
@@ -470,6 +482,18 @@ pub(crate) async fn insert_in(
     module_id: Option<Uuid>,
     type_label_id: Option<Uuid>,
 ) -> Result<(), RepoError> {
+    insert_with(tx, task, event, module_id, type_label_id, true).await
+}
+
+/// [`insert_in`], marking the task's cycle as just used only when `touch`.
+async fn insert_with(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    task: &mut Task,
+    event: &NewEvent,
+    module_id: Option<Uuid>,
+    type_label_id: Option<Uuid>,
+    touch: bool,
+) -> Result<(), RepoError> {
     let project = task.project_id.to_string();
     // The counter row is made on a project's first task; raising it
     // first holds it until the transaction ends.
@@ -524,7 +548,120 @@ pub(crate) async fn insert_in(
         type_label_id,
     )
     .await?;
-    set_cycle(tx, task).await?;
+    assign_cycle(tx, task, touch).await?;
     append_event(tx, task, event).await?;
     Ok(())
+}
+
+/// The marker of the conversion of "done when" items into sub-tasks.
+const CRITERIA_CONVERSION: &str = "criteria_to_subtasks";
+
+/// Turns every task's "done when" items into sub-tasks of it, once (RFC 017
+/// §12 A): title the item's text, Done if it was checked, else To Do, in the
+/// task's cycle (and deleted with it if it is deleted), in the items' order
+/// at the end of their status, numbered from the project's counter. The
+/// items are cleared in the same transaction, so running it again never
+/// makes them twice; a row in `task_conversions` marks it as done. Items in
+/// a format this Ahab does not know are left alone. Returns how many
+/// sub-tasks it made.
+pub async fn convert_criteria(db: &Db, now: OffsetDateTime) -> Result<usize, RepoError> {
+    let done = sqlx::query("SELECT name FROM task_conversions WHERE name = $1")
+        .bind(CRITERIA_CONVERSION)
+        .fetch_optional(db)
+        .await?;
+    if done.is_some() {
+        return Ok(0);
+    }
+    let ids = sqlx::query(
+        "SELECT id FROM tasks WHERE criteria <> '[]' AND criteria_format = $1 ORDER BY number",
+    )
+    .bind(CRITERIA_FORMAT)
+    .fetch_all(db)
+    .await?
+    .iter()
+    .map(|row| row.uuid("id"))
+    .collect::<Result<Vec<_>, _>>()?;
+    let mut made = 0;
+    for id in ids {
+        let mut tx = db.begin().await?;
+        let row = sqlx::query(assembled(format!(
+            "SELECT {COLUMNS}, {CYCLE_FIELD} FROM tasks WHERE id = $1"
+        )))
+        .bind(id.to_string())
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(mut parent) = row.as_ref().map(to_task).transpose()? else {
+            tx.rollback().await?;
+            continue;
+        };
+        if parent.criteria.is_empty() {
+            tx.rollback().await?;
+            continue;
+        }
+        let criteria = std::mem::take(&mut parent.criteria);
+        for criterion in &criteria {
+            let (title, description) = criterion_task(&criterion.text)
+                .unwrap_or_else(|_| ("Untitled".to_owned(), criterion.text.clone()));
+            let status = if criterion.done {
+                TaskStatus::Done
+            } else {
+                TaskStatus::Todo
+            };
+            let mut task = Task {
+                id: Uuid::now_v7(),
+                project_id: parent.project_id,
+                number: 0,
+                parent_id: Some(parent.id),
+                cycle_id: parent.cycle_id,
+                title,
+                description,
+                criteria: Vec::new(),
+                status,
+                type_id: DEFAULT_TYPE.to_owned(),
+                priority: Priority::None,
+                sort_key: String::new(),
+                revision: 1,
+                created_by: parent.created_by,
+                created_at: now,
+                updated_at: now,
+                deleted_at: parent.deleted_at,
+            };
+            let event = NewEvent {
+                kind: "created",
+                actor: parent.created_by,
+                data: serde_json::json!({ "status": status.as_str(), "criterion": criterion.id }),
+                at: now,
+            };
+            insert_with(&mut tx, &mut task, &event, None, None, false).await?;
+            made += 1;
+        }
+        // The task changed: a new revision, with an event that can't be
+        // undone (it has no `before`), so the items never come back.
+        parent.revision += 1;
+        sqlx::query(
+            "UPDATE tasks SET criteria = '[]', criteria_format = $1, revision = $2 WHERE id = $3",
+        )
+        .bind(CRITERIA_FORMAT)
+        .bind(parent.revision)
+        .bind(parent.id.to_string())
+        .execute(&mut *tx)
+        .await?;
+        let event = NewEvent {
+            kind: "edited",
+            actor: parent.created_by,
+            data: serde_json::json!({ "fields": ["criteria"], "subtasks": criteria.len() }),
+            at: now,
+        };
+        append_event(&mut tx, &parent, &event).await?;
+        tx.commit().await?;
+    }
+    sqlx::query(
+        "INSERT INTO task_conversions (name, done_at) VALUES ($1, $2) \
+         ON CONFLICT (name) DO NOTHING",
+    )
+    .bind(CRITERIA_CONVERSION)
+    .bind(to_unix_micros(now))
+    .execute(db)
+    .await?;
+    Ok(made)
 }

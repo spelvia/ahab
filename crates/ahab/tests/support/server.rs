@@ -104,6 +104,11 @@ impl TestServer {
             .join(format!("daemon-{}", uuid::Uuid::now_v7()))
     }
 
+    /// The test's database, for seeding rows the API can't write.
+    pub fn db(&self) -> ahab::shared::database::Db {
+        self.database.db.clone()
+    }
+
     pub fn machines(&self) -> DbMachineRepository {
         DbMachineRepository::new(self.database.db.clone())
     }
