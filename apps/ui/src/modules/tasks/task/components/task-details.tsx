@@ -452,7 +452,11 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					task={task}
 					frozen={frozen}
 					adding={subtask}
-					onAddingChange={setSubtask}
+					onAddingChange={(adding) => {
+						setSubtask(adding);
+						// Leaving the add row: back to + Sub-task.
+						if (!adding) requestAnimationFrame(() => document.getElementById(ids.subtask)?.focus());
+					}}
 					entryId={ids.subtaskEntry}
 				/>
 			</div>

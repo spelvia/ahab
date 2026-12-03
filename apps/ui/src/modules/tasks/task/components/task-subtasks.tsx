@@ -330,7 +330,6 @@ function SubtaskEntry({
 			event.preventDefault();
 			event.stopPropagation();
 			setTitle("");
-			event.currentTarget.blur();
 			onClose();
 		} else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
 			event.preventDefault();

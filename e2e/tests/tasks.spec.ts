@@ -152,7 +152,7 @@ test("the Tasks page plans work in cycles and the Backlog", async ({ page }) => 
 	await expect(page).toHaveURL(/\/t\/3$/);
 	await expect(details.getByRole("button", { name: "Cycle: Sprint 1" })).toBeVisible();
 	await details.getByRole("button", { name: "Add a sub-task" }).click();
-	const subtask = details.getByRole("textbox", { name: "New task in To Do" });
+	const subtask = details.getByRole("textbox", { name: "Add a sub-task" });
 	await subtask.fill("Run it on SQLite");
 	await subtask.press("Enter");
 	await expect(details.getByRole("button", { name: "Task 5: Run it on SQLite" })).toBeVisible();
