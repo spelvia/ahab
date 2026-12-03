@@ -89,6 +89,12 @@ Switch from **List** to **Board** for the status columns of one cycle,
 picked at the start of the toolbar. Click a task's title to open it in a
 panel beside the tasks (over them in a narrow window, the whole screen on a
 phone), where you add details, break it into sub-tasks or link a session.
+Sub-tasks nest to any depth and a new one goes in its parent's cycle;
+**Move under…** puts a task under another one, or makes it top-level again.
+Deleting a task with sub-tasks asks whether to delete them too, and
+**Undo** brings the whole set back. A sub-task restored while its parent
+stays deleted becomes a top-level task. The "Done when" checklists of
+earlier versions became sub-tasks when the server was updated.
 **Modules** group related tasks by what they're part of. The toolbar's
 **Module**, **Type** and **Label** menus filter the page, as does **Filter**
 (status, priority, cycle); the filters that apply show as chips under the

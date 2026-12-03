@@ -422,7 +422,9 @@ session` works as well as `ahab sessions`.
 With Tasks enabled under **Settings → Features → Tasks**, use a project name
 or ID to work with the same tasks as the web app. A new task starts in To Do,
 in the Backlog unless `--cycle` names an open cycle. Cycles group tasks for
-when they'll be done; `--cycle backlog` takes a task out of its cycle.
+when they'll be done; `--cycle backlog` takes a task out of its cycle. A
+sub-task (`--parent`) goes in its parent's cycle unless `--cycle` says
+otherwise. Sub-tasks can have sub-tasks of their own, with no limit on depth.
 
 ```sh
 ahab tasks --project app
@@ -430,13 +432,14 @@ ahab tasks --project app create "Review the import"
 ahab tasks --project app create "Check duplicate issues" --parent 12
 ahab tasks --project app create "Retry webhooks" --cycle "Release 0.2"
 ahab tasks --project app edit 12 --description "Check how we handle duplicate issues."
+ahab tasks --project app edit 31 --parent 12       # move #31 under #12; --parent none: top-level
 ahab tasks --project app move 12 inProgress
 ahab tasks --project app move 12 --cycle backlog
 ahab tasks --project app cycles
 ahab tasks --project app cycle-create "Release 0.3"
 ahab tasks --project app cycle-rename "Release 0.3" "Release 0.4"
 ahab tasks --project app cycle-complete "Release 0.2" --to "Release 0.4"
-ahab tasks --project app checklist 12 add --text "Repeated imports keep one task per issue."
+ahab tasks --project app delete 12 --with-subtasks  # and all its sub-tasks
 ahab tasks --project app labels
 ahab tasks --project app label 12 Bug
 ahab tasks --project app link 12 --session <session-id>
@@ -446,8 +449,10 @@ Use a task number such as `12` or its UUID. Status values are `todo`,
 `inProgress`, `inReview` and `done`. Use `--before <number>` with
 `move` to choose a position within the destination status. For scripts,
 `ahab --json tasks --project app get 12` returns the task and its
-revision. Use the item IDs in `criteria` with `checklist 12 check --item <item-id>`
-to tick a completion criterion. The list shows each task's number, status,
+revision; without `--json`, `get` also names the task's parent and lists its
+sub-tasks (`[x] #31 title` when done). `edit --parent` refuses to put a task
+under itself or one of its own sub-tasks, and under a task that is deleted or
+in another project. The list shows each task's number, status,
 cycle (`Backlog` when it is in none) and title. Name a cycle by its name or
 UUID. `cycle-complete` moves the cycle's unfinished tasks to `--to` (another
 open cycle, or `backlog`); without `--to`, they go where the web app suggests:
@@ -458,9 +463,22 @@ to an open cycle or the Backlog with `move --cycle` (an edit that leaves every
 value as it is changes nothing, and is not refused). The older
 `--on-board` flag still works and puts a task in the open cycle used most
 recently. Pass the revision with `--revision` when you
-edit a task or checklist, move a task or delete one. A stale revision reports
-a conflict. Deleted tasks can be restored from **Recently deleted** in the
-web app's Tasks **⋯** menu.
+edit, move or delete a task. A stale revision reports
+a conflict. `delete` removes only the task unless you add `--with-subtasks`,
+which also deletes its sub-tasks at every depth (it is refused if one of them
+is in a completed cycle). Its sub-tasks otherwise stay. Deleted tasks can be
+restored from **Recently deleted** in the web app's Tasks **⋯** menu; a
+task deleted with its sub-tasks comes back with them, and a sub-task whose
+parent is still deleted comes back as a top-level task.
+
+"Done when" checklists became sub-tasks: when the server starts, each
+checklist item becomes a sub-task of its task (Done if it was ticked, else To
+Do, in the task's cycle). The `checklist` command is deprecated:
+`checklist 12 add --text "…"` still works and creates a sub-task of #12 (as
+`create --parent 12` does), while `edit`, `check`, `uncheck` and `remove`
+fail with a message pointing at their replacements: `move` for the sub-task's
+status, `edit --title` for its title, `delete` to remove it. The API's
+`criteria` field is always empty.
 
 An Ahab chat with task access receives its project and session IDs, the
 server address and a chat-scoped credential. In its shell, `ahab tasks`
@@ -472,9 +490,12 @@ providers when the chat has task access. These tools use the chat's
 credential over MCP. Pi and added ACP agents use the CLI.
 
 For an MCP client, configure a standard-input/output server using
-`ahab mcp --project app`. The client can read, create, edit, move, delete
-and link tasks, and list, create, rename and complete cycles. It can also
-update their checklists and assign labels. The process uses the same server and authentication
+`ahab mcp --project app`. The client can read, create (sub-tasks too),
+edit (including moving a task under another with `parent`, `none` for
+top-level), move, delete (with `with_subtasks` for its sub-tasks) and link
+tasks, and list, create, rename and complete cycles. It can also assign
+labels. Its `checklist` tool is deprecated as above: `add` creates a
+sub-task and the other actions fail. The process uses the same server and authentication
 settings as the CLI. A launcher inside an Ahab chat can inherit the
 chat's environment and run `ahab mcp` directly.
 
