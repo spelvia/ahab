@@ -205,8 +205,9 @@ pub struct TaskListDto {
 pub struct CreateTaskDto {
     pub module_id: Option<Uuid>,
     pub type_label_id: Option<Uuid>,
-    /// The open cycle to put it in; null: the Backlog. Absent: the parent's
-    /// cycle for a sub-task (`parentId`), the Backlog otherwise.
+    /// The open cycle to put it in; null: the Backlog (unless `onBoard` is
+    /// given). Absent: the parent's cycle for a sub-task (`parentId`), the
+    /// Backlog otherwise.
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<Uuid>, nullable)]
     pub cycle_id: Option<Option<Uuid>>,

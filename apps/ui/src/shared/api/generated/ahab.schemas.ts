@@ -1609,8 +1609,9 @@ export const TaskStatus = {
  */
 export interface CreateTask {
   /**
-     * The open cycle to put it in; null: the Backlog. Absent: the parent's
-     * cycle for a sub-task (`parentId`), the Backlog otherwise.
+     * The open cycle to put it in; null: the Backlog (unless `onBoard` is
+     * given). Absent: the parent's cycle for a sub-task (`parentId`), the
+     * Backlog otherwise.
      * @nullable
      */
   cycleId?: string | null;

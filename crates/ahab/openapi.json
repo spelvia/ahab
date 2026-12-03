@@ -16581,7 +16581,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The open cycle to put it in; null: the Backlog. Absent: the parent's\ncycle for a sub-task (`parentId`), the Backlog otherwise."
+            "description": "The open cycle to put it in; null: the Backlog (unless `onBoard` is\ngiven). Absent: the parent's cycle for a sub-task (`parentId`), the\nBacklog otherwise."
           },
           "description": {
             "type": [

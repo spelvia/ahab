@@ -79,7 +79,12 @@ pub async fn create_task(
             NewTask {
                 module_id: body.module_id,
                 type_label_id: body.type_label_id,
-                cycle: Some(CycleChoice::from_fields(body.cycle_id, body.on_board)),
+                // On create, a null `cycleId` beside `onBoard` is no choice.
+                cycle: Some(CycleChoice::from_fields(
+                    body.cycle_id
+                        .filter(|cycle| cycle.is_some() || body.on_board.is_none()),
+                    body.on_board,
+                )),
                 title: &body.title,
                 description: body.description.as_deref(),
                 status: body.status.map(Into::into),
