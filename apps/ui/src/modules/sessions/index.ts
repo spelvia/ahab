@@ -1,4 +1,4 @@
-export { AgentModels, useEditedFiles } from "@/modules/sessions/chat";
+export { AgentModels, ChatView, useEditedFiles } from "@/modules/sessions/chat";
 export { ChatContextProvider, touchChatTarget, useDraft } from "@/modules/sessions/reference";
 export {
 	shownTitle,

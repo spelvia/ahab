@@ -109,6 +109,7 @@ export function ChatView({
 	archivedActions,
 	onFork,
 	onSent,
+	compact = false,
 }: {
 	chatId: string;
 	/** Its session: context added to it is kept under it. */
@@ -125,6 +126,11 @@ export function ChatView({
 	onFork?: (history: ContextReference, newSession: boolean) => void;
 	/** A message was sent from its composer. */
 	onSent?: () => void;
+	/**
+	 * Inside something else (a task's chat dock): sized by its container, not
+	 * the screen, and a new request takes the focus only from within it.
+	 */
+	compact?: boolean;
 }) {
 	const { t } = useTranslation("sessions");
 	const startReview = useStartReview();
@@ -460,7 +466,9 @@ export function ChatView({
 					active instanceof HTMLTextAreaElement ||
 					active instanceof HTMLInputElement ||
 					active instanceof HTMLSelectElement);
-			if (!typingElsewhere) card.focus({ preventScroll: !following.current });
+			// Compact, it leaves the focus where it is unless it is already in the chat.
+			const outside = compact && !card.closest("[data-chat-dock]")?.contains(active);
+			if (!typingElsewhere && !outside) card.focus({ preventScroll: !following.current });
 		});
 	});
 	const loaded = Boolean(data);
@@ -721,7 +729,8 @@ export function ChatView({
 						>
 							<div
 								className={cn(
-									"mx-auto flex max-w-3xl flex-col gap-5 px-4 pb-10 sm:px-6 md:px-10",
+									"mx-auto flex max-w-3xl flex-col gap-5",
+									compact ? "px-3 pb-4 @[640px]:px-6" : "px-4 pb-10 sm:px-6 md:px-10",
 									viewing ? "pt-4" : "pt-1",
 								)}
 							>
@@ -874,7 +883,14 @@ export function ChatView({
 							</button>
 						) : null}
 					</div>
-					<div className="mx-auto w-full max-w-3xl shrink-0 px-2 pt-1.5 pb-2 sm:px-6 sm:pt-2 sm:pb-5 md:px-10">
+					<div
+						className={cn(
+							"mx-auto w-full max-w-3xl shrink-0",
+							compact
+								? "px-2 pt-1 pb-2 @[640px]:px-6"
+								: "px-2 pt-1.5 pb-2 sm:px-6 sm:pt-2 sm:pb-5 md:px-10",
+						)}
+					>
 						{working && steps?.length ? <PlanProgress steps={steps} pinned /> : null}
 						{children.length > 0 || (!viewing && tasks.length > 0) ? (
 							<div className="mb-2 flex flex-col gap-1.5">

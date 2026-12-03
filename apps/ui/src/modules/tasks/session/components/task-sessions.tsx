@@ -65,7 +65,7 @@ import {
 const EMPTY_SESSIONS: Session[] = [];
 const EMPTY_TASKS: Task[] = [];
 /** The agents that get Ahab's task tools (the others only read the task in their first message). */
-const TASK_AGENTS = new Set(["claude-code", "codex"]);
+export const TASK_AGENTS = new Set(["claude-code", "codex"]);
 
 /** What the Tasks window knows of its agents: each task's, rolled up from below. */
 export interface TaskAgentIndex {
@@ -126,14 +126,17 @@ export function TaskSessionProvider({
 	return <SessionIndex.Provider value={index}>{children}</SessionIndex.Provider>;
 }
 
-function useSessionIndex() {
+/** The task panel's chat dock, where Agents' Open shows a session. */
+export const TaskDockContext = createContext<{ show: (sessionId: string) => void } | null>(null);
+
+export function useSessionIndex() {
 	const index = useContext(SessionIndex);
 	if (!index) throw new Error("Missing Tasks session index");
 	return index;
 }
 
 /** How a state looks: its dot and its word. */
-function agentLook(agent: TaskAgent): { dot: string; label: string } {
+export function agentLook(agent: TaskAgent): { dot: string; label: string } {
 	if (agent.state === "finished")
 		return { dot: "bg-heading", label: i18n.t("tasks:agents.finished") };
 	const { dot, label } = sessionState(agent.session);
@@ -461,6 +464,7 @@ export function TaskAgents({
 	const settings = useSettings("tasks");
 	const actions = useTaskActions(projectId);
 	const chat = useChatContext();
+	const dock = useContext(TaskDockContext);
 	const [starting, setStarting] = useState(false);
 	const start = useRef<HTMLButtonElement>(null);
 	// What was seen as it opened: what was new then still says so here.
@@ -522,19 +526,33 @@ export function TaskAgents({
 								data-agent-state={agent.state}
 								className="-ml-2.5 flex min-h-8 min-w-0 items-center gap-2"
 							>
-								<SessionDialog
-									projectId={projectId}
-									label={session.title}
-									sessionId={session.id}
-									mode="open"
-									icon={
-										session.kind === "chat" && session.chats[0] ? (
-											<AgentIcon agent={session.chats[0].agent} />
-										) : (
-											<SquareTerminal aria-hidden />
-										)
-									}
-								/>
+								{dock && session.kind === "chat" && session.chats[0] ? (
+									// Open: in the dock below, with the focus.
+									<Button
+										type="button"
+										size="sm"
+										variant="ghost"
+										className="max-w-full min-w-0 shrink"
+										onClick={() => dock.show(session.id)}
+									>
+										<AgentIcon agent={session.chats[0].agent} />
+										<span className="truncate">{session.title}</span>
+									</Button>
+								) : (
+									<SessionDialog
+										projectId={projectId}
+										label={session.title}
+										sessionId={session.id}
+										mode="open"
+										icon={
+											session.kind === "chat" && session.chats[0] ? (
+												<AgentIcon agent={session.chats[0].agent} />
+											) : (
+												<SquareTerminal aria-hidden />
+											)
+										}
+									/>
+								)}
 								<span
 									className={`flex shrink-0 items-center gap-1.5 text-xs ${agent.state === "needsYou" ? "text-warning font-medium" : agent.state === "finished" ? "text-heading font-medium" : "text-muted-foreground"}`}
 								>
@@ -617,10 +635,10 @@ export function TaskAgents({
 	);
 }
 
-const EMPTY_AGENTS: TaskAgent[] = [];
+export const EMPTY_AGENTS: TaskAgent[] = [];
 
 /** The time now, a minute at a time: for "4m" that keeps up. */
-function useMinute() {
+export function useMinute() {
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
 		const id = window.setInterval(() => setNow(Date.now()), 30_000);

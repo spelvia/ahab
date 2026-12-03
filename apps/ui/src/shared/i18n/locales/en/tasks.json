@@ -164,6 +164,18 @@
 		"more_other": "+{{count}}",
 		"startFor": "Start agent on #{{number}}"
 	},
+	"dock": {
+		"label": "Chat",
+		"switch": "Choose the session",
+		"new": "New agent",
+		"ask": "Ask an agent to refine this task…",
+		"fold": "Fold the chat",
+		"unfold": "Show the chat",
+		"resize": "Resize the chat",
+		"widen": "Widen the panel",
+		"narrow": "Narrow the panel",
+		"edited": "An agent changed {{fields}}"
+	},
 	"agents": {
 		"heading": "Agents",
 		"start": "Start agent",

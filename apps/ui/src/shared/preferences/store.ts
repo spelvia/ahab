@@ -31,6 +31,8 @@ interface Preferences {
 	taskViews?: Record<string, TaskView>;
 	/** Each project's Tasks Display choices: empty sections, properties hidden. */
 	taskDisplays?: Record<string, TaskDisplayPreference>;
+	/** The task panel's chat dock: its height and whether it is folded. */
+	taskDock?: TaskDock;
 	/** Each project's Tasks filters. */
 	taskFilters?: Record<string, Record<string, string[]>>;
 	/** Each project's collapsed Tasks sections, by key (`cycle:<id>`, `backlog`). */
@@ -409,6 +411,19 @@ export function rememberTaskDisplay(project: string, display: TaskDisplayPrefere
 }
 
 /** A Tasks window's filters as stored: each property's values. */
+export interface TaskDock {
+	height?: number;
+	collapsed?: boolean;
+}
+
+export function taskDock(): TaskDock {
+	return read().taskDock ?? {};
+}
+
+export function rememberTaskDock(dock: TaskDock) {
+	write((current) => ({ ...current, taskDock: { ...current.taskDock, ...dock } }));
+}
+
 export function taskFilters(scope: string): unknown {
 	return read().taskFilters?.[scope];
 }

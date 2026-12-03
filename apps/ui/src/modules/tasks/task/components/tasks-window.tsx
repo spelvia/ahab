@@ -247,7 +247,10 @@ export function TasksWindow({
 
 	const showsTasks = !trash;
 	const selectedTask = selected ? items.find((item) => item.id === selected) : undefined;
-	const layout = panelLayout(width, showsTasks && onBoard);
+	// ⤢ widens the panel over the whole window (the chat dock then sits beside the details).
+	const [wide, setWide] = useState(false);
+	const fitted = panelLayout(width, showsTasks && onBoard);
+	const layout = wide && fitted.mode !== "full" ? { mode: "over" as const, width } : fitted;
 	const open = useCallback(
 		(id: string) => {
 			const task = items.find((item) => item.id === id);
@@ -774,6 +777,7 @@ export function TasksWindow({
 										const target =
 											back instanceof HTMLElement && back !== document.body ? back : frame.current;
 										if (!target || isTextField(target) || inPicker(target)) return;
+										if (target.closest("[data-chat-dock]")) return;
 										const inPanel = Boolean(target.closest("[data-task-panel]"));
 										const action = taskKey({ key, altKey, ctrlKey, metaKey }, inPanel);
 										if (action) keyed(action, target, inPanel);
@@ -783,6 +787,8 @@ export function TasksWindow({
 								}
 								const target = event.target as HTMLElement;
 								if (isTextField(target) || inPicker(target)) return;
+								// The chat dock keeps its keys: the panel's own don't act in it.
+								if (target.closest?.("[data-chat-dock]")) return;
 								const inPanel = Boolean(target.closest?.("[data-task-panel]"));
 								const key = taskKey(event, inPanel);
 								if (!key || !keyed(key, target, inPanel)) return;
@@ -984,6 +990,8 @@ export function TasksWindow({
 										previous={neighbour(order, selectedTask.id, -1)}
 										next={neighbour(order, selectedTask.id, 1)}
 										close={close}
+										wide={wide}
+										onWiden={setWide}
 									/>
 								)}
 							</div>

@@ -8,6 +8,8 @@ import {
 	CornerDownRight,
 	CornerLeftUp,
 	Ellipsis,
+	Maximize2,
+	Minimize2,
 	Plus,
 	Trash2,
 	X,
@@ -16,7 +18,7 @@ import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } f
 
 import { useEditCycles } from "@/modules/tasks/cycle";
 import { TaskExternalLinks } from "@/modules/tasks/integration";
-import { TaskAgents, TaskSessionActions } from "@/modules/tasks/session";
+import { TaskAgents, TaskDock, TaskSessionActions } from "@/modules/tasks/session";
 import { useRefreshTasks, useTaskHistory } from "@/modules/tasks/task/api";
 import { CycleMoves, useActions } from "@/modules/tasks/task/components/task-actions";
 import {
@@ -65,6 +67,8 @@ export function TaskDetails({
 	previous,
 	next,
 	close,
+	wide = false,
+	onWiden,
 }: {
 	task: Task;
 	drafts: TaskDrafts;
@@ -74,9 +78,12 @@ export function TaskDetails({
 	previous?: string;
 	next?: string;
 	close: () => void;
+	/** Widened (⤢) over the tasks; `onWiden` turns it on or off. */
+	wide?: boolean;
+	onWiden?: (wide: boolean) => void;
 }) {
 	const { t } = useTranslation("tasks");
-	const { open } = useActions();
+	const { open, cycles } = useActions();
 	const root = useRef<HTMLElement>(null);
 	const full = layout.mode === "full";
 	useEffect(() => {
@@ -97,7 +104,9 @@ export function TaskDetails({
 				if (
 					event.key !== "Escape" ||
 					event.defaultPrevented ||
-					!event.currentTarget.contains(event.target as Node)
+					!event.currentTarget.contains(event.target as Node) ||
+					// The chat dock keeps its keys.
+					(event.target as HTMLElement).closest?.("[data-chat-dock]")
 				)
 					return;
 				event.preventDefault();
@@ -105,7 +114,7 @@ export function TaskDetails({
 			}}
 			style={full ? undefined : { width: layout.width }}
 			className={cn(
-				"bg-background flex min-h-0 min-w-0 flex-col outline-none",
+				"bg-background @container flex min-h-0 min-w-0 flex-col outline-none",
 				layout.mode === "full" && "absolute inset-0 z-20",
 				layout.mode === "over" &&
 					"absolute inset-y-0 right-0 z-20 max-w-full border-l shadow-[-8px_0_24px_-8px_rgb(0_0_0/0.35)]",
@@ -143,6 +152,16 @@ export function TaskDetails({
 					>
 						<ChevronDown />
 					</IconButton>
+					{full || !onWiden ? null : (
+						<IconButton
+							label={wide ? t("dock.narrow") : t("dock.widen")}
+							aria-pressed={wide}
+							className={COARSE}
+							onClick={() => onWiden(!wide)}
+						>
+							{wide ? <Minimize2 /> : <Maximize2 />}
+						</IconButton>
+					)}
 					<PanelMenu task={task} close={close} />
 					{full ? null : (
 						<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
@@ -151,9 +170,9 @@ export function TaskDetails({
 					)}
 				</div>
 			</header>
-			<div className="min-h-0 flex-1 overflow-y-auto">
+			<TaskDock task={task} sheet={full} readOnly={completedCycle(cycles, task) !== undefined}>
 				<TaskBody key={task.id} task={task} drafts={drafts} />
-			</div>
+			</TaskDock>
 		</aside>
 	);
 }
@@ -290,8 +309,15 @@ function useAutoGrow() {
 
 function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const { t } = useTranslation("tasks");
-	const { update, cycles } = useActions();
+	const { update, cycles, undo, pending } = useActions();
 	const frozen = completedCycle(cycles, task) !== undefined;
+	const agentEdit = useAgentEdit(task);
+	// What an agent just changed is lit for a moment.
+	const lit = (...fields: string[]) =>
+		cn(
+			"transition-colors duration-1000",
+			agentEdit && fields.some((field) => agentEdit.fields.includes(field)) && "bg-warning/15",
+		);
 	const [stored, setDraft] = useState<TaskDraft>(() => drafts.get(task.id) ?? {});
 	// A field that now reads as its draft was saved: the draft is done.
 	const draft = pruneDraft(stored, task);
@@ -370,6 +396,27 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 		<div className="grid grid-cols-1 gap-6 p-6 @max-[560px]:p-4">
 			<div className="grid grid-cols-1 gap-3">
 				{frozen ? <FrozenLine task={task} /> : null}
+				{agentEdit ? (
+					<div
+						role="status"
+						className="bg-warning/10 flex min-h-8 items-center gap-2 rounded-md px-2 text-xs"
+					>
+						<span className="min-w-0 flex-1">
+							{t("dock.edited", { fields: fieldNames(agentEdit, t) })}
+						</span>
+						<Button
+							size="sm"
+							variant="ghost"
+							className="h-6 px-2 aria-disabled:opacity-50"
+							aria-disabled={pending || agentEdit.revision !== task.revision || undefined}
+							onClick={() => {
+								if (!pending && agentEdit.revision === task.revision) undo(task);
+							}}
+						>
+							{t("undo.action")}
+						</Button>
+					</div>
+				) : null}
 				<Ancestors task={task} />
 				{conflicts.includes("title") ? (
 					<div data-focus-fallback={ids.title}>
@@ -406,11 +453,19 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 							if (!title.trim()) edit("title", task.title);
 							else save("title");
 						}}
-						className="font-heading text-heading placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-xl leading-7 font-bold tracking-[-0.011em] outline-none focus-visible:ring-2"
+						className={cn(
+							"font-heading text-heading placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-xl leading-7 font-bold tracking-[-0.011em] outline-none focus-visible:ring-2",
+							lit("title"),
+						)}
 					/>
 				)}
 				{/* Set values in the heading colour; unset ones stay muted. */}
-				<div className="*:text-heading -mx-1.5 flex flex-wrap items-center gap-1">
+				<div
+					className={cn(
+						"*:text-heading -mx-1.5 flex flex-wrap items-center gap-1 rounded-md",
+						lit("status", "priority", "cycleId", "module", "labels"),
+					)}
+				>
 					{/* In a completed cycle only the cycle changes: moving the task out. */}
 					<ReadOnlyChips.Provider value={frozen}>
 						<StatusChip task={task} />
@@ -441,7 +496,10 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						value={description}
 						onChange={(event) => edit("description", event.target.value)}
 						onBlur={() => save("description")}
-						className="placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block min-h-6 w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-sm leading-6 outline-none focus-visible:ring-2"
+						className={cn(
+							"placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block min-h-6 w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-sm leading-6 outline-none focus-visible:ring-2",
+							lit("description"),
+						)}
 					/>
 				)}
 			</div>
@@ -693,6 +751,46 @@ const FIELDS = [
 	"deleted",
 ] as const;
 
+/** The fields an activity changed, in words: "status and priority". */
+function fieldNames(
+	event: TaskActivity,
+	t: ReturnType<typeof useTranslation<"tasks">>["t"],
+): string {
+	return formatList(
+		event.fields
+			.filter((field): field is (typeof FIELDS)[number] =>
+				(FIELDS as readonly string[]).includes(field),
+			)
+			.map((field) => t(`history.field.${field}`)),
+	);
+}
+
+/**
+ * The latest change an agent made to the task since it opened here, for a
+ * few seconds: the details light what changed and offer Undo.
+ */
+function useAgentEdit(task: Task): TaskActivity | undefined {
+	const history = useTaskHistory(task.id);
+	const latest = history.data?.[0];
+	// What agents did before the task opened is history, not news.
+	const [since] = useState(task.revision);
+	const [faded, setFaded] = useState<number>();
+	const fresh =
+		latest &&
+		latest.actor.kind === "session" &&
+		latest.kind === "edited" &&
+		latest.revision > since &&
+		latest.revision !== faded
+			? latest
+			: undefined;
+	useEffect(() => {
+		if (!fresh) return;
+		const id = window.setTimeout(() => setFaded(fresh.revision), 8000);
+		return () => window.clearTimeout(id);
+	}, [fresh]);
+	return fresh;
+}
+
 /** An activity line in words: "Changed status and priority". */
 function describe(event: TaskActivity, t: ReturnType<typeof useTranslation<"tasks">>["t"]): string {
 	// A move between cycles names where it went, as it was called then.
@@ -700,13 +798,7 @@ function describe(event: TaskActivity, t: ReturnType<typeof useTranslation<"task
 		return event.cycle.id
 			? t("history.movedTo", { name: event.cycle.name ?? "" })
 			: t("history.movedToBacklog");
-	const fields = formatList(
-		event.fields
-			.filter((field): field is (typeof FIELDS)[number] =>
-				(FIELDS as readonly string[]).includes(field),
-			)
-			.map((field) => t(`history.field.${field}`)),
-	);
+	const fields = fieldNames(event, t);
 	switch (event.kind) {
 		case "created":
 			return t("history.created");

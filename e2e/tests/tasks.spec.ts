@@ -1393,3 +1393,83 @@ test("agents: a task's and its sub-tasks' sessions, rolled up to the cycle and N
 	await expect(page.getByRole("button", { name: "Tidy the docs", exact: true })).toBeVisible();
 	await expect(rowOf(page, "Tidy the docs").locator('[data-agent-state="idle"]')).toBeVisible();
 });
+
+test("the chat dock: below the details, its own keys, Open from Agents, a sheet when narrow", async ({
+	page,
+}) => {
+	const project = await openProject(page);
+	const make = async (title: string, extra: Record<string, unknown> = {}) =>
+		(await (
+			await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title, ...extra } })
+		).json()) as { id: string; number: number };
+	const top = await make("Refine the dock");
+	const sub = await make("Keep its keys", { parentId: top.id });
+	await page.route(
+		(url) => url.pathname === `/api/v1/projects/${project}/sessions`,
+		(route) =>
+			route.request().method() === "GET"
+				? route.fulfill({
+						json: {
+							items: [
+								fakeSession(
+									project,
+									"s-dock",
+									"Ask about keys",
+									"needsYou",
+									"2026-01-01T00:00:00Z",
+								),
+							],
+						},
+					})
+				: route.fallback(),
+	);
+	await page.route(
+		(url) => url.pathname === `/api/v1/projects/${project}/task-sessions`,
+		(route) => route.fulfill({ json: [{ taskId: sub.id, sessionId: "s-dock" }] }),
+	);
+	await openTasks(page);
+	await page.getByRole("button", { name: "Refine the dock", exact: true }).click();
+	const details = page.getByRole("complementary", { name: `Task #${top.number}` });
+	const dock = details.getByRole("region", { name: "Chat" });
+	await expect(dock).toBeVisible();
+	await expect(dock.getByRole("button", { name: "Choose the session" })).toContainText(
+		"Ask about keys",
+	);
+	await expect(dock.getByText(`on #${sub.number}`)).toBeVisible();
+
+	// Keys in the dock stay there: no Status picker, and Esc leaves the panel open.
+	const fold = dock.getByRole("button", { name: "Fold the chat" });
+	await fold.focus();
+	await page.keyboard.press("s");
+	await expect(page.getByRole("listbox", { name: "Status" })).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(details).toBeVisible();
+
+	// Folded, it is a bar; unfolded again from it.
+	await fold.click();
+	await expect(dock.getByRole("button", { name: "Show the chat" })).toBeVisible();
+	await dock.getByRole("button", { name: "Show the chat" }).click();
+
+	// A new agent: the composer asks to refine the task.
+	await dock.getByRole("button", { name: "Choose the session" }).click();
+	await page.getByRole("menuitem", { name: "New agent" }).click();
+	await expect(dock.getByPlaceholder(/Ask an agent to refine this task/)).toBeVisible();
+
+	// Agents' Open shows the session in the dock, with the focus.
+	await details.getByRole("button", { name: "Ask about keys", exact: true }).click();
+	await expect(dock.getByRole("button", { name: "Choose the session" })).toContainText(
+		"Ask about keys",
+	);
+	await expect
+		.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest("[data-chat-dock]"))))
+		.toBe(true);
+	await closePanel(page);
+
+	// Narrow, the dock is a sheet pulled up from a bar.
+	await page.setViewportSize({ width: 420, height: 800 });
+	await page.getByRole("button", { name: "Refine the dock", exact: true }).click();
+	const sheet = page.getByRole("region", { name: "Chat" });
+	await expect(sheet.getByRole("button", { name: "Show the chat" })).toBeVisible();
+	await sheet.getByRole("button", { name: "Show the chat" }).click();
+	await expect(sheet.getByRole("button", { name: "Fold the chat" })).toBeVisible();
+});

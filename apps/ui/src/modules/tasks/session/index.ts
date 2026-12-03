@@ -12,3 +12,4 @@ export {
 	TaskSessionSettings,
 	StartAgentDialog,
 } from "@/modules/tasks/session/components/task-sessions";
+export { TaskDock } from "@/modules/tasks/session/components/task-dock";
