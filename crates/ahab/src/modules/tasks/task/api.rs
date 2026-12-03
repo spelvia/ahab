@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::modules::tasks::task::model::{Actor, Criterion, Priority, Task, TaskStatus};
 
-/// Where a task is on the board.
+/// Where a task is in its work: To Do, In Progress, In Review or Done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TaskStatus)]
@@ -118,7 +118,7 @@ impl From<&Criterion> for CriterionDto {
     }
 }
 
-/// A piece of work in a project, on its board.
+/// A piece of work in a project, in a cycle or the Backlog.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = Task)]

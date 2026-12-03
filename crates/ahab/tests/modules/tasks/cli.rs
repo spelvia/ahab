@@ -165,4 +165,35 @@ async fn the_cli_and_stdio_tools_plan_with_cycles() {
     assert_eq!(cycles["items"][1]["taskCount"], 1);
     let task = run(&["get", "1"]).await;
     assert_eq!(task["cycleId"], next["id"]);
+
+    // Without --to, unfinished tasks go to the next open cycle after it.
+    let later = run(&["cycle-create", "Later"]).await;
+    run(&["cycle-complete", "Next"]).await;
+    let task = run(&["get", "1"]).await;
+    assert_eq!(task["cycleId"], later["id"]);
+    // With no other open cycle, to the Backlog.
+    run(&["cycle-complete", "Later"]).await;
+    let task = run(&["get", "1"]).await;
+    assert!(task["cycleId"].is_null());
+
+    // The human list names each task's cycle.
+    let soon = run(&["cycle-create", "Soon"]).await;
+    run(&["create", "Plan it", "--cycle", "Soon"]).await;
+    assert!(soon["id"].is_string());
+    let listed = Command::new(env!("CARGO_BIN_EXE_ahab"))
+        .env_remove("AHAB_CHAT")
+        .env("AHAB_SERVER", &server.url)
+        .env("AHAB_PROJECT", &project)
+        .env("AHAB_TOKEN", &server.credential)
+        .args(["tasks", "list"])
+        .output()
+        .await
+        .unwrap();
+    assert!(listed.status.success());
+    let listed = String::from_utf8(listed.stdout).unwrap();
+    assert!(
+        listed.contains("#1  inProgress  Backlog  Ship it"),
+        "{listed}"
+    );
+    assert!(listed.contains("#2  todo  Soon  Plan it"), "{listed}");
 }

@@ -37,6 +37,17 @@ fn cycle_completed() -> ServiceError {
     }
 }
 
+/// A task in a completed cycle: read-only until the cycle is reopened or
+/// the task is moved out of it.
+fn task_in_completed_cycle() -> ServiceError {
+    ServiceError::Conflict {
+        code: "task_cycle_completed",
+        message: "This task's cycle is completed. Reopen the cycle, or move the task out of it, \
+                  before changing the task."
+            .to_owned(),
+    }
+}
+
 /// Where a write puts a task: `cycleId` wins over the deprecated `onBoard`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum CycleChoice {
@@ -105,6 +116,29 @@ impl TaskService {
             .await?
             .filter(|cycle| cycle.project_id == project)
             .ok_or_else(cycle_not_found)
+    }
+
+    /// Whether `cycle` is a completed cycle (the Backlog and a cycle gone
+    /// since are not).
+    async fn is_completed(&self, cycle: Option<Uuid>) -> Result<bool, ServiceError> {
+        Ok(match cycle {
+            Some(id) => self
+                .cycles
+                .get(id)
+                .await?
+                .is_some_and(|cycle| cycle.state == CycleState::Completed),
+            None => false,
+        })
+    }
+
+    /// Refuses a change to a task whose cycle is completed: such a task is
+    /// read-only until its cycle is reopened (moving it out goes through
+    /// [`TaskService::patch`]).
+    pub async fn ensure_editable(&self, task: &Task) -> Result<(), ServiceError> {
+        if self.is_completed(task.cycle_id).await? {
+            return Err(task_in_completed_cycle());
+        }
+        Ok(())
     }
 
     /// The cycle a write puts a task in, from the one it is in now.
@@ -451,6 +485,20 @@ impl TaskService {
         if let Some(deleted) = patch.deleted {
             task.deleted_at = deleted.then(|| self.clock.now());
         }
+        // A task in a completed cycle is read-only; the one change it takes
+        // is moving out (to an open cycle or the Backlog), on its own.
+        if self.is_completed(old.cycle_id).await? {
+            let moved_out = task.cycle_id != old.cycle_id;
+            let other_change = task.title != old.title
+                || task.description != old.description
+                || task.status != old.status
+                || task.priority != old.priority
+                || task.criteria != old.criteria
+                || task.deleted_at.is_some() != old.deleted_at.is_some();
+            if !moved_out || other_change {
+                return Err(task_in_completed_cycle());
+            }
+        }
         let place = if let Some(id) = patch.before_id {
             Placement::Before(id)
         } else if patch.at_end || task.status != old.status {
@@ -471,6 +519,7 @@ impl TaskService {
         if old.revision != revision {
             return Err(stale());
         }
+        self.ensure_editable(&old).await?;
         let event = self
             .repo
             .history(id)
@@ -507,6 +556,10 @@ impl TaskService {
         task.status = TaskStatus::parse(&prior.status);
         task.sort_key = prior.sort_key;
         if let Some(cycle) = prior.cycle_id {
+            // A completed cycle takes no task back until it is reopened.
+            if cycle != old.cycle_id && self.is_completed(cycle).await? {
+                return Err(cycle_completed());
+            }
             // A cycle deleted since goes back to the Backlog.
             task.cycle_id = match cycle {
                 Some(id) => self

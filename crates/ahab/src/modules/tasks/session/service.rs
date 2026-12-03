@@ -84,7 +84,7 @@ impl TaskLinks {
                 message: "There is no such task in this project.".into(),
             });
         }
-        Ok(())
+        self.tasks.ensure_editable(&found).await
     }
 
     pub async fn set(

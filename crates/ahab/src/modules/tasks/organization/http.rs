@@ -246,6 +246,7 @@ pub async fn delete_task_label(
     responses(
         (status = 204, description = "Updated"),
         (status = 403, description = "Tasks disabled", body = Problem),
+        (status = 409, description = "`task_cycle_completed`: the task's cycle is completed", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn set_task_module(
@@ -258,6 +259,7 @@ pub async fn set_task_module(
     if task.deleted_at.is_some() {
         return Err(ApiError::not_found("This task is deleted."));
     }
+    state.tasks.ensure_editable(&task).await?;
     state
         .task_organization
         .change(
@@ -278,6 +280,7 @@ pub async fn set_task_module(
     responses(
         (status = 204, description = "Updated"),
         (status = 403, description = "Tasks disabled", body = Problem),
+        (status = 409, description = "`task_cycle_completed`: the task's cycle is completed", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn set_task_label(
@@ -290,6 +293,7 @@ pub async fn set_task_label(
     if task.deleted_at.is_some() {
         return Err(ApiError::not_found("This task is deleted."));
     }
+    state.tasks.ensure_editable(&task).await?;
     state
         .task_organization
         .change(

@@ -130,7 +130,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     request_body = TaskPatchDto,
     responses(
         (status = 200, description = "Updated task", body = TaskDto),
-        (status = 409, description = "The task changed or the operation conflicts", body = Problem),
+        (status = 409, description = "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed) or the change would put it in a completed cycle", body = Problem),
     )
 )]
 pub async fn patch_task(
@@ -202,7 +202,7 @@ pub async fn task_history(
     request_body = UndoTaskDto,
     responses(
         (status = 200, description = "Updated task", body = TaskDto),
-        (status = 409, description = "The task changed or the operation conflicts", body = Problem),
+        (status = 409, description = "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed) or the change would put it in a completed cycle", body = Problem),
     )
 )]
 pub async fn undo_task(
@@ -212,6 +212,7 @@ pub async fn undo_task(
     JsonBody(body): JsonBody<UndoTaskDto>,
 ) -> Result<Json<TaskDto>, ApiError> {
     let old = state.tasks.get(id).await?;
+    state.tasks.ensure_editable(&old).await?;
     let actor = actor(&caller);
     if state
         .task_links

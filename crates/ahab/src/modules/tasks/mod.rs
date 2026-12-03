@@ -1,5 +1,5 @@
-//! Tasks (RFC 017): a project's work on a board or in a list, handed to
-//! agents in sessions.
+//! Tasks (RFC 017): a project's work, planned in cycles and a Backlog and
+//! shown as a list or a board, handed to agents in sessions.
 
 use utoipa_axum::router::OpenApiRouter;
 

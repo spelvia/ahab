@@ -119,7 +119,8 @@ enum TaskCommand {
     /// Rename a cycle (by name or ID).
     CycleRename { cycle: String, name: String },
     /// Complete an open cycle. Unfinished tasks go to --to (another open
-    /// cycle, or `backlog`, the default); done ones stay.
+    /// cycle, or `backlog`); by default to the next open cycle after it, else
+    /// the first other open cycle, else the Backlog. Done ones stay.
     CycleComplete {
         cycle: String,
         #[arg(long)]
@@ -292,6 +293,44 @@ async fn resolve_cycle(
     }
 }
 
+/// Where a completed cycle's unfinished tasks go unless told, as in the web
+/// app: the next open cycle after it, else the first other open cycle, else
+/// the Backlog (none).
+async fn default_destination(
+    client: &Client,
+    project: &str,
+    cycle: Uuid,
+) -> Result<Option<Uuid>, Exit> {
+    let list: CycleListDto = client.parse(client.get(&cycles_path(project)).await?)?;
+    Ok(next_open(&list.items, cycle))
+}
+
+fn next_open(cycles: &[CycleDto], cycle: Uuid) -> Option<Uuid> {
+    let open = |other: &&CycleDto| other.state == CycleStateDto::Open && other.id != cycle;
+    let after = cycles
+        .iter()
+        .position(|other| other.id == cycle)
+        .map_or(0, |index| index + 1);
+    cycles[after..]
+        .iter()
+        .find(open)
+        .or_else(|| cycles.iter().find(open))
+        .map(|other| other.id)
+}
+
+/// Each cycle's name by ID, for the task list.
+async fn cycle_names(
+    client: &Client,
+    project: &str,
+) -> Result<std::collections::HashMap<Uuid, String>, Exit> {
+    let list: CycleListDto = client.parse(client.get(&cycles_path(project)).await?)?;
+    Ok(list
+        .items
+        .into_iter()
+        .map(|cycle| (cycle.id, cycle.name))
+        .collect())
+}
+
 fn cycles_path(project: &str) -> String {
     format!("/api/v1/projects/{}/task-cycles", urlencode(project))
 }
@@ -339,7 +378,14 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
         output::failure(client.json(), Exit::Usage, "Invalid task command", detail)
     })?;
     let cycles = matches!(command, TaskCommand::Cycles);
+    let listing = matches!(command, TaskCommand::List);
     let answer = execute(client, &project, command).await?;
+    // The human list names each task's cycle.
+    let names = if listing && !client.json() {
+        cycle_names(client, &project).await?
+    } else {
+        std::collections::HashMap::new()
+    };
     if cycles {
         let list: CycleListDto = client.parse(answer.clone())?;
         output::print(client.json(), &answer, || {
@@ -358,12 +404,16 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
             list.items
                 .iter()
                 .map(|task| {
-                    format!(
-                        "#{}  {}  {}",
-                        task.number,
-                        super::model::TaskStatus::from(task.status).as_str(),
-                        task.title
-                    )
+                    let status = super::model::TaskStatus::from(task.status).as_str();
+                    if listing {
+                        let cycle = task
+                            .cycle_id
+                            .and_then(|id| names.get(&id))
+                            .map_or("Backlog", String::as_str);
+                        format!("#{}  {status}  {cycle}  {}", task.number, task.title)
+                    } else {
+                        format!("#{}  {status}  {}", task.number, task.title)
+                    }
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -567,7 +617,7 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
                 Some(reference) => resolve_cycle(client, project, &reference)
                     .await?
                     .map(|cycle| cycle.id),
-                None => None,
+                None => default_destination(client, project, cycle.id).await?,
             };
             client
                 .send(

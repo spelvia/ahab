@@ -19,7 +19,7 @@ pub const FEATURES: [Feature; 6] = [
     Feature {
         id: "tasks",
         name: "Tasks",
-        description: "Each project's tasks, on a board or in a list.",
+        description: "Each project's tasks, planned in cycles and a Backlog, as a list or a board.",
         required: false,
     },
     Feature {

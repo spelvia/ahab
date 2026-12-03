@@ -46,7 +46,7 @@ pub struct AppState {
     pub layouts: Arc<LayoutService>,
     pub sessions: Arc<SessionService>,
     pub chats: Arc<ChatService>,
-    /// Tasks: each project's board.
+    /// Tasks: each project's work, in cycles and the Backlog.
     pub tasks: Arc<TaskService>,
     pub task_cycles: Arc<CycleService>,
     pub task_references: Arc<ReferenceService>,

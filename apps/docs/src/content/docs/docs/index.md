@@ -79,7 +79,8 @@ counts its tasks by status and ends with **Create task**.
 **Complete cycle** moves the cycle's unfinished tasks to another open cycle
 or the Backlog; done tasks stay with the completed cycle as its record.
 Completed cycles are hidden until you choose **Show completed cycles** in the
-toolbar's **⋯** menu, and can be reopened there. Deleting a cycle moves all its
+toolbar's **⋯** menu, and can be reopened there. A completed cycle's tasks are
+read-only until it is reopened. Deleting a cycle moves all its
 tasks to the Backlog.
 
 Switch to **Board** for status columns of one cycle, picked at the start of
@@ -88,7 +89,7 @@ link a session. **Modules** group related tasks by what they're part of: pick
 one or more in the toolbar's **Module** menu to filter the page, and use
 **Manage modules** there to rename, describe, reorder or delete them.
 
-Use **Plan with agent** on the board to turn an idea into tasks, or **Refine
+Use **Plan with agent** on the Tasks page to turn an idea into tasks, or **Refine
 with agent** inside a task to work on its definition. Under **Settings →
 Features → Tasks**, you can manage labels for the whole server. Labels in
 the **Type** group give quick creation an optional type picker.

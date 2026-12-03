@@ -447,9 +447,14 @@ Use a task number such as `12` or its UUID. Status values are `todo`,
 `move` to choose a position within the destination status. For scripts,
 `ahab --json tasks --project app get 12` returns the task and its
 revision. Use the item IDs in `criteria` with `checklist 12 check --item <item-id>`
-to tick a completion criterion. Name a cycle by its name or UUID.
-`cycle-complete` moves the cycle's unfinished tasks to `--to` (another open
-cycle, or `backlog`, the default); done tasks stay with it. The older
+to tick a completion criterion. The list shows each task's number, status,
+cycle (`Backlog` when it is in none) and title. Name a cycle by its name or
+UUID. `cycle-complete` moves the cycle's unfinished tasks to `--to` (another
+open cycle, or `backlog`); without `--to`, they go where the web app suggests:
+the next open cycle after it, else the first other open cycle, else the
+Backlog. Done tasks stay with it. A completed cycle's tasks are read-only:
+changing one reports a conflict until the cycle is reopened, except moving it
+to an open cycle or the Backlog with `move --cycle`. The older
 `--on-board` flag still works and puts a task in the open cycle used most
 recently. Pass the revision with `--revision` when you
 edit a task or checklist, move a task or delete one. A stale revision reports

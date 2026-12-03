@@ -138,7 +138,7 @@ enum Command {
     /// Sessions: work with an agent in a project. Alone, it lists them.
     #[command(visible_alias = "session")]
     Sessions(SessionsArgs),
-    /// A project’s tasks, board membership, and session links.
+    /// A project’s tasks, its cycles and Backlog, and session links.
     Tasks(TasksArgs),
     /// Serve task tools over the Model Context Protocol on standard input and output.
     Mcp {

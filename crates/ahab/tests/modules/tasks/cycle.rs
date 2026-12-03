@@ -227,7 +227,8 @@ async fn completing_a_cycle_moves_unfinished_tasks_and_keeps_done_ones() {
     assert_eq!(reopened["state"], "open");
     assert!(reopened["completedAt"].is_null());
 
-    // Completing to the Backlog; undoing the move puts the task back.
+    // Completing to the Backlog; undoing the move puts the task back, once
+    // the cycle is open again.
     let (_, back) = server
         .patch(
             &moved_path,
@@ -244,11 +245,157 @@ async fn completing_a_cycle_moves_unfinished_tasks_and_keeps_done_ones() {
     assert_eq!(status, StatusCode::OK);
     let (_, in_backlog) = server.get(&moved_path).await;
     assert!(in_backlog["cycleId"].is_null());
+    let (status, refused) = server
+        .post(&format!("{moved_path}/undo"), json!({ "revision": 4 }))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["code"], "task_cycle_completed");
+    server.post(&format!("{path}/reopen"), json!({})).await;
     let (status, undone) = server
         .post(&format!("{moved_path}/undo"), json!({ "revision": 4 }))
         .await;
     assert_eq!(status, StatusCode::OK, "{undone}");
     assert_eq!(undone["cycleId"], sprint["id"]);
+}
+
+#[tokio::test]
+async fn a_completed_cycles_tasks_are_read_only_but_can_be_moved_out() {
+    let server = TestServer::start().await;
+    let project = uuid::Uuid::parse_str(&server.stored_project("app").await).unwrap();
+    let sprint = cycle(&server, "Sprint").await;
+    let next = cycle(&server, "Next").await;
+    let (_, module) = server
+        .post("/projects/app/task-modules", json!({ "name": "Importer" }))
+        .await;
+    let (_, label) = server.post("/task-labels", json!({ "name": "Bug" })).await;
+    let done = task(
+        &server,
+        json!({ "title": "Shipped", "status": "done", "cycleId": sprint["id"] }),
+    )
+    .await;
+    let id = done["id"].as_str().unwrap();
+    let path = format!("/tasks/{id}");
+    // A change before completing, to try undoing afterwards.
+    let (status, _) = server
+        .patch(&path, json!({ "revision": 1, "priority": "high" }))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let cycle_path = format!("/task-cycles/{}", sprint["id"].as_str().unwrap());
+    let (status, _) = server
+        .post(&format!("{cycle_path}/complete"), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let refused = |(status, body): (StatusCode, Value)| {
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "task_cycle_completed", "{body}");
+    };
+    for change in [
+        json!({ "title": "Renamed" }),
+        json!({ "description": "More" }),
+        json!({ "status": "todo" }),
+        json!({ "priority": "low" }),
+        json!({ "criterion": { "action": "add", "text": "Works" } }),
+        json!({ "deleted": true }),
+        json!({ "atEnd": true }),
+        json!({ "onBoard": true }),
+        // Moving out takes no other change with it.
+        json!({ "cycleId": null, "title": "Renamed" }),
+    ] {
+        let mut body = change.clone();
+        body["revision"] = json!(2);
+        refused(server.patch(&path, body).await);
+    }
+    refused(
+        server
+            .post(&format!("{path}/undo"), json!({ "revision": 2 }))
+            .await,
+    );
+    refused(
+        server
+            .put(&format!("{path}/module"), json!({ "moduleId": module }))
+            .await,
+    );
+    refused(
+        server
+            .put(
+                &format!("{path}/labels/{}", label.as_str().unwrap()),
+                json!({ "selected": true }),
+            )
+            .await,
+    );
+    refused(
+        server
+            .post(
+                &format!("{path}/references"),
+                json!({ "kind": "branch", "target": "feature/import" }),
+            )
+            .await,
+    );
+    let session = server
+        .state
+        .sessions
+        .create(
+            project,
+            ahab::modules::sessions::session::model::SessionKind::Chat,
+            Some("Review"),
+            None,
+        )
+        .await
+        .unwrap();
+    refused(
+        server
+            .put(&format!("{path}/sessions/{}", session.id), json!({}))
+            .await,
+    );
+    let (_, unchanged) = server.get(&path).await;
+    assert_eq!(unchanged["revision"], 2);
+    assert_eq!(unchanged["title"], "Shipped");
+
+    // Reopening makes it editable again.
+    server
+        .post(&format!("{cycle_path}/reopen"), json!({}))
+        .await;
+    let (status, edited) = server
+        .patch(&path, json!({ "revision": 2, "title": "Shipped it" }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    server
+        .post(&format!("{cycle_path}/complete"), json!({}))
+        .await;
+
+    // Moving out, to an open cycle or the Backlog, is allowed on its own.
+    let (status, moved) = server
+        .patch(&path, json!({ "revision": 3, "cycleId": next["id"] }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["cycleId"], next["id"]);
+    // Out of it, the task is editable; it can't go back in.
+    let (status, edited) = server
+        .patch(&path, json!({ "revision": 4, "status": "inReview" }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    refused(
+        server
+            .patch(&path, json!({ "revision": 5, "cycleId": sprint["id"] }))
+            .await,
+    );
+
+    let other = task(
+        &server,
+        json!({ "title": "Also shipped", "status": "done", "cycleId": next["id"] }),
+    )
+    .await;
+    let next_path = format!("/task-cycles/{}", next["id"].as_str().unwrap());
+    server
+        .post(&format!("{next_path}/complete"), json!({}))
+        .await;
+    let other_path = format!("/tasks/{}", other["id"].as_str().unwrap());
+    let (status, moved) = server
+        .patch(&other_path, json!({ "revision": 1, "onBoard": false }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert!(moved["cycleId"].is_null());
 }
 
 #[tokio::test]

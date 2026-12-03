@@ -33,6 +33,7 @@ pub async fn task_references(
     responses(
         (status = 204, description = "Linked"),
         (status = 422, description = "Invalid branch or review URL", body = Problem),
+        (status = 409, description = "`task_cycle_completed`: the task's cycle is completed", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn add_task_reference(
@@ -51,6 +52,7 @@ pub async fn add_task_reference(
     params(("id" = Uuid,Path),("link" = Uuid,Path)),
     responses(
         (status = 204, description = "Unlinked"),
+        (status = 409, description = "`task_cycle_completed`: the task's cycle is completed", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn remove_task_reference(

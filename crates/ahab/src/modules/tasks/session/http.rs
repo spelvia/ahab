@@ -32,6 +32,7 @@ async fn task_session_links(
     params(("id" = Uuid,Path),("session" = Uuid,Path)),
     responses(
         (status = 204, description = "Updated session link"),
+        (status = 409, description = "`task_cycle_completed`: the task's cycle is completed", body = crate::server::error::Problem),
     )
 )]
 async fn link_task_session(
@@ -52,6 +53,7 @@ async fn link_task_session(
     params(("id" = Uuid,Path),("session" = Uuid,Path)),
     responses(
         (status = 204, description = "Updated session link"),
+        (status = 409, description = "`task_cycle_completed`: the task's cycle is completed", body = crate::server::error::Problem),
     )
 )]
 async fn unlink_task_session(

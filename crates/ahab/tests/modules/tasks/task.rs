@@ -1,4 +1,4 @@
-//! Tasks on a project's board: created at the end of their status, numbered
+//! A project's tasks: created at the end of their status, numbered
 //! per project, listed in order, and found again.
 
 use reqwest::StatusCode;

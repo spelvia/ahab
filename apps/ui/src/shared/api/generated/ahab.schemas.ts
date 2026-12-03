@@ -1592,7 +1592,7 @@ export const TaskPriority = {
 } as const;
 
 /**
- * Where a task is on the board.
+ * Where a task is in its work: To Do, In Progress, In Review or Done.
  */
 export type TaskStatus = typeof TaskStatus[keyof typeof TaskStatus];
 
@@ -4536,7 +4536,7 @@ export interface TaskCriterion {
 }
 
 /**
- * A piece of work in a project, on its board.
+ * A piece of work in a project, in a cycle or the Backlog.
  */
 export interface Task {
   createdAt: string;

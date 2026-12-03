@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  Problem,
   TaskSessionLink
 } from '../ahab.schemas.ts';
 
@@ -171,7 +172,7 @@ export const linkTaskSession = async (id: string,
 
 export const getLinkTaskSessionMutationKey = () => ['linkTaskSession'] as const;
 
-export const getLinkTaskSessionMutationOptions = <TError = ErrorType<unknown>,
+export const getLinkTaskSessionMutationOptions = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkTaskSession>>, TError,LinkTaskSessionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof linkTaskSession>>, TError,LinkTaskSessionMutationVariables, TContext> => {
 
@@ -200,10 +201,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type LinkTaskSessionMutationResult = NonNullable<Awaited<ReturnType<typeof linkTaskSession>>>
 
-    export type LinkTaskSessionMutationError = ErrorType<unknown>
+    export type LinkTaskSessionMutationError = ErrorType<Problem>
     export type LinkTaskSessionMutationVariables = {id: string;session: string}
 
-    export const useLinkTaskSession = <TError = ErrorType<unknown>,
+    export const useLinkTaskSession = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkTaskSession>>, TError,LinkTaskSessionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof linkTaskSession>>,
@@ -240,7 +241,7 @@ export const unlinkTaskSession = async (id: string,
 
 export const getUnlinkTaskSessionMutationKey = () => ['unlinkTaskSession'] as const;
 
-export const getUnlinkTaskSessionMutationOptions = <TError = ErrorType<unknown>,
+export const getUnlinkTaskSessionMutationOptions = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkTaskSession>>, TError,UnlinkTaskSessionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof unlinkTaskSession>>, TError,UnlinkTaskSessionMutationVariables, TContext> => {
 
@@ -269,10 +270,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UnlinkTaskSessionMutationResult = NonNullable<Awaited<ReturnType<typeof unlinkTaskSession>>>
 
-    export type UnlinkTaskSessionMutationError = ErrorType<unknown>
+    export type UnlinkTaskSessionMutationError = ErrorType<Problem>
     export type UnlinkTaskSessionMutationVariables = {id: string;session: string}
 
-    export const useUnlinkTaskSession = <TError = ErrorType<unknown>,
+    export const useUnlinkTaskSession = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkTaskSession>>, TError,UnlinkTaskSessionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof unlinkTaskSession>>,

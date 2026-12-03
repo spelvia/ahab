@@ -109,7 +109,7 @@ impl CriterionChange {
     }
 }
 
-/// Where a task is on the board.
+/// Where a task is in its work: To Do, In Progress, In Review or Done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TaskStatus {
     Todo,

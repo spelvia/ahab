@@ -331,7 +331,7 @@ export const removeTaskReference = async (id: string,
 
 export const getRemoveTaskReferenceMutationKey = () => ['removeTaskReference'] as const;
 
-export const getRemoveTaskReferenceMutationOptions = <TError = ErrorType<unknown>,
+export const getRemoveTaskReferenceMutationOptions = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTaskReference>>, TError,RemoveTaskReferenceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof removeTaskReference>>, TError,RemoveTaskReferenceMutationVariables, TContext> => {
 
@@ -360,10 +360,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type RemoveTaskReferenceMutationResult = NonNullable<Awaited<ReturnType<typeof removeTaskReference>>>
 
-    export type RemoveTaskReferenceMutationError = ErrorType<unknown>
+    export type RemoveTaskReferenceMutationError = ErrorType<Problem>
     export type RemoveTaskReferenceMutationVariables = {id: string;link: string}
 
-    export const useRemoveTaskReference = <TError = ErrorType<unknown>,
+    export const useRemoveTaskReference = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTaskReference>>, TError,RemoveTaskReferenceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof removeTaskReference>>,

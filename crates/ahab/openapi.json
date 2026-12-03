@@ -12954,7 +12954,7 @@
             }
           },
           "409": {
-            "description": "The task changed or the operation conflicts",
+            "description": "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed) or the change would put it in a completed cycle",
             "content": {
               "application/json": {
                 "schema": {
@@ -13051,6 +13051,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -13091,6 +13101,16 @@
             "description": "Tasks disabled",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -13160,6 +13180,16 @@
           "204": {
             "description": "Linked"
           },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid branch or review URL",
             "content": {
@@ -13202,6 +13232,16 @@
         "responses": {
           "204": {
             "description": "Unlinked"
+          },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -13235,6 +13275,16 @@
         "responses": {
           "204": {
             "description": "Updated session link"
+          },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -13266,6 +13316,16 @@
         "responses": {
           "204": {
             "description": "Updated session link"
+          },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -13309,7 +13369,7 @@
             }
           },
           "409": {
-            "description": "The task changed or the operation conflicts",
+            "description": "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed) or the change would put it in a completed cycle",
             "content": {
               "application/json": {
                 "schema": {
@@ -22210,7 +22270,7 @@
       },
       "Task": {
         "type": "object",
-        "description": "A piece of work in a project, on its board.",
+        "description": "A piece of work in a project, in a cycle or the Backlog.",
         "required": [
           "id",
           "projectId",
@@ -23041,7 +23101,7 @@
       },
       "TaskStatus": {
         "type": "string",
-        "description": "Where a task is on the board.",
+        "description": "Where a task is in its work: To Do, In Progress, In Review or Done.",
         "enum": [
           "todo",
           "inProgress",
@@ -23909,7 +23969,7 @@
     },
     {
       "name": "tasks.task",
-      "description": "Tasks: each project's board of work, in four statuses"
+      "description": "Tasks: each project's work, in four statuses, in cycles and the Backlog"
     },
     {
       "name": "notifications.notification",

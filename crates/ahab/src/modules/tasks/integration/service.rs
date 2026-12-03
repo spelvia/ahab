@@ -54,6 +54,7 @@ impl ReferenceService {
         actor: Actor,
     ) -> Result<(), ServiceError> {
         let task = self.task(id).await?;
+        self.tasks.ensure_editable(&task).await?;
         let link = validated_link(input)?;
         self.change(
             &task,
@@ -71,6 +72,7 @@ impl ReferenceService {
     }
     pub async fn remove(&self, id: Uuid, link: Uuid, actor: Actor) -> Result<(), ServiceError> {
         let task = self.task(id).await?;
+        self.tasks.ensure_editable(&task).await?;
         self.change(&task, task.revision, LinkChange::Remove(link), actor)
             .await?;
         Ok(())
