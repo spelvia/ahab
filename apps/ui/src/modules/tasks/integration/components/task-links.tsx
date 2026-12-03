@@ -19,11 +19,14 @@ export function TaskExternalLinks({
 	projectId,
 	adding,
 	onAddingChange,
+	readOnly = false,
 }: {
 	taskId: string;
 	projectId: string;
 	adding: boolean;
 	onAddingChange: (adding: boolean) => void;
+	/** Links show, but none is removed. */
+	readOnly?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
 	const links = useReferences(taskId);
@@ -71,18 +74,20 @@ export function TaskExternalLinks({
 							</a>
 						</>
 					)}
-					<Button
-						variant="ghost"
-						size="icon-xs"
-						type="button"
-						aria-label={t("integration.unlink", { target: link.target })}
-						disabled={links.remove.isPending}
-						onClick={() =>
-							links.remove.mutate({ id: taskId, link: link.id }, { onError: toastError })
-						}
-					>
-						<X />
-					</Button>
+					{readOnly ? null : (
+						<Button
+							variant="ghost"
+							size="icon-xs"
+							type="button"
+							aria-label={t("integration.unlink", { target: link.target })}
+							disabled={links.remove.isPending}
+							onClick={() =>
+								links.remove.mutate({ id: taskId, link: link.id }, { onError: toastError })
+							}
+						>
+							<X />
+						</Button>
+					)}
 				</div>
 			))}
 			{adding ? (

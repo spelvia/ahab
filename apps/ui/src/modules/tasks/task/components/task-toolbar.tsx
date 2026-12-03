@@ -93,8 +93,11 @@ export function CyclePicker({
 	/** The cycle shown; `null`: the Backlog. */
 	value: string | null;
 	onChange: (value: string | null) => void;
-	/** How much of the name shows: narrower as the toolbar runs out of room. */
-	size: "full" | "narrow" | "tiny";
+	/**
+	 * How much of the name shows: narrower as the toolbar runs out of room;
+	 * `icon`, none (its tooltip and accessible name still say it).
+	 */
+	size: "full" | "narrow" | "tiny" | "icon";
 }) {
 	const { t } = useTranslation("tasks");
 	const open = cycles.filter((cycle) => cycle.state !== "completed");
@@ -111,14 +114,16 @@ export function CyclePicker({
 				) : (
 					<Inbox aria-hidden className="text-muted-foreground shrink-0" />
 				)}
-				<span
-					className={cn(
-						"truncate",
-						size === "full" ? "max-w-44" : size === "narrow" ? "max-w-20" : "max-w-10",
-					)}
-				>
-					{name}
-				</span>
+				{size === "icon" ? null : (
+					<span
+						className={cn(
+							"truncate",
+							size === "full" ? "max-w-44" : size === "narrow" ? "max-w-20" : "max-w-10",
+						)}
+					>
+						{name}
+					</span>
+				)}
 				<ChevronDown aria-hidden className="text-muted-foreground size-3.5! shrink-0" />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start" className="max-w-72 min-w-48">
@@ -471,10 +476,10 @@ const SHORTCUTS = [
 	{
 		group: "tasks",
 		keys: [
-			{ keys: ["C"], does: "new" },
+			{ keys: ["c"], does: "new" },
 			{ keys: ["/"], does: "search" },
-			{ keys: ["↑", "↓"], also: ["K", "J"], does: "move" },
-			{ keys: ["←", "→"], also: ["H", "L"], does: "columns" },
+			{ keys: ["↑", "↓"], also: ["k", "j"], does: "move" },
+			{ keys: ["←", "→"], also: ["h", "l"], does: "columns" },
 			{ keys: ["Enter"], does: "open" },
 			{ keys: ["Esc"], does: "close" },
 		],
@@ -482,11 +487,11 @@ const SHORTCUTS = [
 	{
 		group: "panel",
 		keys: [
-			{ keys: ["S"], does: "status" },
-			{ keys: ["P"], does: "priority" },
-			{ keys: ["M"], does: "module" },
-			{ keys: ["L"], does: "labels" },
-			{ keys: ["Y"], does: "cycle" },
+			{ keys: ["s"], does: "status" },
+			{ keys: ["p"], does: "priority" },
+			{ keys: ["m"], does: "module" },
+			{ keys: ["l"], does: "labels" },
+			{ keys: ["y"], does: "cycle" },
 		],
 	},
 ] as const;
@@ -495,14 +500,25 @@ const SHORTCUTS = [
 export function ShortcutsDialog({
 	open,
 	onOpenChange,
+	returnFocus,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	/** Where the focus goes as it closes: ⋯, which opened it through its menu. */
+	returnFocus: RefObject<HTMLElement | null>;
 }) {
 	const { t } = useTranslation("tasks");
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent size="sm" aria-describedby={undefined}>
+			<DialogContent
+				size="sm"
+				aria-describedby={undefined}
+				onCloseAutoFocus={(event) => {
+					if (!returnFocus.current) return;
+					event.preventDefault();
+					returnFocus.current.focus();
+				}}
+			>
 				<DialogHeader>
 					<DialogTitle>{t("keys.title")}</DialogTitle>
 				</DialogHeader>

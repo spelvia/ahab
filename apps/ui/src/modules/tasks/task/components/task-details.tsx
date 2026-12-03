@@ -4,6 +4,7 @@ import {
 	ChevronDown,
 	ChevronRight,
 	ChevronUp,
+	CircleCheck,
 	CornerLeftUp,
 	Ellipsis,
 	Plus,
@@ -12,10 +13,11 @@ import {
 } from "lucide-react";
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
+import { useEditCycles } from "@/modules/tasks/cycle";
 import { TaskExternalLinks } from "@/modules/tasks/integration";
 import { TaskModuleTag, TaskTypeIcon, useTaskOrganization } from "@/modules/tasks/organization";
 import { TaskSessionActions, TaskSessions } from "@/modules/tasks/session";
-import { useTaskHistory } from "@/modules/tasks/task/api";
+import { useRefreshTasks, useTaskHistory } from "@/modules/tasks/task/api";
 import { CycleMoves, TaskMenu, useActions } from "@/modules/tasks/task/components/task-actions";
 import { TaskChecklist } from "@/modules/tasks/task/components/task-checklist";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
@@ -34,7 +36,7 @@ import {
 	editDraft,
 	pruneDraft,
 } from "@/modules/tasks/task/model";
-import type { Task, TaskActivity } from "@/shared/api/generated/ahab.schemas";
+import type { Task, TaskActivity, TaskCycle } from "@/shared/api/generated/ahab.schemas";
 import { formatDate, formatList, formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { CopyButton } from "@/shared/ui/copy-button";
@@ -159,7 +161,7 @@ export function TaskDetails({
 function PanelMenu({ task, close }: { task: Task; close: () => void }) {
 	const { t } = useTranslation("tasks");
 	const { update, pending, cycles } = useActions();
-	const frozen = cycles.some((cycle) => cycle.id === task.cycleId && cycle.state === "completed");
+	const frozen = completedCycle(cycles, task) !== undefined;
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
@@ -267,7 +269,7 @@ function useAutoGrow() {
 function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const { t } = useTranslation("tasks");
 	const { items, open, update, cycles } = useActions();
-	const frozen = cycles.some((cycle) => cycle.id === task.cycleId && cycle.state === "completed");
+	const frozen = completedCycle(cycles, task) !== undefined;
 	const [stored, setDraft] = useState<TaskDraft>(() => drafts.get(task.id) ?? {});
 	// A field that now reads as its draft was saved: the draft is done.
 	const draft = pruneDraft(stored, task);
@@ -348,6 +350,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	return (
 		<div className="grid grid-cols-1 gap-6 p-6 @max-[560px]:p-4">
 			<div className="grid grid-cols-1 gap-3">
+				{frozen ? <FrozenLine task={task} /> : null}
 				{parent ? (
 					<button
 						type="button"
@@ -365,31 +368,39 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						<Conflict field="title" saved={task.title} resolve={resolve} />
 					</div>
 				) : null}
-				<textarea
-					ref={titleField}
-					id={ids.title}
-					rows={1}
-					aria-label={t("task.title")}
-					readOnly={frozen}
-					maxLength={200}
-					required
-					value={title}
-					aria-invalid={!title.trim() || undefined}
-					onChange={(event) => edit("title", event.target.value.replace(/\n/g, " "))}
-					onKeyDown={(event) => {
-						// Enter saves and stays: a title has one line.
-						if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-							event.preventDefault();
-							if (title.trim()) save("title");
-						}
-					}}
-					onBlur={() => {
-						// An empty title is never saved: it goes back to the saved one.
-						if (!title.trim()) edit("title", task.title);
-						else save("title");
-					}}
-					className="font-heading text-heading placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-xl leading-7 font-bold tracking-[-0.011em] outline-none focus-visible:ring-2"
-				/>
+				{frozen ? (
+					<h2
+						id={ids.title}
+						className="font-heading text-heading text-xl leading-7 font-bold tracking-[-0.011em] break-words"
+					>
+						{task.title}
+					</h2>
+				) : (
+					<textarea
+						ref={titleField}
+						id={ids.title}
+						rows={1}
+						aria-label={t("task.title")}
+						maxLength={200}
+						required
+						value={title}
+						aria-invalid={!title.trim() || undefined}
+						onChange={(event) => edit("title", event.target.value.replace(/\n/g, " "))}
+						onKeyDown={(event) => {
+							// Enter saves and stays: a title has one line.
+							if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+								event.preventDefault();
+								if (title.trim()) save("title");
+							}
+						}}
+						onBlur={() => {
+							// An empty title is never saved: it goes back to the saved one.
+							if (!title.trim()) edit("title", task.title);
+							else save("title");
+						}}
+						className="font-heading text-heading placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-xl leading-7 font-bold tracking-[-0.011em] outline-none focus-visible:ring-2"
+					/>
+				)}
 				<div className="-mx-1.5 flex flex-wrap items-center gap-1">
 					{/* In a completed cycle only the cycle changes: moving the task out. */}
 					<ReadOnlyChips.Provider value={frozen}>
@@ -406,28 +417,33 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						<Conflict field="description" saved={task.description} resolve={resolve} />
 					</div>
 				) : null}
-				<textarea
-					ref={descriptionField}
-					id={`${id}-description`}
-					rows={3}
-					aria-label={t("task.description")}
-					readOnly={frozen}
-					placeholder={frozen ? undefined : t("panel.describe")}
-					maxLength={100000}
-					value={description}
-					onChange={(event) => edit("description", event.target.value)}
-					onBlur={() => save("description")}
-					className="placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block min-h-18 w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-sm leading-6 outline-none focus-visible:ring-2"
-				/>
+				{frozen ? (
+					task.description ? (
+						<p className="text-sm leading-6 break-words whitespace-pre-wrap">{task.description}</p>
+					) : null
+				) : (
+					<textarea
+						ref={descriptionField}
+						id={`${id}-description`}
+						rows={3}
+						aria-label={t("task.description")}
+						placeholder={t("panel.describe")}
+						maxLength={100000}
+						value={description}
+						onChange={(event) => edit("description", event.target.value)}
+						onBlur={() => save("description")}
+						className="placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block min-h-18 w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-sm leading-6 outline-none focus-visible:ring-2"
+					/>
+				)}
 			</div>
-			<TaskChecklist task={task} />
+			<TaskChecklist task={task} readOnly={frozen} />
 			{children.length > 0 || subtask ? (
 				<section className="grid grid-cols-1 gap-2">
 					<h3 tabIndex={-1} className="text-heading text-sm font-semibold outline-none">
 						{t("task.subtasks")}
 					</h3>
 					{children.length > 0 && <Subtasks parent={task} items={children} />}
-					{subtask ? (
+					{subtask && !frozen ? (
 						<div data-focus-fallback={ids.subtask}>
 							<TaskComposer
 								projectId={task.projectId}
@@ -446,30 +462,62 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					taskId={task.id}
 					adding={addingLink}
 					onAddingChange={setAddingLink}
+					readOnly={frozen}
 				/>
 			</div>
 			<TaskSessions projectId={task.projectId} task={task} headingId={ids.sessions} />
-			<div className="-mx-2.5 flex flex-wrap items-center gap-1">
-				{subtask ? null : (
-					<Button id={ids.subtask} size="sm" variant="ghost" onClick={() => setSubtask(true)}>
-						<Plus aria-hidden />
-						<span aria-hidden>{t("panel.subtask")}</span>
-						<span className="sr-only">{t("panel.addSubtask")}</span>
-					</Button>
-				)}
-				{addingLink ? null : (
-					<Button id={ids.link} size="sm" variant="ghost" onClick={() => setAddingLink(true)}>
-						<Plus aria-hidden />
-						<span aria-hidden>{t("panel.link")}</span>
-						<span className="sr-only">{t("panel.addLink")}</span>
-					</Button>
-				)}
-				<div className="contents" data-focus-fallback={ids.sessions}>
-					<TaskSessionActions projectId={task.projectId} task={task} />
+			{frozen ? null : (
+				<div className="-mx-2.5 flex flex-wrap items-center gap-1">
+					{subtask ? null : (
+						<Button id={ids.subtask} size="sm" variant="ghost" onClick={() => setSubtask(true)}>
+							<Plus aria-hidden />
+							<span aria-hidden>{t("panel.subtask")}</span>
+							<span className="sr-only">{t("panel.addSubtask")}</span>
+						</Button>
+					)}
+					{addingLink ? null : (
+						<Button id={ids.link} size="sm" variant="ghost" onClick={() => setAddingLink(true)}>
+							<Plus aria-hidden />
+							<span aria-hidden>{t("panel.link")}</span>
+							<span className="sr-only">{t("panel.addLink")}</span>
+						</Button>
+					)}
+					<div className="contents" data-focus-fallback={ids.sessions}>
+						<TaskSessionActions projectId={task.projectId} task={task} />
+					</div>
 				</div>
-			</div>
+			)}
 			<Activity task={task} />
 		</div>
+	);
+}
+
+/** The completed cycle a task stays in, if it is in one: then it only reads. */
+function completedCycle(cycles: TaskCycle[], task: Task) {
+	return cycles.find((cycle) => cycle.id === task.cycleId && cycle.state === "completed");
+}
+
+/** Says why the panel only reads, with the way back: reopening the cycle. */
+function FrozenLine({ task }: { task: Task }) {
+	const { t } = useTranslation("tasks");
+	const { cycles } = useActions();
+	const edit = useEditCycles(task.projectId, useRefreshTasks(task.projectId));
+	const cycle = completedCycle(cycles, task);
+	if (!cycle) return null;
+	return (
+		<p className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs">
+			<CircleCheck aria-hidden className="size-3.5 shrink-0" />
+			<span>{t("cycle.inCompleted", { name: cycle.name })}</span>
+			<span aria-hidden>·</span>
+			<button
+				type="button"
+				disabled={edit.isPending}
+				onClick={() => edit.mutate({ kind: "reopen", id: cycle.id })}
+				className="text-heading focus-visible:ring-ring rounded font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2 disabled:opacity-60"
+			>
+				{t("cycle.reopen")}
+			</button>
+		</p>
 	);
 }
 

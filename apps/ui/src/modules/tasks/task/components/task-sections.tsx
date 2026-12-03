@@ -65,13 +65,19 @@ export function TaskSections({
 	const refocus = useRef<string | null>(null);
 	const open = cycles.filter((cycle) => cycle.state !== "completed");
 	const root = useRef<HTMLDivElement>(null);
-	// Focus asked for after a change: it lands once the section it names shows.
-	const [focusing, setFocusing] = useState<string | null>(null);
+	// Focus asked for after a change: it lands once the section it names shows
+	// (and, when `gone` is given, once that section has gone or completed).
+	const [focusing, setFocusing] = useState<{ target: string; gone?: string } | null>(null);
 	useEffect(() => {
 		if (!focusing) return;
-		let tries = 0;
+		const until = performance.now() + (focusing.gone ? 10000 : 1000);
+		const left = () => {
+			if (!focusing.gone) return true;
+			const section = root.current?.querySelector(`[data-section="${CSS.escape(focusing.gone)}"]`);
+			return !section || section.hasAttribute("data-completed");
+		};
 		let frame = requestAnimationFrame(function step() {
-			const target = root.current?.querySelector<HTMLElement>(focusing);
+			const target = left() ? root.current?.querySelector<HTMLElement>(focusing.target) : null;
 			if (target) {
 				target.focus();
 				setFocusing(null);
@@ -79,14 +85,14 @@ export function TaskSections({
 				setTimeout(() => {
 					if (document.activeElement !== target && target.isConnected) target.focus();
 				}, 80);
-			} else if (++tries < 60) frame = requestAnimationFrame(step);
+			} else if (performance.now() < until) frame = requestAnimationFrame(step);
 			else setFocusing(null);
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [focusing]);
 	const focusSection = useCallback(
-		(key: string, part: "name" | "toggle") =>
-			setFocusing(`[data-section="${CSS.escape(key)}"] [data-section-${part}]`),
+		(key: string, part: "name" | "toggle", gone?: string) =>
+			setFocusing({ target: `[data-section="${CSS.escape(key)}"] [data-section-${part}]`, gone }),
 		[],
 	);
 	return (
@@ -175,7 +181,7 @@ function Section({
 	section: TaskSection;
 	narrow: boolean;
 	after: string | null;
-	onFocusSection: (key: string, part: "name" | "toggle") => void;
+	onFocusSection: (key: string, part: "name" | "toggle", gone?: string) => void;
 	/** The open cycles, in order. */
 	open: readonly TaskCycle[];
 	folded: boolean;
@@ -193,6 +199,7 @@ function Section({
 		<section
 			{...(completed ? {} : drop)}
 			data-section={section.key}
+			data-completed={completed || undefined}
 			aria-labelledby={heading}
 			className="data-[drop-active]:bg-accent/50"
 		>
@@ -244,7 +251,7 @@ function SectionHeader({
 	section: TaskSection;
 	narrow: boolean;
 	after: string | null;
-	onFocusSection: (key: string, part: "name" | "toggle") => void;
+	onFocusSection: (key: string, part: "name" | "toggle", gone?: string) => void;
 	open: readonly TaskCycle[];
 	name: string;
 	heading: string;
@@ -264,6 +271,8 @@ function SectionHeader({
 	const nameField = useRef<HTMLInputElement>(null);
 	// Rename from ⋯: the menu must not take the focus back as it closes.
 	const renameAsked = useRef(false);
+	// Complete was pressed: the focus goes on to the next section, not back here.
+	const finishing = useRef(false);
 	const counts = statusCounts(tasks);
 	const index = cycle ? open.findIndex((other) => other.id === cycle.id) : -1;
 	const rename = (value: string) => {
@@ -481,17 +490,23 @@ function SectionHeader({
 						open={completing}
 						onOpenChange={setCompleting}
 						pending={edit.isPending}
-						onComplete={(destinationId) =>
+						onComplete={(destinationId) => {
+							// Asked now, not on success: by then this header has gone with its section.
+							finishing.current = true;
+							if (after) onFocusSection(after, "toggle", section.key);
 							edit.mutate(
 								{ kind: "complete", id: cycle.id, destinationId },
 								{
-									onSuccess: () => {
-										setCompleting(false);
-										if (after) onFocusSection(after, "toggle");
-									},
+									onSuccess: () => setCompleting(false),
+									onError: () => (finishing.current = false),
 								},
-							)
-						}
+							);
+						}}
+						// The focus goes to the next section, not back to Complete cycle.
+						onCloseAutoFocus={(event) => {
+							if (finishing.current && after) event.preventDefault();
+							finishing.current = false;
+						}}
 					/>
 					<ConfirmDialog
 						open={removing}

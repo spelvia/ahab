@@ -321,6 +321,7 @@
 		"counts": "{{todo}} to do, {{active}} in progress, {{done}} done",
 		"complete": "Complete cycle",
 		"reopen": "Reopen",
+		"inCompleted": "In completed cycle {{name}}",
 		"actions": "Actions for {{name}}",
 		"rename": "Rename",
 		"moveUp": "Move up",
@@ -366,6 +367,7 @@
 		"action": "Undo",
 		"status": "#{{number}} moved to {{status}}",
 		"deleted": "#{{number}} deleted",
+		"restored": "#{{number}} restored",
 		"moved": "#{{number}} moved to {{place}}",
 		"cycle": "#{{number}} moved to {{place}}",
 		"backlog": "#{{number}} moved to the Backlog"

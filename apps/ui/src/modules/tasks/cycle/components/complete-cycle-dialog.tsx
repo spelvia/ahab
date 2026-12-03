@@ -37,6 +37,7 @@ export function CompleteCycleDialog({
 	onOpenChange,
 	pending,
 	onComplete,
+	onCloseAutoFocus,
 }: {
 	cycle: TaskCycle;
 	/** The project's cycles, in order. */
@@ -47,10 +48,11 @@ export function CompleteCycleDialog({
 	onOpenChange: (open: boolean) => void;
 	pending?: boolean;
 	onComplete: (destinationId: string | null) => void;
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent size="sm">
+			<DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
 				{/* Remounted each time it opens, so it starts from the next cycle. */}
 				{open ? (
 					<CompleteForm

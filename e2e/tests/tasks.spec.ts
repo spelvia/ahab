@@ -881,9 +881,15 @@ test("the toolbar fits narrow windows, on the Board and in the List", async ({ p
 	};
 	await check(
 		["Board", "List"].flatMap((view) =>
-			[340, 420, 560, 596].map((width): [string, number] => [view, width]),
+			[300, 320, 340, 420, 560, 596].map((width): [string, number] => [view, width]),
 		),
 	);
+	// Below 340px the cycle picker is its icon: the name is its tooltip and its name.
+	await page.getByRole("radio", { name: "Board" }).click();
+	await tasksWidth(page, 320);
+	const picker = page.getByRole("button", { name: /^Cycle: / });
+	await expect(picker).toHaveAttribute("title", /^Cycle: /);
+	await expect(picker).toHaveText("");
 });
 
 test("focus lands where the work goes on, and completed cycles only show", async ({ page }) => {
@@ -934,6 +940,12 @@ test("focus lands where the work goes on, and completed cycles only show", async
 	const panel = page.getByRole("complementary", { name: /^Task #/ });
 	await expect(panel.getByRole("button", { name: /^Status:/ })).toHaveCount(0);
 	await expect(panel.getByRole("button", { name: "Cycle: Sprint 7" })).toBeVisible();
+	// It reads as text, with nothing to add, and says why, with the way back.
+	await expect(panel.getByText("In completed cycle Sprint 7")).toBeVisible();
+	await expect(panel.getByRole("textbox")).toHaveCount(0);
+	await expect(panel.getByRole("button", { name: /^Add / })).toHaveCount(0);
+	await panel.getByRole("button", { name: "Reopen", exact: true }).click();
+	await expect(panel.getByRole("textbox", { name: "Title" })).toBeVisible();
 	await closePanel(page);
 
 	// New module: back on Module ▾; so is Done in Manage modules.
@@ -1045,8 +1057,8 @@ test("keys, undo, and the view keeps its place as tasks change", async ({ page }
 	await panel.focus();
 	await page.keyboard.press("s");
 	await expect(page.getByRole("listbox", { name: "Status" })).toBeVisible();
+	// A key straight after Esc counts, while the picker is still fading out.
 	await page.keyboard.press("Escape");
-	await expect(page.getByRole("listbox", { name: "Status" })).toHaveCount(0);
 	await page.keyboard.press("y");
 	await expect(page.getByRole("listbox", { name: "Cycle" })).toBeVisible();
 	await page.keyboard.press("Escape");
@@ -1059,6 +1071,8 @@ test("keys, undo, and the view keeps its place as tasks change", async ({ page }
 	const keys = page.getByRole("dialog", { name: "Keyboard shortcuts" });
 	await expect(keys.getByText("Change cycle")).toBeVisible();
 	await page.keyboard.press("Escape");
+	// Closed, the focus is back on ⋯.
+	await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
 
 	// Scrolled down, a status change keeps the view where it is, and says so.
 	const box = page.locator("[data-task-window] .overflow-auto").first();
@@ -1076,19 +1090,23 @@ test("keys, undo, and the view keeps its place as tasks change", async ({ page }
 		});
 	const before = await topRow();
 	await setStatus(page, "Task 20", "Done");
+	// The toast says so, once: the live region stays quiet while a toast speaks.
 	const live = page.locator("[data-task-window] [role=status][aria-live=polite]");
-	await expect(live).toHaveText("#20 moved to Done");
+	await expect(page.getByText("#20 moved to Done")).toBeVisible();
+	await expect(live).toHaveText("");
 	expect(await topRow()).toEqual(before);
-	// Its toast undoes it, and the focus stays where it was.
+	// Its toast undoes it, and the focus stays where it was; with no toast for
+	// the undo, the live region says it.
 	await page.getByRole("button", { name: "Undo", exact: true }).click();
 	await expect(rowOf(page, "Task 20").getByRole("button", { name: "Status: To Do" })).toBeVisible();
+	await expect(live).toHaveText("#20 moved to To Do");
 	await expect(page.locator("body")).not.toBeFocused();
 
 	// A cycle move, undone.
 	await page.getByRole("button", { name: "Actions for Task 25" }).click();
 	await page.getByRole("menuitem", { name: "Move to cycle" }).click();
 	await page.getByRole("menuitem", { name: "Now" }).click();
-	await expect(page.locator("span").getByText("#25 moved to Now")).toBeVisible();
+	await expect(page.getByText("#25 moved to Now")).toBeVisible();
 	await expect(
 		section(page, "Now").getByRole("button", { name: "Task 25", exact: true }),
 	).toBeVisible();
@@ -1098,8 +1116,11 @@ test("keys, undo, and the view keeps its place as tasks change", async ({ page }
 	// A delete, undone: the task is back.
 	await page.getByRole("button", { name: "Actions for Task 26" }).click();
 	await page.getByRole("menuitem", { name: "Delete" }).click();
-	await expect(page.locator("span").getByText("#26 deleted")).toBeVisible();
+	await expect(page.getByText("#26 deleted")).toBeVisible();
 	await expect(title(26)).toHaveCount(0);
+	// The focus goes on to a row next to it, not the page.
+	await expect(page.locator("[data-task-window] [data-task-open]:focus")).toHaveCount(1);
 	await page.getByRole("button", { name: "Undo", exact: true }).click();
 	await expect(title(26)).toBeVisible();
+	await expect(live).toHaveText("#26 restored");
 });

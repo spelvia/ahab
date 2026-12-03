@@ -201,6 +201,36 @@ function followRow(from: HTMLElement, taskId: string, section: string) {
 }
 
 /**
+ * After a row is deleted, the focus goes to the row after it (the one before,
+ * if it was last) once it has gone.
+ */
+function leaveRow(from: HTMLElement, taskId: string) {
+	const frame = from.closest<HTMLElement>("[data-task-window]");
+	if (!frame) return;
+	const rows = [...frame.querySelectorAll<HTMLElement>("li[data-task-id]")];
+	const at = rows.findIndex((row) => row.dataset.taskId === taskId);
+	const others = (list: HTMLElement[]) => list.filter((row) => row.dataset.taskId !== taskId);
+	const near = [...others(rows.slice(at + 1)), ...others(rows.slice(0, at)).toReversed()];
+	const until = performance.now() + 10000;
+	const step = () => {
+		const gone = !frame.querySelector(`li[data-task-id="${CSS.escape(taskId)}"]`);
+		if (!gone) {
+			if (performance.now() < until) requestAnimationFrame(step);
+			return;
+		}
+		const target = near
+			.map((row) =>
+				frame.querySelector<HTMLElement>(
+					`li[data-task-id="${CSS.escape(row.dataset.taskId ?? "")}"] [data-task-open]`,
+				),
+			)
+			.find(Boolean);
+		target?.focus();
+	};
+	requestAnimationFrame(step);
+}
+
+/**
  * A task's actions behind ⋯; `className` places and reveals the trigger.
  * `readOnly` (a completed cycle's task) leaves only Open.
  */
@@ -260,6 +290,10 @@ export function TaskMenu({
 							moved.current = true;
 							if (trigger.current) followRow(trigger.current, task.id, section);
 						}}
+						onDeleted={() => {
+							moved.current = true;
+							if (trigger.current) leaveRow(trigger.current, task.id);
+						}}
 					/>
 				)}
 			</DropdownMenuContent>
@@ -272,11 +306,13 @@ function TaskActions({
 	siblings,
 	index,
 	onMoved,
+	onDeleted,
 }: {
 	task: Task;
 	siblings: Task[];
 	index: number;
 	onMoved: (section: string) => void;
+	onDeleted: () => void;
 }) {
 	const { t } = useTranslation("tasks");
 	const { update } = useActions();
@@ -300,7 +336,13 @@ function TaskActions({
 				{t("task.down")}
 			</DropdownMenuItem>
 			<DropdownMenuSeparator />
-			<DropdownMenuItem variant="destructive" onSelect={() => update(task, { deleted: true })}>
+			<DropdownMenuItem
+				variant="destructive"
+				onSelect={() => {
+					onDeleted();
+					void update(task, { deleted: true });
+				}}
+			>
 				<Trash2 />
 				{t("task.delete")}
 			</DropdownMenuItem>

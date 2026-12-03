@@ -90,6 +90,8 @@ const EMPTY_CYCLES: TaskCycle[] = [];
  * Module, Type and Label fold into Filter, rows are two lines.
  */
 const SEARCH_FROM = 560;
+/** Below this width the cycle picker is its icon alone: ⋯ must stay in reach. */
+const ICON_PICKER_BELOW = 340;
 /**
  * Labels the toolbar drops, in order, as room runs out: List/Board,
  * Display, Label, Type, Module, Filter, New task.
@@ -339,10 +341,8 @@ export function TasksWindow({
 	const update = useCallback(
 		(task: Task, patch: Omit<TaskPatch, "revision">, after?: (saved: Task) => void) => {
 			const move = taskMove(task, patch, columns(latest.current)[task.status]);
-			if (move || (patch.priority && patch.priority !== task.priority))
-				expect(task, (moved) =>
-					moved && move ? moveMessage(t, moved, move, cycleName) : undefined,
-				);
+			// The undo toast says where it went; the live region stays quiet.
+			if (move || (patch.priority && patch.priority !== task.priority)) expect(task);
 			const result = save(task, patch, after);
 			if (move)
 				void result.then((saved) => {
@@ -357,7 +357,19 @@ export function TasksWindow({
 							run: () => {
 								// Back as it was, on its latest revision.
 								const current = latest.current.find((item) => item.id === saved.id) ?? saved;
-								expect(current);
+								// No toast follows an undo: the live region says where it went back to.
+								const reverse = taskMove(
+									current,
+									move.undo,
+									columns(latest.current)[current.status],
+								);
+								expect(current, (moved) => {
+									if (!moved) return undefined;
+									if (reverse) return moveMessage(t, moved, reverse, cycleName);
+									return move.kind === "delete"
+										? t("undo.restored", { number: moved.number })
+										: undefined;
+								});
 								void save(current, move.undo);
 								requestAnimationFrame(() => {
 									if (back instanceof HTMLElement && back.isConnected && back !== document.body)
@@ -617,8 +629,33 @@ export function TasksWindow({
 							data-task-window
 							onDragEndCapture={() => setDropTarget(null)}
 							onKeyDown={(event) => {
+								if (event.defaultPrevented) return;
+								// A picker closing (Esc, a choice) keeps the focus through its exit:
+								// a key then acts, once it has gone, from where it was opened.
+								const closing = closingPicker(event.target as HTMLElement);
+								if (closing) {
+									// Which keys count depends on where the focus goes back to: either
+									// set for now, checked again once it is there.
+									if (!taskKey(event, true) && !taskKey(event, false)) return;
+									event.preventDefault();
+									const { key, altKey, ctrlKey, metaKey } = event;
+									const until = performance.now() + 1000;
+									const wait = () => {
+										if (closing.isConnected && performance.now() < until)
+											return void requestAnimationFrame(wait);
+										const back = document.activeElement;
+										const target =
+											back instanceof HTMLElement && back !== document.body ? back : frame.current;
+										if (!target || isTextField(target) || inPicker(target)) return;
+										const inPanel = Boolean(target.closest("[data-task-panel]"));
+										const action = taskKey({ key, altKey, ctrlKey, metaKey }, inPanel);
+										if (action) keyed(action, target, inPanel);
+									};
+									requestAnimationFrame(wait);
+									return;
+								}
 								const target = event.target as HTMLElement;
-								if (event.defaultPrevented || isTextField(target) || inPicker(target)) return;
+								if (isTextField(target) || inPicker(target)) return;
 								const inPanel = Boolean(target.closest?.("[data-task-panel]"));
 								const key = taskKey(event, inPanel);
 								if (!key || !keyed(key, target, inPanel)) return;
@@ -643,7 +680,15 @@ export function TasksWindow({
 												cycles={cycles}
 												value={shownCycle}
 												onChange={pickCycle}
-												size={dropped >= 10 ? "tiny" : stacked || dropped >= 1 ? "narrow" : "full"}
+												size={
+													width < ICON_PICKER_BELOW
+														? "icon"
+														: dropped >= 10
+															? "tiny"
+															: stacked || dropped >= 1
+																? "narrow"
+																: "full"
+												}
 											/>
 										) : null}
 										{showsTasks ? (
@@ -794,7 +839,7 @@ export function TasksWindow({
 							) : null}
 							<TaskIssueImport projectId={projectId} open={importing} onOpenChange={setImporting} />
 							<TaskPlanning projectId={projectId} open={planning} onOpenChange={setPlanning} />
-							<ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
+							<ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} returnFocus={more} />
 							{/* Where a task went, as it moves. */}
 							<div ref={live} role="status" aria-live="polite" className="sr-only" />
 						</div>
@@ -888,6 +933,13 @@ function moveMessage(
 		case "delete":
 			return t("undo.deleted", { number: task.number });
 	}
+}
+
+/** The picker `target` is in, if it is on its way out (Radix keeps it, and the focus, while it fades). */
+function closingPicker(target: HTMLElement) {
+	return target.closest?.<HTMLElement>(
+		'[data-radix-popper-content-wrapper] > [data-state="closed"]',
+	);
 }
 
 /** Inside a picker, a menu or a dialog: its keys are its own. */
