@@ -11406,7 +11406,7 @@
             }
           },
           "404": {
-            "description": "`project_not_found`, `task_parent_not_found`, `task_cycle_not_found`",
+            "description": "`project_not_found`, `task_parent_not_found` (also when the parent is deleted), `task_cycle_not_found`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11416,7 +11416,7 @@
             }
           },
           "409": {
-            "description": "`task_cycle_completed`",
+            "description": "`task_cycle_completed`: the cycle (given, or the parent's) is completed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12953,8 +12953,28 @@
               }
             }
           },
+          "404": {
+            "description": "`task_not_found`; `task_parent_not_found` when `parentId` names a task that is missing, in another project or deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
-            "description": "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed; a field sent with the value it has, or `onBoard: true`, is no change) or the change would put it in a completed cycle",
+            "description": "The task changed or the operation conflicts: `task_revision_conflict`; `task_parent_cycle` when `parentId` is the task itself or one of its sub-tasks; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed; a field sent with the value it has, or `onBoard: true`, is no change), the change would put it in a completed cycle, or `withSubtasks` reaches sub-tasks in a completed cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`; for the deprecated `criterion`, every action but `add` (field `criterion`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -16561,7 +16581,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The open cycle to put it in; the Backlog unless given."
+            "description": "The open cycle to put it in; null: the Backlog. Absent: the parent's\ncycle for a sub-task (`parentId`), the Backlog otherwise."
           },
           "description": {
             "type": [
@@ -16591,7 +16611,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Makes it a sub-task of this task, in the same project."
+            "description": "Makes it a sub-task of this task, in the same project. Without\n`cycleId`, it goes in the parent's cycle."
           },
           "priority": {
             "oneOf": [
@@ -16878,7 +16898,7 @@
             }
           }
         ],
-        "description": "An edit to one completion criterion. Items retain their IDs when renamed\nor checked so delayed edits can never target a different item by position."
+        "description": "Deprecated: an edit to one \"done when\" item. Items became sub-tasks:\n`add` makes a sub-task; the other actions are refused."
       },
       "Decision": {
         "type": "string",
@@ -22300,7 +22320,8 @@
             "items": {
               "$ref": "#/components/schemas/TaskCriterion"
             },
-            "description": "\"Done when\"."
+            "description": "Deprecated: \"Done when\" items became sub-tasks (tasks whose\n`parentId` is this task's). Always empty.",
+            "deprecated": true
           },
           "cycleId": {
             "type": [
@@ -22492,7 +22513,7 @@
       },
       "TaskCriterion": {
         "type": "object",
-        "description": "One \"done when\" item.",
+        "description": "Deprecated: one \"done when\" item. Done when items became sub-tasks.",
         "required": [
           "id",
           "text",
@@ -22981,7 +23002,8 @@
           "criterion": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/CriterionChange"
+                "$ref": "#/components/schemas/CriterionChange",
+                "description": "Deprecated: \"Done when\" items became sub-tasks. `add` creates a\nsub-task (in the task's cycle) and returns the task; `edit`, `check`,\n`uncheck` and `remove` fail with `validation_failed` (field\n`criterion`): change the sub-task itself instead."
               },
               {
                 "type": "null"
@@ -23000,7 +23022,8 @@
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "True deletes the task (it can be restored for a while), false\nrestores it. A restored sub-task whose parent is still deleted\nbecomes top-level."
           },
           "description": {
             "type": [
@@ -23015,6 +23038,14 @@
             ],
             "description": "Deprecated: use `cycleId`. True keeps the task's cycle, or puts it in\nthe open cycle used most recently (\"Current\", made if there is none);\nfalse moves it to the Backlog. `cycleId` wins when both are given.",
             "deprecated": true
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The task to make it a sub-task of, in the same project; null: make\nit top-level; absent: unchanged. Not itself or one of its own\nsub-tasks (`task_parent_cycle`), and not deleted\n(`task_parent_not_found`)."
           },
           "priority": {
             "oneOf": [
@@ -23045,6 +23076,13 @@
               "string",
               "null"
             ]
+          },
+          "withSubtasks": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "With `deleted: true`, also deletes its sub-tasks at every depth (those\nnot deleted already), as one change; with `deleted: false`, also\nrestores the sub-tasks deleted with it. Undo does the same. Ignored\nwithout `deleted`."
           }
         }
       },

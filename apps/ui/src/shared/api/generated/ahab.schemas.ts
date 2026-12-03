@@ -1609,7 +1609,8 @@ export const TaskStatus = {
  */
 export interface CreateTask {
   /**
-     * The open cycle to put it in; the Backlog unless given.
+     * The open cycle to put it in; null: the Backlog. Absent: the parent's
+     * cycle for a sub-task (`parentId`), the Backlog otherwise.
      * @nullable
      */
   cycleId?: string | null;
@@ -1629,7 +1630,8 @@ export interface CreateTask {
      */
   onBoard?: boolean | null;
   /**
-     * Makes it a sub-task of this task, in the same project.
+     * Makes it a sub-task of this task, in the same project. Without
+     * `cycleId`, it goes in the parent's cycle.
      * @nullable
      */
   parentId?: string | null;
@@ -1728,8 +1730,8 @@ export interface CreatedToken {
 }
 
 /**
- * An edit to one completion criterion. Items retain their IDs when renamed
- * or checked so delayed edits can never target a different item by position.
+ * Deprecated: an edit to one "done when" item. Items became sub-tasks:
+ * `add` makes a sub-task; the other actions are refused.
  */
 export type CriterionChange = {
   action: 'add';
@@ -4527,7 +4529,7 @@ export interface TaskActor {
 }
 
 /**
- * One "done when" item.
+ * Deprecated: one "done when" item. Done when items became sub-tasks.
  */
 export interface TaskCriterion {
   done: boolean;
@@ -4541,7 +4543,11 @@ export interface TaskCriterion {
 export interface Task {
   createdAt: string;
   createdBy: TaskActor;
-  /** "Done when". */
+  /**
+     * Deprecated: "Done when" items became sub-tasks (tasks whose
+     * `parentId` is this task's). Always empty.
+     * @deprecated
+     */
   criteria: TaskCriterion[];
   /**
      * The cycle it is in; null: the Backlog.
@@ -4792,7 +4798,12 @@ export interface TaskPatch {
      * @nullable
      */
   cycleId?: string | null;
-  /** @nullable */
+  /**
+     * True deletes the task (it can be restored for a while), false
+     * restores it. A restored sub-task whose parent is still deleted
+     * becomes top-level.
+     * @nullable
+     */
   deleted?: boolean | null;
   /** @nullable */
   description?: string | null;
@@ -4804,11 +4815,27 @@ export interface TaskPatch {
      * @nullable
      */
   onBoard?: boolean | null;
+  /**
+     * The task to make it a sub-task of, in the same project; null: make
+     * it top-level; absent: unchanged. Not itself or one of its own
+     * sub-tasks (`task_parent_cycle`), and not deleted
+     * (`task_parent_not_found`).
+     * @nullable
+     */
+  parentId?: string | null;
   priority?: TaskPriority | null;
   revision: number;
   status?: TaskStatus | null;
   /** @nullable */
   title?: string | null;
+  /**
+     * With `deleted: true`, also deletes its sub-tasks at every depth (those
+     * not deleted already), as one change; with `deleted: false`, also
+     * restores the sub-tasks deleted with it. Undo does the same. Ignored
+     * without `deleted`.
+     * @nullable
+     */
+  withSubtasks?: boolean | null;
 }
 
 export interface TaskReferences {

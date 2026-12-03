@@ -97,7 +97,7 @@ impl From<Actor> for ActorDto {
     }
 }
 
-/// One "done when" item.
+/// Deprecated: one "done when" item. Done when items became sub-tasks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TaskCriterion)]
@@ -142,7 +142,9 @@ pub struct TaskDto {
     pub title: String,
     /// Markdown.
     pub description: String,
-    /// "Done when".
+    /// Deprecated: "Done when" items became sub-tasks (tasks whose
+    /// `parentId` is this task's). Always empty.
+    #[schema(deprecated)]
     pub criteria: Vec<CriterionDto>,
     pub status: TaskStatusDto,
     /// A built-in type's key (`task`, `bug`…) or a custom type's ID.
@@ -203,9 +205,11 @@ pub struct TaskListDto {
 pub struct CreateTaskDto {
     pub module_id: Option<Uuid>,
     pub type_label_id: Option<Uuid>,
-    /// The open cycle to put it in; the Backlog unless given.
-    #[serde(default)]
-    pub cycle_id: Option<Uuid>,
+    /// The open cycle to put it in; null: the Backlog. Absent: the parent's
+    /// cycle for a sub-task (`parentId`), the Backlog otherwise.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Uuid>, nullable)]
+    pub cycle_id: Option<Option<Uuid>>,
     /// Deprecated: use `cycleId`. True puts the task in the open cycle used
     /// most recently ("Current", made if there is none); false or absent,
     /// the Backlog. `cycleId` wins when both are given.
@@ -220,7 +224,8 @@ pub struct CreateTaskDto {
     /// To Do unless given; the task goes at the end of it.
     #[serde(default)]
     pub status: Option<TaskStatusDto>,
-    /// Makes it a sub-task of this task, in the same project.
+    /// Makes it a sub-task of this task, in the same project. Without
+    /// `cycleId`, it goes in the parent's cycle.
     #[serde(default)]
     pub parent_id: Option<Uuid>,
     #[serde(default)]
@@ -246,6 +251,11 @@ fn present<'de, D: serde::Deserializer<'de>>(
 #[serde(rename_all = "camelCase")]
 #[schema(as = TaskPatch)]
 pub struct TaskPatchDto {
+    /// Deprecated: "Done when" items became sub-tasks. `add` creates a
+    /// sub-task (in the task's cycle) and returns the task; `edit`, `check`,
+    /// `uncheck` and `remove` fail with `validation_failed` (field
+    /// `criterion`): change the sub-task itself instead.
+    #[schema(deprecated)]
     pub criterion: Option<crate::modules::tasks::task::model::CriterionChange>,
     pub revision: i64,
     pub title: Option<String>,
@@ -261,7 +271,23 @@ pub struct TaskPatchDto {
     /// false moves it to the Backlog. `cycleId` wins when both are given.
     #[schema(deprecated)]
     pub on_board: Option<bool>,
+    /// The task to make it a sub-task of, in the same project; null: make
+    /// it top-level; absent: unchanged. Not itself or one of its own
+    /// sub-tasks (`task_parent_cycle`), and not deleted
+    /// (`task_parent_not_found`).
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Uuid>, nullable)]
+    pub parent_id: Option<Option<Uuid>>,
+    /// True deletes the task (it can be restored for a while), false
+    /// restores it. A restored sub-task whose parent is still deleted
+    /// becomes top-level.
     pub deleted: Option<bool>,
+    /// With `deleted: true`, also deletes its sub-tasks at every depth (those
+    /// not deleted already), as one change; with `deleted: false`, also
+    /// restores the sub-tasks deleted with it. Undo does the same. Ignored
+    /// without `deleted`.
+    #[serde(default)]
+    pub with_subtasks: Option<bool>,
     pub before_id: Option<Uuid>,
     pub at_end: Option<bool>,
 }

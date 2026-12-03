@@ -56,8 +56,8 @@ pub async fn list_tasks(
     request_body = CreateTaskDto,
     responses(
         (status = 201, description = "The task", body = TaskDto),
-        (status = 404, description = "`project_not_found`, `task_parent_not_found`, `task_cycle_not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`task_cycle_completed`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "`project_not_found`, `task_parent_not_found` (also when the parent is deleted), `task_cycle_not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`task_cycle_completed`: the cycle (given, or the parent's) is completed", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`validation_failed`", body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -79,10 +79,7 @@ pub async fn create_task(
             NewTask {
                 module_id: body.module_id,
                 type_label_id: body.type_label_id,
-                cycle: Some(CycleChoice::from_fields(
-                    body.cycle_id.map(Some),
-                    body.on_board,
-                )),
+                cycle: Some(CycleChoice::from_fields(body.cycle_id, body.on_board)),
                 title: &body.title,
                 description: body.description.as_deref(),
                 status: body.status.map(Into::into),
@@ -130,7 +127,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
     request_body = TaskPatchDto,
     responses(
         (status = 200, description = "Updated task", body = TaskDto),
-        (status = 409, description = "The task changed or the operation conflicts: `task_revision_conflict`; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed; a field sent with the value it has, or `onBoard: true`, is no change) or the change would put it in a completed cycle", body = Problem),
+        (status = 404, description = "`task_not_found`; `task_parent_not_found` when `parentId` names a task that is missing, in another project or deleted", body = Problem),
+        (status = 409, description = "The task changed or the operation conflicts: `task_revision_conflict`; `task_parent_cycle` when `parentId` is the task itself or one of its sub-tasks; `task_cycle_completed` when the task's cycle is completed (only moving it out, on its own, is allowed; a field sent with the value it has, or `onBoard: true`, is no change), the change would put it in a completed cycle, or `withSubtasks` reaches sub-tasks in a completed cycle", body = Problem),
+        (status = 422, description = "`validation_failed`; for the deprecated `criterion`, every action but `add` (field `criterion`)", body = Problem),
     )
 )]
 pub async fn patch_task(
@@ -141,6 +140,8 @@ pub async fn patch_task(
 ) -> Result<Json<TaskDto>, ApiError> {
     let patch = TaskPatch {
         criterion: body.criterion,
+        parent: body.parent_id,
+        with_subtasks: body.with_subtasks.unwrap_or(false),
         revision: body.revision,
         title: body.title,
         description: body.description,

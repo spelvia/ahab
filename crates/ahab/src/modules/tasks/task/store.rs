@@ -38,6 +38,9 @@ pub trait TaskRepository: Send + Sync {
         event: &NewEvent,
         place: Placement,
     ) -> Result<bool, RepoError>;
+    /// Saves several tasks, each only if it is still at its old revision,
+    /// all or nothing. False: one changed meanwhile.
+    async fn save_all(&self, changes: &mut [Change]) -> Result<bool, RepoError>;
     async fn history(&self, id: Uuid) -> Result<Vec<History>, RepoError>;
     async fn deleted(&self, project: Uuid) -> Result<Vec<Task>, RepoError>;
     /// A cycle's tasks, deleted ones too.
@@ -177,6 +180,15 @@ async fn placement_key(
         index.checked_sub(1).map(|pos| keys[pos].0.as_str()),
         keys.get(index).map(|row| row.0.as_str()),
     )))
+}
+
+/// A task as it will be, the event that records the change, and where it
+/// goes in its status.
+#[derive(Debug, Clone)]
+pub struct Change {
+    pub task: Task,
+    pub event: NewEvent,
+    pub place: Placement,
 }
 
 /// Something that happened to a task, to append to its history.
@@ -352,57 +364,22 @@ impl TaskRepository for DbTaskRepository {
         place: Placement,
     ) -> Result<bool, RepoError> {
         let mut tx = self.db.begin().await?;
-        // Acquire locks in the same order as creation. All writers allocating
-        // a position observe the previous writer's committed order.
-        sqlx::query("UPDATE task_counters SET next_number=next_number WHERE project_id=$1")
-            .bind(task.project_id.to_string())
-            .execute(&mut *tx)
-            .await?;
-        match place {
-            Placement::End | Placement::Before(_) => {
-                let before = if let Placement::Before(id) = place {
-                    Some(id)
-                } else {
-                    None
-                };
-                let Some(key) = placement_key(&mut tx, task, before).await? else {
-                    return Ok(false);
-                };
-                task.sort_key = key;
-            }
-            Placement::Keep => {
-                let row = sqlx::query("SELECT sort_key FROM tasks WHERE id=$1")
-                    .bind(task.id.to_string())
-                    .fetch_one(&mut *tx)
-                    .await?;
-                task.sort_key = row.value("sort_key")?;
-            }
-            Placement::Restore => {}
-        }
-        let changed = sqlx::query(
-            "UPDATE tasks SET \
-             title=$1,description=$2,status=$3,priority=$4,sort_key=$5,revision=$6,updated_at=$7,deleted_at=$8,criteria=$11,criteria_format=$12 \
-             WHERE id=$9 AND revision=$10",
-        )
-            .bind(&task.title)
-            .bind(&task.description)
-            .bind(task.status.as_str())
-            .bind(task.priority.as_str())
-            .bind(&task.sort_key)
-            .bind(task.revision)
-            .bind(to_unix_micros(task.updated_at))
-            .bind(task.deleted_at.map(to_unix_micros))
-            .bind(task.id.to_string())
-            .bind(task.revision-1)
-            .bind(json_text(&task.criteria)?)
-            .bind(CRITERIA_FORMAT)
-            .execute(&mut *tx).await?;
-        if changed.rows_affected() == 0 {
+        if !save_in(&mut tx, task, event, place).await? {
             tx.rollback().await?;
             return Ok(false);
         }
-        set_cycle(&mut tx, task).await?;
-        append_event(&mut tx, task, event).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    async fn save_all(&self, changes: &mut [Change]) -> Result<bool, RepoError> {
+        let mut tx = self.db.begin().await?;
+        for change in changes.iter_mut() {
+            if !save_in(&mut tx, &mut change.task, &change.event, change.place).await? {
+                tx.rollback().await?;
+                return Ok(false);
+            }
+        }
         tx.commit().await?;
         Ok(true)
     }
@@ -419,6 +396,70 @@ impl TaskRepository for DbTaskRepository {
         tx.commit().await?;
         Ok(())
     }
+}
+
+/// Writes a changed task, if it is still at its old revision, inside its
+/// caller's transaction. False: it changed meanwhile (the caller rolls back).
+async fn save_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    task: &mut Task,
+    event: &NewEvent,
+    place: Placement,
+) -> Result<bool, RepoError> {
+    // Acquire locks in the same order as creation. All writers allocating
+    // a position observe the previous writer's committed order.
+    sqlx::query("UPDATE task_counters SET next_number=next_number WHERE project_id=$1")
+        .bind(task.project_id.to_string())
+        .execute(&mut **tx)
+        .await?;
+    match place {
+        Placement::End | Placement::Before(_) => {
+            let before = if let Placement::Before(id) = place {
+                Some(id)
+            } else {
+                None
+            };
+            let Some(key) = placement_key(tx, task, before).await? else {
+                return Ok(false);
+            };
+            task.sort_key = key;
+        }
+        Placement::Keep => {
+            let row = sqlx::query("SELECT sort_key FROM tasks WHERE id=$1")
+                .bind(task.id.to_string())
+                .fetch_one(&mut **tx)
+                .await?;
+            task.sort_key = row.value("sort_key")?;
+        }
+        Placement::Restore => {}
+    }
+    let changed = sqlx::query(
+        "UPDATE tasks SET \
+         title=$1,description=$2,status=$3,priority=$4,sort_key=$5,revision=$6,updated_at=$7,\
+         deleted_at=$8,criteria=$11,criteria_format=$12,parent_id=$13 \
+         WHERE id=$9 AND revision=$10",
+    )
+    .bind(&task.title)
+    .bind(&task.description)
+    .bind(task.status.as_str())
+    .bind(task.priority.as_str())
+    .bind(&task.sort_key)
+    .bind(task.revision)
+    .bind(to_unix_micros(task.updated_at))
+    .bind(task.deleted_at.map(to_unix_micros))
+    .bind(task.id.to_string())
+    .bind(task.revision - 1)
+    .bind(json_text(&task.criteria)?)
+    .bind(CRITERIA_FORMAT)
+    .bind(task.parent_id.map(|id| id.to_string()))
+    .execute(&mut **tx)
+    .await?;
+    if changed.rows_affected() == 0 {
+        return Ok(false);
+    }
+    set_cycle(tx, task).await?;
+    append_event(tx, task, event).await?;
+    Ok(true)
 }
 
 /// Persist a task and its first event inside its caller's transaction.

@@ -12,8 +12,8 @@ use crate::modules::tasks::cycle::store::{CycleRepository, TaskMove};
 use crate::modules::tasks::task::model::{
     self, Actor, DEFAULT_TYPE, Priority, Task, TaskStatus, key_between,
 };
-use crate::modules::tasks::task::store::{NewEvent, Placement, TaskRepository};
-use crate::shared::error::ServiceError;
+use crate::modules::tasks::task::store::{Change, NewEvent, Placement, TaskRepository};
+use crate::shared::error::{FieldError, ServiceError};
 use crate::shared::time::Clock;
 
 pub struct TaskService {
@@ -71,6 +71,61 @@ impl CycleChoice {
     }
 }
 
+fn parent_not_found() -> ServiceError {
+    ServiceError::NotFound {
+        code: "task_parent_not_found",
+        message: "The parent task is not in this project.".to_owned(),
+    }
+}
+
+fn parent_deleted() -> ServiceError {
+    ServiceError::NotFound {
+        code: "task_parent_not_found",
+        message: "The parent task is deleted. Restore it first, or choose another parent."
+            .to_owned(),
+    }
+}
+
+/// A task put under itself or one of its own sub-tasks.
+fn parent_cycle() -> ServiceError {
+    ServiceError::Conflict {
+        code: "task_parent_cycle",
+        message: "A task can't go under itself or one of its own sub-tasks.".to_owned(),
+    }
+}
+
+fn parent_cycle_completed() -> ServiceError {
+    ServiceError::Conflict {
+        code: "task_cycle_completed",
+        message: "The parent task's cycle is completed. Reopen the cycle, or give the sub-task \
+                  another cycle (or the Backlog)."
+            .to_owned(),
+    }
+}
+
+/// Sub-tasks to delete or restore with a task that are in a completed cycle.
+fn subtasks_in_completed_cycle(count: usize) -> ServiceError {
+    ServiceError::Conflict {
+        code: "task_cycle_completed",
+        message: format!(
+            "{count} of its sub-tasks {} in a completed cycle. Reopen the cycle, or leave the \
+             sub-tasks out.",
+            if count == 1 { "is" } else { "are" }
+        ),
+    }
+}
+
+/// A "done when" action other than `add`: items are sub-tasks now.
+fn criteria_deprecated() -> ServiceError {
+    ServiceError::Invalid(vec![FieldError::new(
+        "criterion",
+        "\"Done when\" items are sub-tasks now, so this checklist action is no longer \
+         supported. Change the sub-task itself: its status (PATCH status, or `ahab tasks move`), \
+         its title (PATCH title, or `ahab tasks edit --title`), or delete it (PATCH deleted, or \
+         `ahab tasks delete`). `add` still works: it creates a sub-task.",
+    )])
+}
+
 fn not_found() -> ServiceError {
     ServiceError::NotFound {
         code: "task_not_found",
@@ -83,7 +138,7 @@ fn not_found() -> ServiceError {
 pub struct NewTask<'a> {
     pub module_id: Option<Uuid>,
     pub type_label_id: Option<Uuid>,
-    /// The Backlog unless given.
+    /// The parent's cycle for a sub-task, else the Backlog, unless given.
     pub cycle: Option<CycleChoice>,
     pub title: &'a str,
     pub description: Option<&'a str>,
@@ -273,25 +328,32 @@ impl TaskService {
         let project = self.projects.get(project).await?;
         let title = model::title(new.title)?;
         let description = model::description(new.description.unwrap_or(""))?;
-        if let Some(parent) = new.parent {
-            let found = self.repo.get(parent).await?;
-            if found
-                .is_none_or(|parent| parent.project_id != project.id || parent.deleted_at.is_some())
-            {
-                return Err(ServiceError::NotFound {
-                    code: "task_parent_not_found",
-                    message: "The parent task is not in this project.".to_owned(),
-                });
+        let parent = match new.parent {
+            Some(parent) => {
+                let found = self
+                    .repo
+                    .get(parent)
+                    .await?
+                    .filter(|parent| parent.project_id == project.id)
+                    .ok_or_else(parent_not_found)?;
+                if found.deleted_at.is_some() {
+                    return Err(parent_deleted());
+                }
+                Some(found)
             }
-        }
+            None => None,
+        };
         let status = new.status.unwrap_or(TaskStatus::Todo);
-        let cycle_id = self
-            .place(
-                project.id,
-                None,
-                new.cycle.unwrap_or(CycleChoice::Cycle(None)),
-            )
-            .await?;
+        // A sub-task goes in its parent's cycle unless told otherwise.
+        let cycle_id = match (new.cycle.unwrap_or_default(), &parent) {
+            (CycleChoice::Keep, Some(parent)) => {
+                if self.is_completed(parent.cycle_id).await? {
+                    return Err(parent_cycle_completed());
+                }
+                parent.cycle_id
+            }
+            (choice, _) => self.place(project.id, None, choice).await?,
+        };
         let now = self.clock.now();
         let mut task = Task {
             id: Uuid::now_v7(),
@@ -328,7 +390,12 @@ impl TaskService {
 
 #[derive(Default)]
 pub struct TaskPatch {
+    /// Deprecated: only `add` works, making a sub-task.
     pub criterion: Option<model::CriterionChange>,
+    /// A new parent, or none: top-level.
+    pub parent: Option<Option<Uuid>>,
+    /// With `deleted`: its sub-tasks too.
+    pub with_subtasks: bool,
     pub revision: i64,
     pub title: Option<String>,
     pub description: Option<String>,
@@ -350,8 +417,16 @@ fn stale() -> ServiceError {
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Snapshot {
+    /// Written before "done when" items became sub-tasks; never restored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     criteria: Option<Vec<model::Criterion>>,
+    /// Absent in events written before tasks could move to another parent.
+    #[serde(default, deserialize_with = "present")]
+    #[expect(
+        clippy::option_option,
+        reason = "absent (unchanged) differs from null (top-level)"
+    )]
+    parent_id: Option<Option<Uuid>>,
     title: String,
     description: String,
     status: String,
@@ -381,7 +456,8 @@ fn present<'de, D: serde::Deserializer<'de>>(
 impl From<&Task> for Snapshot {
     fn from(task: &Task) -> Self {
         Self {
-            criteria: Some(task.criteria.clone()),
+            criteria: None,
+            parent_id: Some(task.parent_id),
             title: task.title.clone(),
             description: task.description.clone(),
             status: task.status.as_str().into(),
@@ -406,18 +482,21 @@ impl TaskService {
         Ok(self.repo.history(id).await?)
     }
 
-    async fn save_change(
+    /// The change from `old` to `task` with its event, or none when nothing
+    /// changes. `extra` is merged into the event's data.
+    async fn prepare(
         &self,
         old: &Task,
         mut task: Task,
         kind: &'static str,
         actor: Actor,
         place: Placement,
-    ) -> Result<Task, ServiceError> {
+        extra: serde_json::Value,
+    ) -> Result<Option<Change>, ServiceError> {
         let before = json!(Snapshot::from(old));
         let after = json!(Snapshot::from(&task));
         if before == after && place == Placement::Keep {
-            return Ok(task);
+            return Ok(None);
         }
         let mut fields: Vec<_> = before
             .as_object()
@@ -437,17 +516,214 @@ impl TaskService {
         if old.cycle_id != task.cycle_id {
             data["cycle"] = self.cycle_note(task.cycle_id).await?;
         }
+        if let (Some(data), Some(extra)) = (data.as_object_mut(), extra.as_object()) {
+            data.extend(extra.clone());
+        }
         let event = NewEvent {
             kind,
             actor,
             data,
             at: task.updated_at,
         };
-        if !self.repo.save(&mut task, &event, place).await? {
+        Ok(Some(Change { task, event, place }))
+    }
+
+    /// Saves the changes together and tells the project's watchers; the
+    /// first change's task is returned (or `fallback` when nothing changed).
+    async fn commit(&self, mut changes: Vec<Change>, fallback: Task) -> Result<Task, ServiceError> {
+        if changes.is_empty() {
+            return Ok(fallback);
+        }
+        let saved = if changes.len() == 1 {
+            let change = &mut changes[0];
+            self.repo
+                .save(&mut change.task, &change.event, change.place)
+                .await?
+        } else {
+            self.repo.save_all(&mut changes).await?
+        };
+        if !saved {
             return Err(stale());
         }
-        self.announce(&task);
-        Ok(task)
+        for change in &changes {
+            self.announce(&change.task);
+        }
+        Ok(changes.swap_remove(0).task)
+    }
+
+    async fn save_change(
+        &self,
+        old: &Task,
+        task: Task,
+        kind: &'static str,
+        actor: Actor,
+        place: Placement,
+    ) -> Result<Task, ServiceError> {
+        let change = self
+            .prepare(old, task.clone(), kind, actor, place, json!({}))
+            .await?;
+        self.commit(change.into_iter().collect(), task).await
+    }
+
+    /// Refuses `parent` as `task`'s parent: missing, in another project,
+    /// deleted, or the task itself or one of its own sub-tasks.
+    async fn check_parent(&self, task: &Task, parent: Uuid) -> Result<(), ServiceError> {
+        if parent == task.id {
+            return Err(parent_cycle());
+        }
+        let found = self
+            .repo
+            .get(parent)
+            .await?
+            .filter(|found| found.project_id == task.project_id)
+            .ok_or_else(parent_not_found)?;
+        if found.deleted_at.is_some() {
+            return Err(parent_deleted());
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut next = found.parent_id;
+        while let Some(id) = next {
+            if id == task.id {
+                return Err(parent_cycle());
+            }
+            if !seen.insert(id) {
+                break;
+            }
+            next = self.repo.get(id).await?.and_then(|above| above.parent_id);
+        }
+        Ok(())
+    }
+
+    /// Whether `parent` is (still) a deleted task, or gone.
+    async fn parent_gone(
+        &self,
+        parent: Option<Uuid>,
+        also_restored: &[Uuid],
+    ) -> Result<bool, ServiceError> {
+        let Some(parent) = parent else {
+            return Ok(false);
+        };
+        if also_restored.contains(&parent) {
+            return Ok(false);
+        }
+        Ok(self
+            .repo
+            .get(parent)
+            .await?
+            .is_none_or(|found| found.deleted_at.is_some()))
+    }
+
+    /// Every task under `root`, at any depth, deleted or not, nearest first.
+    async fn descendants(&self, root: &Task) -> Result<Vec<Task>, ServiceError> {
+        let mut all = self.repo.list_for_project(root.project_id).await?;
+        all.extend(self.repo.deleted(root.project_id).await?);
+        let mut children: std::collections::HashMap<Uuid, Vec<Task>> =
+            std::collections::HashMap::new();
+        for task in all {
+            if let Some(parent) = task.parent_id {
+                children.entry(parent).or_default().push(task);
+            }
+        }
+        let mut found = Vec::new();
+        let mut seen = std::collections::HashSet::from([root.id]);
+        let mut queue = std::collections::VecDeque::from([root.id]);
+        while let Some(id) = queue.pop_front() {
+            for child in children.remove(&id).unwrap_or_default() {
+                if seen.insert(child.id) {
+                    queue.push_back(child.id);
+                    found.push(child);
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// Deleting `root`'s sub-tasks (those not deleted yet) with it, as
+    /// batch `batch`.
+    async fn delete_subtree(
+        &self,
+        root: &Task,
+        batch: Uuid,
+        actor: Actor,
+    ) -> Result<Vec<Change>, ServiceError> {
+        let targets: Vec<Task> = self
+            .descendants(root)
+            .await?
+            .into_iter()
+            .filter(|task| task.deleted_at.is_none())
+            .collect();
+        self.subtree_changes(targets, true, batch, root.id, actor)
+            .await
+    }
+
+    /// Restoring the sub-tasks deleted with `root` in batch `batch`.
+    async fn restore_subtree(
+        &self,
+        root: &Task,
+        batch: Uuid,
+        actor: Actor,
+    ) -> Result<Vec<Change>, ServiceError> {
+        let mut targets = Vec::new();
+        for task in self.descendants(root).await? {
+            if task.deleted_at.is_none() {
+                continue;
+            }
+            let last = self.repo.history(task.id).await?.into_iter().next();
+            if last.is_some_and(|event| event_batch(&event.data) == Some(batch)) {
+                targets.push(task);
+            }
+        }
+        self.subtree_changes(targets, false, batch, root.id, actor)
+            .await
+    }
+
+    async fn subtree_changes(
+        &self,
+        targets: Vec<Task>,
+        delete: bool,
+        batch: Uuid,
+        root: Uuid,
+        actor: Actor,
+    ) -> Result<Vec<Change>, ServiceError> {
+        let mut locked = 0;
+        for task in &targets {
+            if self.is_completed(task.cycle_id).await? {
+                locked += 1;
+            }
+        }
+        if locked > 0 {
+            return Err(subtasks_in_completed_cycle(locked));
+        }
+        let restored: Vec<Uuid> = targets.iter().map(|task| task.id).chain([root]).collect();
+        let now = self.clock.now();
+        let mut changes = Vec::new();
+        for old in targets {
+            let mut task = old.clone();
+            task.deleted_at = delete.then_some(now);
+            if !delete && self.parent_gone(task.parent_id, &restored).await? {
+                task.parent_id = None;
+            }
+            let kind = if delete { "deleted" } else { "restored" };
+            let extra = json!({ "batch": batch, "with": root });
+            if let Some(change) = self
+                .prepare(&old, task, kind, actor, Placement::Keep, extra)
+                .await?
+            {
+                changes.push(change);
+            }
+        }
+        Ok(changes)
+    }
+
+    /// The batch a deleted task was deleted in, from its last event.
+    async fn deletion_batch(&self, task: &Task) -> Result<Option<Uuid>, ServiceError> {
+        Ok(self
+            .repo
+            .history(task.id)
+            .await?
+            .into_iter()
+            .next()
+            .and_then(|event| event_batch(&event.data)))
     }
 
     pub async fn patch(
@@ -463,10 +739,14 @@ impl TaskService {
         if old.deleted_at.is_some() && patch.deleted != Some(false) {
             return Err(not_found());
         }
+        // Deprecated "done when" writes: `add` makes a sub-task, after the
+        // rest of the patch; the other actions are refused.
+        let new_subtask = match patch.criterion {
+            None => None,
+            Some(model::CriterionChange::Add { text }) => Some(model::criterion_task(&text)?),
+            Some(_) => return Err(criteria_deprecated()),
+        };
         let mut task = old.clone();
-        if let Some(change) = patch.criterion {
-            change.apply(&mut task.criteria)?;
-        }
         if let Some(title) = patch.title {
             task.title = model::title(&title)?;
         }
@@ -479,11 +759,25 @@ impl TaskService {
         if let Some(priority) = patch.priority {
             task.priority = priority;
         }
+        if let Some(parent) = patch.parent {
+            if parent != old.parent_id
+                && let Some(parent) = parent
+            {
+                self.check_parent(&old, parent).await?;
+            }
+            task.parent_id = parent;
+        }
         task.cycle_id = self
             .place(old.project_id, old.cycle_id, patch.cycle)
             .await?;
         if let Some(deleted) = patch.deleted {
             task.deleted_at = deleted.then(|| self.clock.now());
+        }
+        let restoring = old.deleted_at.is_some() && task.deleted_at.is_none();
+        let deleting = old.deleted_at.is_none() && task.deleted_at.is_some();
+        // A sub-task restored while its parent stays deleted is top-level.
+        if restoring && self.parent_gone(task.parent_id, &[]).await? {
+            task.parent_id = None;
         }
         // A task in a completed cycle is read-only; the one change it takes
         // is moving out (to an open cycle or the Backlog), on its own. Fields
@@ -497,7 +791,8 @@ impl TaskService {
                 || task.description != old.description
                 || task.status != old.status
                 || task.priority != old.priority
-                || task.criteria != old.criteria
+                || task.parent_id != old.parent_id
+                || new_subtask.is_some()
                 || task.deleted_at.is_some() != old.deleted_at.is_some();
             let reordered = !moved_out && (patch.before_id.is_some() || patch.at_end);
             if other_change || reordered {
@@ -516,7 +811,53 @@ impl TaskService {
             Some(false) => "restored",
             None => "edited",
         };
-        self.save_change(&old, task, kind, actor, place).await
+        let subtree = patch.with_subtasks && (deleting || restoring);
+        let saved = if subtree {
+            let (batch, others) = if deleting {
+                let batch = Uuid::now_v7();
+                (batch, self.delete_subtree(&old, batch, actor).await?)
+            } else {
+                match self.deletion_batch(&old).await? {
+                    Some(batch) => (batch, self.restore_subtree(&old, batch, actor).await?),
+                    None => (Uuid::now_v7(), Vec::new()),
+                }
+            };
+            let extra = json!({ "batch": batch, "withSubtasks": true, "subtasks": others.len() });
+            let root = self
+                .prepare(&old, task.clone(), kind, actor, place, extra)
+                .await?;
+            self.commit(root.into_iter().chain(others).collect(), task)
+                .await?
+        } else {
+            self.save_change(&old, task, kind, actor, place).await?
+        };
+        if let Some((title, description)) = new_subtask {
+            self.create_subtask(&saved, &title, &description, actor)
+                .await?;
+        }
+        Ok(saved)
+    }
+
+    /// A sub-task of `parent`, in its cycle (from a deprecated "done when"
+    /// item).
+    async fn create_subtask(
+        &self,
+        parent: &Task,
+        title: &str,
+        description: &str,
+        actor: Actor,
+    ) -> Result<Task, ServiceError> {
+        self.create(
+            parent.project_id,
+            NewTask {
+                title,
+                description: Some(description),
+                parent: Some(parent.id),
+                ..NewTask::default()
+            },
+            actor,
+        )
+        .await
     }
 
     pub async fn undo(&self, id: Uuid, revision: i64, actor: Actor) -> Result<Task, ServiceError> {
@@ -552,9 +893,7 @@ impl TaskService {
         let prior: Snapshot = serde_json::from_value(before.clone())
             .map_err(|e| ServiceError::Internal(e.to_string()))?;
         let mut task = old.clone();
-        if let Some(criteria) = prior.criteria {
-            task.criteria = criteria;
-        }
+        // "Done when" items in older events are sub-tasks now: never brought back.
         task.title = prior.title;
         task.description = prior.description;
         task.priority = Priority::parse(&prior.priority);
@@ -576,12 +915,54 @@ impl TaskService {
                 None => None,
             };
         }
+        if let Some(parent) = prior.parent_id
+            && parent != old.parent_id
+        {
+            // A parent deleted or gone since leaves the task top-level.
+            task.parent_id = match parent {
+                Some(parent) if self.parent_gone(Some(parent), &[]).await? => None,
+                Some(parent) => {
+                    self.check_parent(&old, parent).await?;
+                    Some(parent)
+                }
+                None => None,
+            };
+        }
         task.deleted_at = prior.deleted.then(|| self.clock.now());
+        let restoring = old.deleted_at.is_some() && task.deleted_at.is_none();
+        let deleting = old.deleted_at.is_none() && task.deleted_at.is_some();
+        if restoring && self.parent_gone(task.parent_id, &[]).await? {
+            task.parent_id = None;
+        }
         let place = if old.sort_key == task.sort_key && old.status == task.status {
             Placement::Keep
         } else {
             Placement::Restore
         };
+        let subtree = event.data.get("withSubtasks") == Some(&json!(true));
+        if subtree && (restoring || deleting) {
+            let (batch, others) = if restoring {
+                let batch = event_batch(&event.data).unwrap_or_else(Uuid::now_v7);
+                (batch, self.restore_subtree(&old, batch, actor).await?)
+            } else {
+                let batch = Uuid::now_v7();
+                (batch, self.delete_subtree(&old, batch, actor).await?)
+            };
+            let extra = json!({ "batch": batch, "withSubtasks": true, "subtasks": others.len() });
+            let root = self
+                .prepare(&old, task.clone(), "undone", actor, place, extra)
+                .await?;
+            return self
+                .commit(root.into_iter().chain(others).collect(), task)
+                .await;
+        }
         self.save_change(&old, task, "undone", actor, place).await
     }
+}
+
+/// The batch an event deleted or restored tasks in, if any.
+fn event_batch(data: &serde_json::Value) -> Option<Uuid> {
+    data.get("batch")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|text| text.parse().ok())
 }

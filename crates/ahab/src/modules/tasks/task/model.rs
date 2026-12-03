@@ -20,7 +20,8 @@ pub struct Task {
     pub title: String,
     /// Markdown.
     pub description: String,
-    /// "Done when".
+    /// Deprecated "done when" items: converted to sub-tasks at startup,
+    /// so empty.
     pub criteria: Vec<Criterion>,
     pub status: TaskStatus,
     /// A built-in type's key or a custom type's ID.
@@ -46,8 +47,8 @@ pub struct Criterion {
     pub done: bool,
 }
 
-/// An edit to one completion criterion. Items retain their IDs when renamed
-/// or checked so delayed edits can never target a different item by position.
+/// Deprecated: an edit to one "done when" item. Items became sub-tasks:
+/// `add` makes a sub-task; the other actions are refused.
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize, utoipa::ToSchema)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum CriterionChange {
@@ -58,55 +59,23 @@ pub enum CriterionChange {
     Remove { item: Uuid },
 }
 
-impl CriterionChange {
-    pub fn apply(self, criteria: &mut Vec<Criterion>) -> Result<(), DomainError> {
-        fn text(value: &str) -> Result<String, DomainError> {
-            let value = value.trim();
-            if value.is_empty() || value.chars().count() > 1000 {
-                return Err(DomainError::Invalid(vec![FieldError::new(
-                    "criterion.text",
-                    "Use between 1 and 1000 characters.",
-                )]));
-            }
-            Ok(value.to_owned())
-        }
-        let find = |id| {
-            criteria.iter().position(|row| row.id == id).ok_or_else(|| {
-                DomainError::Invalid(vec![FieldError::new(
-                    "criterion.item",
-                    "This checklist item no longer exists.",
-                )])
-            })
-        };
-        match self {
-            Self::Add { text: value } => {
-                if criteria.len() >= 200 {
-                    return Err(DomainError::Invalid(vec![FieldError::new(
-                        "criterion",
-                        "Use at most 200 completion criteria.",
-                    )]));
-                }
-                criteria.push(Criterion {
-                    id: Uuid::now_v7(),
-                    text: text(&value)?,
-                    done: false,
-                });
-            }
-            Self::Edit { item, text: value } => {
-                let index = find(item)?;
-                criteria[index].text = text(&value)?;
-            }
-            Self::Check { item } | Self::Uncheck { item } => {
-                let index = find(item)?;
-                criteria[index].done = matches!(self, Self::Check { .. });
-            }
-            Self::Remove { item } => {
-                let index = find(item)?;
-                criteria.remove(index);
-            }
-        }
-        Ok(())
+/// What a "done when" item becomes as a sub-task: its title (one line, at
+/// most 200 characters) and, when the text was longer, the whole text as
+/// its description. Texts are 1 to 1000 characters, as items were.
+pub fn criterion_task(text: &str) -> Result<(String, String), DomainError> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 1000 {
+        return Err(DomainError::Invalid(vec![FieldError::new(
+            "criterion.text",
+            "Use between 1 and 1000 characters.",
+        )]));
     }
+    let line = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= 200 {
+        return Ok((line, String::new()));
+    }
+    let short: String = line.chars().take(199).collect();
+    Ok((format!("{}…", short.trim_end()), trimmed.to_owned()))
 }
 
 /// Where a task is in its work: To Do, In Progress, In Review or Done.
@@ -370,6 +339,20 @@ mod tests {
         );
         assert!(title(" \n ").is_err());
         assert!(title(&"x".repeat(201)).is_err());
+    }
+
+    #[test]
+    fn long_criteria_keep_their_text_in_the_description() {
+        assert_eq!(
+            criterion_task("  Tests\n pass ").unwrap(),
+            ("Tests pass".to_owned(), String::new())
+        );
+        let long = "word ".repeat(100);
+        let (title, description) = criterion_task(&long).unwrap();
+        assert_eq!(title.chars().count(), 200);
+        assert!(title.ends_with('…'));
+        assert_eq!(description, long.trim());
+        assert!(criterion_task(" ").is_err());
     }
 
     #[test]
