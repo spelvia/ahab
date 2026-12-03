@@ -383,25 +383,27 @@ function SectionHeader({
 					</span>
 				) : null}
 			</div>
-			{/* Neutral counts by state; wrapped under the name on a phone. */}
-			<span
-				role="img"
-				aria-label={t("cycle.counts", counts)}
-				className="text-muted-foreground order-last flex basis-full items-center gap-2.5 pl-8 text-xs tabular-nums @[560px]:order-none @[560px]:basis-auto @[560px]:pl-0"
-			>
-				<span className="inline-flex items-center gap-1">
-					<StatusIcon status="todo" className="size-3.5" />
-					{formatNumber(counts.todo)}
+			{/* Neutral counts by state; wrapped under the name on a phone; none when empty. */}
+			{tasks.length ? (
+				<span
+					role="img"
+					aria-label={t("cycle.counts", counts)}
+					className="text-muted-foreground order-last flex basis-full items-center gap-2.5 pl-8 text-xs tabular-nums @[560px]:order-none @[560px]:basis-auto @[560px]:pl-0"
+				>
+					<span className="inline-flex items-center gap-1">
+						<StatusIcon status="todo" className="size-3.5" />
+						{formatNumber(counts.todo)}
+					</span>
+					<span className="inline-flex items-center gap-1">
+						<StatusIcon status="inProgress" className="text-muted-foreground size-3.5" />
+						{formatNumber(counts.active)}
+					</span>
+					<span className="inline-flex items-center gap-1">
+						<StatusIcon status="done" className="text-muted-foreground size-3.5" />
+						{formatNumber(counts.done)}
+					</span>
 				</span>
-				<span className="inline-flex items-center gap-1">
-					<StatusIcon status="inProgress" className="text-muted-foreground size-3.5" />
-					{formatNumber(counts.active)}
-				</span>
-				<span className="inline-flex items-center gap-1">
-					<StatusIcon status="done" className="text-muted-foreground size-3.5" />
-					{formatNumber(counts.done)}
-				</span>
-			</span>
+			) : null}
 			<div className="ml-auto flex shrink-0 items-center gap-1">
 				{!cycle ? (
 					<Button size="sm" variant="ghost" onClick={onCreateCycle}>
@@ -419,7 +421,13 @@ function SectionHeader({
 						{t("cycle.reopen")}
 					</Button>
 				) : narrow ? null : (
-					<Button size="sm" variant="outline" onClick={() => setCompleting(true)}>
+					<Button
+						size="sm"
+						variant="ghost"
+						// Quiet until wanted: outlined on hover or focus.
+						className="hover:border-border focus-visible:border-border border border-transparent"
+						onClick={() => setCompleting(true)}
+					>
 						{t("cycle.complete")}
 					</Button>
 				)}

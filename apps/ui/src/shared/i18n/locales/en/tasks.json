@@ -11,6 +11,15 @@
 		"retry": "Try again",
 		"loading": "Loading tasks"
 	},
+	"empty": {
+		"title": "No tasks yet",
+		"line": "Write down what needs doing, or start a cycle to plan the next stretch of work.",
+		"noMatch": "No tasks match “{{query}}”",
+		"noMatchFilters": "No tasks match these filters",
+		"noMatchLine": "Try other words, or show everything again.",
+		"clearSearch": "Clear search",
+		"clearFilters": "Clear filters"
+	},
 	"status": {
 		"todo": "To Do",
 		"inProgress": "In Progress",
@@ -85,16 +94,16 @@
 	"organization": {
 		"module": "Module",
 		"modules": "Modules",
-		"newModule": "New Module",
-		"editModule": "Edit Module",
-		"deleteModule": "Delete Module?",
+		"newModule": "New module",
+		"editModule": "Edit module",
+		"deleteModule": "Delete module?",
 		"deleteModuleDescription": "Tasks in {{name}} will stay in this project.",
-		"emptyModules": "Create a Module to group related tasks.",
+		"emptyModules": "Create a module to group related tasks.",
 		"progress": "{{done}} of {{total}} done",
 		"type": "Type",
 		"noType": "No type",
 		"none": "None",
-		"noModule": "No Module",
+		"noModule": "No module",
 		"newLabel": "Add label",
 		"editLabel": "Edit label",
 		"deleteLabel": "Delete label?",
@@ -247,7 +256,7 @@
 			"priority": "the priority",
 			"onBoard": "board membership",
 			"sortKey": "the position",
-			"module": "the Module",
+			"module": "the module",
 			"labels": "the labels",
 			"criteria": "Done when",
 			"links": "the links",
@@ -291,6 +300,7 @@
 		"import": "Import issues…",
 		"deleted": "Recently deleted",
 		"noDeleted": "No deleted tasks",
+		"deletedAgo": "deleted {{when}}",
 		"backToTasks": "Back to tasks",
 		"addMenu": "More ways to add a task",
 		"plan": "Plan with agent…",
@@ -358,7 +368,7 @@
 			"close": "Close the panel",
 			"status": "Change status",
 			"priority": "Change priority",
-			"module": "Change Module",
+			"module": "Change module",
 			"labels": "Change labels",
 			"cycle": "Change cycle"
 		}

@@ -5,7 +5,7 @@
 @import "./syntax.css";
 
 /* Ahab's onboarding direction (design/onboarding): graphite dark by default,
-   warm-paper light, one sea-glass accent, Manrope for headings, DM Sans for
+   warm-paper light, one sea-glass accent, Inter for headings and
    text and JetBrains Mono for paths and commands. */
 
 :root {

@@ -401,7 +401,8 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						className="font-heading text-heading placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-xl leading-7 font-bold tracking-[-0.011em] outline-none focus-visible:ring-2"
 					/>
 				)}
-				<div className="-mx-1.5 flex flex-wrap items-center gap-1">
+				{/* Set values in the heading colour; unset ones stay muted. */}
+				<div className="*:text-heading -mx-1.5 flex flex-wrap items-center gap-1">
 					{/* In a completed cycle only the cycle changes: moving the task out. */}
 					<ReadOnlyChips.Provider value={frozen}>
 						<StatusChip task={task} />
@@ -425,14 +426,14 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					<textarea
 						ref={descriptionField}
 						id={`${id}-description`}
-						rows={3}
+						rows={1}
 						aria-label={t("task.description")}
 						placeholder={t("panel.describe")}
 						maxLength={100000}
 						value={description}
 						onChange={(event) => edit("description", event.target.value)}
 						onBlur={() => save("description")}
-						className="placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block min-h-18 w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-sm leading-6 outline-none focus-visible:ring-2"
+						className="placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block min-h-6 w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-sm leading-6 outline-none focus-visible:ring-2"
 					/>
 				)}
 			</div>

@@ -38,7 +38,7 @@ export function DialogContent({
 	const { t } = useTranslation();
 	return (
 		<Primitive.Portal>
-			<Primitive.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px]" />
+			<Primitive.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-40 bg-black/55" />
 			<Primitive.Content
 				className={cn(
 					"bg-popover text-popover-foreground border-border data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] fixed top-[max(1rem,10vh)] left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-col overflow-hidden rounded-xl border shadow-[0_24px_64px_rgba(0,0,0,0.4)] outline-none sm:max-h-[80vh]",

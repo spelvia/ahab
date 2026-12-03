@@ -34,7 +34,7 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 			draggable
 			onDragStart={(e) => startDrag(e, task)}
 			aria-label={t("card.label", { number: task.number, title: task.title })}
-			className="group/card data-[drop-active]:ring-primary bg-background hover:border-input data-[selected]:border-heading data-[moved]:bg-accent relative rounded-md border p-2.5 transition-colors duration-150 data-[drop-active]:ring-1 data-[drop-active]:ring-inset"
+			className="group/card data-[drop-active]:ring-primary bg-background hover:border-input data-[selected]:border-heading data-[selected]:bg-accent/70 data-[moved]:bg-accent relative rounded-md border p-2.5 transition-colors duration-150 data-[drop-active]:ring-1 data-[drop-active]:ring-inset"
 		>
 			<div className="text-muted-foreground flex h-5 min-w-0 items-center gap-1.5 pr-7 text-xs">
 				{properties.type ? <TaskTypeIcon taskId={task.id} /> : null}

@@ -76,8 +76,12 @@ test("the Tasks page plans work in cycles and the Backlog", async ({ page }) => 
 	await expect(page.getByRole("button", { name: /^Tasks: switch/ })).toHaveCount(0);
 	const backlog = section(page, "Backlog");
 
-	// Each section ends with Create task: Enter adds another, Shift+Enter closes.
-	await backlog.getByRole("button", { name: "Create task", exact: true }).click();
+	// An empty project says where to start.
+	await expect(page.getByText("No tasks yet")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Create cycle" })).toBeVisible();
+	await expect(backlog).toHaveCount(0);
+	// Create task opens the Backlog's quick add: Enter adds another, Shift+Enter closes.
+	await page.getByRole("button", { name: "Create task", exact: true }).click();
 	const quick = backlog.getByRole("textbox", { name: "New task in Backlog" });
 	await quick.fill("Fix the flaky join test");
 	await quick.press("Enter");
@@ -218,7 +222,11 @@ test("the Tasks page plans work in cycles and the Backlog", async ({ page }) => 
 	if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height - 8);
 	await page.keyboard.press("/");
 	await expect(page.getByRole("searchbox", { name: "Filter tasks" })).toBeFocused();
-	await page.keyboard.press("Tab");
+	// A search that hides everything says so, with the way back.
+	await page.keyboard.type("zzzz");
+	await expect(page.getByText("No tasks match “zzzz”")).toBeVisible();
+	await page.getByRole("button", { name: "Clear search", exact: true }).click();
+	await expect(rowOf(page, "Write the release notes")).toBeVisible();
 
 	// Filters are kept for the project.
 	await pickFilter(page, "Done");
@@ -436,7 +444,7 @@ test("Modules are a toolbar filter, and a task's chips set its type, Module and 
 	// Module ▾ makes Modules and manages them.
 	const modules = page.getByRole("button", { name: /^Module/ }).first();
 	await modules.click();
-	await page.getByRole("button", { name: "New Module" }).click();
+	await page.getByRole("button", { name: "New module" }).click();
 	await dialog.getByLabel("Name", { exact: true }).fill("Issue import");
 	await dialog.getByLabel("Description", { exact: true }).fill("Bring in chosen issues");
 	await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -445,8 +453,8 @@ test("Modules are a toolbar filter, and a task's chips set its type, Module and 
 	await page.getByRole("button", { name: "Manage Modules…" }).click();
 	const manage = page.getByRole("dialog", { name: "Manage Modules" });
 	await expect(manage.getByText("Bring in chosen issues")).toBeVisible();
-	await manage.getByRole("button", { name: "New Module" }).click();
-	const named = page.getByRole("dialog", { name: "New Module" });
+	await manage.getByRole("button", { name: "New module" }).click();
+	const named = page.getByRole("dialog", { name: "New module" });
 	await named.getByLabel("Name", { exact: true }).fill("Refunds");
 	await named.getByRole("button", { name: "Save", exact: true }).click();
 	await expect(named).toHaveCount(0);
@@ -901,8 +909,8 @@ test("focus lands where the work goes on, and completed cycles only show", async
 	await openTasks(page);
 	const backlog = section(page, "Backlog");
 
-	// Create cycle: on to the new section's name.
-	await backlog.getByRole("button", { name: "Create cycle" }).click();
+	// Create cycle (here from the empty project's start): on to the new section's name.
+	await page.getByRole("button", { name: "Create cycle" }).click();
 	await page.getByRole("dialog").getByLabel("Cycle name").fill("Sprint 7");
 	await page.getByRole("dialog").getByRole("button", { name: "Create cycle" }).click();
 	await expect(page.getByRole("button", { name: "Sprint 7", exact: true })).toBeFocused();
@@ -960,14 +968,14 @@ test("focus lands where the work goes on, and completed cycles only show", async
 	const manage = page.getByRole("dialog", { name: "Manage modules" });
 	await manage.getByRole("button", { name: "Edit Billing" }).click();
 	await page
-		.getByRole("dialog", { name: "Edit Module" })
+		.getByRole("dialog", { name: "Edit module" })
 		.getByRole("button", { name: "Save" })
 		.click();
 	await expect(manage.getByRole("button", { name: "Edit Billing" })).toBeFocused();
 	await manage.getByRole("button", { name: "Done" }).click();
 	await expect(modules).toBeFocused();
 
-	// Made under a Module filter, a task takes the Module and stays in view.
+	// Made under a module filter, a task takes the module and stays in view.
 	await modules.click();
 	await page
 		.getByRole("listbox", { name: "Module" })

@@ -64,7 +64,7 @@ export function TaskChecklist({ task, readOnly = false }: { task: Task; readOnly
 						onChange={(event) => setText(event.target.value)}
 						className="bg-background placeholder:text-muted-foreground h-8 min-w-40 flex-1 rounded border px-2 text-sm"
 					/>
-					<Button size="sm" type="submit" variant="outline" disabled={!text.trim() || pending}>
+					<Button size="sm" type="submit" variant="ghost" disabled={!text.trim() || pending}>
 						<Plus />
 						{t("checklist.add")}
 					</Button>

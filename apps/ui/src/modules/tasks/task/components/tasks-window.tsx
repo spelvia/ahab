@@ -18,6 +18,7 @@ import {
 	TaskOrganizationProvider,
 	useOrganizationUpdates,
 	useTaskOrganization,
+	TaskTypeIcon,
 } from "@/modules/tasks/organization";
 import { TaskPlanning, TaskSessionProvider } from "@/modules/tasks/session";
 import {
@@ -30,6 +31,7 @@ import { TaskActionsContext } from "@/modules/tasks/task/components/task-actions
 import { TaskBoard } from "@/modules/tasks/task/components/task-board";
 import { TaskDetails, type TaskDrafts } from "@/modules/tasks/task/components/task-details";
 import { type TaskDisplay, TaskDisplayContext } from "@/modules/tasks/task/components/task-display";
+import { EmptyTasks, NoMatches } from "@/modules/tasks/task/components/task-empty";
 import { FilterChips, FilterMenu, QuickFilter } from "@/modules/tasks/task/components/task-filters";
 import { TaskSections } from "@/modules/tasks/task/components/task-sections";
 import {
@@ -64,6 +66,7 @@ import {
 	taskSections,
 } from "@/modules/tasks/task/model";
 import type { Task, TaskCycle, TaskPatch, TaskStatus } from "@/shared/api/generated/ahab.schemas";
+import { agoInWords } from "@/shared/format";
 import { useTranslation } from "@/shared/i18n";
 import { usePhone } from "@/shared/media";
 import {
@@ -421,11 +424,13 @@ export function TasksWindow({
 		rememberTaskDisplay(projectId, storedDisplay(next));
 	};
 	const words = query.trim().toLowerCase();
-	const filtering = Boolean(words) || Object.keys(applied).length > 0;
+	const filterCount = Object.keys(applied).length;
+	const filtering = Boolean(words) || filterCount > 0;
 	const filtered = items.filter((item) =>
 		showsUnder(item, words, applied, assignments.get(item.id)),
 	);
-	const boardColumns = columns(filtered.filter((item) => (item.cycleId ?? null) === shownCycle));
+	const onShownCycle = filtered.filter((item) => (item.cycleId ?? null) === shownCycle);
+	const boardColumns = columns(onShownCycle);
 	// Open cycles stay while unfiltered, as places to plan into; filtered,
 	// sections with nothing to show go unless Display asks for them.
 	const sections = taskSections(filtered, cycles, showCompleted).filter(
@@ -484,7 +489,41 @@ export function TasksWindow({
 		setComposing(key);
 	};
 	const showDeleted = () => setTrash(true);
+	// A cycle made from the empty state: shown, with the focus on it, once it comes.
+	const awaitedCycle = useRef<string | null>(null);
+	const setAwaitedCycle = (name: string) => (awaitedCycle.current = name);
+	// After every render: the cycles it waits for may have come.
+	useEffect(() => {
+		const arrived = awaitedCycle.current
+			? cycles.find((cycle) => cycle.name === awaitedCycle.current && cycle.state !== "completed")
+			: undefined;
+		if (!arrived) return;
+		awaitedCycle.current = null;
+		if (onBoard) pickCycle(arrived.id);
+		else
+			focusWhenShown(
+				main.current,
+				`[data-section="${CSS.escape(sectionKey(arrived.id))}"] [data-section-name]`,
+			);
+	});
 
+	// A search or filters that hide every task say so, above what is left to
+	// add into (a filtered Module's new tasks go in under it).
+	const noMatches =
+		filtering &&
+		!(onBoard ? onShownCycle.length : filtered.length) &&
+		composing === null &&
+		!boardComposing ? (
+			<NoMatches
+				query={query}
+				filters={filterCount > 0}
+				onClearSearch={() => {
+					setQuery("");
+					setSearchOpen(false);
+				}}
+				onClearFilters={() => setFilters({})}
+			/>
+		) : null;
 	let content: ReactNode;
 	if (tasks.isError)
 		content = (
@@ -504,72 +543,80 @@ export function TasksWindow({
 	else if (trash)
 		content = (
 			<section aria-labelledby="tasks-deleted">
-				<header className="bg-background sticky top-0 z-10 flex h-10 items-center gap-2 border-b px-2">
-					<Button
-						variant="ghost"
-						size="sm"
-						onClick={() => {
-							setTrash(false);
-							// Back where it was entered from.
-							requestAnimationFrame(() => more.current?.focus());
-						}}
-					>
-						<ArrowLeft aria-hidden />
-						{t("toolbar.backToTasks")}
-					</Button>
-					<h3
-						id="tasks-deleted"
-						tabIndex={-1}
-						ref={focusOnMount}
-						className="text-heading text-sm font-semibold outline-none"
-					>
-						{t("toolbar.deleted")}
-					</h3>
-				</header>
-				<div className="p-3">
-					{deleted.error && <p role="alert">{deleted.error.message}</p>}
-					{deleted.data?.items.length === 0 && (
-						<p className="text-muted-foreground text-sm">{t("toolbar.noDeleted")}</p>
-					)}
+				{deleted.error && (
+					<p role="alert" className="p-3">
+						{deleted.error.message}
+					</p>
+				)}
+				{deleted.data?.items.length === 0 && (
+					<p className="text-muted-foreground py-3 pl-9 text-sm">{t("toolbar.noDeleted")}</p>
+				)}
+				<ul>
 					{deleted.data?.items.map((task) => (
-						<div key={task.id} className="flex items-center gap-2 border-b py-1 text-sm">
-							<span className="text-muted-foreground font-mono text-xs">#{task.number}</span>
-							<span className="min-w-0 flex-1 truncate">{task.title}</span>
+						// Lined up with the list's rows: the toggle's slot, the type, the number, the title.
+						<li
+							key={task.id}
+							className="flex h-10 min-w-0 items-center gap-2 border-b pr-2 pl-3 text-sm"
+						>
+							<span aria-hidden className="size-4 shrink-0" />
+							<TaskTypeIcon taskId={task.id} />
+							<span
+								className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums"
+								style={{ width: `${Math.max(digits, String(task.number).length) + 1}ch` }}
+							>
+								#{task.number}
+							</span>
+							<span className="text-heading min-w-0 flex-1 truncate">{task.title}</span>
+							{task.deletedAt ? (
+								<span className="text-muted-foreground shrink-0 text-xs max-[420px]:hidden">
+									{t("toolbar.deletedAgo", { when: agoInWords(task.deletedAt) })}
+								</span>
+							) : null}
 							<Button
-								variant="outline"
+								variant="ghost"
 								size="sm"
 								disabled={actions.pending}
 								onClick={() => actions.update(task, { deleted: false })}
 							>
 								{t("task.restore")}
 							</Button>
-						</div>
+						</li>
 					))}
-				</div>
+				</ul>
 			</section>
+		);
+	else if (!items.length && !cycles.length && composing === null && !boardComposing)
+		content = (
+			<EmptyTasks projectId={projectId} onCreateTask={newTask} onCreatingCycle={setAwaitedCycle} />
 		);
 	else if (onBoard)
 		content = (
-			<TaskBoard
-				projectId={projectId}
-				cycleId={shownCycle}
-				columns={boardColumns}
-				covered={selectedTask ? overlay : 0}
-				composing={boardComposing}
-				onCompose={setBoardComposing}
-			/>
+			<>
+				{noMatches}
+				<TaskBoard
+					projectId={projectId}
+					cycleId={shownCycle}
+					columns={boardColumns}
+					covered={selectedTask ? overlay : 0}
+					composing={boardComposing}
+					onCompose={setBoardComposing}
+				/>
+			</>
 		);
 	else
 		content = (
-			<TaskSections
-				projectId={projectId}
-				sections={sections}
-				collapsed={collapsed}
-				onToggle={toggleSection}
-				composing={composing}
-				onCompose={setComposing}
-				narrow={stacked}
-			/>
+			<>
+				{noMatches}
+				<TaskSections
+					projectId={projectId}
+					sections={sections}
+					collapsed={collapsed}
+					onToggle={toggleSection}
+					composing={composing}
+					onCompose={setComposing}
+					narrow={stacked}
+				/>
+			</>
 		);
 
 	const panelOpen = Boolean(selectedTask);
@@ -618,7 +665,6 @@ export function TasksWindow({
 	// not while a task is being written (it would cover the composer).
 	const footed = stacked && showsTasks;
 	const foot = footed && !covered && !composing && !boardComposing;
-	const filterCount = Object.keys(applied).length;
 	return (
 		<TaskOrganizationProvider projectId={projectId}>
 			<TaskSessionProvider projectId={projectId}>
@@ -766,6 +812,30 @@ export function TasksWindow({
 											</>
 										) : null}
 										{trash ? (
+											<>
+												<Button
+													variant="ghost"
+													size="sm"
+													onClick={() => {
+														setTrash(false);
+														// Back where it was entered from.
+														requestAnimationFrame(() => more.current?.focus());
+													}}
+												>
+													<ArrowLeft aria-hidden />
+													{t("toolbar.backToTasks")}
+												</Button>
+												<h3
+													id="tasks-deleted"
+													tabIndex={-1}
+													ref={focusOnMount}
+													className="text-heading min-w-0 truncate text-sm font-semibold outline-none"
+												>
+													{t("toolbar.deleted")}
+												</h3>
+											</>
+										) : null}
+										{trash ? (
 											<div className="ml-auto">
 												<MoreMenu
 													triggerRef={more}
@@ -799,12 +869,14 @@ export function TasksWindow({
 									inert={covered}
 									className={cn(
 										"relative min-h-0 min-w-0 flex-1 overflow-auto",
-										// The board's columns keep clear of the New task button themselves.
-										footed && "[--task-foot:3.5rem]",
-										footed && !onBoard && "pb-(--task-foot)",
+										// Room for the New task bar: its 12px inset, its height and 16px more.
+										// The board's columns keep clear of it themselves.
+										footed && "[--task-foot:calc(0.75rem+var(--task-foot-bar)+1rem)]",
+										"[--task-foot-bar:2rem] pointer-coarse:[--task-foot-bar:2.5rem]",
 									)}
 								>
 									{content}
+									{footed && !onBoard ? <div aria-hidden className="h-(--task-foot)" /> : null}
 								</div>
 								{foot ? (
 									<div className="absolute right-3 bottom-3 z-20 rounded-md shadow-md">
@@ -851,6 +923,22 @@ export function TasksWindow({
 }
 
 /** A ref that focuses its element as it appears (a mode's heading). */
+/** Focuses what `selector` finds in `root` once it shows (within a second). */
+function focusWhenShown(root: HTMLElement | null, selector: string) {
+	const until = performance.now() + 1000;
+	const step = () => {
+		const target = root?.querySelector<HTMLElement>(selector);
+		if (target) {
+			target.focus();
+			// A closing dialog hands the focus back to its opener just after: take it again.
+			setTimeout(() => {
+				if (document.activeElement !== target && target.isConnected) target.focus();
+			}, 80);
+		} else if (performance.now() < until) requestAnimationFrame(step);
+	};
+	requestAnimationFrame(step);
+}
+
 function focusOnMount(node: HTMLElement | null) {
 	node?.focus();
 }
