@@ -45,9 +45,9 @@ export function TaskList({
 	/** Rows drag to other sections and take drops (not in a completed cycle). */
 	drag: boolean;
 }) {
-	const { items: all } = useActions();
+	const { items: all, deletedTasks } = useActions();
 	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-	const rows = nestTasks(items, all, collapsed);
+	const rows = nestTasks(items, [...all, ...deletedTasks], collapsed);
 	const toggle = (id: string) =>
 		setCollapsed((current) => {
 			const next = new Set(current);
@@ -139,8 +139,7 @@ function TaskRow({
 				aria-label={t("subtasks.level", { level: depth + 1 })}
 				className="text-muted-foreground flex shrink-0 items-center font-mono text-[10px]"
 			>
-				<CornerDownRight aria-hidden className="size-3" />
-				{depth + 1}
+				L{depth + 1}
 			</span>
 		) : null;
 	const number =

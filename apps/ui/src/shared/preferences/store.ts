@@ -392,6 +392,8 @@ export function rememberTaskView(project: string, view: TaskView) {
 /** A Tasks window's Display choices as stored; the Tasks module reads them back. */
 export interface TaskDisplayPreference {
 	showEmpty?: boolean;
+	/** The Board shows sub-tasks (default yes). */
+	boardSubtasks?: boolean;
 	hidden?: string[];
 }
 

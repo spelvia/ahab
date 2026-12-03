@@ -14,7 +14,7 @@ import {
 	type ChipOption,
 	TaskPropertyChip,
 } from "@/modules/tasks/task/components/task-property-chip";
-import { PRIORITIES, STATUSES } from "@/modules/tasks/task/model";
+import { LABELS, PRIORITIES, STATUSES } from "@/modules/tasks/task/model";
 import type { Task, TaskPriority, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { formatList, useTranslation } from "@/shared/i18n";
 import { toastRefusal } from "@/shared/ui/toast";
@@ -23,14 +23,16 @@ const NONE = "";
 
 /**
  * A task's direct sub-tasks as a ring filled by the share done, with
- * `done/total`; its tooltip (hover, or focus where `focusable`) breaks them
- * down by status. Nothing without any.
+ * `done/total`. Its name (and its tooltip, on hover) breaks them down by
+ * status: it is no tab stop, so a screen reader reads it with the rest.
+ * Nothing without any; `single` false: nothing for a lone sub-task either
+ * (a ring at 0/1 or 1/1 says little where room is short).
  */
-export function SubtaskProgress({ task, focusable = false }: { task: Task; focusable?: boolean }) {
+export function SubtaskProgress({ task, single = true }: { task: Task; single?: boolean }) {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
 	const children = childrenByParent.get(task.id) ?? [];
-	if (!children.length) return null;
+	if (!children.length || (!single && children.length === 1)) return null;
 	const done = children.filter((item) => item.status === "done").length;
 	const breakdown = formatList(
 		STATUSES.flatMap((status) => {
@@ -44,9 +46,8 @@ export function SubtaskProgress({ task, focusable = false }: { task: Task; focus
 			role="img"
 			aria-label={label}
 			title={label}
-			tabIndex={focusable ? 0 : undefined}
 			data-progress
-			className="text-muted-foreground focus-visible:ring-ring inline-flex items-center gap-1 rounded text-xs whitespace-nowrap tabular-nums outline-none focus-visible:ring-2"
+			className="text-muted-foreground inline-flex items-center gap-1 text-xs whitespace-nowrap tabular-nums"
 		>
 			<ProgressRing share={done / children.length} />
 			<span aria-hidden>
@@ -81,7 +82,7 @@ function ProgressRing({ share }: { share: number }) {
 					strokeWidth={1.5}
 					strokeLinecap={share < 1 ? "round" : undefined}
 					strokeDasharray={`${share * length} ${length}`}
-					className={share >= 1 ? "text-success" : "text-heading"}
+					className="text-heading"
 				/>
 			) : null}
 		</svg>
@@ -295,12 +296,22 @@ function TaskTypeChip({ task }: { task: Task }) {
 export function LabelsChip({ task, quiet = false }: { task: Task; quiet?: boolean }) {
 	const { t } = useTranslation("tasks");
 	const { catalog, ids, busy, setLabel } = useOrganization(task);
+	const filters = useContext(TaskActionsContext)?.filters;
 	if (!catalog) return null;
 	const { labels, groups, typeGroupId } = catalog;
 	const groupName = new Map(groups.map((group) => [group.id, group.name]));
 	const others = labels.filter((label) => label.groupId !== typeGroupId);
 	if (!others.length) return null;
-	const chosen = others.filter((label) => ids.includes(label.id));
+	// A label the window is filtered on comes first: it is the one that shows
+	// when the others fold into "+n".
+	const matched = new Set(
+		Object.entries(filters ?? {}).flatMap(([key, values]) =>
+			key.startsWith(LABELS) ? values : [],
+		),
+	);
+	const chosen = others
+		.filter((label) => ids.includes(label.id))
+		.toSorted((a, b) => Number(matched.has(b.id)) - Number(matched.has(a.id)));
 	if (quiet && !chosen.length) return null;
 	// Grouped labels first, under their group's name, then the ungrouped.
 	const grouped = others

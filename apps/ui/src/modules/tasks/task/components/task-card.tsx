@@ -24,9 +24,12 @@ import { useTranslation } from "@/shared/i18n";
  */
 export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 	const { t } = useTranslation("tasks");
-	const { open, selected, items } = useActions();
+	const { open, selected, items, deletedTasks } = useActions();
 	const { properties } = useTaskDisplay();
-	const parent = task.parentId ? items.find((item) => item.id === task.parentId) : undefined;
+	const parent = task.parentId
+		? (items.find((item) => item.id === task.parentId) ??
+			deletedTasks.find((item) => item.id === task.parentId))
+		: undefined;
 	const drop = useDrop(task.status, task);
 	return (
 		<article

@@ -158,7 +158,14 @@ export function TasksWindow({
 	const [importing, setImporting] = useState(false);
 	const [planning, setPlanning] = useState(false);
 	const [shortcuts, setShortcuts] = useState(false);
-	const deleted = useDeletedTasks(projectId, { query: { enabled: trash } });
+	// Sub-tasks whose parent was deleted alone name it ("↳ #50"): the deleted
+	// tasks load for that too.
+	const orphaned = useMemo(() => {
+		const ids = new Set(items.map((item) => item.id));
+		return items.some((item) => item.parentId && !ids.has(item.parentId));
+	}, [items]);
+	const deleted = useDeletedTasks(projectId, { query: { enabled: trash || orphaned } });
+	const deletedTasks = deleted.data?.items ?? EMPTY_TASKS;
 	const [dropTarget, setDropTarget] = useState<string | null>(null);
 	const [drafts] = useState<TaskDrafts>(() => new Map());
 	const frame = useRef<HTMLDivElement>(null);
@@ -380,10 +387,18 @@ export function TasksWindow({
 										: t("undo.restored", { number: moved.number });
 								});
 								void save(current, move.undo);
-								requestAnimationFrame(() => {
-									if (back instanceof HTMLElement && back.isConnected && back !== document.body)
-										back.focus({ preventScroll: true });
-								});
+								// A deletion undone: on to the task as it comes back.
+								if (move.kind === "delete")
+									focusWhenShown(
+										main.current,
+										`[data-task-id="${CSS.escape(current.id)}"] [data-task-open]`,
+										5000,
+									);
+								else
+									requestAnimationFrame(() => {
+										if (back instanceof HTMLElement && back.isConnected && back !== document.body)
+											back.focus({ preventScroll: true });
+									});
 							},
 						},
 					});
@@ -404,8 +419,21 @@ export function TasksWindow({
 	const answered = useRef<"back" | "on">("back");
 	const deleteNow = useCallback(
 		(task: Task, from: HTMLElement | null, withSubtasks: boolean, after?: () => void) => {
-			// A row's ⋯ goes with its row: on to the row next to it.
-			if (from?.closest("li[data-task-id]")) leaveRow(from, task.id);
+			// The focus goes on to the row (or card) next to the task's, once it
+			// has gone, whether asked from the row or from the panel; with no
+			// row of its own in view, to its parent's.
+			const row = from?.closest("[data-task-window] li[data-task-id], article[data-task-id]")
+				? from
+				: main.current?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(task.id)}"]`);
+			const subtasks = withSubtasks
+				? descendantsOf(task, latest.current).map((item) => item.id)
+				: [];
+			if (row) leaveRow(row, task.id, subtasks);
+			else if (task.parentId)
+				focusWhenShown(
+					main.current,
+					`[data-task-id="${CSS.escape(task.parentId)}"] [data-task-open]`,
+				);
 			void update(task, withSubtasks ? { deleted: true, withSubtasks } : { deleted: true }, after);
 		},
 		[update],
@@ -438,10 +466,12 @@ export function TasksWindow({
 			clearFilters,
 			remove,
 			moveUnder,
+			deletedTasks,
 		}),
 		[
 			remove,
 			moveUnder,
+			deletedTasks,
 			actions,
 			update,
 			expectMove,
@@ -467,7 +497,10 @@ export function TasksWindow({
 	const filtered = items.filter((item) =>
 		showsUnder(item, words, applied, assignments.get(item.id)),
 	);
-	const onShownCycle = filtered.filter((item) => (item.cycleId ?? null) === shownCycle);
+	// Sub-tasks on the board unless Display says otherwise (their parents' rings still count them).
+	const onShownCycle = filtered.filter(
+		(item) => (item.cycleId ?? null) === shownCycle && (display.boardSubtasks || !item.parentId),
+	);
 	const boardColumns = columns(onShownCycle);
 	// Open cycles stay while unfiltered, as places to plan into; filtered,
 	// sections with nothing to show go unless Display asks for them.
@@ -995,8 +1028,8 @@ export function TasksWindow({
 
 /** A ref that focuses its element as it appears (a mode's heading). */
 /** Focuses what `selector` finds in `root` once it shows (within a second). */
-function focusWhenShown(root: HTMLElement | null, selector: string) {
-	const until = performance.now() + 1000;
+function focusWhenShown(root: HTMLElement | null, selector: string, within = 1000) {
+	const until = performance.now() + within;
 	const step = () => {
 		const target = root?.querySelector<HTMLElement>(selector);
 		if (target) {

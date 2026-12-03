@@ -38,7 +38,7 @@ export function EmptyTasks({
 	return (
 		<>
 			<EmptyBox title={t("empty.title")} line={t("empty.line")}>
-				<Button size="sm" onClick={onCreateTask}>
+				<Button size="sm" onClick={onCreateTask} data-empty-start>
 					<Plus aria-hidden />
 					{t("cycle.createTask")}
 				</Button>

@@ -246,6 +246,10 @@ describe("stored choices", () => {
 		expect(display.properties.module).toBe(true);
 		expect(readDisplay(storedDisplay(display))).toEqual(display);
 		expect(readDisplay().showEmpty).toBe(false);
+		// Sub-tasks show on the board unless turned off, which is kept.
+		expect(readDisplay().boardSubtasks).toBe(true);
+		const off = readDisplay({ boardSubtasks: false });
+		expect(readDisplay(storedDisplay(off)).boardSubtasks).toBe(false);
 	});
 
 	it("reads filters back, keeping only lists of strings", () => {

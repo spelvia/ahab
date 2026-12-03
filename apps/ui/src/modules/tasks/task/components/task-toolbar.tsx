@@ -303,7 +303,7 @@ export function DisplayMenu({
 }: {
 	display: DisplayChoices;
 	onChange: (display: DisplayChoices) => void;
-	/** The List's "Show empty sections"; the Board always shows its columns. */
+	/** The List's "Show empty sections"; else the Board's "Show sub-tasks on the board". */
 	sections: boolean;
 	compact: boolean;
 }) {
@@ -320,17 +320,23 @@ export function DisplayMenu({
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-56">
 				{sections ? (
-					<>
-						<DropdownMenuCheckboxItem
-							checked={display.showEmpty}
-							onSelect={(event) => event.preventDefault()}
-							onCheckedChange={(showEmpty) => onChange({ ...display, showEmpty })}
-						>
-							{t("display.showEmpty")}
-						</DropdownMenuCheckboxItem>
-						<DropdownMenuSeparator />
-					</>
-				) : null}
+					<DropdownMenuCheckboxItem
+						checked={display.showEmpty}
+						onSelect={(event) => event.preventDefault()}
+						onCheckedChange={(showEmpty) => onChange({ ...display, showEmpty })}
+					>
+						{t("display.showEmpty")}
+					</DropdownMenuCheckboxItem>
+				) : (
+					<DropdownMenuCheckboxItem
+						checked={display.boardSubtasks}
+						onSelect={(event) => event.preventDefault()}
+						onCheckedChange={(boardSubtasks) => onChange({ ...display, boardSubtasks })}
+					>
+						{t("display.boardSubtasks")}
+					</DropdownMenuCheckboxItem>
+				)}
+				<DropdownMenuSeparator />
 				<DropdownMenuLabel>{t("display.properties")}</DropdownMenuLabel>
 				{TASK_PROPERTIES.map((property) => (
 					<DropdownMenuCheckboxItem

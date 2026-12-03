@@ -43,29 +43,25 @@ interface Row {
 
 /**
  * The panel's Sub-tasks: its direct sub-tasks with a progress ring, each
- * unfolding into its own (at any depth), then a title-only row to add more.
- * Shows only when there are some, or one is being added (`adding`).
+ * unfolding into its own (at any depth), then a title-only row to add more,
+ * always there (the one way to add a sub-task). A completed cycle's task
+ * shows its tree, if any, and nothing to add.
  */
 export function TaskSubtasks({
 	task,
 	frozen,
-	adding,
-	onAddingChange,
 	entryId,
 }: {
 	task: Task;
 	/** A completed cycle's task: the tree shows, nothing changes. */
 	frozen: boolean;
-	adding: boolean;
-	onAddingChange: (adding: boolean) => void;
-	/** The add row's field, for the action row's + Sub-task to come back to. */
 	entryId: string;
 }) {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
 	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
 	const direct = childrenByParent.get(task.id) ?? [];
-	if (!direct.length && !adding) return null;
+	if (!direct.length && frozen) return null;
 	const rows: Row[] = [];
 	const seen = new Set([task.id]);
 	const visit = (parent: string, depth: number) => {
@@ -85,12 +81,13 @@ export function TaskSubtasks({
 			return next;
 		});
 	return (
-		<section className="grid grid-cols-1 gap-1" data-subtasks>
+		// A container: a narrow panel overlays each row's ⋯ rather than giving it room.
+		<section className="@container grid grid-cols-1 gap-1" data-subtasks>
 			<div className="flex items-center gap-2">
 				<h3 tabIndex={-1} className="text-heading text-sm font-semibold outline-none">
 					{t("task.subtasks")}
 				</h3>
-				<SubtaskProgress task={task} focusable />
+				<SubtaskProgress task={task} />
 			</div>
 			{rows.length ? (
 				<ReadOnlyChips.Provider value={frozen}>
@@ -107,14 +104,7 @@ export function TaskSubtasks({
 					</ul>
 				</ReadOnlyChips.Provider>
 			) : null}
-			{frozen ? null : (
-				<SubtaskEntry
-					parent={task}
-					id={entryId}
-					autoFocus={adding}
-					onClose={() => onAddingChange(false)}
-				/>
-			)}
+			{frozen ? null : <SubtaskEntry parent={task} id={entryId} />}
 		</section>
 	);
 }
@@ -137,7 +127,7 @@ function SubtaskRow({
 	return (
 		<li
 			data-subtask-id={task.id}
-			className="group/sub hover:bg-accent/40 focus-within:bg-accent/40 flex min-h-9 min-w-0 items-center gap-1.5 border-b pr-0.5 transition-colors duration-150"
+			className="group/sub hover:bg-accent/40 focus-within:bg-accent/40 relative flex min-h-9 min-w-0 items-center gap-1.5 border-b pr-0.5 transition-colors duration-150"
 			style={{ paddingLeft: Math.min(depth, MAX_INDENT) * INDENT }}
 		>
 			<span className="grid size-4 shrink-0 place-items-center pointer-coarse:size-8">
@@ -164,8 +154,7 @@ function SubtaskRow({
 					aria-label={t("subtasks.level", { level: depth + 1 })}
 					role="img"
 				>
-					<CornerDownRight aria-hidden className="size-3" />
-					{depth + 1}
+					L{depth + 1}
 				</span>
 			) : null}
 			<StatusChip task={task} compact />
@@ -184,7 +173,7 @@ function SubtaskRow({
 			>
 				{task.title}
 			</button>
-			<SubtaskProgress task={task} />
+			<SubtaskProgress task={task} single={false} />
 			<TaskSessionStates taskId={task.id} compact />
 			<span className="flex w-6 shrink-0 justify-center pointer-coarse:w-8">
 				<PriorityChip task={task} compact quiet />
@@ -211,7 +200,7 @@ function SubtaskMenu({ task, frozen }: { task: Task; frozen: boolean }) {
 						type="button"
 						disabled={pending}
 						aria-label={t("task.actions", { title: task.title })}
-						className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-6 shrink-0 place-items-center rounded opacity-0 outline-none group-focus-within/sub:opacity-100 group-hover/sub:opacity-100 focus-visible:ring-2 data-[state=open]:opacity-100 pointer-coarse:size-8 pointer-coarse:opacity-100"
+						className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent @max-[380px]:bg-background grid size-6 shrink-0 place-items-center rounded opacity-0 outline-none group-focus-within/sub:opacity-100 group-hover/sub:opacity-100 focus-visible:ring-2 data-[state=open]:opacity-100 @max-[380px]:absolute @max-[380px]:right-0.5 pointer-coarse:static pointer-coarse:size-8 pointer-coarse:opacity-100"
 					>
 						<Ellipsis className="size-4" />
 					</button>
@@ -283,17 +272,7 @@ function SubtaskMenu({ task, frozen }: { task: Task; frozen: boolean }) {
  * the next; several lines pasted at once make one sub-task each, in order.
  * Each takes the parent's cycle.
  */
-function SubtaskEntry({
-	parent,
-	id,
-	autoFocus,
-	onClose,
-}: {
-	parent: Task;
-	id: string;
-	autoFocus: boolean;
-	onClose: () => void;
-}) {
+function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 	const { t } = useTranslation("tasks");
 	const create = useCreateTask(parent.projectId);
 	const [title, setTitle] = useState("");
@@ -326,11 +305,11 @@ function SubtaskEntry({
 	};
 	const keys = (event: KeyboardEvent<HTMLInputElement>) => {
 		if (event.key === "Escape") {
-			// Esc leaves the row, not the panel.
+			// Esc clears what is written; with nothing written, it closes the panel.
+			if (!title) return;
 			event.preventDefault();
 			event.stopPropagation();
 			setTitle("");
-			onClose();
 		} else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
 			event.preventDefault();
 			const text = title.trim();
@@ -359,8 +338,6 @@ function SubtaskEntry({
 			<Plus aria-hidden className="text-muted-foreground size-4 shrink-0" />
 			<input
 				id={id}
-				// The row is asked for: it takes the focus as it opens.
-				autoFocus={autoFocus}
 				value={title}
 				maxLength={200}
 				aria-label={t("subtasks.add")}

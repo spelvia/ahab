@@ -220,9 +220,7 @@
 		"more": "More actions",
 		"parent": "Open the parent task, #{{number}} {{title}}",
 		"describe": "Add a description…",
-		"subtask": "Sub-task",
 		"link": "Link",
-		"addSubtask": "Add a sub-task",
 		"addLink": "Add a link",
 		"conflictTitle": "Someone else changed the title while you were editing it. Theirs reads:",
 		"conflictDescription": "Someone else changed the description while you were editing it. Theirs reads:",
@@ -285,7 +283,8 @@
 			"module": "Module",
 			"subtasks": "Sub-tasks",
 			"sessions": "Sessions"
-		}
+		},
+		"boardSubtasks": "Show sub-tasks on the board"
 	},
 	"toolbar": {
 		"searchKey": "{{name}} (/)",

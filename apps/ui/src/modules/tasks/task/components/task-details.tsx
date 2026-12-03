@@ -297,7 +297,6 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const draft = pruneDraft(stored, task);
 	if (draft !== stored) setDraft(draft);
 	const conflicts = draftConflicts(draft, task);
-	const [subtask, setSubtask] = useState(false);
 	const [addingLink, setAddingLink] = useState(false);
 
 	useEffect(() => {
@@ -362,7 +361,6 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const id = useId();
 	const ids = {
 		title: `${id}-title`,
-		subtask: `${id}-subtask`,
 		subtaskEntry: `${id}-subtask-entry`,
 		link: `${id}-link`,
 		sessions: `${id}-sessions`,
@@ -447,18 +445,8 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					/>
 				)}
 			</div>
-			<div data-focus-fallback={ids.subtask} className="contents">
-				<TaskSubtasks
-					task={task}
-					frozen={frozen}
-					adding={subtask}
-					onAddingChange={(adding) => {
-						setSubtask(adding);
-						// Leaving the add row: back to + Sub-task.
-						if (!adding) requestAnimationFrame(() => document.getElementById(ids.subtask)?.focus());
-					}}
-					entryId={ids.subtaskEntry}
-				/>
+			<div data-focus-fallback={ids.subtaskEntry} className="contents">
+				<TaskSubtasks task={task} frozen={frozen} entryId={ids.subtaskEntry} />
 			</div>
 			<div data-focus-fallback={ids.link} className="contents">
 				<TaskExternalLinks
@@ -472,23 +460,6 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 			<TaskSessions projectId={task.projectId} task={task} headingId={ids.sessions} />
 			{frozen ? null : (
 				<div className="-mx-2.5 flex flex-wrap items-center gap-1">
-					{subtask ? null : (
-						<Button
-							id={ids.subtask}
-							size="sm"
-							variant="ghost"
-							onClick={() => {
-								// With sub-tasks, the add row is there already: into it.
-								const entry = document.getElementById(ids.subtaskEntry);
-								if (entry) entry.focus();
-								else setSubtask(true);
-							}}
-						>
-							<Plus aria-hidden />
-							<span aria-hidden>{t("panel.subtask")}</span>
-							<span className="sr-only">{t("panel.addSubtask")}</span>
-						</Button>
-					)}
 					{addingLink ? null : (
 						<Button id={ids.link} size="sm" variant="ghost" onClick={() => setAddingLink(true)}>
 							<Plus aria-hidden />

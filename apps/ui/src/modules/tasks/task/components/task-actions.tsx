@@ -30,6 +30,8 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	dropTarget: string | null;
 	setDropTarget: (key: string | null) => void;
 	items: Task[];
+	/** Deleted tasks, when loaded: a sub-task names its deleted parent. */
+	deletedTasks: Task[];
 	childrenByParent: Map<string, Task[]>;
 	open: (id: string) => void;
 	/** The task open in the panel, if any. */
@@ -210,18 +212,30 @@ function followRow(from: HTMLElement, taskId: string, section: string) {
 
 /**
  * After a row is deleted, the focus goes to the row after it (the one before,
- * if it was last) once it has gone.
+ * if it was last) once it has gone. `alsoGone` are rows going with it (its
+ * sub-tasks), passed over even while they still show.
  */
-export function leaveRow(from: HTMLElement, taskId: string) {
+export function leaveRow(from: HTMLElement, taskId: string, alsoGone: readonly string[] = []) {
 	const frame = from.closest<HTMLElement>("[data-task-window]");
 	if (!frame) return;
-	const rows = [...frame.querySelectorAll<HTMLElement>("li[data-task-id]")];
+	const rows = [...frame.querySelectorAll<HTMLElement>("li[data-task-id], article[data-task-id]")];
 	const at = rows.findIndex((row) => row.dataset.taskId === taskId);
-	const others = (list: HTMLElement[]) => list.filter((row) => row.dataset.taskId !== taskId);
+	const going = new Set([taskId, ...alsoGone]);
+	const others = (list: HTMLElement[]) =>
+		list.filter((row) => !going.has(row.dataset.taskId ?? ""));
 	const near = [...others(rows.slice(at + 1)), ...others(rows.slice(0, at)).toReversed()];
+	// With no row left, its section's toggle (the List), or the empty
+	// state's first action once nothing is left at all.
+	const section = from.closest<HTMLElement>("[data-section]")?.dataset.section;
+	const instead = [
+		section === undefined ? "" : `[data-section="${CSS.escape(section)}"] [data-section-toggle]`,
+		"[data-empty-start]",
+	].filter(Boolean);
 	const until = performance.now() + 10000;
 	const step = () => {
-		const gone = !frame.querySelector(`li[data-task-id="${CSS.escape(taskId)}"]`);
+		const gone = [...going].every(
+			(id) => !frame.querySelector(`[data-task-id="${CSS.escape(id)}"]`),
+		);
 		if (!gone) {
 			if (performance.now() < until) requestAnimationFrame(step);
 			return;
@@ -229,11 +243,17 @@ export function leaveRow(from: HTMLElement, taskId: string) {
 		const target = near
 			.map((row) =>
 				frame.querySelector<HTMLElement>(
-					`li[data-task-id="${CSS.escape(row.dataset.taskId ?? "")}"] [data-task-open]`,
+					`[data-task-id="${CSS.escape(row.dataset.taskId ?? "")}"] [data-task-open]`,
 				),
 			)
 			.find(Boolean);
-		target?.focus();
+		if (target) return target.focus();
+		const fallback = instead
+			.map((selector) => frame.querySelector<HTMLElement>(selector))
+			.find(Boolean);
+		if (fallback) fallback.focus();
+		// The empty state may come a frame later.
+		else if (performance.now() < until) requestAnimationFrame(step);
 	};
 	requestAnimationFrame(step);
 }

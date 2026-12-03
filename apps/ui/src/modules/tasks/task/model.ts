@@ -203,17 +203,21 @@ export const DEFAULT_PROPERTIES: TaskProperties = {
 export interface DisplayChoices {
 	/** Sections with no tasks show; the board's columns always do. */
 	showEmpty: boolean;
+	/** The Board shows sub-tasks as cards of their own (else top-level tasks only). */
+	boardSubtasks: boolean;
 	properties: TaskProperties;
 }
 
 /** Display choices from what was stored: anything unknown falls back to the default. */
 export function readDisplay(stored?: {
 	showEmpty?: boolean;
+	boardSubtasks?: boolean;
 	hidden?: readonly string[];
 }): DisplayChoices {
 	const hidden = new Set(stored?.hidden ?? []);
 	return {
 		showEmpty: stored?.showEmpty === true,
+		boardSubtasks: stored?.boardSubtasks !== false,
 		properties: Object.fromEntries(
 			TASK_PROPERTIES.map((property) => [property, !hidden.has(property)]),
 		) as TaskProperties,
@@ -224,6 +228,7 @@ export function readDisplay(stored?: {
 export function storedDisplay(display: DisplayChoices) {
 	return {
 		showEmpty: display.showEmpty,
+		boardSubtasks: display.boardSubtasks,
 		hidden: TASK_PROPERTIES.filter((property) => !display.properties[property]),
 	};
 }

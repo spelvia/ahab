@@ -151,14 +151,17 @@ test("the Tasks page plans work in cycles and the Backlog", async ({ page }) => 
 	const details = page.getByRole("complementary", { name: "Task #3" });
 	await expect(page).toHaveURL(/\/t\/3$/);
 	await expect(details.getByRole("button", { name: "Cycle: Sprint 1" })).toBeVisible();
-	await details.getByRole("button", { name: "Add a sub-task" }).click();
+	// The Sub-tasks section is always there with its add row.
 	const subtask = details.getByRole("textbox", { name: "Add a sub-task" });
 	await subtask.fill("Run it on SQLite");
 	await subtask.press("Enter");
 	await expect(details.getByRole("button", { name: "Task 5: Run it on SQLite" })).toBeVisible();
 	await expect(subtask).toBeFocused();
+	// Esc clears what is written, and leaves the panel open.
+	await subtask.fill("A draft");
 	await subtask.press("Escape");
-	await expect(details.getByRole("button", { name: "Add a sub-task" })).toBeFocused();
+	await expect(subtask).toHaveValue("");
+	await expect(details).toBeVisible();
 	// A sub-task starts in its parent's cycle.
 	await expect(sprint.getByRole("button", { name: "Run it on SQLite", exact: true })).toBeVisible();
 	await expect(page.getByRole("button", { name: title, exact: true })).toHaveAttribute(
@@ -731,9 +734,8 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 	await expect(details.getByText("Done when")).toHaveCount(0);
 
 	// Enter adds one and stays for the next; several lines pasted add one each.
-	await details.getByRole("button", { name: "Add a sub-task" }).click();
+	await expect(details.getByRole("button", { name: "Add a sub-task" })).toHaveCount(0);
 	const entry = details.getByRole("textbox", { name: "Add a sub-task" });
-	await expect(entry).toBeFocused();
 	await entry.fill("Confirm the backup");
 	await entry.press("Enter");
 	await expect(entry).toHaveValue("");
@@ -805,16 +807,30 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 		0,
 	);
 	await expect(page.getByRole("button", { name: "Checksum it", exact: true })).toHaveCount(0);
+	// Deleted from the panel, the focus stays in the window (nothing else is
+	// left here, so on its first action), not on the page.
+	await expect(page.getByRole("button", { name: "Create task", exact: true })).toBeFocused();
 	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	// Undone, the focus is on the task as it comes back.
 	await expect(
 		page.getByRole("button", { name: "Verify the migration", exact: true }),
-	).toBeVisible();
+	).toBeFocused();
 
 	// A card says whose sub-task it is, and its ring.
 	await page.getByRole("radio", { name: "Board" }).click();
 	const card = page.getByRole("article", { name: "Task 2: Confirm the backup" });
 	await expect(card.getByLabel("Sub-task of #1")).toBeVisible();
 	await expect(card.getByRole("img", { name: /^0 of 1 sub-tasks done/ })).toBeVisible();
+	// Display can leave sub-tasks off the board; the rings still count them.
+	await page.getByRole("button", { name: "Display" }).click();
+	await page.getByRole("menuitemcheckbox", { name: "Show sub-tasks on the board" }).click();
+	await page.keyboard.press("Escape");
+	await expect(card).toHaveCount(0);
+	await expect(
+		page
+			.getByRole("article", { name: "Task 1: Verify the migration" })
+			.getByRole("img", { name: /^1 of 3 sub-tasks done/ }),
+	).toBeVisible();
 	expect(top.number).toBe(1);
 });
 
