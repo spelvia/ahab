@@ -1,4 +1,14 @@
-import { AppWindow, Link2, MessagesSquare, Plus, SquareTerminal, Unlink } from "lucide-react";
+import { cn } from "cn";
+import {
+	AppWindow,
+	Link2,
+	MessagesSquare,
+	Play,
+	Plus,
+	SquareTerminal,
+	Unlink,
+	X,
+} from "lucide-react";
 import {
 	createContext,
 	useContext,
@@ -62,6 +72,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
+import { IconButton } from "@/shared/ui/icon-button";
 import { toast } from "@/shared/ui/toast";
 
 const EMPTY_SESSIONS: Session[] = [];
@@ -75,8 +86,10 @@ export interface TaskAgentIndex {
 	byTask: Map<string, Session[]>;
 	/** The project's sessions. */
 	sessions: Session[];
-	/** Each task's agents with those of every task under it. */
+	/** Each task's agents with those of every task under it: work, not refining. */
 	rollups: Map<string, AgentRollup>;
+	/** The sessions refining each task itself (its chat dock's), latest first. */
+	refining: Map<string, TaskAgent[]>;
 	/** Task numbers by ID ("on #31"). */
 	numbers: Map<string, number>;
 	error: Error | null;
@@ -103,18 +116,29 @@ export function useTaskAgents(projectId: string, tasks: readonly Task[] = EMPTY_
 	return useMemo<TaskAgentIndex>(() => {
 		const byId = new Map(sessions.map((session) => [session.id, session]));
 		const byTask = new Map<string, Session[]>();
+		const refining = new Map<string, TaskAgent[]>();
+		// Refining a task is not work on it: only work counts on cards, cycles and Agents.
+		const work = (links.data ?? []).filter((link) => link.purpose !== "refine");
 		for (const link of links.data ?? []) {
+			if (link.purpose !== "refine") continue;
+			const session = byId.get(link.sessionId);
+			if (!session) continue;
+			const list = refining.get(link.taskId) ?? [];
+			list.push({ session, taskId: link.taskId, state: stateIn(session, seen) });
+			refining.set(link.taskId, list);
+		}
+		for (const list of refining.values())
+			list.sort((a, b) => b.session.updatedAt.localeCompare(a.session.updatedAt));
+		for (const link of work) {
 			const session = byId.get(link.sessionId);
 			if (!session) continue;
 			const group = byTask.get(link.taskId);
 			if (group) group.push(session);
 			else byTask.set(link.taskId, [session]);
 		}
-		const rollups = rollUpAgents(tasks, links.data ?? [], sessions, (session) =>
-			stateIn(session, seen),
-		);
+		const rollups = rollUpAgents(tasks, work, sessions, (session) => stateIn(session, seen));
 		const numbers = new Map(tasks.map((task) => [task.id, task.number]));
-		return { sessions, byTask, rollups, numbers, error };
+		return { sessions, byTask, rollups, refining, numbers, error };
 	}, [sessions, links.data, error, tasks, seen]);
 }
 
@@ -128,18 +152,23 @@ export function TaskSessionProvider({
 	return <SessionIndex.Provider value={index}>{children}</SessionIndex.Provider>;
 }
 
-/** The task panel's chat dock, where Agents' Open shows a session. */
-/** What a new session in the dock is for: refining the task, or working on it. */
-export type DockPurpose = "refine" | "start";
-
-/** The task panel's chat dock: show one of the task's sessions, or start one there. */
+/** The task panel's chat dock, where the task is refined with an agent. */
 export const TaskDockContext = createContext<{
-	show: (target: string | { new: DockPurpose }) => void;
+	/** Show one of the task's refining sessions; none: a new one. */
+	show: (sessionId?: string) => void;
 	/** Whether the chat shows; `toggle` opens it on its session, or closes it. */
 	open: boolean;
 	toggle: () => void;
-	/** One of the task's agents waits for an answer. */
+	/** One of the agents refining the task waits for an answer. */
 	needsYou: boolean;
+} | null>(null);
+
+/** The task panel's work tabs: an agent working on the task, in full, beside its Overview. */
+export const TaskWorkContext = createContext<{
+	/** Show a session working on the task (or one under it) in a tab. */
+	open: (sessionId: string) => void;
+	/** A new tab to start an agent on the task, its brief ready to send. */
+	start: () => void;
 } | null>(null);
 
 /** What an agent is told of a task as its session starts: `intro`, then the task. */
@@ -289,11 +318,17 @@ function AgentPanel({
 	task,
 	mode,
 	sessionId,
+	onStarted,
+	className = "h-[50dvh] min-h-48",
 }: {
 	projectId: string;
 	task?: Task;
 	mode: "plan" | "refine" | "start" | "open";
 	sessionId?: string;
+	/** Started: instead of showing the session here. */
+	onStarted?: (sessionId: string) => void;
+	/** The session's room, once it shows here. */
+	className?: string;
 }) {
 	const { t } = useTranslation("tasks");
 	const [active, setActive] = useState(sessionId);
@@ -305,7 +340,7 @@ function AgentPanel({
 	if (!project.data) return null;
 	if (active)
 		return (
-			<div className="h-[50dvh] min-h-48">
+			<div className={className}>
 				<SessionView project={project.data} sessionId={active} />
 			</div>
 		);
@@ -332,13 +367,150 @@ function AgentPanel({
 			error={create.error?.message}
 			onStart={(chat) =>
 				create
-					.mutateAsync({ project: projectId, data: { chat, taskId: task?.id, title: task?.title } })
+					.mutateAsync({
+						project: projectId,
+						data: {
+							chat,
+							taskId: task?.id,
+							taskPurpose: mode === "refine" ? "refine" : "work",
+							title: task?.title,
+						},
+					})
 					.then((session) => {
-						setActive(session.id);
+						if (onStarted) onStarted(session.id);
+						else setActive(session.id);
 						if (task) void sayStarted(task);
 					})
 			}
 		/>
+	);
+}
+
+/**
+ * A work tab of the task panel: an agent working on the task, as a session
+ * window shows it; or, before one starts, the form with the task's brief.
+ */
+export function TaskWork({
+	task,
+	sessionId,
+	onStarted,
+}: {
+	task: Task;
+	sessionId?: string;
+	onStarted: (sessionId: string) => void;
+}) {
+	return sessionId ? (
+		<AgentPanel
+			key={sessionId}
+			projectId={task.projectId}
+			task={task}
+			mode="open"
+			sessionId={sessionId}
+			className="h-full min-h-0"
+		/>
+	) : (
+		<div className="min-h-0 flex-1 overflow-y-auto p-3">
+			<AgentPanel projectId={task.projectId} task={task} mode="start" onStarted={onStarted} />
+		</div>
+	);
+}
+
+/** The task panel's views: its Overview, then a tab per agent working on it. */
+export const OVERVIEW = "overview";
+/** The tab where a new agent is about to start. */
+export const NEW_WORK = "new";
+
+/** An agent that can show in a tab: a chat, not archived. */
+const usable = (agent: TaskAgent) =>
+	agent.session.kind === "chat" && agent.session.chats[0] && !agent.session.archivedAt;
+/** A tab of the task panel, selected or not. */
+const tab = (selected: boolean) =>
+	cn(
+		"flex h-7 max-w-56 min-w-0 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+		selected ? "bg-accent text-heading font-medium" : "text-muted-foreground hover:bg-accent/60",
+	);
+
+/**
+ * The task panel's tabs, once an agent works on the task: Overview, each of
+ * its agents (and any opened from under it), and a new one being started.
+ */
+export function TaskWorkTabs({
+	task,
+	view,
+	opened,
+	onView,
+	onDiscard,
+}: {
+	task: Task;
+	/** `OVERVIEW`, `NEW_WORK` or a session's ID. */
+	view: string;
+	/** Sessions opened here that are not the task's own (a sub-task's). */
+	opened: readonly string[];
+	onView: (view: string) => void;
+	/** Closes the new agent's tab, unstarted. */
+	onDiscard: () => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const { rollups } = useSessionIndex();
+	const all = rollups.get(task.id)?.agents ?? EMPTY_AGENTS;
+	const tabs = all.filter(
+		(agent) =>
+			usable(agent) &&
+			(agent.taskId === task.id || opened.includes(agent.session.id) || agent.session.id === view),
+	);
+	tabs.sort((a, b) => a.session.createdAt.localeCompare(b.session.createdAt));
+	if (!tabs.length && view !== NEW_WORK) return null;
+	return (
+		<div
+			role="tablist"
+			aria-label={t("work.tabs")}
+			className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b px-2"
+		>
+			<button
+				type="button"
+				role="tab"
+				aria-selected={view === OVERVIEW}
+				className={tab(view === OVERVIEW)}
+				onClick={() => onView(OVERVIEW)}
+			>
+				{t("work.overview")}
+			</button>
+			{tabs.map((agent) => {
+				const look = agentLook(agent);
+				return (
+					<button
+						key={agent.session.id}
+						type="button"
+						role="tab"
+						aria-selected={view === agent.session.id}
+						title={`${agent.session.title} · ${look.label}`}
+						className={tab(view === agent.session.id)}
+						onClick={() => onView(agent.session.id)}
+					>
+						<AgentIcon agent={agent.session.chats[0]?.agent ?? ""} />
+						<span className="truncate">{agent.session.title}</span>
+						<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
+						<span className="sr-only">{look.label}</span>
+					</button>
+				);
+			})}
+			{view === NEW_WORK ? (
+				<span className={cn(tab(true), "pr-0.5")}>
+					<button
+						type="button"
+						role="tab"
+						aria-selected
+						className="flex items-center gap-1.5 outline-none"
+					>
+						<Play aria-hidden className="size-3.5" />
+						{t("work.new")}
+					</button>
+					<IconButton label={t("work.discard")} className="size-6" onClick={onDiscard}>
+						<X />
+					</IconButton>
+				</span>
+			) : null}
+		</div>
 	);
 }
 
@@ -487,7 +659,7 @@ export function TaskAgents({
 	const settings = useSettings("tasks");
 	const actions = useTaskActions(projectId);
 	const chat = useChatContext();
-	const dock = useContext(TaskDockContext);
+	const work = useContext(TaskWorkContext);
 	const [starting, setStarting] = useState(false);
 	const start = useRef<HTMLButtonElement>(null);
 	// What was seen as it opened: what was new then still says so here.
@@ -532,8 +704,8 @@ export function TaskAgents({
 							size="sm"
 							variant="ghost"
 							data-field-focus="sessions"
-							// In the dock, beside the details, when the panel has one.
-							onClick={() => (dock ? dock.show({ new: "start" }) : setStarting(true))}
+							// In a tab of the task panel, when it has them.
+							onClick={() => (work ? work.start() : setStarting(true))}
 						>
 							<Plus aria-hidden />
 							{t("agents.start")}
@@ -553,14 +725,14 @@ export function TaskAgents({
 								data-agent-state={agent.state}
 								className="-ml-2.5 flex min-h-8 min-w-0 items-center gap-2"
 							>
-								{dock && session.kind === "chat" && session.chats[0] ? (
-									// Open: in the dock below, with the focus.
+								{work && session.kind === "chat" && session.chats[0] ? (
+									// Open: in a tab of the task panel.
 									<Button
 										type="button"
 										size="sm"
 										variant="ghost"
 										className="max-w-full min-w-0 shrink"
-										onClick={() => dock.show(session.id)}
+										onClick={() => work.open(session.id)}
 									>
 										<AgentIcon agent={session.chats[0].agent} />
 										<span className="truncate">{session.title}</span>

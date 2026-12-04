@@ -10,6 +10,11 @@ export {
 	SessionTaskPicker,
 	TaskSessionSettings,
 	StartAgentDialog,
+	TaskWork,
+	TaskWorkContext,
+	TaskWorkTabs,
+	OVERVIEW,
+	NEW_WORK,
 	useSessionIndex,
 } from "@/modules/tasks/session/components/task-sessions";
 export { AskAgentButton, TaskDock } from "@/modules/tasks/session/components/task-dock";

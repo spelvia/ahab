@@ -19,11 +19,29 @@ import {
 	User,
 	X,
 } from "lucide-react";
-import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+	type RefObject,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 import { useEditCycles } from "@/modules/tasks/cycle";
 import { TaskExternalLinks, useReferences } from "@/modules/tasks/integration";
-import { AskAgentButton, TaskAgents, TaskDock, useSessionIndex } from "@/modules/tasks/session";
+import {
+	AskAgentButton,
+	NEW_WORK,
+	OVERVIEW,
+	TaskAgents,
+	TaskDock,
+	TaskWork,
+	TaskWorkContext,
+	TaskWorkTabs,
+	useSessionIndex,
+} from "@/modules/tasks/session";
 import { useRefreshTasks, useTaskHistory } from "@/modules/tasks/task/api";
 import { PriorityIcon } from "@/modules/tasks/task/components/priority-icon";
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
@@ -117,6 +135,45 @@ export function TaskDetails({
 			root.current?.focus({ preventScroll: true });
 	}, []);
 	useFocusRescue(root);
+
+	// Its views: the Overview (details, and the chat refining them) or an agent working on it.
+	const [view, setView] = useState(OVERVIEW);
+	const [opened, setOpened] = useState<string[]>([]);
+	const [viewsOf, setViewsOf] = useState(task.id);
+	if (viewsOf !== task.id) {
+		setViewsOf(task.id);
+		setView(OVERVIEW);
+		setOpened([]);
+	}
+	// An agent's tab needs room: it widens the panel, and the Overview gives it back.
+	const widened = useRef(false);
+	useEffect(() => {
+		if (!wide) widened.current = false;
+	}, [wide]);
+	const work = useMemo(() => {
+		const go = (to: string) => {
+			setView(to);
+			if (to !== OVERVIEW) {
+				if (!wide && !full && onWiden) {
+					widened.current = true;
+					onWiden(true);
+				}
+			} else if (widened.current) {
+				widened.current = false;
+				onWiden?.(false);
+			}
+		};
+		return {
+			go,
+			open: (sessionId: string) => {
+				setOpened((ids) => (ids.includes(sessionId) ? ids : [...ids, sessionId]));
+				go(sessionId);
+			},
+			start: () => go(NEW_WORK),
+		};
+	}, [wide, full, onWiden]);
+	const away = view !== OVERVIEW;
+
 	return (
 		<aside
 			ref={root}
@@ -149,67 +206,90 @@ export function TaskDetails({
 			{full || wide || !onResize || windowWidth === undefined ? null : (
 				<ResizeHandle width={layout.width} window={windowWidth} onResize={onResize} />
 			)}
-			<TaskDock
-				task={task}
-				sheet={full}
-				readOnly={completedCycle(cycles, task) !== undefined}
-				wide={wide}
-				onWiden={onWiden}
-				top={
-					<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
-						{full ? (
-							<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
-								<ArrowLeft />
-							</IconButton>
-						) : null}
-						<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
-							#{task.number}
-						</h2>
-						<CopyButton
-							text={new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href}
-							label={t("task.linkLabel")}
-							className={COARSE}
-						/>
-						<div className="ml-auto flex items-center gap-0.5">
-							<AskAgentButton className="mr-1" />
-							<IconButton
-								label={t("panel.previous")}
-								className={COARSE}
-								disabled={!previous}
-								onClick={() => previous && open(previous)}
-							>
-								<ChevronUp />
-							</IconButton>
-							<IconButton
-								label={t("panel.next")}
-								className={COARSE}
-								disabled={!next}
-								onClick={() => next && open(next)}
-							>
-								<ChevronDown />
-							</IconButton>
-							{full || !onWiden ? null : (
-								<IconButton
-									label={wide ? t("dock.narrow") : t("dock.widen")}
-									aria-pressed={wide}
+			<TaskWorkContext.Provider value={work}>
+				<TaskDock
+					task={task}
+					sheet={full}
+					readOnly={completedCycle(cycles, task) !== undefined}
+					wide={wide}
+					onWiden={onWiden}
+					away={away}
+					onReturn={() => work.go(OVERVIEW)}
+					top={
+						<>
+							<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
+								{full ? (
+									<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
+										<ArrowLeft />
+									</IconButton>
+								) : null}
+								<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
+									#{task.number}
+								</h2>
+								<CopyButton
+									text={
+										new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href
+									}
+									label={t("task.linkLabel")}
 									className={COARSE}
-									onClick={() => onWiden(!wide)}
-								>
-									{wide ? <Minimize2 /> : <Maximize2 />}
-								</IconButton>
-							)}
-							<PanelMenu task={task} close={close} />
-							{full ? null : (
-								<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
-									<X />
-								</IconButton>
-							)}
-						</div>
-					</header>
-				}
-			>
-				<TaskBody key={task.id} task={task} drafts={drafts} />
-			</TaskDock>
+								/>
+								<div className="ml-auto flex items-center gap-0.5">
+									<AskAgentButton className="mr-1" />
+									<IconButton
+										label={t("panel.previous")}
+										className={COARSE}
+										disabled={!previous}
+										onClick={() => previous && open(previous)}
+									>
+										<ChevronUp />
+									</IconButton>
+									<IconButton
+										label={t("panel.next")}
+										className={COARSE}
+										disabled={!next}
+										onClick={() => next && open(next)}
+									>
+										<ChevronDown />
+									</IconButton>
+									{full || !onWiden ? null : (
+										<IconButton
+											label={wide ? t("dock.narrow") : t("dock.widen")}
+											aria-pressed={wide}
+											className={COARSE}
+											onClick={() => onWiden(!wide)}
+										>
+											{wide ? <Minimize2 /> : <Maximize2 />}
+										</IconButton>
+									)}
+									<PanelMenu task={task} close={close} />
+									{full ? null : (
+										<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
+											<X />
+										</IconButton>
+									)}
+								</div>
+							</header>
+							<TaskWorkTabs
+								task={task}
+								view={view}
+								opened={opened}
+								onView={work.go}
+								onDiscard={() => work.go(OVERVIEW)}
+							/>
+						</>
+					}
+				>
+					{away ? (
+						<TaskWork
+							task={task}
+							sessionId={view === NEW_WORK ? undefined : view}
+							onStarted={work.open}
+						/>
+					) : (
+						<TaskBody key={task.id} task={task} drafts={drafts} />
+					)}
+				</TaskDock>
+			</TaskWorkContext.Provider>
 		</aside>
 	);
 }

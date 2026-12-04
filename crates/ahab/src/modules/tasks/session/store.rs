@@ -4,6 +4,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::api::TaskSessionLink;
+use crate::modules::sessions::TaskPurpose;
 use crate::modules::tasks::{Actor, Task};
 use crate::shared::database::{Db, RowExt, json_text, unknown_format};
 use crate::shared::error::{RepoError, ServiceError};
@@ -24,7 +25,12 @@ pub enum LinkAction {
 #[async_trait]
 pub trait LinkRepository: Send + Sync {
     async fn list(&self, project: Uuid) -> Result<Vec<TaskSessionLink>, RepoError>;
-    async fn prepare_start(&self, task: Uuid, session: Uuid) -> Result<(), ServiceError>;
+    async fn prepare_start(
+        &self,
+        task: Uuid,
+        session: Uuid,
+        purpose: TaskPurpose,
+    ) -> Result<(), ServiceError>;
     /// None restores the link state saved in the latest session-link event.
     async fn change(
         &self,
@@ -46,8 +52,10 @@ pub struct DbLinks(pub Db);
 impl LinkRepository for DbLinks {
     async fn list(&self, project: Uuid) -> Result<Vec<TaskSessionLink>, RepoError> {
         sqlx::query(
-            "SELECT l.task_id, l.session_id FROM task_sessions l \
-             JOIN tasks t ON t.id = l.task_id WHERE t.project_id = $1 AND t.deleted_at IS NULL \
+            "SELECT l.task_id, l.session_id, r.task_id AS refining FROM task_sessions l \
+             JOIN tasks t ON t.id = l.task_id \
+             LEFT JOIN task_sessions_refining r \
+             ON r.task_id = l.task_id AND r.session_id = l.session_id WHERE t.project_id = $1 AND t.deleted_at IS NULL \
              ORDER BY l.task_id, l.session_id",
         )
         .bind(project.to_string())
@@ -58,11 +66,23 @@ impl LinkRepository for DbLinks {
             Ok(TaskSessionLink {
                 task_id: row.uuid("task_id")?,
                 session_id: row.uuid("session_id")?,
+                purpose: if row.value::<Option<String>>("refining")?.is_some() {
+                    TaskPurpose::Refine
+                } else {
+                    TaskPurpose::Work
+                }
+                .into(),
             })
         })
         .collect()
     }
-    async fn prepare_start(&self, task: Uuid, session: Uuid) -> Result<(), ServiceError> {
+    async fn prepare_start(
+        &self,
+        task: Uuid,
+        session: Uuid,
+        purpose: TaskPurpose,
+    ) -> Result<(), ServiceError> {
+        let mut tx = self.0.begin().await.map_err(storage)?;
         let result = sqlx::query(
             "INSERT INTO task_sessions (task_id,session_id,start_pending) \
              SELECT t.id,s.id,1 FROM tasks t JOIN sessions s ON s.project_id=t.project_id \
@@ -70,9 +90,18 @@ impl LinkRepository for DbLinks {
         )
         .bind(task.to_string())
         .bind(session.to_string())
-        .execute(&self.0)
+        .execute(&mut *tx)
         .await
         .map_err(storage)?;
+        if result.rows_affected() != 0 && purpose == TaskPurpose::Refine {
+            sqlx::query("INSERT INTO task_sessions_refining (task_id,session_id) VALUES ($1,$2)")
+                .bind(task.to_string())
+                .bind(session.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(storage)?;
+        }
+        tx.commit().await.map_err(storage)?;
         if result.rows_affected() == 0 {
             return Err(ServiceError::NotFound {
                 code: "task_not_found",

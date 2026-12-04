@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::modules::projects::ProjectService;
 use crate::modules::sessions::chat::model::Chat;
 use crate::modules::sessions::chat::store::ChatRepository;
-use crate::modules::sessions::session::model::{self, Folder, Session, SessionKind};
+use crate::modules::sessions::session::model::{self, Folder, Session, SessionKind, TaskPurpose};
 use crate::modules::sessions::session::store::SessionRepository;
 use crate::shared::error::ServiceError;
 use crate::shared::time::Clock;
@@ -20,7 +20,12 @@ use crate::shared::time::Clock;
 #[async_trait::async_trait]
 pub trait SessionStartOrigin: Send + Sync {
     async fn validate(&self, origin: Uuid, project: Uuid) -> Result<(), ServiceError>;
-    async fn attach(&self, origin: Uuid, session: Uuid) -> Result<(), ServiceError>;
+    async fn attach(
+        &self,
+        origin: Uuid,
+        session: Uuid,
+        purpose: TaskPurpose,
+    ) -> Result<(), ServiceError>;
     async fn finish(
         &self,
         origin: Uuid,

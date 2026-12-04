@@ -18,12 +18,15 @@ import type {
   RequestHandlerOptions
 } from 'msw';
 
+import {
+  TaskSessionPurpose
+} from '../ahab.schemas';
 import type {
   TaskSessionLink
 } from '../ahab.schemas';
 
 
-export const getTaskSessionLinksResponseMock = (overrideResponse?: TaskSessionLink[]): TaskSessionLink[] => (overrideResponse ?? Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({sessionId: faker.string.uuid(), taskId: faker.string.uuid()})))
+export const getTaskSessionLinksResponseMock = (overrideResponse?: TaskSessionLink[]): TaskSessionLink[] => (overrideResponse ?? Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({purpose: faker.helpers.arrayElement(Object.values(TaskSessionPurpose)), sessionId: faker.string.uuid(), taskId: faker.string.uuid()})))
 
 
 export const getTaskSessionLinksMockHandler = (overrideResponse?: TaskSessionLink[] | ((info: Parameters<HttpResponseResolver<{ project: string }>>[0]) => Promise<TaskSessionLink[]> | TaskSessionLink[]), options?: RequestHandlerOptions) => {

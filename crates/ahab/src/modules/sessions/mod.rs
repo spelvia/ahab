@@ -16,7 +16,7 @@ pub use attachment::service::AttachmentService;
 pub use chat::model::{Chat, ChatState, ChatStatus, Transition, edited_files};
 pub use chat::service::{ChatService, ChatTransition};
 pub use import::service::ImportService;
-pub use session::model::{Session, SessionState};
+pub use session::model::{Session, SessionState, TaskPurpose};
 pub use session::service::{SessionService, SessionStartOrigin};
 pub use terminal::service::TerminalService;
 

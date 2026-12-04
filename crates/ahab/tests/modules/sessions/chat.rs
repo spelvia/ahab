@@ -1996,6 +1996,36 @@ async fn starting_from_a_task_links_the_session_and_honours_the_status_setting()
 }
 
 #[tokio::test]
+async fn refining_a_task_links_the_session_as_refine_and_leaves_its_status() {
+    let setup = Setup::new().await;
+    let (status, settings) = setup
+        .server
+        .patch("/settings/tasks", json!({"startInProgress":true}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{settings}");
+    let (_, task) = setup
+        .post("/projects/app/tasks", json!({"title":"Shape the export"}))
+        .await;
+    let id = task["id"].as_str().unwrap();
+    let (status, session) = setup
+        .post(
+            "/projects/app/sessions",
+            json!({"taskId":id,"taskPurpose":"refine","chat":{"agent":"claude-code","message":"Help"}}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{session}");
+    let links = setup.get("/projects/app/task-sessions").await;
+    let link = links
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|link| link["sessionId"] == session["id"])
+        .unwrap();
+    assert_eq!(link["purpose"], "refine");
+    assert_eq!(setup.get(&format!("/tasks/{id}")).await["status"], "todo");
+}
+
+#[tokio::test]
 async fn chat_cli_assigns_an_existing_type_without_managing_definitions() {
     let setup = Setup::new().await;
     setup.start().await;

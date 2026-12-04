@@ -87,14 +87,15 @@ describe("rollUpAgents", () => {
 		grandchild: "needsYou",
 		other: "finished",
 	};
+	const purpose = "work" as const;
 	const links = [
-		{ taskId: "t1", sessionId: "own" },
-		{ taskId: "t2", sessionId: "child" },
-		{ taskId: "t3", sessionId: "grandchild" },
+		{ taskId: "t1", sessionId: "own", purpose },
+		{ taskId: "t2", sessionId: "child", purpose },
+		{ taskId: "t3", sessionId: "grandchild", purpose },
 		// Linked twice in one tree: counted once, for the nearer task.
-		{ taskId: "t1", sessionId: "child" },
-		{ taskId: "t4", sessionId: "other" },
-		{ taskId: "t4", sessionId: "gone" },
+		{ taskId: "t1", sessionId: "child", purpose },
+		{ taskId: "t4", sessionId: "other", purpose },
+		{ taskId: "t4", sessionId: "gone", purpose },
 	];
 	const rollups = rollUpAgents(tasks, links, sessions, (each) => states[each.id] ?? "idle");
 

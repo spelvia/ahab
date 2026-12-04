@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::modules::sessions::session::api::{
     CreateSessionDto, FolderDto, FolderListDto, NameFolderDto, SessionDto, SessionListDto,
-    SessionOrderDto, UpdateFolderDto, UpdateSessionDto, WaitingDto,
+    SessionOrderDto, TaskPurposeDto, UpdateFolderDto, UpdateSessionDto, WaitingDto,
 };
 use crate::modules::sessions::session::model::SessionKind;
 use crate::modules::sessions::session::service::Change;
@@ -113,7 +113,9 @@ pub async fn create_session(
             ));
         }
         state.session_origin.validate(task, id).await?;
-        state.core_settings.get("tasks", None).await?.effective["startInProgress"] == true
+        // Refining a task is not starting on it.
+        body.task_purpose == TaskPurposeDto::Work
+            && state.core_settings.get("tasks", None).await?.effective["startInProgress"] == true
     } else {
         false
     };
@@ -130,7 +132,10 @@ pub async fn create_session(
         .create(id, SessionKind::Chat, Some(&title), body.folder_id)
         .await?;
     if let Some(task) = body.task_id
-        && let Err(error) = state.session_origin.attach(task, session.id).await
+        && let Err(error) = state
+            .session_origin
+            .attach(task, session.id, body.task_purpose.into())
+            .await
     {
         state.sessions.discard(session.id).await?;
         return Err(error.into());

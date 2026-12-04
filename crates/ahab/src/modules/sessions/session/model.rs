@@ -24,6 +24,15 @@ pub struct Session {
     pub position: Option<i64>,
 }
 
+/// Why a session started from a task: to work on it, or to refine it (its
+/// description and sub-tasks) before anyone does. Only work moves the task.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TaskPurpose {
+    #[default]
+    Work,
+    Refine,
+}
+
 /// What a session holds: chats with agents, or a terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionKind {

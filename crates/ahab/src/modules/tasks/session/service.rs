@@ -1,7 +1,7 @@
 use super::api::TaskSessionLink;
 use super::store::{LinkAction, LinkRepository, SessionChange};
 use crate::modules::projects::ProjectService;
-use crate::modules::sessions::{SessionService, SessionStartOrigin};
+use crate::modules::sessions::{SessionService, SessionStartOrigin, TaskPurpose};
 use crate::modules::tasks::TaskService;
 use crate::modules::tasks::{Actor, Task};
 use crate::shared::error::ServiceError;
@@ -57,8 +57,13 @@ impl TaskLinks {
         Ok(())
     }
 
-    async fn prepare_start(&self, task: Uuid, session: Uuid) -> Result<(), ServiceError> {
-        self.repo.prepare_start(task, session).await
+    async fn prepare_start(
+        &self,
+        task: Uuid,
+        session: Uuid,
+        purpose: TaskPurpose,
+    ) -> Result<(), ServiceError> {
+        self.repo.prepare_start(task, session, purpose).await
     }
 
     async fn confirm_start(&self, id: Uuid, session: Uuid) -> Result<(), ServiceError> {
@@ -148,8 +153,13 @@ impl SessionStartOrigin for TaskLinks {
     async fn validate(&self, id: Uuid, project: Uuid) -> Result<(), ServiceError> {
         self.check_task(id, project).await
     }
-    async fn attach(&self, id: Uuid, session: Uuid) -> Result<(), ServiceError> {
-        self.prepare_start(id, session).await
+    async fn attach(
+        &self,
+        id: Uuid,
+        session: Uuid,
+        purpose: TaskPurpose,
+    ) -> Result<(), ServiceError> {
+        self.prepare_start(id, session, purpose).await
     }
     async fn finish(
         &self,

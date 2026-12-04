@@ -43,6 +43,7 @@ async fn session_links_are_project_scoped_idempotent_and_undoable() {
     }
     let (_, links) = server.get("/projects/app/task-sessions").await;
     assert_eq!(links[0]["sessionId"], session.id.to_string());
+    assert_eq!(links[0]["purpose"], "work");
     let (_, log) = server.get(&format!("/tasks/{id}/history")).await;
     assert_eq!(log[0]["revision"], 2);
     assert_eq!(log[0]["kind"], "linked");

@@ -174,7 +174,8 @@
 		"widen": "Widen the panel",
 		"narrow": "Narrow the panel",
 		"edited": "An agent changed {{fields}}",
-		"newChat": "New chat about this task"
+		"newChat": "New chat about this task",
+		"startWork": "Start work"
 	},
 	"agents": {
 		"heading": "Agents",
@@ -473,5 +474,11 @@
 		"system": "Ahab",
 		"change": "{{field}}: {{from}} → {{to}}",
 		"set": "{{field}}: {{to}}"
+	},
+	"work": {
+		"tabs": "Task views",
+		"overview": "Overview",
+		"new": "New agent",
+		"discard": "Close the new agent"
 	}
 }

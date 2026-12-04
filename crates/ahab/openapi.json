@@ -16559,6 +16559,10 @@
             ],
             "format": "uuid"
           },
+          "taskPurpose": {
+            "$ref": "#/components/schemas/TaskPurpose",
+            "description": "With `taskId`: why it starts. Work (the default) may move the task\nto In progress; refining it never does."
+          },
           "title": {
             "type": [
               "string",
@@ -23125,6 +23129,14 @@
           "urgent"
         ]
       },
+      "TaskPurpose": {
+        "type": "string",
+        "description": "Why a session started from a task.",
+        "enum": [
+          "work",
+          "refine"
+        ]
+      },
       "TaskReferences": {
         "type": "object",
         "required": [
@@ -23153,9 +23165,14 @@
         "type": "object",
         "required": [
           "taskId",
-          "sessionId"
+          "sessionId",
+          "purpose"
         ],
         "properties": {
+          "purpose": {
+            "$ref": "#/components/schemas/TaskSessionPurpose",
+            "description": "Why it is linked: work on the task, or refining it."
+          },
           "sessionId": {
             "type": "string",
             "format": "uuid"
@@ -23165,6 +23182,14 @@
             "format": "uuid"
           }
         }
+      },
+      "TaskSessionPurpose": {
+        "type": "string",
+        "description": "Why a session is linked to a task.",
+        "enum": [
+          "work",
+          "refine"
+        ]
       },
       "TaskStatus": {
         "type": "string",

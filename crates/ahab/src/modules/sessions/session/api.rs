@@ -7,7 +7,9 @@ use uuid::Uuid;
 
 use crate::modules::sessions::chat::api::{ChatDto, StartChatDto};
 use crate::modules::sessions::chat::model::Chat;
-use crate::modules::sessions::session::model::{self, Folder, Session, SessionKind, SessionState};
+use crate::modules::sessions::session::model::{
+    self, Folder, Session, SessionKind, SessionState, TaskPurpose,
+};
 use crate::modules::sessions::terminal::api::TerminalDto;
 use crate::modules::sessions::terminal::model::{Terminal, TerminalState};
 
@@ -129,12 +131,35 @@ pub struct SessionListDto {
     pub items: Vec<SessionDto>,
 }
 
+/// Why a session started from a task.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TaskPurpose)]
+pub enum TaskPurposeDto {
+    #[default]
+    Work,
+    Refine,
+}
+
+impl From<TaskPurposeDto> for TaskPurpose {
+    fn from(dto: TaskPurposeDto) -> Self {
+        match dto {
+            TaskPurposeDto::Work => Self::Work,
+            TaskPurposeDto::Refine => Self::Refine,
+        }
+    }
+}
+
 /// A new session: its conversation with an agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = CreateSession)]
 pub struct CreateSessionDto {
     #[serde(default, rename = "taskId")]
     pub task_id: Option<Uuid>,
+    /// With `taskId`: why it starts. Work (the default) may move the task
+    /// to In progress; refining it never does.
+    #[serde(default, rename = "taskPurpose")]
+    pub task_purpose: TaskPurposeDto,
     /// Else the first message, shortened.
     pub title: Option<String>,
     pub chat: StartChatDto,

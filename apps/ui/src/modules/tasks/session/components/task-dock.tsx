@@ -15,15 +15,14 @@ import { AgentIcon } from "@/modules/machines";
 import { useProject } from "@/modules/projects";
 import { ChatView, StartForm, markSessionsSeen, useCreateSession } from "@/modules/sessions";
 import {
-	type DockPurpose,
 	EMPTY_AGENTS,
 	TASK_AGENTS,
 	TaskDockContext,
+	TaskWorkContext,
 	agentLook,
 	taskContext,
 	useMinute,
 	useSessionIndex,
-	useStartedToast,
 } from "@/modules/tasks/session/components/task-sessions";
 import { useTasks } from "@/modules/tasks/task";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
@@ -64,6 +63,8 @@ export function TaskDock({
 	wide = false,
 	onWiden,
 	top,
+	away = false,
+	onReturn,
 	children,
 }: {
 	task: Task;
@@ -79,11 +80,14 @@ export function TaskDock({
 	onWiden?: (wide: boolean) => void;
 	/** The panel's header, above the details and the chat: where Ask an agent goes. */
 	top?: ReactNode;
+	/** A work tab shows in the details' place (`children`); `onReturn` goes back to them. */
+	away?: boolean;
+	onReturn?: () => void;
 	children: ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
-	const { rollups, numbers } = useSessionIndex();
-	const all = rollups.get(task.id)?.agents ?? EMPTY_AGENTS;
+	const { refining, numbers } = useSessionIndex();
+	const all = refining.get(task.id) ?? EMPTY_AGENTS;
 	const agents = useMemo(
 		() =>
 			all.filter(
@@ -93,8 +97,7 @@ export function TaskDock({
 		[all],
 	);
 	const [chosen, setChosen] = useState<string | null>(null);
-	// What a new session would be for: refining the task unless asked to start on it.
-	const [purpose, setPurpose] = useState<DockPurpose>("refine");
+	const work = useContext(TaskWorkContext);
 	const current =
 		chosen === NEW ? undefined : (agents.find((agent) => agent.session.id === chosen) ?? agents[0]);
 	const [stored] = useState(taskDock);
@@ -109,7 +112,8 @@ export function TaskDock({
 	// Closed until asked for (Ask an agent, in the panel's header), then as left.
 	const [folded, setFolded] = useState(stored.collapsed ?? true);
 	const [pulled, setPulled] = useState(false);
-	const open = sheet ? pulled : !folded;
+	// A work tab shows instead of the details: no dock beside it.
+	const open = !away && (sheet ? pulled : !folded);
 	const dock = useRef<HTMLElement>(null);
 	const split = useRef<HTMLDivElement>(null);
 	// The split, measured as it changes size.
@@ -192,16 +196,16 @@ export function TaskDock({
 		requestAnimationFrame(step);
 	}, []);
 	const show = useCallback(
-		(target: string | { new: DockPurpose }) => {
-			const id = typeof target === "string" ? target : NEW;
-			if (typeof target !== "string") setPurpose(target.new);
+		(sessionId?: string) => {
+			const id = sessionId ?? NEW;
+			onReturn?.();
 			setChosen(id);
 			setFolded(false);
 			setPulled(true);
 			besideDetails();
 			focusComposer(id);
 		},
-		[focusComposer, besideDetails],
+		[focusComposer, besideDetails, onReturn],
 	);
 	const needsYou = agents.some((agent) => agent.state === "needsYou");
 	const context = useMemo(
@@ -209,7 +213,7 @@ export function TaskDock({
 			show,
 			open,
 			needsYou,
-			toggle: () => (open ? fold(true) : show(current?.session.id ?? NEW)),
+			toggle: () => (open ? fold(true) : show(current?.session.id)),
 		}),
 		[show, fold, open, needsYou, current],
 	);
@@ -261,11 +265,7 @@ export function TaskDock({
 						<MessageSquareText aria-hidden className="size-4" />
 					)}
 					<span className="text-heading truncate font-medium">
-						{current
-							? current.session.title
-							: purpose === "start"
-								? t("agents.start")
-								: t("dock.new")}
+						{current ? current.session.title : t("dock.new")}
 					</span>
 					<ChevronDown aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
 				</DropdownMenuTrigger>
@@ -287,16 +287,10 @@ export function TaskDock({
 						);
 					})}
 					{agents.length ? <DropdownMenuSeparator /> : null}
-					<DropdownMenuItem onSelect={() => show({ new: "refine" })}>
+					<DropdownMenuItem onSelect={() => show()}>
 						<Plus />
 						{t("dock.newChat")}
 					</DropdownMenuItem>
-					{readOnly ? null : (
-						<DropdownMenuItem onSelect={() => show({ new: "start" })}>
-							<Play />
-							{t("agents.start")}
-						</DropdownMenuItem>
-					)}
 				</DropdownMenuContent>
 			</DropdownMenu>
 			{current && look ? (
@@ -318,6 +312,13 @@ export function TaskDock({
 				</span>
 			) : null}
 			<span className="ml-auto flex shrink-0 items-center gap-0.5">
+				{/* Refined: an agent works on it, from what the task now says, in a tab. */}
+				{work && !readOnly && current ? (
+					<Button type="button" size="sm" variant="ghost" onClick={work.start}>
+						<Play aria-hidden />
+						{t("dock.startWork")}
+					</Button>
+				) : null}
 				{current && chat ? (
 					<IconButton
 						label={t("agents.openWindow", { name: current.session.title })}
@@ -344,11 +345,18 @@ export function TaskDock({
 					projectId={task.projectId}
 				/>
 			) : (
-				<DockStart key={purpose} task={task} purpose={purpose} onStarted={show} />
+				<DockStart task={task} onStarted={show} />
 			)}
 		</div>
 	) : null;
 
+	if (away)
+		return (
+			<TaskDockContext.Provider value={context}>
+				{top}
+				<div className="flex min-h-0 flex-1 flex-col">{children}</div>
+			</TaskDockContext.Provider>
+		);
 	if (readOnly && !agents.length)
 		return (
 			<>
@@ -468,40 +476,21 @@ function DockChat({
 	);
 }
 
-/**
- * No session yet: the first message starts one, linked to the task, with its
- * context. To refine it, what is typed follows the hidden context; to work
- * on it, the context is the message, to read and change before it goes.
- */
-function DockStart({
-	task,
-	purpose,
-	onStarted,
-}: {
-	task: Task;
-	purpose: DockPurpose;
-	onStarted: (sessionId: string) => void;
-}) {
+/** No session yet: the first message starts one to refine the task, linked to it, with its context. */
+function DockStart({ task, onStarted }: { task: Task; onStarted: (sessionId: string) => void }) {
 	const { t } = useTranslation("tasks");
 	const project = useProject(task.projectId);
 	const create = useCreateSession();
-	const sayStarted = useStartedToast(task.projectId);
 	const all = useTasks(task.projectId).data?.items;
 	if (!project.data) return null;
-	const refine = purpose === "refine";
-	const context = taskContext(
-		t(refine ? "sessions.refinePrompt" : "sessions.workPrompt", { number: task.number }),
-		task,
-		all ?? [],
-	);
+	const context = taskContext(t("sessions.refinePrompt", { number: task.number }), task, all ?? []);
 	return (
 		<div data-dock-chat={NEW} className="p-2">
 			<StartForm
 				autoFocus={false}
-				placeholder={refine ? t("dock.ask") : undefined}
-				initialMessage={refine ? undefined : context}
+				placeholder={t("dock.ask")}
 				agentNote={(agent) => (TASK_AGENTS.has(agent) ? undefined : t("agents.noTaskTools"))}
-				draftKey={`tasks:${task.projectId}:${task.id}:${refine ? "dock" : "start"}`}
+				draftKey={`tasks:${task.projectId}:${task.id}:dock`}
 				clearReferencesOnStart
 				projectId={task.projectId}
 				machineId={project.data.machineId}
@@ -514,15 +503,13 @@ function DockStart({
 						.mutateAsync({
 							project: task.projectId,
 							data: {
-								chat: refine ? { ...chat, message: `${context}\n\n${chat.message}` } : chat,
+								chat: { ...chat, message: `${context}\n\n${chat.message}` },
 								taskId: task.id,
+								taskPurpose: "refine",
 								title: task.title,
 							},
 						})
-						.then((session) => {
-							onStarted(session.id);
-							void sayStarted(task);
-						})
+						.then((session) => onStarted(session.id))
 				}
 			/>
 		</div>

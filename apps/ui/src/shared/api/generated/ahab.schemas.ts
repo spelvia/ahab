@@ -1562,6 +1562,17 @@ export interface StartChat {
 }
 
 /**
+ * Why a session started from a task.
+ */
+export type TaskPurpose = typeof TaskPurpose[keyof typeof TaskPurpose];
+
+
+export const TaskPurpose = {
+  work: 'work',
+  refine: 'refine',
+} as const;
+
+/**
  * A new session: its conversation with an agent.
  */
 export interface CreateSession {
@@ -1573,6 +1584,11 @@ export interface CreateSession {
   folderId?: string | null;
   /** @nullable */
   taskId?: string | null;
+  /**
+     * With `taskId`: why it starts. Work (the default) may move the task
+     * to In progress; refining it never does.
+     */
+  taskPurpose?: TaskPurpose;
   /**
      * Else the first message, shortened.
      * @nullable
@@ -4859,7 +4875,20 @@ export interface TaskReferences {
   source?: TaskIssueSource | null;
 }
 
+/**
+ * Why a session is linked to a task.
+ */
+export type TaskSessionPurpose = typeof TaskSessionPurpose[keyof typeof TaskSessionPurpose];
+
+
+export const TaskSessionPurpose = {
+  work: 'work',
+  refine: 'refine',
+} as const;
+
 export interface TaskSessionLink {
+  /** Why it is linked: work on the task, or refining it. */
+  purpose: TaskSessionPurpose;
   sessionId: string;
   taskId: string;
 }
