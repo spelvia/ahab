@@ -43,6 +43,7 @@
 		"katex": "^0.19.1",
 		"lucide-react": "^1.78.0",
 		"material-icon-theme": "^5.40.0",
+		"mermaid": "^12.4.1",
 		"qr": "^0.7.2",
 		"radix-ui": "^1.8.1",
 		"react": "^19.3.1",
