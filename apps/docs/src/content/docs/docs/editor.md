@@ -36,7 +36,9 @@ formatting). See [LSPs and Problems](/docs/language-tools/).
   filter.
 - Indentation guides.
 - **Markdown** shows its source, its rendering, or both side by side; the
-  source is the editor.
+  source is the editor. ` ```mermaid ` blocks are drawn as
+  [Mermaid](https://mermaid.js.org/) diagrams, in the preview and in chats;
+  one with a mistake shows its source and the error.
 - Files over 2 MB show their first part and say so; they cannot be edited.
   Binary files are not shown.
 

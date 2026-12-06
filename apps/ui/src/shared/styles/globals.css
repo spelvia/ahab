@@ -270,6 +270,13 @@
 	.markdown .katex {
 		font-size: 1.08em;
 	}
+	/* Mermaid: a wide diagram scrolls on its own, never wider than it is drawn. */
+	.markdown .markdown-mermaid {
+		@apply my-3 flex justify-center overflow-x-auto;
+	}
+	.markdown .markdown-mermaid svg {
+		@apply h-auto max-w-full;
+	}
 	.markdown .katex-error {
 		@apply text-destructive font-mono text-xs;
 	}

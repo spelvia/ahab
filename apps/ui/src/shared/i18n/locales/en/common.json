@@ -20,6 +20,10 @@
 	"codeBlock": {
 		"scroll": "Scroll horizontally to see the rest"
 	},
+	"mermaid": {
+		"diagram": "Mermaid diagram",
+		"error": "Cannot draw this diagram: {{message}}"
+	},
 	"copyButton": {
 		"copy": "Copy {{label}}",
 		"copied": "{{label}} copied",

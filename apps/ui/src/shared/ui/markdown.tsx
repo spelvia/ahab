@@ -13,6 +13,7 @@ import { ImageViewer } from "@/shared/ui/image-viewer";
 import { markdownImages, markdownImageUrl } from "@/shared/ui/markdown-images";
 import { chatLocations, chatFileHref, resolveLink } from "@/shared/ui/markdown-links";
 import { mayHoldMath, normalizeMath } from "@/shared/ui/markdown-math";
+import { MermaidDiagram } from "@/shared/ui/markdown-mermaid";
 
 type Plugins = NonNullable<React.ComponentProps<typeof ReactMarkdown>["remarkPlugins"]>;
 type MathPlugins = { remark: Plugins; rehype: Plugins };
@@ -183,6 +184,11 @@ function CodeBlock({ node, children }: ComponentPropsForPre) {
 		.map((child) => (child.type === "text" ? child.value : ""))
 		.join("")
 		.replace(/\n$/, "");
+	const block = (
+		<pre ref={view} tabIndex={0}>
+			{children}
+		</pre>
+	);
 	return (
 		<div className="min-w-0">
 			<div className="text-muted-foreground flex items-center justify-end gap-2 text-xs">
@@ -190,9 +196,7 @@ function CodeBlock({ node, children }: ComponentPropsForPre) {
 				{language && <span>{language}</span>}
 				<CopyButton text={source} label={language ?? "code"} />
 			</div>
-			<pre ref={view} tabIndex={0}>
-				{children}
-			</pre>
+			{language === "mermaid" ? <MermaidDiagram source={source} fallback={block} /> : block}
 		</div>
 	);
 }
@@ -209,7 +213,7 @@ const streamingComponents: Components = {
  * Markdown as agents and people write it (GitHub flavoured), styled for the
  * app; raw HTML is rendered, sanitized as GitHub does, only with `html` (a
  * document, not a chat: there a stray `<div>` is text); a lone `<img>` always is; code blocks are highlighted; math (`$…$`,
- * `$$…$$`, `\(…\)`, `\[…\]`) is typeset with KaTeX, loaded when first needed. Headings get GitHub's anchors. `onLink`
+ * `$$…$$`, `\(…\)`, `\[…\]`) is typeset with KaTeX and ```mermaid blocks are drawn as diagrams, each loaded when first needed. Headings get GitHub's anchors. `onLink`
  * may take a link that stays in the app (a file, `#a-heading`); when it
  * returns true the browser does not follow it. Links that leave open in a
  * new tab.
