@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Markdown } from "@/shared/ui/markdown";
@@ -17,10 +17,26 @@ vi.mock("mermaid", () => ({
 describe("Mermaid in Markdown", () => {
 	it("draws a mermaid block as its diagram and keeps its source to copy", async () => {
 		const { container } = render(<Markdown text={"```mermaid\ngraph TD\n  A-->B\n```"} />);
-		const diagram = await screen.findByRole("img", { name: "Mermaid diagram" });
+		const diagram = await screen.findByRole("button", { name: "Open the diagram" });
 		expect(diagram.querySelector("svg")).toHaveTextContent("A-->B");
 		expect(container.querySelector("pre")).toBeNull();
 		expect(screen.getByRole("button", { name: "Copy mermaid" })).toBeInTheDocument();
+	});
+
+	it("opens a diagram over the whole window, with its own IDs, and closes it with Escape", async () => {
+		render(<Markdown text={"```mermaid\ngraph TD\n  A-->B\n```"} />);
+		const inline = await screen.findByRole("button", { name: "Open the diagram" });
+		const id = inline.querySelector("svg")?.id ?? "";
+		fireEvent.click(screen.getByRole("button", { name: "Expand the diagram" }));
+		const dialog = screen.getByRole("dialog");
+		const full = dialog.querySelector("svg");
+		expect(full).toHaveTextContent("A-->B");
+		expect(full?.id).toBe(`${id}-full`);
+		expect(dialog.querySelector('a[aria-label="Open the image in a new tab"]')).toBeNull();
+		fireEvent.keyDown(dialog, { key: "Escape" });
+		expect(screen.queryByRole("dialog")).toBeNull();
+		fireEvent.keyDown(inline, { key: "Enter" });
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
 	});
 
 	it("shows the source and the mistake when a diagram cannot be drawn", async () => {

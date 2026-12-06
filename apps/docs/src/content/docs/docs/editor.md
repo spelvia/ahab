@@ -38,7 +38,9 @@ formatting). See [LSPs and Problems](/docs/language-tools/).
 - **Markdown** shows its source, its rendering, or both side by side; the
   source is the editor. ` ```mermaid ` blocks are drawn as
   [Mermaid](https://mermaid.js.org/) diagrams, in the preview and in chats;
-  one with a mistake shows its source and the error.
+  one with a mistake shows its source and the error. A click on a diagram
+  (or its expand button) opens it over the whole window, to zoom and move
+  around in, as images do.
 - Files over 2 MB show their first part and say so; they cannot be edited.
   Binary files are not shown.
 

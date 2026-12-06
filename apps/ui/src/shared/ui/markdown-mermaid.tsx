@@ -1,7 +1,9 @@
+import { Maximize2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { useAppearance } from "@/shared/appearance";
 import { useTranslation } from "@/shared/i18n";
+import { ImageViewer } from "@/shared/ui/image-viewer";
 
 type Mermaid = typeof import("mermaid").default;
 
@@ -39,7 +41,9 @@ type State = { svg: string } | { error: string } | undefined;
 /**
  * A ```mermaid block drawn as its diagram, in the app's light or dark theme.
  * Until it is drawn, or when the source has a mistake, `fallback` (the
- * source as code) shows; a mistake is named above it.
+ * source as code) shows; a mistake is named above it. A click, Enter or the
+ * expand button opens the diagram over the whole window, to zoom and move
+ * around in.
  */
 export function MermaidDiagram({
 	source,
@@ -52,6 +56,7 @@ export function MermaidDiagram({
 	const { dark } = useAppearance();
 	const id = `mermaid-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
 	const [state, setState] = useState<State>();
+	const [open, setOpen] = useState(false);
 	useEffect(() => {
 		let current = true;
 		renderDiagram(id, source, dark).then(
@@ -65,13 +70,40 @@ export function MermaidDiagram({
 	}, [id, source, dark]);
 	if (state && "svg" in state)
 		return (
-			<div
-				className="markdown-mermaid"
-				role="img"
-				aria-label={t("mermaid.diagram")}
-				// Mermaid's own output, sanitized by it (`securityLevel: "strict"`).
-				dangerouslySetInnerHTML={{ __html: state.svg }}
-			/>
+			<div className="markdown-mermaid group relative">
+				<div
+					className="w-full cursor-zoom-in"
+					role="button"
+					tabIndex={0}
+					aria-label={t("mermaid.open")}
+					onClick={() => setOpen(true)}
+					onKeyDown={(event) => {
+						if (event.key !== "Enter" && event.key !== " ") return;
+						event.preventDefault();
+						setOpen(true);
+					}}
+					// Mermaid's own output, sanitized by it (`securityLevel: "strict"`).
+					dangerouslySetInnerHTML={{ __html: state.svg }}
+				/>
+				<button
+					type="button"
+					aria-label={t("mermaid.expand")}
+					title={t("mermaid.expand")}
+					onClick={() => setOpen(true)}
+					className="bg-background/90 text-muted-foreground hover:text-foreground hover:bg-accent border-border focus-visible:ring-ring absolute top-1 right-1 grid size-7 place-items-center rounded-md border opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100 [&_svg]:size-3.5"
+				>
+					<Maximize2 />
+				</button>
+				{open && (
+					<ImageViewer
+						// Its own IDs, so its styles and arrows do not depend on the one in the page.
+						svg={state.svg.replaceAll(id, `${id}-full`)}
+						alt={t("mermaid.diagram")}
+						open
+						onOpenChange={setOpen}
+					/>
+				)}
+			</div>
 		);
 	return (
 		<>

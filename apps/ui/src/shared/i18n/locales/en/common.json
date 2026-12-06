@@ -22,7 +22,9 @@
 	},
 	"mermaid": {
 		"diagram": "Mermaid diagram",
-		"error": "Cannot draw this diagram: {{message}}"
+		"error": "Cannot draw this diagram: {{message}}",
+		"open": "Open the diagram",
+		"expand": "Expand the diagram"
 	},
 	"copyButton": {
 		"copy": "Copy {{label}}",

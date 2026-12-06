@@ -38,29 +38,47 @@ function zoomAround(view: View, scale: number, point = { x: 0, y: 0 }): View {
 	};
 }
 
+/** An SVG's own size, from its `viewBox`. */
+function svgSize(element: SVGSVGElement): { width: number; height: number } | undefined {
+	const box = element.viewBox.baseVal;
+	return box?.width && box.height ? { width: box.width, height: box.height } : undefined;
+}
+
 /**
  * An image over the whole window, to look at closely: the wheel, a pinch or
  * + and − zoom (around the cursor), dragging moves it, a double click
  * switches between fitted and actual size, 0 fits it again. Escape or ✕
  * closes it. It opens fitted; mount it when opened (`{open && <ImageViewer …/>}`)
- * for each opening to start fitted again.
+ * for each opening to start fitted again. Instead of `src`, `svg` shows a
+ * drawing made in the app (a diagram) as it is, fitted to the window, in the
+ * app's fonts; it has no original to open.
  */
 export function ImageViewer({
 	src,
+	svg,
 	alt,
 	open,
 	onOpenChange,
 }: {
-	src: string;
 	alt?: string;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-}) {
+} & ({ src: string; svg?: undefined } | { svg: string; src?: undefined })) {
 	const { t } = useTranslation();
 	const [view, setView] = useState<View>(FITTED);
 	const [dragging, setDragging] = useState(false);
 	const stage = useRef<HTMLDivElement>(null);
+	// The stage appears once the dialog's content mounts, after the first
+	// effects: the listeners below wait for it.
+	const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null);
+	const attachStage = useCallback((element: HTMLDivElement | null) => {
+		stage.current = element;
+		setStageNode(element);
+	}, []);
 	const image = useRef<HTMLImageElement>(null);
+	const drawing = useRef<HTMLDivElement>(null);
+	/** A drawing's size fitted to the window; it grows to fill it, being vector. */
+	const [fitted, setFitted] = useState<{ width: number; height: number }>();
 	const pointers = useRef(new Map<number, { x: number; y: number }>());
 	const pinch = useRef<number | undefined>(undefined);
 	/** Whether the press started on the dark area and has not moved: a click there closes. */
@@ -70,18 +88,35 @@ export function ImageViewer({
 	const [fitRatio, setFitRatio] = useState(1);
 
 	const measure = useCallback(() => {
+		const box = stage.current;
+		const drawn = drawing.current?.querySelector("svg");
+		const natural = drawn && svgSize(drawn);
+		if (box && natural) {
+			const style = getComputedStyle(box);
+			const width =
+				box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+			const height =
+				box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+			// Room for the drawing's own padding (p-4 on each side).
+			const ratio = Math.min((width - 32) / natural.width, (height - 32) / natural.height);
+			if (ratio > 0) {
+				setFitted({ width: natural.width * ratio, height: natural.height * ratio });
+				setFitRatio(ratio);
+			}
+			return;
+		}
 		const element = image.current;
 		if (element?.naturalWidth && element.offsetWidth)
 			setFitRatio(element.offsetWidth / element.naturalWidth);
 	}, []);
 
 	useEffect(() => {
-		const element = stage.current;
+		const element = stageNode;
 		if (!open || !element) return;
 		const observer = new ResizeObserver(measure);
 		observer.observe(element);
 		return () => observer.disconnect();
-	}, [open, measure]);
+	}, [open, measure, stageNode]);
 
 	/** A point on the screen, from the stage's centre. */
 	const fromCentre = useCallback((clientX: number, clientY: number) => {
@@ -92,7 +127,7 @@ export function ImageViewer({
 
 	// The wheel zooms instead of scrolling the page behind: a non-passive listener.
 	useEffect(() => {
-		const element = stage.current;
+		const element = stageNode;
 		if (!open || !element) return;
 		const onWheel = (event: WheelEvent) => {
 			event.preventDefault();
@@ -102,7 +137,7 @@ export function ImageViewer({
 		};
 		element.addEventListener("wheel", onWheel, { passive: false });
 		return () => element.removeEventListener("wheel", onWheel);
-	}, [open, fromCentre]);
+	}, [open, fromCentre, stageNode]);
 
 	const zoomBy = (factor: number) =>
 		setView((current) => zoomAround(current, current.scale * factor));
@@ -139,7 +174,7 @@ export function ImageViewer({
 				>
 					<Primitive.Title className="sr-only">{alt || t("imageViewer.title")}</Primitive.Title>
 					<div
-						ref={stage}
+						ref={attachStage}
 						className={cn(
 							"relative flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden p-4 select-none sm:p-10",
 							view.scale > 1 ? (dragging ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in",
@@ -196,20 +231,42 @@ export function ImageViewer({
 							if (pointers.current.size === 0) setDragging(false);
 						}}
 					>
-						<img
-							ref={image}
-							src={src}
-							alt={alt ?? ""}
-							draggable={false}
-							className={cn(
-								"max-h-full max-w-full object-contain shadow-[0_24px_64px_rgba(0,0,0,0.5)]",
-								!dragging && "transition-transform duration-100 ease-out",
-							)}
-							style={{
-								transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-							}}
-							onLoad={measure}
-						/>
+						{svg !== undefined ? (
+							<div
+								ref={drawing}
+								role="img"
+								aria-label={alt}
+								className={cn(
+									// Mermaid sets the SVG's `max-width` inline; here it fills the fitted box.
+									"bg-background shrink-0 rounded-md p-4 shadow-[0_24px_64px_rgba(0,0,0,0.5)] [&>svg]:size-full! [&>svg]:max-w-none!",
+									!dragging && "transition-transform duration-100 ease-out",
+								)}
+								style={{
+									width: fitted?.width,
+									height: fitted?.height,
+									boxSizing: "content-box",
+									visibility: fitted ? undefined : "hidden",
+									transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+								}}
+								// The app's own drawing (Mermaid's output, sanitized by it).
+								dangerouslySetInnerHTML={{ __html: svg }}
+							/>
+						) : (
+							<img
+								ref={image}
+								src={src}
+								alt={alt ?? ""}
+								draggable={false}
+								className={cn(
+									"max-h-full max-w-full object-contain shadow-[0_24px_64px_rgba(0,0,0,0.5)]",
+									!dragging && "transition-transform duration-100 ease-out",
+								)}
+								style={{
+									transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+								}}
+								onLoad={measure}
+							/>
+						)}
 					</div>
 					<div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
 						<div className="bg-popover/95 text-popover-foreground border-border pointer-events-auto flex items-center gap-1 rounded-lg border p-1 shadow-lg">
@@ -238,16 +295,18 @@ export function ImageViewer({
 							<ViewerButton label={t("imageViewer.fit")} onClick={() => setView(FITTED)}>
 								<Maximize />
 							</ViewerButton>
-							<a
-								href={src}
-								target="_blank"
-								rel="noreferrer"
-								aria-label={t("imageViewer.openOriginal")}
-								title={t("imageViewer.openOriginal")}
-								className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-8 place-items-center rounded-md outline-none focus-visible:ring-2 [&_svg]:size-4"
-							>
-								<ExternalLink />
-							</a>
+							{src !== undefined && (
+								<a
+									href={src}
+									target="_blank"
+									rel="noreferrer"
+									aria-label={t("imageViewer.openOriginal")}
+									title={t("imageViewer.openOriginal")}
+									className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-8 place-items-center rounded-md outline-none focus-visible:ring-2 [&_svg]:size-4"
+								>
+									<ExternalLink />
+								</a>
+							)}
 							<Primitive.Close
 								aria-label={t("actions.close")}
 								title={t("actions.close")}
