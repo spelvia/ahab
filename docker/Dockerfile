@@ -2,7 +2,7 @@
 # built UI.
 # Build from the repository root: docker build -f docker/Dockerfile .
 
-FROM node:26.13.0-trixie-slim AS ui
+FROM node:26.13.1-trixie-slim AS ui
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/ui/package.json apps/ui/
@@ -12,7 +12,7 @@ COPY apps/ui apps/ui
 COPY crates/ahab/openapi.json crates/ahab/
 RUN pnpm --filter @ahab/ui build && chmod -R a+rX apps/ui/dist
 
-FROM rust:1.99.1-slim-trixie AS server
+FROM rust:1.100.0-slim-trixie AS server
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates crates
@@ -22,7 +22,7 @@ COPY docs/releases docs/releases
 COPY --from=ui /src/apps/ui/dist apps/ui/dist
 RUN cargo build --release --locked --bin ahab
 
-FROM debian:trixie-20261104-slim
+FROM debian:trixie-20261123-slim
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates tini \
     && rm -rf /var/lib/apt/lists/*

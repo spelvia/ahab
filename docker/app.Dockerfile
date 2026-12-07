@@ -3,7 +3,7 @@
 # and .rpm work on most of them. `make app-portable` runs it; the
 # packages land in target/app-dist/.
 
-FROM node:26.13.0-trixie-slim AS web
+FROM node:26.13.1-trixie-slim AS web
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/ui/package.json apps/ui/
