@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import mermaid from "mermaid";
 import { describe, expect, it, vi } from "vitest";
 
 import { Markdown } from "@/shared/ui/markdown";
@@ -37,6 +38,21 @@ describe("Mermaid in Markdown", () => {
 		expect(screen.queryByRole("dialog")).toBeNull();
 		fireEvent.keyDown(inline, { key: "Enter" });
 		expect(screen.getByRole("dialog")).toBeInTheDocument();
+	});
+
+	it("draws a diagram once: mounted again, it shows at once", async () => {
+		const text = "```mermaid\ngraph TD\n  Once-->Again\n```";
+		const first = render(<Markdown text={text} />);
+		await screen.findByRole("button", { name: "Open the diagram" });
+		const draws = vi.mocked(mermaid.render).mock.calls.length;
+		first.unmount();
+		const { container } = render(<Markdown text={text} />);
+		// No source shown first, and no second drawing.
+		expect(container.querySelector("pre")).toBeNull();
+		expect(screen.getByRole("button", { name: "Open the diagram" })).toHaveTextContent(
+			"Once-->Again",
+		);
+		expect(vi.mocked(mermaid.render).mock.calls.length).toBe(draws);
 	});
 
 	it("shows the source and the mistake when a diagram cannot be drawn", async () => {

@@ -36,7 +36,24 @@ function renderDiagram(id: string, source: string, dark: boolean): Promise<strin
 	return next;
 }
 
-type State = { svg: string } | { error: string } | undefined;
+type State = { svg: string; id: string } | { error: string } | undefined;
+
+/**
+ * Diagrams already drawn, by theme and source, most recent last. A diagram
+ * React mounts again (an edit above it moves it) or a file opened again shows
+ * at once instead of being drawn again.
+ */
+const drawn = new Map<string, Exclude<State, undefined>>();
+const DRAWN_KEPT = 64;
+
+function remember(key: string, state: Exclude<State, undefined>) {
+	drawn.delete(key);
+	drawn.set(key, state);
+	if (drawn.size > DRAWN_KEPT) {
+		const oldest = drawn.keys().next().value;
+		if (oldest !== undefined) drawn.delete(oldest);
+	}
+}
 
 /**
  * A ```mermaid block drawn as its diagram, in the app's light or dark theme.
@@ -55,19 +72,26 @@ export function MermaidDiagram({
 	const { t } = useTranslation();
 	const { dark } = useAppearance();
 	const id = `mermaid-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
-	const [state, setState] = useState<State>();
+	const key = `${dark ? "dark" : "light"}\n${source}`;
+	// The last one drawn here, shown while a changed source is drawn.
+	const [last, setLast] = useState<State>();
+	const state = drawn.get(key) ?? last;
 	const [open, setOpen] = useState(false);
 	useEffect(() => {
+		if (drawn.has(key)) return;
 		let current = true;
+		const done = (next: Exclude<State, undefined>) => {
+			remember(key, next);
+			if (current) setLast(next);
+		};
 		renderDiagram(id, source, dark).then(
-			(svg) => current && setState({ svg }),
-			(error: unknown) =>
-				current && setState({ error: error instanceof Error ? error.message : String(error) }),
+			(svg) => done({ svg, id }),
+			(error: unknown) => done({ error: error instanceof Error ? error.message : String(error) }),
 		);
 		return () => {
 			current = false;
 		};
-	}, [id, source, dark]);
+	}, [id, key, source, dark]);
 	if (state && "svg" in state)
 		return (
 			<div className="markdown-mermaid group relative">
@@ -97,7 +121,7 @@ export function MermaidDiagram({
 				{open && (
 					<ImageViewer
 						// Its own IDs, so its styles and arrows do not depend on the one in the page.
-						svg={state.svg.replaceAll(id, `${id}-full`)}
+						svg={state.svg.replaceAll(state.id, `${state.id}-full`)}
 						alt={t("mermaid.diagram")}
 						open
 						onOpenChange={setOpen}

@@ -1183,9 +1183,28 @@ function BannerView({
 	);
 }
 
+/** How long typing pauses before the preview beside the source catches up. */
+const PREVIEW_PAUSE_MS = 300;
+
+/**
+ * `text`, or while `waiting` its value once it has stopped changing for
+ * `PREVIEW_PAUSE_MS`: a long document is rendered again when typing pauses,
+ * not on every key.
+ */
+function useSettledText(text: string, waiting: boolean): string {
+	const [settled, setSettled] = useState(text);
+	useEffect(() => {
+		if (!waiting) return;
+		const timer = setTimeout(() => setSettled(text), PREVIEW_PAUSE_MS);
+		return () => clearTimeout(timer);
+	}, [text, waiting]);
+	return waiting ? settled : text;
+}
+
 /**
  * Markdown rendered, alone or beside its source (on wide screens). Side by
- * side, scrolling one scrolls the other to the same place, proportionally.
+ * side, scrolling one scrolls the other to the same place, proportionally,
+ * and the rendering follows the source when typing pauses.
  */
 function MarkdownFile({
 	projectId,
@@ -1226,6 +1245,24 @@ function MarkdownFile({
 		else if (link.anchor) scrollTo(link.anchor);
 		return true;
 	};
+	const latestFollow = useRef(follow);
+	useEffect(() => {
+		latestFollow.current = follow;
+	});
+	const shown = useSettledText(text, split);
+	// Rendered again only when the text shown changes, not on every render
+	// of the file view (each key typed in the source).
+	const rendering = useMemo(
+		() => (
+			<Markdown
+				html
+				text={shown}
+				onLink={(href) => latestFollow.current(href)}
+				imageBase={{ project: projectId, path }}
+			/>
+		),
+		[shown, projectId, path],
+	);
 	// The pane being scrolled by the other, so it does not answer back.
 	const following = useRef<Element | null>(null);
 	const sourceScroller = useRef<Element | null>(null);
@@ -1245,9 +1282,7 @@ function MarkdownFile({
 			onScroll={() => split && keepUp(preview.current, sourceScroller.current)}
 			className="min-h-0 overflow-auto"
 		>
-			<div className="mx-auto max-w-3xl px-6 py-5">
-				<Markdown html text={text} onLink={follow} imageBase={{ project: projectId, path }} />
-			</div>
+			<div className="mx-auto max-w-3xl px-6 py-5">{rendering}</div>
 		</div>
 	);
 	if (!split) return <div className="flex min-h-0 flex-1 flex-col">{rendered}</div>;

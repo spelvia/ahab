@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react";
+import { EditorView } from "@codemirror/view";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -33,6 +34,21 @@ describe("FileView", () => {
 		await userEvent.click(screen.getByRole("radio", { name: "Side by side" }));
 		expect(await screen.findByText("# Ahab")).toBeInTheDocument();
 		expect(screen.getByRole("heading", { name: "Ahab" })).toBeInTheDocument();
+	});
+
+	it("renders the preview beside the source again when typing pauses, not on every key", async () => {
+		window.localStorage.clear();
+		mockServer.use(file("draft.md", "# Draft\n"));
+		renderWithQuery(<FileView projectId="w1" projectName="demo" path="draft.md" />);
+		await userEvent.click(await screen.findByRole("radio", { name: "Side by side" }));
+		await screen.findByText("# Draft");
+		const editor = document.querySelector<HTMLElement>(".cm-editor");
+		const view = editor && EditorView.findFromDOM(editor);
+		if (!view) throw new Error("no editor");
+		act(() => view.dispatch({ changes: { from: 7, insert: " one" } }));
+		act(() => view.dispatch({ changes: { from: 11, insert: " two" } }));
+		expect(screen.getByRole("heading", { name: "Draft" })).toBeInTheDocument();
+		expect(await screen.findByRole("heading", { name: "Draft one two" })).toBeInTheDocument();
 	});
 
 	it("remembers the choice for the next markdown file, and leaves other files alone", async () => {
