@@ -50,7 +50,12 @@ struct Live {
     prompt_connections: Arc<crate::integrations::mcp_prompts::Connections>,
     session: stubb::Session,
     // This lease prevents retiring the provider while it owns this chat.
-    _provider: Arc<dyn Provider>,
+    provider: Arc<dyn Provider>,
+    /// The provider was started for this chat alone (it carries the chat's
+    /// own variables), so it stops with it. Otherwise its agent process
+    /// (Codex's app-server) keeps holding the chat's thread, and the chat's
+    /// resume, after a model switch for one, finds it "in use".
+    dedicated: bool,
     /// Stubb's own harness; `None` for an ACP agent.
     harness: Option<Harness>,
     /// The running turn, to interrupt it.
@@ -374,7 +379,8 @@ exec "$AHAB_PROVIDER_BIN" "$@"
             })
             .await
             .map_err(|error| stubb_error(&error))?;
-        let started = self.attach(id, harness, provider, &session, 0, emit);
+        let dedicated = !variables.is_empty();
+        let started = self.attach(id, harness, (provider, dedicated), &session, 0, emit);
         if let Err(error) = self.send(id, message, command).await {
             let _ = session.close().await;
             return Err(error);
@@ -388,7 +394,7 @@ exec "$AHAB_PROVIDER_BIN" "$@"
         &self,
         id: Uuid,
         harness: Option<Harness>,
-        provider: Arc<dyn Provider>,
+        (provider, dedicated): (Arc<dyn Provider>, bool),
         session: &stubb::Session,
         after: i64,
         emit: Emit,
@@ -410,7 +416,8 @@ exec "$AHAB_PROVIDER_BIN" "$@"
                 prompt_echo: Arc::clone(&prompt_echo),
                 prompt_connections: Arc::default(),
                 session: session.clone(),
-                _provider: provider,
+                provider,
+                dedicated,
                 harness,
                 turn: Arc::clone(&turn),
             },
@@ -478,12 +485,19 @@ exec "$AHAB_PROVIDER_BIN" "$@"
                 }
             }
             // The agent ended it, or its process exited.
-            let mut live = lock(&live);
-            if live
-                .get(&id)
-                .is_some_and(|entry| Arc::ptr_eq(&entry.turn, &forward_turn))
-            {
-                live.remove(&id);
+            let ended = {
+                let mut live = lock(&live);
+                if live
+                    .get(&id)
+                    .is_some_and(|entry| Arc::ptr_eq(&entry.turn, &forward_turn))
+                {
+                    live.remove(&id)
+                } else {
+                    None
+                }
+            };
+            if let Some(entry) = ended.filter(|entry| entry.dedicated) {
+                entry.provider.shutdown().await;
             }
         });
 
@@ -686,7 +700,8 @@ exec "$AHAB_PROVIDER_BIN" "$@"
             }
             unavailable = Some((mode.to_owned(), current));
         }
-        let mut started = self.attach(id, harness, provider, &session, after, emit);
+        let dedicated = !variables.is_empty();
+        let mut started = self.attach(id, harness, (provider, dedicated), &session, after, emit);
         if let Some((saved, current)) = unavailable {
             started.mode_unavailable = Some(saved);
             started.mode = current;
@@ -1010,11 +1025,11 @@ exec "$AHAB_PROVIDER_BIN" "$@"
     pub async fn close(&self, id: Uuid) -> Result<(), DaemonError> {
         let entry = self.live().remove(&id);
         if let Some(entry) = entry {
-            entry
-                .session
-                .close()
-                .await
-                .map_err(|error| stubb_error(&error))?;
+            let closed = entry.session.close().await;
+            if entry.dedicated {
+                entry.provider.shutdown().await;
+            }
+            closed.map_err(|error| stubb_error(&error))?;
         }
         Ok(())
     }
