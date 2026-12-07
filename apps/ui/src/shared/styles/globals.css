@@ -267,8 +267,10 @@
 	.markdown .katex-display {
 		@apply my-3 overflow-x-auto overflow-y-hidden py-1;
 	}
+	/* Inline math stays whole: KaTeX would break it after any = or −. */
 	.markdown .katex {
 		font-size: 1.08em;
+		white-space: nowrap;
 	}
 	/* Mermaid: a wide diagram scrolls on its own, never wider than it is drawn. */
 	.markdown .markdown-mermaid {
