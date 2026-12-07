@@ -76,7 +76,7 @@ jobs:
           shared-key: test
           cache-on-failure: true
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.database == 'SQLite' }}
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest@0.9.143
       # Plugins run on Node 24; the tests build and run the test plugins
@@ -147,7 +147,7 @@ jobs:
           persist-credentials: false
           # Every commit, for the secrets scan.
           fetch-depth: 0
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-deny@0.20.2,cargo-machete@0.9.2,cargo-sort@2.1.4,taplo@0.10.0,typos@1.52.2,zizmor@1.32.0
       - name: Install gitleaks
