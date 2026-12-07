@@ -26,6 +26,11 @@ pub(crate) fn stubb_error(error: &stubb::Error) -> DaemonError {
     fail("agent_error", error.to_string())
 }
 
+/// The agent would not load its stored session: the message never left.
+fn resume_error(error: &stubb::Error) -> DaemonError {
+    fail("resume_failed", error.to_string())
+}
+
 /// An observation read's error: `unsupported`, said as `what`, when the agent
 /// cannot; `not_found` for an unknown task or subagent.
 fn observation_error(error: &stubb::Error, what: &str) -> DaemonError {
@@ -657,7 +662,7 @@ exec "$AHAB_PROVIDER_BIN" "$@"
                 let session = provider
                     .resume_session(native_id, settings(Some(harness)))
                     .await
-                    .map_err(|error| stubb_error(&error))?;
+                    .map_err(|error| resume_error(&error))?;
                 (session, Some(harness), provider)
             } else {
                 let added = added
@@ -668,7 +673,7 @@ exec "$AHAB_PROVIDER_BIN" "$@"
                 let session = provider
                     .resume_session_in(native_id, &cwd, settings(None))
                     .await
-                    .map_err(|error| stubb_error(&error))?;
+                    .map_err(|error| resume_error(&error))?;
                 (session, None, provider)
             };
         // An ACP agent's modes are its own: one it no longer offers is no

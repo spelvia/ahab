@@ -145,6 +145,11 @@ fn observation_error(code: &str, message: &str) -> Option<ServiceError> {
             code: "unsupported",
             message: message.to_owned(),
         }),
+        // The agent's session did not load, so the message was not sent.
+        "resume_failed" => Some(ServiceError::Conflict {
+            code: "resume_failed",
+            message: message.to_owned(),
+        }),
         "not_found" => Some(ServiceError::NotFound {
             code: "not_found",
             message: message.to_owned(),
@@ -206,6 +211,7 @@ fn definitely_unsent(error: &ServiceError) -> bool {
             ..
         } | ServiceError::Conflict {
             code: "chat_not_resumable"
+                | "resume_failed"
                 | "session_archived"
                 | "chat_working"
                 | "command_unavailable",
