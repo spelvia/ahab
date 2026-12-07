@@ -751,6 +751,25 @@ test("the panel resizes, new tasks are Medium, and Activity shows what changed",
 	await expect(activity).toContainText("You");
 });
 
+test("the open task comes back with its project", async ({ page }) => {
+	const project = await openProject(page);
+	const title = "Come back to this";
+	await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } });
+	await openTasks(page);
+	await page.getByRole("button", { name: title, exact: true }).click();
+	const panel = page.getByRole("complementary", { name: "Task #1" });
+	await expect(panel).toBeVisible();
+	// Away to another project and back: the Tasks window and its task are as left.
+	await openProject(page);
+	await expect(panel).toHaveCount(0);
+	await page.goto(`/p/${project}`);
+	await expect(panel).toBeVisible();
+	await closePanel(page);
+	await page.reload();
+	await expect(page.getByRole("button", { name: title, exact: true })).toBeVisible();
+	await expect(panel).toHaveCount(0);
+});
+
 test("the description is markdown, shown as it reads", async ({ page }) => {
 	const project = await openProject(page);
 	const title = "Write the plan";

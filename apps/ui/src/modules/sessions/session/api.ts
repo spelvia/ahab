@@ -5,6 +5,7 @@ import { onEvent, onEventConnection } from "@/shared/api/events";
 import type { SessionList } from "@/shared/api/generated/ahab.schemas";
 import {
 	getGetSessionQueryKey,
+	getListSessionFoldersQueryKey,
 	getListSessionsQueryKey,
 	getWaitingSessionsQueryKey,
 	useArchiveSession as useGeneratedArchiveSession,
@@ -59,6 +60,8 @@ export function useSessionUpdates() {
 			const event = data as { project?: unknown; session?: unknown } | null;
 			if (typeof event?.project !== "string" || typeof event.session !== "string") return;
 			dirty.add(getListSessionsQueryKey(event.project)[0]);
+			// A session filed (from another client) in a folder made there too.
+			dirty.add(getListSessionFoldersQueryKey(event.project)[0]);
 			dirty.add(getGetSessionQueryKey(event.session)[0]);
 			dirty.add(waiting);
 			timer ??= setTimeout(() => {

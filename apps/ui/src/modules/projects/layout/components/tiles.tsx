@@ -35,7 +35,6 @@ import {
 import { problemCode } from "@/shared/api/fetch";
 import { externalName } from "@/shared/editor/registry";
 import { t as translate, useTranslation } from "@/shared/i18n";
-import { Button } from "@/shared/ui/button";
 
 /** A tab to open: its stable ID, which panel shows it, and its title. */
 export interface Tab {
@@ -435,19 +434,6 @@ export const Tiles = forwardRef<
 					}
 				}}
 			>
-				{store.conflict ? (
-					<div className="border-border flex flex-wrap items-center gap-2 border-b px-3 py-2 text-sm">
-						<p role="status" className="mr-auto">
-							{t("tiles.layoutConflict")}
-						</p>
-						<Button size="sm" variant="outline" onClick={store.conflict.useSaved}>
-							{t("tiles.useSavedLayout")}
-						</Button>
-						<Button size="sm" onClick={store.conflict.keepMine}>
-							{t("tiles.keepMyLayout")}
-						</Button>
-					</div>
-				) : null}
 				<DockviewReact
 					className={hideTabs ? "ahab-tabless min-h-0 flex-1" : "min-h-0 flex-1"}
 					theme={theme}
@@ -535,7 +521,6 @@ export const Tiles = forwardRef<
 							const save = () => {
 								clearTimeout(timer.current);
 								unsaved.current = undefined;
-								if (latest.current.conflict) return;
 								void latest.current.save(layout, revision.current).then(
 									(next) => {
 										revision.current = next;

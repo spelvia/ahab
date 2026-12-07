@@ -88,6 +88,8 @@ import {
 	rememberTaskBoardCycle,
 	rememberTaskDisplay,
 	rememberTaskFilters,
+	openTask,
+	rememberOpenTask,
 	rememberTaskView,
 	taskBoardCycle,
 	taskDisplay,
@@ -156,7 +158,11 @@ export function TasksWindow({
 		return stored && new Set(stored);
 	});
 	const [showCompleted, setShowCompleted] = useState(false);
-	const [selected, setSelected] = useState<string | null>(null);
+	// Coming back to the project, its open task (and its tabs) come back too.
+	const [selected, setSelected] = useState<string | null>(() =>
+		linkedNumber ? null : (openTask(projectId) ?? null),
+	);
+	useEffect(() => rememberOpenTask(projectId, selected), [projectId, selected]);
 	// The List's section or the board's column whose quick add is open.
 	const [composing, setComposing] = useState<string | null>(null);
 	const [boardComposing, setBoardComposing] = useState<TaskStatus | null>(null);

@@ -479,6 +479,7 @@
 		"tabs": "Task views",
 		"overview": "Overview",
 		"new": "New agent",
-		"discard": "Close the new agent"
+		"discard": "Close the new agent",
+		"close": "Close the tab of {{title}} (the session goes on)"
 	}
 }

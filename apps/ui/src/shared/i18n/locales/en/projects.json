@@ -540,9 +540,6 @@
 	},
 	"tiles": {
 		"layoutFailed": "The saved layout cannot be loaded.",
-		"layoutConflict": "Another window saved this project’s layout. Your changes are still here.",
-		"useSavedLayout": "Use saved layout",
-		"keepMyLayout": "Save my layout",
 		"otherProjectTitle": "{{name}} · {{project}}",
 		"diffTitle": {
 			"staged": "{{name}} (staged)",

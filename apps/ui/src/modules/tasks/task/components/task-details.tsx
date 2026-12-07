@@ -77,6 +77,7 @@ import type {
 import { MarkdownEditor } from "@/shared/editor/markdown-editor";
 import { agoInWords } from "@/shared/format";
 import { formatDate, formatList, useTranslation } from "@/shared/i18n";
+import { rememberTaskWork, taskWork } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
 import { CopyButton } from "@/shared/ui/copy-button";
 import {
@@ -137,14 +138,21 @@ export function TaskDetails({
 	useFocusRescue(root);
 
 	// Its views: the Overview (details, and the chat refining them) or an agent working on it.
-	const [view, setView] = useState(OVERVIEW);
-	const [opened, setOpened] = useState<string[]>([]);
+	// Kept per task on this client: coming back, its tabs are as they were left.
+	const [view, setView] = useState(() => storedView(task.id));
+	const [opened, setOpened] = useState<string[]>(() => taskWork(task.id).opened ?? []);
+	const [closed, setClosed] = useState<string[]>(() => taskWork(task.id).closed ?? []);
 	const [viewsOf, setViewsOf] = useState(task.id);
 	if (viewsOf !== task.id) {
 		setViewsOf(task.id);
-		setView(OVERVIEW);
-		setOpened([]);
+		setView(storedView(task.id));
+		setOpened(taskWork(task.id).opened ?? []);
+		setClosed(taskWork(task.id).closed ?? []);
 	}
+	useEffect(() => {
+		if (viewsOf !== task.id) return;
+		rememberTaskWork(task.id, { view: view === NEW_WORK ? OVERVIEW : view, opened, closed });
+	}, [task.id, viewsOf, view, opened, closed]);
 	// An agent's tab needs room: it widens the panel, and the Overview gives it back.
 	const widened = useRef(false);
 	useEffect(() => {
@@ -167,7 +175,13 @@ export function TaskDetails({
 			go,
 			open: (sessionId: string) => {
 				setOpened((ids) => (ids.includes(sessionId) ? ids : [...ids, sessionId]));
+				setClosed((ids) => ids.filter((id) => id !== sessionId));
 				go(sessionId);
+			},
+			/** Takes an agent's tab away (the session goes on). */
+			close: (sessionId: string) => {
+				setOpened((ids) => ids.filter((id) => id !== sessionId));
+				setClosed((ids) => (ids.includes(sessionId) ? ids : [...ids, sessionId]));
 			},
 			start: () => go(NEW_WORK),
 		};
@@ -273,7 +287,12 @@ export function TaskDetails({
 								task={task}
 								view={view}
 								opened={opened}
+								closed={closed}
 								onView={work.go}
+								onClose={(sessionId) => {
+									if (view === sessionId) work.go(OVERVIEW);
+									work.close(sessionId);
+								}}
 								onDiscard={() => work.go(OVERVIEW)}
 							/>
 						</>
@@ -292,6 +311,11 @@ export function TaskDetails({
 			</TaskWorkContext.Provider>
 		</aside>
 	);
+}
+
+/** The tab a task's panel last showed here (an agent being started is not kept). */
+function storedView(task: string) {
+	return taskWork(task).view ?? OVERVIEW;
 }
 
 /**

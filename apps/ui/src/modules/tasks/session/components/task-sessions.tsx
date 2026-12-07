@@ -430,6 +430,8 @@ const tab = (selected: boolean) =>
 		selected ? "bg-accent text-heading font-medium" : "text-muted-foreground hover:bg-accent/60",
 	);
 
+const NONE_CLOSED: readonly string[] = [];
+
 /**
  * The task panel's tabs, once an agent works on the task: Overview, each of
  * its agents (and any opened from under it), and a new one being started.
@@ -438,7 +440,9 @@ export function TaskWorkTabs({
 	task,
 	view,
 	opened,
+	closed = NONE_CLOSED,
 	onView,
+	onClose,
 	onDiscard,
 }: {
 	task: Task;
@@ -446,7 +450,11 @@ export function TaskWorkTabs({
 	view: string;
 	/** Sessions opened here that are not the task's own (a sub-task's). */
 	opened: readonly string[];
+	/** Agents' tabs closed here: hidden until opened again (from Agent sessions). */
+	closed?: readonly string[];
 	onView: (view: string) => void;
+	/** Closes an agent's tab; the session goes on. */
+	onClose?: (sessionId: string) => void;
 	/** Closes the new agent's tab, unstarted. */
 	onDiscard: () => void;
 }) {
@@ -456,7 +464,9 @@ export function TaskWorkTabs({
 	const tabs = all.filter(
 		(agent) =>
 			usable(agent) &&
-			(agent.taskId === task.id || opened.includes(agent.session.id) || agent.session.id === view),
+			(agent.session.id === view ||
+				((agent.taskId === task.id || opened.includes(agent.session.id)) &&
+					!closed.includes(agent.session.id))),
 	);
 	tabs.sort((a, b) => a.session.createdAt.localeCompare(b.session.createdAt));
 	if (!tabs.length && view !== NEW_WORK) return null;
@@ -477,21 +487,58 @@ export function TaskWorkTabs({
 			</button>
 			{tabs.map((agent) => {
 				const look = agentLook(agent);
+				const id = agent.session.id;
+				const selected = view === id;
 				return (
-					<button
-						key={agent.session.id}
-						type="button"
-						role="tab"
-						aria-selected={view === agent.session.id}
-						title={`${agent.session.title} · ${look.label}`}
-						className={tab(view === agent.session.id)}
-						onClick={() => onView(agent.session.id)}
+					<span
+						key={id}
+						className={cn(
+							tab(selected),
+							"group/tab has-[[role=tab]:focus-visible]:ring-ring pr-0.5 has-[[role=tab]:focus-visible]:ring-2",
+						)}
+						// A middle click closes the tab, as in a browser.
+						onAuxClick={(event) => {
+							if (event.button !== 1 || !onClose) return;
+							event.preventDefault();
+							onClose(id);
+						}}
+						onMouseDown={(event) => {
+							// No autoscroll on a middle click.
+							if (event.button === 1) event.preventDefault();
+						}}
 					>
-						<AgentIcon agent={agent.session.chats[0]?.agent ?? ""} />
-						<span className="truncate">{agent.session.title}</span>
-						<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
-						<span className="sr-only">{look.label}</span>
-					</button>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={selected}
+							title={`${agent.session.title} · ${look.label}`}
+							className="flex min-w-0 items-center gap-1.5 outline-none"
+							onClick={() => onView(id)}
+							onKeyDown={(event) => {
+								if (onClose && (event.key === "Delete" || event.key === "Backspace")) {
+									event.preventDefault();
+									onClose(id);
+								}
+							}}
+						>
+							<AgentIcon agent={agent.session.chats[0]?.agent ?? ""} />
+							<span className="truncate">{agent.session.title}</span>
+							<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
+							<span className="sr-only">{look.label}</span>
+						</button>
+						{onClose ? (
+							<IconButton
+								label={t("work.close", { title: agent.session.title })}
+								className={cn(
+									"size-5 opacity-0 group-focus-within/tab:opacity-100 group-hover/tab:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5",
+									selected && "opacity-100",
+								)}
+								onClick={() => onClose(id)}
+							>
+								<X />
+							</IconButton>
+						) : null}
+					</span>
 				);
 			})}
 			{view === NEW_WORK ? (

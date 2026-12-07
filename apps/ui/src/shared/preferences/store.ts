@@ -41,6 +41,10 @@ interface Preferences {
 	taskSections?: Record<string, string[]>;
 	/** The cycle (or `backlog`) each project's Tasks board shows. */
 	taskBoardCycles?: Record<string, string>;
+	/** The task open in each project's Tasks window, to come back to. */
+	openTasks?: Record<string, string>;
+	/** Each task panel's tabs: the one shown, sub-tasks' agents opened, agents closed. */
+	taskWork?: Record<string, TaskWorkPreference>;
 	/** Whether the Git view shows changes as a tree of folders, not a list. */
 	gitTree?: boolean;
 	/** The Git panel's pinned repositories, by project. */
@@ -299,6 +303,31 @@ export function rememberBottomPanel(change: (current: BottomPanel) => BottomPane
 /** An arrangement that has yet to reach the server. */
 export type PendingLayout = { layout: Record<string, unknown>; revision: number };
 
+/**
+ * A project's windows as this client (browser or device) left them. Each
+ * client keeps its own; nothing another client does changes it.
+ */
+export function clientProjectLayout(key: string): PendingLayout | undefined {
+	try {
+		const raw = localStorage.getItem(`ahab.layout:${key}`);
+		if (!raw) return undefined;
+		const value = JSON.parse(raw) as PendingLayout;
+		if (Number.isSafeInteger(value.revision) && value.layout && typeof value.layout === "object")
+			return value;
+	} catch {
+		// Storage can be unavailable or contain an unreadable layout.
+	}
+	return undefined;
+}
+
+export function rememberClientLayout(key: string, layout: PendingLayout) {
+	try {
+		localStorage.setItem(`ahab.layout:${key}`, JSON.stringify(layout));
+	} catch {
+		// The layout store keeps it in memory for this visit.
+	}
+}
+
 export function pendingProjectLayout(key: string): PendingLayout | undefined {
 	try {
 		const name = `ahab.layout.pending:${key}`;
@@ -468,6 +497,37 @@ export function rememberCollapsedTaskSections(project: string, keys: readonly st
 }
 
 /** The cycle (or `backlog`) a project's Tasks board showed last. */
+export interface TaskWorkPreference {
+	view?: string;
+	opened?: string[];
+	closed?: string[];
+}
+
+export function openTask(project: string): string | undefined {
+	return read().openTasks?.[project];
+}
+
+export function rememberOpenTask(project: string, task: string | null) {
+	write((current) => {
+		const openTasks = { ...current.openTasks };
+		if (task) openTasks[project] = task;
+		else delete openTasks[project];
+		return { ...current, openTasks };
+	});
+}
+
+export function taskWork(task: string): TaskWorkPreference {
+	return read().taskWork?.[task] ?? {};
+}
+
+/** Kept for the 50 tasks last changed. */
+export function rememberTaskWork(task: string, work: TaskWorkPreference) {
+	write((current) => {
+		const rest = Object.entries(current.taskWork ?? {}).filter(([id]) => id !== task);
+		return { ...current, taskWork: Object.fromEntries([...rest.slice(-49), [task, work]]) };
+	});
+}
+
 export function taskBoardCycle(project: string): string | undefined {
 	return read().taskBoardCycles?.[project];
 }
