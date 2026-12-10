@@ -154,23 +154,11 @@ export function TaskDetails({
 		if (viewsOf !== task.id) return;
 		rememberTaskWork(task.id, { view: view === NEW_WORK ? OVERVIEW : view, opened, closed });
 	}, [task.id, viewsOf, view, opened, closed]);
-	// An agent's tab needs room: it widens the panel, and the Overview gives it back.
-	const widened = useRef(false);
-	useEffect(() => {
-		if (!wide) widened.current = false;
-	}, [wide]);
+	// An agent's tab keeps the panel's width: widening it (⤢) is the person's
+	// choice, so that the tasks beside it stay in view.
 	const work = useMemo(() => {
 		const go = (to: string) => {
 			setView(to);
-			if (to !== OVERVIEW) {
-				if (!wide && !full && onWiden) {
-					widened.current = true;
-					onWiden(true);
-				}
-			} else if (widened.current) {
-				widened.current = false;
-				onWiden?.(false);
-			}
 		};
 		return {
 			go,
@@ -186,7 +174,7 @@ export function TaskDetails({
 			},
 			start: () => go(NEW_WORK),
 		};
-	}, [wide, full, onWiden]);
+	}, []);
 	const away = view !== OVERVIEW;
 
 	return (
@@ -226,8 +214,6 @@ export function TaskDetails({
 					task={task}
 					sheet={full}
 					readOnly={completedCycle(cycles, task) !== undefined}
-					wide={wide}
-					onWiden={onWiden}
 					away={away}
 					onReturn={() => work.go(OVERVIEW)}
 					top={

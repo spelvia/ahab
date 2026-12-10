@@ -1504,8 +1504,8 @@ test("agents: a task's and its sub-tasks' sessions, rolled up to the cycle and N
 		agents.getByRole("button", { name: "Open Plan the release in a window" }),
 	).toBeVisible();
 
-	// Start agent opens a tab for a new agent, the panel widened for it, and says which
-	// agents can't edit tasks.
+	// Start agent opens a tab for a new agent, keeping the panel's width (the tasks stay in
+	// view), and says which agents can't edit tasks.
 	await details.getByRole("button", { name: "Start agent", exact: true }).click();
 	const views = details.getByRole("tablist", { name: "Task views" });
 	await expect(views.getByRole("tab", { name: "New agent" })).toHaveAttribute(
@@ -1516,8 +1516,8 @@ test("agents: a task's and its sub-tasks' sessions, rolled up to the cycle and N
 		/Work on task #1/,
 	);
 	await expect(details.getByText("This agent can't edit tasks yet")).toBeVisible();
-	await expect(details.getByRole("button", { name: "Narrow the panel" })).toBeVisible();
-	// Closed unstarted: back to the Overview, and the panel it widened narrows again.
+	await expect(details.getByRole("button", { name: "Widen the panel" })).toBeVisible();
+	// Closed unstarted: back to the Overview.
 	await views.getByRole("button", { name: "Close the new agent" }).click();
 	await expect(views.getByRole("tab", { name: "New agent" })).toHaveCount(0);
 	await expect(details.getByRole("button", { name: "Widen the panel" })).toBeVisible();

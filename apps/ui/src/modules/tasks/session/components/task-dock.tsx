@@ -51,8 +51,6 @@ const NEW = "new";
 const MIN_HEIGHT = 280;
 /** Unless moved, the dock takes this share of the panel's height. */
 const SHARE = 0.45;
-/** Narrower than this, the dock sits below the details rather than beside them. */
-const BESIDE = 900;
 
 /**
  * The task panel split: the details (`children`, their own scroll) and a
@@ -66,8 +64,6 @@ export function TaskDock({
 	task,
 	sheet,
 	readOnly = false,
-	wide = false,
-	onWiden,
 	top,
 	away = false,
 	onReturn,
@@ -77,13 +73,6 @@ export function TaskDock({
 	sheet: boolean;
 	/** A completed cycle's task: no new agents, so no dock without one. */
 	readOnly?: boolean;
-	/**
-	 * The panel widened (⤢). A session shown in a narrower panel widens it,
-	 * so that the chat sits beside the details; folding the dock narrows it
-	 * again, unless it was widened by hand.
-	 */
-	wide?: boolean;
-	onWiden?: (wide: boolean) => void;
 	/** The panel's header, above the details and the chat: where Ask an agent goes. */
 	top?: ReactNode;
 	/** A work tab shows in the details' place (`children`); `onReturn` goes back to them. */
@@ -110,7 +99,6 @@ export function TaskDock({
 	const [height, setHeight] = useState<number | undefined>(stored.height);
 	// The split's height: the dock's share of it, until moved by hand.
 	const [room, setRoom] = useState(0);
-	const [across, setAcross] = useState(0);
 	const shown = Math.round(
 		Math.min(height ?? Math.max(MIN_HEIGHT, room * SHARE), Math.max(MIN_HEIGHT, room - 120)),
 	);
@@ -126,53 +114,20 @@ export function TaskDock({
 	const measured = useCallback((element: HTMLDivElement | null) => {
 		split.current = element;
 		if (!element) return;
-		const observer = new ResizeObserver(() => {
-			setRoom(element.clientHeight);
-			setAcross(element.clientWidth);
-		});
+		const observer = new ResizeObserver(() => setRoom(element.clientHeight));
 		observer.observe(element);
 		return () => observer.disconnect();
 	}, []);
 	const chat = useChatContext();
 	const now = useMinute();
 
-	// Whether the dock widened the panel (not the person, with ⤢).
-	const widened = useRef(false);
-	const widen = useRef(onWiden);
-	useEffect(() => {
-		widen.current = onWiden;
-	});
-	// Narrowed by hand: the panel is theirs again.
-	useEffect(() => {
-		if (!wide) widened.current = false;
-	}, [wide]);
-	// Gone (the panel closed): what the dock widened goes back.
-	useEffect(
-		() => () => {
-			if (widened.current) widen.current?.(false);
-		},
-		[],
-	);
-
-	// Beside the details: widen a panel too narrow for that.
-	const besideDetails = useCallback(() => {
-		if (sheet || wide || across >= BESIDE || !widen.current) return;
-		widened.current = true;
-		widen.current(true);
-	}, [sheet, wide, across]);
-
 	const fold = useCallback(
 		(next: boolean) => {
 			if (sheet) return setPulled(!next);
 			setFolded(next);
 			rememberTaskDock({ collapsed: next });
-			if (!next) besideDetails();
-			else if (widened.current) {
-				widened.current = false;
-				widen.current?.(false);
-			}
 		},
-		[sheet, besideDetails],
+		[sheet],
 	);
 	// The focus goes into the dock at once, and on to that session's composer
 	// once it shows (its chat loads, or a new one replaces the first form),
@@ -208,10 +163,9 @@ export function TaskDock({
 			setChosen(id);
 			setFolded(false);
 			setPulled(true);
-			besideDetails();
 			focusComposer(id);
 		},
-		[focusComposer, besideDetails, onReturn],
+		[focusComposer, onReturn],
 	);
 	const needsYou = agents.some((agent) => agent.state === "needsYou");
 	const context = useMemo(
@@ -436,8 +390,8 @@ export function TaskDock({
 }
 
 /**
- * The panel header's way into the chat: opens it (beside the details, the
- * panel widened if need be) or closes it. A dot says an agent needs you.
+ * The panel header's way into the chat: opens it (below the details, or
+ * beside them in a wide panel) or closes it. A dot says an agent needs you.
  */
 export function AskAgentButton({ className }: { className?: string }) {
 	const { t } = useTranslation("tasks");

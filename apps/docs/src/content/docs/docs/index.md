@@ -101,7 +101,8 @@ status: dropping a card on another card puts it before that card, and
 dropping it on an empty column only changes its status. Click a task's title to open it in a
 panel beside the tasks (over them in a narrow window, the whole screen on a
 phone); drag its left edge to make it wider or narrower (double-click it to
-fit the window again). New tasks start at Medium priority. The description
+fit the window again). Opening an agent's chat or tab keeps the panel's
+width, so the tasks stay in view; **⤢** widens it by hand. New tasks start at Medium priority. The description
 is markdown, shown as it reads while you type; `/` offers headings, lists,
 to-dos, quotes, code and dividers. Below it are the task's fields:
 **Sub-tasks**, **Links** (an issue or page by its address, with GitHub,
