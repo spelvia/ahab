@@ -843,3 +843,23 @@ export function refGroups<
 		.map((key) => ({ key, rows: rows.filter((row) => keyOf(row) === key) }))
 		.filter((group) => group.rows.length > 0);
 }
+
+/**
+ * Where local branch `name` is checked out: `checkout` (the folder its
+ * branches were read in, `""` for the project's) when it is the current one,
+ * else its worktree inside the project's folder; `undefined` when nowhere
+ * that can be shown.
+ */
+export function checkoutOf(
+	branches:
+		| { current?: string | null; local: { name: string; worktree?: string | null }[] }
+		| undefined,
+	name: string,
+	checkout: string | undefined,
+): string | undefined {
+	if (!branches) return undefined;
+	if (branches.current === name) return checkout ?? "";
+	const worktree = branches.local.find((branch) => branch.name === name)?.worktree;
+	if (worktree == null || worktree.startsWith("../") || worktree.startsWith("/")) return undefined;
+	return worktree;
+}

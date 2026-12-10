@@ -15,7 +15,12 @@ import {
 	defaultBase,
 } from "@/modules/projects/git/components/repository-detail";
 import { RepositoryList } from "@/modules/projects/git/components/repository-list";
-import { type Comparison, repositoryCards, withOwn } from "@/modules/projects/git/model";
+import {
+	checkoutOf,
+	type Comparison,
+	repositoryCards,
+	withOwn,
+} from "@/modules/projects/git/model";
 import type { GitRepository, Project } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
@@ -169,9 +174,18 @@ function RepositoryPage({
 	// The repository's own checkout (or the current one): what its overview
 	// lists branches from and compares in.
 	const checkout = current;
-	const [page, setPage] = useState<RefTarget | null>(initialPage ?? null);
+	const [asked, setPage] = useState<RefTarget | null>(initialPage ?? null);
 	const [comparing, setComparing] = useState(false);
 	const branches = useBranches(project.id, checkout);
+	// A local branch checked out somewhere shows that checkout, as the list does.
+	const holder =
+		asked?.kind === "branch" && !asked.remote
+			? checkoutOf(branches.data, asked.name, checkout)
+			: undefined;
+	const page: RefTarget | null =
+		asked?.kind === "branch" && holder !== undefined
+			? { kind: "checkout", path: holder, branch: asked.name }
+			: asked;
 	const base = branches.data ? defaultBase(branches.data) : undefined;
 	const nameOf = (at: string | undefined) => (at && at !== repository ? at : name);
 	const compare = (head: string | undefined, at = checkout) => {

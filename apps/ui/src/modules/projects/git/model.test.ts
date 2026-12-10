@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	checkoutOf,
 	selectedLines,
 	comparisonKey,
 	repositoryCards,
@@ -400,5 +401,27 @@ describe("a repository's branches", () => {
 			["older", ["old"]],
 		]);
 		expect(refGroups(sorted, "none", now)).toHaveLength(1);
+	});
+});
+
+describe("checkoutOf", () => {
+	const branches = {
+		current: "main",
+		local: [
+			{ name: "main" },
+			{ name: "fix", worktree: "wt-fix" },
+			{ name: "far", worktree: "../far" },
+			{ name: "free", worktree: null },
+		],
+	};
+	it("finds the checkout a branch is current in, or its worktree inside the project", () => {
+		expect(checkoutOf(branches, "main", undefined)).toBe("");
+		expect(checkoutOf(branches, "main", "app")).toBe("app");
+		expect(checkoutOf(branches, "fix", undefined)).toBe("wt-fix");
+	});
+	it("finds none for a branch checked out nowhere, or outside the project", () => {
+		expect(checkoutOf(branches, "free", undefined)).toBeUndefined();
+		expect(checkoutOf(branches, "far", undefined)).toBeUndefined();
+		expect(checkoutOf(undefined, "main", undefined)).toBeUndefined();
 	});
 });

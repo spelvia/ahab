@@ -953,9 +953,18 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 	);
 	await views.getByRole("tab", { name: "Overview" }).click();
 
-	// A branch opens its page in the Git panel.
+	// A branch checked out nowhere opens its page in the Git panel.
 	await git.getByRole("button", { name: /^feature\/review/ }).click();
 	await expect(page.getByRole("button", { name: /^Back to / })).toBeVisible();
+	await expect(page.getByRole("textbox", { name: "Commit message" })).toHaveCount(0);
+	// Checked out, it opens that checkout's page, as the Git panel's list does.
+	await run("checkout", "-q", "feature/review");
+	await page.reload();
+	await panel
+		.getByRole("region", { name: "Git" })
+		.getByRole("button", { name: /^feature\/review/ })
+		.click();
+	await expect(page.getByRole("textbox", { name: "Commit message" })).toBeVisible();
 });
 
 test("live edits preserve a draft and identify conflicting changes", async ({ page }) => {
