@@ -76,7 +76,12 @@ as a release or a sprint; a task is in at most one cycle, and a task in none
 is in the Backlog. Drag a task between sections, or use its **Move to cycle**
 menu, to plan. Tasks are in the order you give them, not sorted by status:
 drag a task above another, whatever their statuses, and changing a task's
-status keeps its place. Each section counts its tasks by status and ends with
+status keeps its place. Done tasks get out of the way: a task that is done,
+with every sub-task under it done, waits at the end of its section under
+**Show N done tasks**. A done task with a sub-task still open stays in its
+place, and so does a done sub-task of an open task, struck through. Choosing
+**Done** in the Status filter shows them in their places, and a completed
+cycle, the record of what got done, always does. Each section counts its tasks by status and ends with
 **Create task**; click a cycle's name to rename it, and use **Create cycle**
 on the Backlog to add one.
 

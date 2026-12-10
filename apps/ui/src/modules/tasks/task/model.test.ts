@@ -6,6 +6,7 @@ import {
 	childrenOf,
 	inOrder,
 	placeAfter,
+	splitDone,
 	filterDefaults,
 	showsUnder,
 	sectionKey,
@@ -110,6 +111,51 @@ describe("one order", () => {
 				.get(parent.id)
 				?.map((item) => item.number),
 		).toEqual([7, 6]);
+	});
+});
+
+function numbers(tasks: readonly Task[]) {
+	return tasks.map((item) => item.number);
+}
+
+describe("splitDone", () => {
+	it("sets apart a done task once every sub-task under it is done", () => {
+		const shipped = task(1, "done", "a");
+		const shippedChild = task(2, "done", "b", { parentId: shipped.id });
+		const open = task(3, "todo", "c");
+		const all = [shipped, shippedChild, open];
+		const { open: opened, done } = splitDone(all, all);
+		expect(numbers(opened)).toEqual([3]);
+		expect(numbers(done)).toEqual([1, 2]);
+	});
+
+	it("keeps a done task with an open sub-task, and a done sub-task of an open task", () => {
+		const parent = task(1, "done", "a");
+		const pending = task(2, "inProgress", "b", { parentId: parent.id });
+		const other = task(3, "todo", "c");
+		const finishedChild = task(4, "done", "d", { parentId: other.id });
+		const all = [parent, pending, other, finishedChild];
+		const { open, done } = splitDone(all, all);
+		expect(numbers(open)).toEqual([1, 2, 3, 4]);
+		expect(done).toEqual([]);
+	});
+
+	it("counts sub-tasks outside the section, and deeper ones", () => {
+		const top = task(1, "done", "a");
+		const middle = task(2, "done", "b", { parentId: top.id });
+		const elsewhere = task(3, "todo", "c", { parentId: middle.id, cycleId: "other" });
+		const gone = task(4, "todo", "d", { parentId: top.id, deletedAt: "2026-12-03T10:00:00Z" });
+		const { open, done } = splitDone([top, middle], [top, middle, elsewhere, gone]);
+		// #3 is open, so the tree is unfinished; the deleted #4 does not count.
+		expect(numbers(open)).toEqual([1, 2]);
+		expect(done).toEqual([]);
+		expect(numbers(splitDone([top, middle], [top, middle, gone]).done)).toEqual([1, 2]);
+	});
+
+	it("puts a sub-task whose parent is elsewhere on its own", () => {
+		const child = task(5, "done", "a", { parentId: "id-9" });
+		const parent = task(9, "todo", "b", { cycleId: "other" });
+		expect(numbers(splitDone([child], [child, parent]).done)).toEqual([5]);
 	});
 });
 

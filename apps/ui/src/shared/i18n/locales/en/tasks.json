@@ -56,7 +56,12 @@
 		"created": "Created {{date}}",
 		"expand": "Show the sub-tasks of #{{number}}",
 		"collapse": "Hide the sub-tasks of #{{number}}",
-		"parent": "Sub-task of #{{number}}"
+		"parent": "Sub-task of #{{number}}",
+		"done": "Done",
+		"showDone_one": "Show {{count}} done task",
+		"showDone_other": "Show {{count}} done tasks",
+		"hideDone_one": "Hide {{count}} done task",
+		"hideDone_other": "Hide {{count}} done tasks"
 	},
 	"task": {
 		"navigation": "Tasks views",

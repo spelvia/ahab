@@ -170,7 +170,9 @@ function TaskRow({
 			title={task.title}
 			onClick={() => open(task.id)}
 			className={cn(
-				"text-heading focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none hover:underline focus-visible:ring-2",
+				"focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none hover:underline focus-visible:ring-2",
+				// Done: struck through, wherever it shows.
+				task.status === "done" ? "text-muted-foreground line-through decoration-1" : "text-heading",
 				twoLine
 					? "line-clamp-2 py-0.5 break-words pointer-coarse:py-1.5"
 					: "truncate py-1 pointer-coarse:py-2",

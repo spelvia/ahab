@@ -706,6 +706,8 @@ export function TasksWindow({
 					composing={composing}
 					onCompose={setComposing}
 					narrow={stacked}
+					// Asked for by the Status filter, done tasks show in their place.
+					doneInline={filters.status?.includes("done") ?? false}
 				/>
 			</>
 		);

@@ -512,6 +512,15 @@ test("Modules are a toolbar filter, and a task's chips set its type, Module and 
 	await page.keyboard.press("Escape");
 	await chips.getByRole("button", { name: "Clear", exact: true }).click();
 
+	// Done, it waits folded at the end of its section until shown, struck through.
+	await expect(row).toHaveCount(0);
+	await page.getByRole("button", { name: "Show 1 done task" }).click();
+	await expect(row).toBeVisible();
+	await expect(row.getByRole("button", { name: title, exact: true })).toHaveCSS(
+		"text-decoration-line",
+		"line-through",
+	);
+
 	// Type ▾ filters too.
 	await page.getByRole("button", { name: /^Type/ }).first().click();
 	await page.getByRole("listbox", { name: "Type" }).getByRole("option", { name: type }).click();
@@ -647,6 +656,12 @@ for (const fixture of issueExports) {
 			});
 			await dialog.getByRole("button", { name: "Import issues", exact: true }).click();
 			await expect(dialog).toHaveCount(0);
+			// An issue imported as done waits, folded, at the end of the Backlog.
+			if (fixture.content.endsWith(",Done")) {
+				await expect(page.getByRole("button", { name: /^(Show|Hide) 1 done task$/ })).toBeVisible();
+				const folded = page.getByRole("button", { name: "Show 1 done task" });
+				if (await folded.count()) await folded.click();
+			}
 			await expect(page.getByRole("button", { name: fixture.title, exact: true })).toHaveCount(1);
 		}
 		await upload();

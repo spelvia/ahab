@@ -441,6 +441,49 @@ export function taskSections(
 	];
 }
 
+/**
+ * A section's tasks in two parts, each in the order given: those still open,
+ * and the finished ones, which the List keeps out of the way. A task is
+ * finished when it and every sub-task under it (at any depth) are done; a
+ * sub-task goes with the task it sits under in the section. So a done task
+ * with an open sub-task stays among the open, and so does a done sub-task
+ * of an open task.
+ */
+export function splitDone(
+	tasks: readonly Task[],
+	all: readonly Task[],
+): { open: Task[]; done: Task[] } {
+	const live = all.filter((task) => !task.deletedAt);
+	const byId = new Map(live.map((task) => [task.id, task]));
+	for (const task of tasks) byId.set(task.id, task);
+	const children = childrenOf([...byId.values()]);
+	const finished = new Map<string, boolean>();
+	const isFinished = (task: Task): boolean => {
+		const known = finished.get(task.id);
+		if (known !== undefined) return known;
+		// A loop (which the server prevents) counts as unfinished.
+		finished.set(task.id, false);
+		const result =
+			task.status === "done" && (children.get(task.id) ?? []).every((child) => isFinished(child));
+		finished.set(task.id, result);
+		return result;
+	};
+	const here = new Set(tasks.map((task) => task.id));
+	const rootOf = (task: Task): Task => {
+		const seen = new Set<string>();
+		let current = task;
+		while (current.parentId && here.has(current.parentId) && !seen.has(current.id)) {
+			seen.add(current.id);
+			current = byId.get(current.parentId) ?? current;
+		}
+		return current;
+	};
+	const open: Task[] = [];
+	const done: Task[] = [];
+	for (const task of tasks) (isFinished(rootOf(task)) ? done : open).push(task);
+	return { open, done };
+}
+
 /** A section's tasks by state: to do, under way (in progress or in review), done. */
 export function statusCounts(tasks: readonly Task[]) {
 	let todo = 0;

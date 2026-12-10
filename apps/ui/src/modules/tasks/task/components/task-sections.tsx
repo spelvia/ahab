@@ -27,7 +27,7 @@ import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { useActions, useSectionDrop } from "@/modules/tasks/task/components/task-actions";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
 import { TaskList } from "@/modules/tasks/task/components/task-list";
-import { sectionKey, statusCounts, type TaskSection } from "@/modules/tasks/task/model";
+import { sectionKey, splitDone, statusCounts, type TaskSection } from "@/modules/tasks/task/model";
 import type { Task, TaskCycle } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
@@ -58,9 +58,12 @@ export function TaskSections({
 	composing,
 	onCompose,
 	narrow,
+	doneInline = false,
 }: {
 	projectId: string;
 	sections: readonly TaskSection[];
+	/** Done tasks show in their place (the filters ask for them), not apart. */
+	doneInline?: boolean;
 	/** A phone's width: Complete cycle moves into ⋯, and the name folds the section. */
 	narrow: boolean;
 	/** The keys of the sections folded shut. */
@@ -171,6 +174,7 @@ export function TaskSections({
 					folded={collapsed.has(section.key)}
 					onToggle={() => onToggle(section.key)}
 					onCreateCycle={() => setCreating(true)}
+					doneInline={doneInline}
 					composer={
 						section.cycle?.state === "completed" ? null : composing === section.key ? (
 							<TaskComposer
@@ -238,9 +242,11 @@ function Section({
 	onToggle,
 	onCreateCycle,
 	composer,
+	doneInline,
 }: {
 	projectId: string;
 	section: TaskSection;
+	doneInline: boolean;
 	narrow: boolean;
 	after: string | null;
 	onFocusSection: (key: string, part: "name" | "toggle", gone?: string) => void;
@@ -254,8 +260,13 @@ function Section({
 	composer: ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
+	const { items } = useActions();
 	const { cycle, tasks } = section;
 	const completed = cycle?.state === "completed";
+	// Finished tasks wait at the end, folded, unless the filters ask for them;
+	// a completed cycle is the record of what got done, so it shows them.
+	const { open: opened, done } =
+		doneInline || completed ? { open: tasks, done: [] } : splitDone(tasks, items);
 	const drop = useSectionDrop(cycle?.id ?? null);
 	const name = cycle?.name ?? t("cycle.backlog");
 	const heading = `task-section-${section.key.replace(/[^\w-]/g, "-")}`;
@@ -283,7 +294,10 @@ function Section({
 			/>
 			{folded ? null : (
 				<>
-					<TaskList items={tasks} cycleId={cycle?.id ?? null} drag={!completed} />
+					<TaskList items={opened} cycleId={cycle?.id ?? null} drag={!completed} />
+					{done.length ? (
+						<DoneTasks tasks={done} cycleId={cycle?.id ?? null} drag={!completed} />
+					) : null}
 					{!tasks.length && completed ? (
 						<p className="text-muted-foreground border-b py-2.5 pl-9 text-sm">{t("cycle.empty")}</p>
 					) : null}
@@ -291,6 +305,41 @@ function Section({
 				</>
 			)}
 		</section>
+	);
+}
+
+/** A section's finished tasks: one row that says how many, opening to show them. */
+function DoneTasks({
+	tasks,
+	cycleId,
+	drag,
+}: {
+	tasks: Task[];
+	cycleId: string | null;
+	drag: boolean;
+}) {
+	const { t } = useTranslation("tasks");
+	const [shown, setShown] = useState(false);
+	const label = t(shown ? "list.hideDone" : "list.showDone", { count: tasks.length });
+	return (
+		<>
+			<button
+				type="button"
+				aria-expanded={shown}
+				aria-label={label}
+				title={label}
+				onClick={() => setShown((now) => !now)}
+				className="text-muted-foreground hover:bg-accent/40 hover:text-foreground focus-visible:ring-ring flex w-full items-center gap-1.5 border-b py-1.5 pr-2 pl-3 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset pointer-coarse:py-2.5"
+			>
+				<ChevronRight
+					aria-hidden
+					className={cn("size-3.5 transition-transform", shown && "rotate-90")}
+				/>
+				<span>{t("list.done")}</span>
+				<span className="tabular-nums">{formatNumber(tasks.length)}</span>
+			</button>
+			{shown ? <TaskList items={tasks} cycleId={cycleId} drag={drag} /> : null}
+		</>
 	);
 }
 
