@@ -695,7 +695,8 @@ export type TaskKey =
 	| "priority"
 	| "module"
 	| "labels"
-	| "cycle";
+	| "cycle"
+	| "check";
 
 const KEYS: Record<string, TaskKey> = {
 	c: "new",
@@ -708,6 +709,7 @@ const KEYS: Record<string, TaskKey> = {
 	h: "left",
 	ArrowRight: "right",
 	l: "right",
+	x: "check",
 	Escape: "close",
 };
 /** In the panel, the letters open its chips (`l` is Labels there, not a column). */

@@ -1367,6 +1367,67 @@ test("completing a cycle says where its tasks went, and Undo brings it all back"
 	await expect(sprint.getByRole("button", { name: "Tag the release", exact: true })).toBeVisible();
 });
 
+test("selected tasks change together, with one Undo", async ({ page }) => {
+	const project = await openProject(page);
+	// One after another: new tasks go at the end, in this order.
+	await page.request.post(`/api/v1/projects/${project}/tasks`, {
+		data: { title: "Draft the notes" },
+	});
+	await page.request.post(`/api/v1/projects/${project}/tasks`, {
+		data: { title: "Check the links" },
+	});
+	await page.request.post(`/api/v1/projects/${project}/tasks`, {
+		data: { title: "Ship the docs" },
+	});
+	await openTasks(page);
+	const bar = page.getByRole("toolbar", { name: "Selected tasks" });
+	await expect(bar).toHaveCount(0);
+
+	// A checkbox picks the first; Shift-click on another picks the range.
+	await rowOf(page, "Draft the notes").hover();
+	await rowOf(page, "Draft the notes").getByRole("checkbox").click();
+	await expect(bar).toContainText("1 selected");
+	await rowOf(page, "Check the links")
+		.getByRole("checkbox")
+		.click({ modifiers: ["Shift"] });
+	await expect(bar).toContainText("2 selected");
+	// Selecting leaves the panel closed.
+	await expect(page.getByRole("complementary", { name: /^Task #/ })).toHaveCount(0);
+
+	await bar.getByRole("button", { name: "Status" }).click();
+	await page.getByRole("menuitem", { name: "In Review" }).click();
+	await expect(page.getByText("2 tasks moved to In Review")).toBeVisible();
+	await Promise.all(
+		["Draft the notes", "Check the links"].map((title) =>
+			expect(rowOf(page, title).getByRole("button", { name: /^Status: In Review/ })).toBeVisible(),
+		),
+	);
+	await expect(
+		rowOf(page, "Ship the docs").getByRole("button", { name: /^Status: To Do/ }),
+	).toBeVisible();
+
+	// One Undo puts both back.
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	await Promise.all(
+		["Draft the notes", "Check the links"].map((title) =>
+			expect(rowOf(page, title).getByRole("button", { name: /^Status: To Do/ })).toBeVisible(),
+		),
+	);
+
+	// Esc lets go; Ctrl-click on a title selects instead of opening, then Delete.
+	await page.keyboard.press("Escape");
+	await expect(bar).toHaveCount(0);
+	await page
+		.getByRole("button", { name: "Ship the docs", exact: true })
+		.click({ modifiers: ["ControlOrMeta"] });
+	await expect(bar).toContainText("1 selected");
+	await bar.getByRole("button", { name: "Delete" }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+	await expect(page.getByText("1 task deleted")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Ship the docs", exact: true })).toHaveCount(0);
+	await expect(bar).toHaveCount(0);
+});
+
 /** An agent ready on the machine, as the server lists it. */
 function readyAgent(id: string, label: string) {
 	return { agent: id, label, state: "ready", version: "1.0.0", checkedAt: "2026-01-01T00:00:00Z" };

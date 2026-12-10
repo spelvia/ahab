@@ -5,6 +5,7 @@ import {
 	CalendarRange,
 	CornerDownRight,
 	Ellipsis,
+	ListChecks,
 	Inbox,
 	ListPlus,
 	PanelRightOpen,
@@ -58,6 +59,10 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	remove: (task: Task, from: HTMLElement | null, after?: () => void) => void;
 	/** Move under…: picks a new parent for a task, or the top level. */
 	moveUnder: (task: Task, from: HTMLElement | null) => void;
+	/** The tasks selected to change together. */
+	checked: ReadonlySet<string>;
+	/** Selects a task or lets it go (`toggle`), or the tasks from the last one picked to it (`range`). */
+	check: (id: string, how: "toggle" | "range") => void;
 };
 export const TaskActionsContext = createContext<Actions | null>(null);
 export function useActions() {
@@ -342,7 +347,7 @@ export function TaskMenu({
 	onAddSubtask?: () => void;
 }) {
 	const { t } = useTranslation("tasks");
-	const { pending, open, remove, moveUnder } = useActions();
+	const { pending, open, remove, moveUnder, checked, check } = useActions();
 	const [menuOpen, setMenuOpen] = useState(false);
 	const trigger = useRef<HTMLButtonElement>(null);
 	// A move takes the row away (and this menu with it): the focus follows the row.
@@ -392,6 +397,10 @@ export function TaskMenu({
 								{t("task.addSubtask")}
 							</DropdownMenuItem>
 						) : null}
+						<DropdownMenuItem onSelect={() => check(task.id, "toggle")}>
+							<ListChecks />
+							{t(checked.has(task.id) ? "selection.deselect" : "selection.select")}
+						</DropdownMenuItem>
 						<TaskActions
 							task={task}
 							siblings={siblings}

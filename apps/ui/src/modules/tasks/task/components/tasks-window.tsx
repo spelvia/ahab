@@ -39,6 +39,7 @@ import { type TaskDisplay, TaskDisplayContext } from "@/modules/tasks/task/compo
 import { EmptyTasks, NoMatches } from "@/modules/tasks/task/components/task-empty";
 import { FilterChips, FilterMenu, QuickFilter } from "@/modules/tasks/task/components/task-filters";
 import { TaskSections } from "@/modules/tasks/task/components/task-sections";
+import { SelectionBar, type SelectionChange } from "@/modules/tasks/task/components/task-selection";
 import {
 	CyclePicker,
 	DisplayMenu,
@@ -186,6 +187,10 @@ export function TasksWindow({
 	const deleted = useDeletedTasks(projectId, { query: { enabled: trash || orphaned } });
 	const deletedTasks = deleted.data?.items ?? EMPTY_TASKS;
 	const [dropTarget, setDropTarget] = useState<string | null>(null);
+	// The tasks picked to change together (not the one open in the panel), and
+	// the last one picked: Shift selects from it.
+	const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+	const anchor = useRef<string | null>(null);
 	const [drafts] = useState<TaskDrafts>(() => new Map());
 	const frame = useRef<HTMLDivElement>(null);
 	const main = useRef<HTMLDivElement>(null);
@@ -430,6 +435,102 @@ export function TasksWindow({
 		[expect, save, t, cycleName, numberOf],
 	);
 	const expectMove = useCallback((task: Task) => expect(task), [expect]);
+	const check = useCallback((id: string, how: "toggle" | "range") => {
+		const from = anchor.current;
+		setChecked((current) => {
+			const next = new Set(current);
+			const shown = [...(main.current?.querySelectorAll<HTMLElement>("[data-task-id]") ?? [])]
+				.map((node) => node.dataset.taskId ?? "")
+				.filter(Boolean);
+			const [a, b] = [shown.indexOf(from ?? ""), shown.indexOf(id)];
+			if (how === "range" && a >= 0 && b >= 0)
+				for (const between of shown.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(between);
+			else if (!next.delete(id)) next.add(id);
+			return next;
+		});
+		anchor.current = id;
+	}, []);
+	const clearChecked = useCallback(() => {
+		setChecked(new Set());
+		anchor.current = null;
+	}, []);
+	// Selected tasks that are still there and can change: deleted ones, and a
+	// completed cycle's (read-only), drop out.
+	const checkedTasks = useMemo(() => {
+		const done = new Set(
+			cycles.filter((cycle) => cycle.state === "completed").map((cycle) => cycle.id),
+		);
+		return inOrder(items).filter(
+			(task) => checked.has(task.id) && !(task.cycleId && done.has(task.cycleId)),
+		);
+	}, [items, checked, cycles]);
+	// One change to every selected task it changes, one after another, and one
+	// Undo for them all (the latest first).
+	const changeChecked = useCallback(
+		async (change: SelectionChange) => {
+			const chosen = new Set(checkedTasks.map((task) => task.id));
+			const targets = checkedTasks.filter((task) => {
+				switch (change.kind) {
+					case "status":
+						return task.status !== change.status;
+					case "priority":
+						return task.priority !== change.priority;
+					// A sub-task goes where its parent goes.
+					case "cycle":
+						return !task.parentId && (task.cycleId ?? null) !== change.cycleId;
+					// Under a selected task, it goes with it.
+					case "delete":
+						return !task.parentId || !chosen.has(task.parentId);
+				}
+			});
+			const patch: Omit<TaskPatch, "revision"> =
+				change.kind === "status"
+					? { status: change.status }
+					: change.kind === "priority"
+						? { priority: change.priority }
+						: change.kind === "cycle"
+							? { cycleId: change.cycleId }
+							: { deleted: true, withSubtasks: true };
+			// One at a time: a tree's change waits for the one before it.
+			const done: Task[] = [];
+			await targets.reduce<Promise<unknown>>(
+				(previous, task) =>
+					previous.then(async () => {
+						const current = latest.current.find((item) => item.id === task.id) ?? task;
+						expect(current);
+						const saved = await save(current, patch);
+						if (saved) done.push(saved);
+					}),
+				Promise.resolve(),
+			);
+			if (change.kind === "delete") clearChecked();
+			if (!done.length) return;
+			const count = done.length;
+			const message =
+				change.kind === "status"
+					? t("selection.statusChanged", { count, status: t(`status.${change.status}`) })
+					: change.kind === "priority"
+						? t("selection.priorityChanged", {
+								count,
+								priority: t(`priority.${change.priority}`),
+							})
+						: change.kind === "cycle"
+							? t("selection.moved", { count, place: cycleName(change.cycleId) })
+							: t("selection.deleted", { count });
+			toast(message, {
+				duration: UNDO_FOR,
+				native: false,
+				action: {
+					label: t("undo.action"),
+					run: () => {
+						for (const saved of done.toReversed())
+							actions.undo(latest.current.find((item) => item.id === saved.id) ?? saved);
+					},
+				},
+			});
+		},
+		[checkedTasks, expect, save, clearChecked, t, cycleName, actions],
+	);
 	// Deleting asks first when sub-tasks would go too; Move under… picks a parent.
 	const [removing, setRemoving] = useState<{
 		task: Task;
@@ -489,8 +590,12 @@ export function TasksWindow({
 			remove,
 			moveUnder,
 			deletedTasks,
+			checked,
+			check,
 		}),
 		[
+			checked,
+			check,
 			remove,
 			moveUnder,
 			deletedTasks,
@@ -736,7 +841,18 @@ export function TasksWindow({
 				} else newTask();
 				return true;
 			}
+			case "check": {
+				const id = target.closest<HTMLElement>("[data-task-id]")?.dataset.taskId;
+				if (!id || !amongTasks || inPanel) return false;
+				check(id, "toggle");
+				return true;
+			}
 			case "close":
+				// Esc lets go of the selection first, then closes the panel.
+				if (checked.size && amongTasks && !inPanel) {
+					clearChecked();
+					return true;
+				}
 				if (!panelOpen || !(inPanel || amongTasks)) return false;
 				close();
 				return true;
@@ -759,7 +875,8 @@ export function TasksWindow({
 	// Narrow, New task is a button over the window's foot, in reach of a thumb;
 	// not while a task is being written (it would cover the composer).
 	const footed = stacked && showsTasks;
-	const foot = footed && !covered && !composing && !boardComposing;
+	const selecting = checkedTasks.length > 0 && showsTasks && !covered;
+	const foot = footed && !covered && !composing && !boardComposing && !selecting;
 	return (
 		<TaskOrganizationProvider projectId={projectId}>
 			<TaskSessionProvider index={agents}>
@@ -984,6 +1101,13 @@ export function TasksWindow({
 									{content}
 									{footed && !onBoard ? <div aria-hidden className="h-(--task-foot)" /> : null}
 								</div>
+								{selecting ? (
+									<SelectionBar
+										tasks={checkedTasks}
+										onChange={(change) => void changeChecked(change)}
+										onClear={clearChecked}
+									/>
+								) : null}
 								{foot ? (
 									<div className="absolute right-3 bottom-3 z-20 rounded-md shadow-md">
 										<NewTaskButton

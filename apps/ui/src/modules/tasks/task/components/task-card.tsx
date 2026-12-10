@@ -15,6 +15,7 @@ import {
 	PriorityChip,
 	SubtaskProgress,
 } from "@/modules/tasks/task/components/task-properties";
+import { TaskCheck, useSelectClick } from "@/modules/tasks/task/components/task-selection";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 
@@ -24,7 +25,8 @@ import { useTranslation } from "@/shared/i18n";
  */
 export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 	const { t } = useTranslation("tasks");
-	const { open, selected, items, deletedTasks } = useActions();
+	const { open, selected, items, deletedTasks, checked } = useActions();
+	const selectClick = useSelectClick();
 	const { properties } = useTaskDisplay();
 	const parent = task.parentId
 		? (items.find((item) => item.id === task.parentId) ??
@@ -36,12 +38,15 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 			{...drop}
 			data-task-id={task.id}
 			data-selected={selected === task.id || undefined}
+			data-checked={checked.has(task.id) || undefined}
 			draggable
 			onDragStart={(e) => startDrag(e, task)}
 			aria-label={t("card.label", { number: task.number, title: task.title })}
-			className="group/card data-[drop-active]:ring-primary bg-background hover:border-input data-[selected]:border-heading data-[selected]:bg-accent/70 data-[moved]:bg-accent data-[drop-nest]:bg-primary/5 data-[drop-nest]:ring-primary relative rounded-md border p-2.5 transition-colors duration-150 data-[drop-active]:ring-1 data-[drop-active]:ring-inset data-[drop-nest]:ring-2 data-[drop-nest]:ring-inset"
+			className="group/card data-[drop-active]:ring-primary bg-background hover:border-input data-[selected]:border-heading data-[selected]:bg-accent/70 data-[checked]:border-primary data-[checked]:bg-primary/10 data-[moved]:bg-accent data-[drop-nest]:bg-primary/5 data-[drop-nest]:ring-primary relative rounded-md border p-2.5 transition-colors duration-150 data-[drop-active]:ring-1 data-[drop-active]:ring-inset data-[drop-nest]:ring-2 data-[drop-nest]:ring-inset"
 		>
 			<div className="text-muted-foreground flex h-5 min-w-0 items-center gap-1.5 pr-7 text-xs">
+				{/* While choosing, every card has its box (Ctrl or ⌘-click starts it). */}
+				{checked.size ? <TaskCheck task={task} /> : null}
 				{properties.type ? <TaskTypeIcon taskId={task.id} /> : null}
 				<span className="shrink-0 font-mono tabular-nums">#{task.number}</span>
 				{parent ? (
@@ -60,7 +65,9 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 				type="button"
 				data-task-open
 				aria-current={selected === task.id || undefined}
-				onClick={() => open(task.id)}
+				onClick={(event) => {
+					if (!selectClick(event, task)) open(task.id);
+				}}
 				className="text-heading focus-visible:ring-ring mt-1 line-clamp-3 w-full rounded text-left text-sm font-medium break-words outline-none hover:underline focus-visible:ring-2 pointer-coarse:min-h-8"
 			>
 				{task.title}

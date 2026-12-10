@@ -20,6 +20,7 @@ import {
 	SubtaskProgress,
 } from "@/modules/tasks/task/components/task-properties";
 import { ReadOnlyChips } from "@/modules/tasks/task/components/task-property-chip";
+import { TaskCheck, useSelectClick } from "@/modules/tasks/task/components/task-selection";
 import { SubtaskEntry } from "@/modules/tasks/task/components/task-subtasks";
 import { LABELS, nestTasks, PRIORITIES, type TaskRowEntry } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
@@ -130,7 +131,8 @@ function TaskRow({
 	onAddSubtask?: () => void;
 }) {
 	const { t } = useTranslation("tasks");
-	const { open, selected } = useActions();
+	const { open, selected, checked } = useActions();
+	const selectClick = useSelectClick();
 	const display = useTaskDisplay();
 	const coarse = useCoarsePointer();
 	const { task, depth } = row;
@@ -207,7 +209,9 @@ function TaskRow({
 			data-task-open
 			aria-current={selected === task.id || undefined}
 			title={task.title}
-			onClick={() => open(task.id)}
+			onClick={(event) => {
+				if (!drag || !selectClick(event, task)) open(task.id);
+			}}
 			className={cn(
 				"focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none hover:underline focus-visible:ring-2",
 				// Done: struck through, wherever it shows.
@@ -243,6 +247,16 @@ function TaskRow({
 	);
 	const reveal =
 		"opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100";
+	// On hover, and always while choosing (with a finger, only then: ⋯ starts it).
+	const tick = drag ? (
+		<TaskCheck
+			task={task}
+			className={cn(
+				"opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[checking]:opacity-100",
+				"pointer-coarse:hidden pointer-coarse:data-[checking]:flex",
+			)}
+		/>
+	) : null;
 	const addLabel = t("list.addSubtask", { number: task.number });
 	const menu = (
 		<>
@@ -273,12 +287,13 @@ function TaskRow({
 	const rowClass =
 		// A drop before this row: a line along its top; under it (a sub-task): the
 		// row outlined. A moved row is marked for a moment.
-		"group/row data-[moved]:bg-accent transition-colors duration-150 hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative min-w-0 border-b pr-1 text-sm data-[drop-active]:before:bg-primary data-[drop-active]:before:absolute data-[drop-active]:before:inset-x-0 data-[drop-active]:before:-top-px data-[drop-active]:before:h-0.5 data-[drop-nest]:bg-primary/10 data-[drop-nest]:ring-primary data-[drop-nest]:ring-1 data-[drop-nest]:ring-inset";
+		"group/row data-[moved]:bg-accent transition-colors duration-150 hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 data-[checked]:bg-primary/10 relative min-w-0 border-b pr-1 text-sm data-[drop-active]:before:bg-primary data-[drop-active]:before:absolute data-[drop-active]:before:inset-x-0 data-[drop-active]:before:-top-px data-[drop-active]:before:h-0.5 data-[drop-nest]:bg-primary/10 data-[drop-nest]:ring-primary data-[drop-nest]:ring-1 data-[drop-nest]:ring-inset";
 	return (
 		<li
 			{...(drag ? drop : {})}
 			data-task-id={task.id}
 			data-selected={selected === task.id || undefined}
+			data-checked={checked.has(task.id) || undefined}
 			draggable={drag || undefined}
 			onDragStart={drag ? (e) => startDrag(e, task) : undefined}
 			style={{ paddingLeft: 12 + Math.min(depth, MAX_INDENT) * INDENT }}
@@ -292,6 +307,7 @@ function TaskRow({
 			{twoLine ? (
 				<>
 					<div className="flex min-w-0 items-start gap-2">
+						{tick}
 						<span className="flex h-6 shrink-0 items-center">{slot}</span>
 						{level}
 						{title}
@@ -312,6 +328,7 @@ function TaskRow({
 				</>
 			) : (
 				<>
+					{tick}
 					{slot}
 					{level}
 					{type}

@@ -138,6 +138,14 @@ Changing a task's status, cycle or parent, or deleting it, offers **Undo** for a
 seconds; deleted tasks are also under **Recently deleted** in **⋯**, with
 **Keyboard shortcuts**.
 
+To change several tasks at once, select them: a row's checkbox (on hover),
+Ctrl or ⌘-click on a title, Shift-click for a range, `x` on the task with the
+focus, or **Select** in its **⋯**. A bar at the foot of the tasks then sets
+their **Status**, **Priority** or **Cycle**, or deletes them (their sub-tasks
+too), with one **Undo** for all of them; Esc lets go of the selection. A
+sub-task keeps following its parent's cycle, and a completed cycle's tasks
+are left as they are.
+
 Use **Plan with agent** on the Tasks page to turn an idea into tasks, or **Refine
 with agent** inside a task to work on its definition. Under **Settings →
 Features → Tasks**, you can manage labels for the whole server. Labels in

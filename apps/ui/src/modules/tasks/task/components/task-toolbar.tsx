@@ -526,6 +526,7 @@ const SHORTCUTS = [
 			{ keys: ["↑", "↓"], also: ["k", "j"], does: "move" },
 			{ keys: ["←", "→"], also: ["h", "l"], does: "columns" },
 			{ keys: ["Enter"], does: "open" },
+			{ keys: ["x"], does: "check" },
 			{ keys: ["Esc"], does: "close" },
 		],
 	},
