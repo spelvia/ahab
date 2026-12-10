@@ -3,6 +3,7 @@ import { cn } from "cn";
 
 import { useSessions } from "@/modules/sessions/session/api";
 import { sessionState } from "@/modules/sessions/session/components/session-list";
+import { lastActive } from "@/modules/sessions/session/model";
 import { shownTitle } from "@/modules/sessions/terminal";
 import type { Project } from "@/shared/api/generated/ahab.schemas";
 import { ago } from "@/shared/format";
@@ -20,7 +21,7 @@ export function ProjectSessions({ project }: { project: Project }) {
 	const sessions = useSessions(project.id);
 	const here = (sessions.data?.items ?? [])
 		.filter((session) => !session.archivedAt)
-		.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+		.toSorted((a, b) => lastActive(b).localeCompare(lastActive(a)));
 	const waiting = here.filter((session) => session.state === "needsYou").length;
 	const working = here.filter((session) => session.state === "working").length;
 	return (
@@ -53,7 +54,7 @@ export function ProjectSessions({ project }: { project: Project }) {
 									</span>
 									<span className="text-muted-foreground shrink-0">{state.label}</span>
 									<span className="text-muted-foreground w-8 shrink-0 text-right tabular-nums">
-										{ago(session.updatedAt)}
+										{ago(lastActive(session))}
 									</span>
 								</Link>
 							</li>

@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { Bot, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { sessionState, useSessions } from "@/modules/sessions/session";
+import { lastActive, sessionState, useSessions } from "@/modules/sessions/session";
 import type { Session } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
@@ -49,7 +49,7 @@ export function ChatChooser({
 				.filter((session): session is Session => Boolean(session)),
 			recent: shown
 				.filter((session) => !openSessions.includes(session.id))
-				.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+				.toSorted((a, b) => lastActive(b).localeCompare(lastActive(a)))
 				.slice(0, 12),
 		};
 	}, [sessions.data, projectId, openSessions, filter]);

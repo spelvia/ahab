@@ -219,7 +219,8 @@ const COLUMNS: &str = "id, session_id, project_id, machine_id, agent, native_id,
 const SELECTED: &str = "id, session_id, project_id, machine_id, agent, native_id, \
     model, effort, mode, title, state, status, CAST(unrestricted AS INTEGER) AS unrestricted, \
     current_turn, open_requests, open_requests_format, close_reason, created_at, updated_at, \
-    closed_at";
+    closed_at, \
+    (SELECT active_at FROM chat_activity WHERE chat_activity.chat_id = chats.id) AS active_at";
 
 fn to_submission(row: &AnyRow) -> Result<Submission, RepoError> {
     let state: String = row.value("state")?;
@@ -248,6 +249,25 @@ fn to_submission(row: &AnyRow) -> Result<Submission, RepoError> {
 
 pub struct DbChatRepository {
     db: Db,
+}
+
+/// Notes when a chat was last active: `$1` its ID, `$2` the time.
+const RECORD_ACTIVE: &str = "INSERT INTO chat_activity (chat_id, active_at) VALUES ($1, $2) \
+     ON CONFLICT (chat_id) DO UPDATE SET active_at = excluded.active_at";
+
+impl DbChatRepository {
+    /// Notes when `chat` was last active, if it was.
+    async fn record_active(&self, chat: &Chat) -> Result<(), RepoError> {
+        let Some(active) = chat.active_at else {
+            return Ok(());
+        };
+        sqlx::query(RECORD_ACTIVE)
+            .bind(chat.id.to_string())
+            .bind(to_unix_micros(active))
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
 }
 
 impl DbChatRepository {
@@ -315,6 +335,7 @@ fn to_session(row: &AnyRow) -> Result<Chat, RepoError> {
         created_at: row.time("created_at")?,
         updated_at: row.time("updated_at")?,
         closed_at: row.opt_time("closed_at")?,
+        active_at: row.opt_time("active_at")?,
     })
 }
 
@@ -785,6 +806,13 @@ impl ChatRepository for DbChatRepository {
         )?
         .execute(&mut *tx)
         .await?;
+        if let Some(active) = chat.active_at {
+            sqlx::query(RECORD_ACTIVE)
+                .bind(chat.id.to_string())
+                .bind(to_unix_micros(active))
+                .execute(&mut *tx)
+                .await?;
+        }
         for (seq, (event, at)) in (1_i64..).zip(events) {
             let kind = event
                 .get("type")
@@ -852,7 +880,7 @@ impl ChatRepository for DbChatRepository {
             session,
         )
         .await?;
-        Ok(())
+        self.record_active(session).await
     }
 
     async fn update_activity(&self, chat: &Chat) -> Result<(), RepoError> {
@@ -873,7 +901,8 @@ impl ChatRepository for DbChatRepository {
         .execute(&self.db)
         .await?
         .rows_affected();
-        changed_one(changed, format_args!("chat {}", chat.id))
+        changed_one(changed, format_args!("chat {}", chat.id))?;
+        self.record_active(chat).await
     }
 
     async fn record_started(&self, chat: &Chat) -> Result<(), RepoError> {

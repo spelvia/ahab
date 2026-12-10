@@ -1115,6 +1115,7 @@ impl ChatService {
             created_at: now,
             updated_at: now,
             closed_at: None,
+            active_at: Some(now),
         };
         let message = &self.compose(project.id, message, references).await?;
         self.repo.insert(&session).await?;

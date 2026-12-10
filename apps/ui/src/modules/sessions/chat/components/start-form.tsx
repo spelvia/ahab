@@ -265,9 +265,6 @@ export function StartForm({
 			{models.isError ? (
 				<p className="text-muted-foreground mt-2 text-sm">{t("startForm.modelsUnlisted")}</p>
 			) : null}
-			{pending ? (
-				<p className="text-muted-foreground mt-2 text-sm">{t("startForm.starting")}</p>
-			) : null}
 			{error ? (
 				<p role="alert" className="text-destructive mt-2 text-sm">
 					{error}

@@ -45,6 +45,10 @@ pub struct Chat {
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
     pub closed_at: Option<OffsetDateTime>,
+    /// When it last did something (see [`Chat::apply`]): unlike
+    /// `updated_at`, its agent stopping, resuming or switching mode leaves
+    /// it. `None` for chats that did nothing since this was recorded.
+    pub active_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -534,6 +538,14 @@ impl Chat {
         };
         if changed {
             self.updated_at = now;
+            // Only its work counts as activity: a turn, a request. Closing
+            // (all at once when a machine restarts) and idling do not.
+            if matches!(
+                kind,
+                "turnStart" | "turnEnd" | "request" | "requestResolved"
+            ) {
+                self.active_at = Some(now);
+            }
         }
         changed
     }
@@ -1184,6 +1196,7 @@ mod tests {
             created_at: now,
             updated_at: now,
             closed_at: None,
+            active_at: Some(now),
         }
     }
 
@@ -1362,6 +1375,28 @@ mod tests {
             Some("The agent stopped unexpectedly: boom")
         );
         assert!(!s.apply(&json!({ "type": "itemEnd" }), now));
+    }
+
+    #[test]
+    fn only_work_counts_as_activity() {
+        let mut s = session();
+        let start = OffsetDateTime::UNIX_EPOCH;
+        let later = start + time::Duration::hours(1);
+        let restart = start + time::Duration::hours(2);
+        s.active_at = Some(start);
+        s.apply(&json!({ "type": "turnStart", "turnId": "t1" }), later);
+        s.apply(&json!({ "type": "turnEnd", "turn": {} }), later);
+        assert_eq!(s.active_at, Some(later));
+
+        // Its agent stopping (a machine restart stops them all) and
+        // starting again leave it.
+        s.apply(
+            &json!({ "type": "closed", "reason": { "type": "exited", "message": "gone" } }),
+            restart,
+        );
+        s.reopen(restart);
+        assert_eq!(s.updated_at, restart);
+        assert_eq!(s.active_at, Some(later));
     }
 
     #[test]

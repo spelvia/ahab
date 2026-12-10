@@ -25,6 +25,7 @@ import { useProject } from "@/modules/projects";
 import {
 	SessionView,
 	StartForm,
+	lastActive,
 	markSessionsSeen,
 	seenBefore,
 	sessionState,
@@ -128,7 +129,7 @@ export function useTaskAgents(projectId: string, tasks: readonly Task[] = EMPTY_
 			refining.set(link.taskId, list);
 		}
 		for (const list of refining.values())
-			list.sort((a, b) => b.session.updatedAt.localeCompare(a.session.updatedAt));
+			list.sort((a, b) => lastActive(b.session).localeCompare(lastActive(a.session)));
 		for (const link of work) {
 			const session = byId.get(link.sessionId);
 			if (!session) continue;
@@ -806,11 +807,11 @@ export function TaskAgents({
 									{look.label}
 								</span>
 								<time
-									dateTime={session.updatedAt}
-									title={t("agents.since", { when: agoInWords(session.updatedAt, now) })}
+									dateTime={lastActive(session)}
+									title={t("agents.since", { when: agoInWords(lastActive(session), now) })}
 									className="text-muted-foreground shrink-0 text-xs tabular-nums"
 								>
-									{ago(session.updatedAt, now)}
+									{ago(lastActive(session), now)}
 								</time>
 								{number === undefined ? null : (
 									<span className="text-muted-foreground shrink-0 font-mono text-xs">

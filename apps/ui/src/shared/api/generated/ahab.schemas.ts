@@ -4224,6 +4224,14 @@ export interface Terminal {
  */
 export interface Session {
   /**
+     * When it was last worked in: created or renamed, a chat's turn or
+     * request, a terminal opened. Unlike `updatedAt`, an agent or terminal
+     * stopping (as a machine restart stops them all) leaves it: the order
+     * to list sessions in. Absent from servers before it was added.
+     * @nullable
+     */
+  activeAt?: string | null;
+  /**
      * When it was archived; archived sessions run nothing.
      * @nullable
      */

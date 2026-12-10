@@ -43,6 +43,7 @@ import {
 	sessionTree,
 	folderWithin,
 	isBusy,
+	lastActive,
 	type Part,
 	partsOf,
 	partState,
@@ -511,6 +512,38 @@ export function SessionList({
 	);
 }
 
+/** How many of a session's chats and terminals show as icons in its row. */
+const STACKED = 3;
+
+/**
+ * A session holding several chats and terminals: their icons overlapping,
+ * oldest first, so the row shows at a glance that more than one agent
+ * works in it.
+ */
+function PartIcons({ parts }: { parts: Part[] }) {
+	return (
+		<span aria-hidden className="flex shrink-0 items-center">
+			{parts.slice(0, STACKED).map((part, at) => (
+				<span
+					key={part.key}
+					className={cn(
+						// Each on a disc of its own, so overlapping icons stay apart on any row.
+						"bg-muted ring-border grid size-4 place-items-center rounded-full ring-1",
+						at > 0 && "-ml-1",
+					)}
+					style={{ zIndex: STACKED - at }}
+				>
+					{part.kind === "chat" ? (
+						<AgentIcon agent={part.chat.agent} className="size-3" />
+					) : (
+						<SquareTerminal className="size-2.5" />
+					)}
+				</span>
+			))}
+		</span>
+	);
+}
+
 /** One of a session's chats or terminals, under it in the tree. */
 function PartRow({ session, part, onOpen }: { session: Session; part: Part; onOpen: () => void }) {
 	const { t } = useTranslation("sessions");
@@ -826,7 +859,11 @@ function SessionRow({
 							<span className="truncate">{t("sessionList.terminal")}</span>·
 						</>
 					) : null}
-					{agent ? <AgentIcon agent={agent} className="size-3.5" /> : null}
+					{several ? (
+						<PartIcons parts={parts} />
+					) : agent ? (
+						<AgentIcon agent={agent} className="size-3.5" />
+					) : null}
 					{agent ? <span className="truncate">{agentLabel(agent)}</span> : null}
 					{several ? (
 						<span className="shrink-0">{t("sessionList.more", { count: parts.length - 1 })}</span>
@@ -846,7 +883,7 @@ function SessionRow({
 					"text-muted-foreground",
 				)}
 			>
-				{ago(session.updatedAt)}
+				{ago(lastActive(session))}
 			</span>
 		</>
 	);

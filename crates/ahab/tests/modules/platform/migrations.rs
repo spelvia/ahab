@@ -148,6 +148,7 @@ async fn insert_rows(db: &Db) -> Rows {
         created_at: AT,
         updated_at: AT,
         closed_at: None,
+        active_at: None,
     };
     chats.insert(&chat).await.unwrap();
     for (seq, kind) in [(1, "turnStart"), (2, "itemEnd")] {

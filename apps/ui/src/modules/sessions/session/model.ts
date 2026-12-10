@@ -98,6 +98,15 @@ export interface FolderNode {
 	count: number;
 }
 
+/**
+ * When a session was last worked in: its `activeAt`, which an agent or
+ * terminal stopping (all at once when a machine restarts) leaves alone;
+ * from a server before that, when it last changed.
+ */
+export function lastActive(session: Pick<Session, "activeAt" | "updatedAt">): string {
+	return session.activeAt ?? session.updatedAt;
+}
+
 /** Pinned first (in the order pinned), then `rest`. */
 function pinnedFirst<T extends { pinnedAt?: string | null }>(
 	items: T[],
@@ -205,7 +214,7 @@ function sessionOrder(sort: SessionSort): (a: Session, b: Session) => number {
 				return x - y || b.createdAt.localeCompare(a.createdAt);
 			};
 		default:
-			return (a, b) => b.updatedAt.localeCompare(a.updatedAt);
+			return (a, b) => lastActive(b).localeCompare(lastActive(a));
 	}
 }
 
@@ -237,7 +246,7 @@ export function sessionGroups(
 		if (grouping === "status") return session.state;
 		if (grouping === "agent")
 			return session.kind === "terminal" ? "terminal" : (session.chats.at(-1)?.agent ?? "none");
-		return dayOf(session.updatedAt, now);
+		return dayOf(lastActive(session), now);
 	};
 	const groups = new Map<string, Session[]>();
 	for (const session of ordered) {

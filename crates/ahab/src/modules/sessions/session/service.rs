@@ -83,7 +83,7 @@ impl SessionService {
         self.repo.get(id).await?.ok_or_else(not_found)
     }
 
-    /// A project's sessions with their chats, most recent activity first.
+    /// A project's sessions with their chats, most recently worked in first.
     pub async fn list(&self, project: Uuid) -> Result<Vec<(Session, Vec<Chat>)>, ServiceError> {
         let sessions = self.repo.list_for_project(project).await?;
         let mut chats: HashMap<Uuid, Vec<Chat>> = HashMap::new();
@@ -97,9 +97,7 @@ impl SessionService {
                 (session, mine)
             })
             .collect();
-        list.sort_by_key(|(session, chats)| {
-            std::cmp::Reverse(model::last_activity(session, chats))
-        });
+        list.sort_by_key(|(session, chats)| std::cmp::Reverse(model::last_active(session, chats)));
         Ok(list)
     }
 

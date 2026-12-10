@@ -73,6 +73,12 @@ pub struct SessionDto {
     /// When anything in it last changed.
     #[serde(with = "crate::shared::time::rfc3339")]
     pub updated_at: OffsetDateTime,
+    /// When it was last worked in: created or renamed, a chat's turn or
+    /// request, a terminal opened. Unlike `updatedAt`, an agent or terminal
+    /// stopping (as a machine restart stops them all) leaves it: the order
+    /// to list sessions in. Absent from servers before it was added.
+    #[serde(default, with = "crate::shared::time::rfc3339::option")]
+    pub active_at: Option<OffsetDateTime>,
 }
 
 impl SessionDto {
@@ -121,6 +127,12 @@ impl SessionDto {
                 .iter()
                 .map(|terminal| terminal.updated_at)
                 .fold(model::last_activity(session, chats), OffsetDateTime::max),
+            active_at: Some(
+                terminals
+                    .iter()
+                    .map(|terminal| terminal.created_at)
+                    .fold(model::last_active(session, chats), OffsetDateTime::max),
+            ),
         }
     }
 }

@@ -110,7 +110,6 @@
 		"defaultEffort": "Default",
 		"defaultEffortDescription": "The agent's own setting.",
 		"modelsUnlisted": "The agent's models cannot be listed; it starts with its default.",
-		"starting": "Starting the agent…",
 		"updateAvailable": "{{version}} · {{latest}} is out"
 	},
 	"requestCard": {

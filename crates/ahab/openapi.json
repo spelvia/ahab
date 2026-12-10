@@ -21617,6 +21617,14 @@
           "updatedAt"
         ],
         "properties": {
+          "activeAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last worked in: created or renamed, a chat's turn or\nrequest, a terminal opened. Unlike `updatedAt`, an agent or terminal\nstopping (as a machine restart stops them all) leaves it: the order\nto list sessions in. Absent from servers before it was added."
+          },
           "archivedAt": {
             "type": [
               "string",

@@ -11,6 +11,7 @@ export { NewSession } from "@/modules/sessions/session/components/new-session";
 export { SessionList, sessionState } from "@/modules/sessions/session/components/session-list";
 export { SessionView } from "@/modules/sessions/session/components/session-view";
 export { showPart } from "@/modules/sessions/session/hooks";
+export { lastActive } from "@/modules/sessions/session/model";
 export { SessionMenu, useSessionMenu } from "@/modules/sessions/session/components/session-menu";
 export { TitleField } from "@/modules/sessions/session/components/title-field";
 export { ProjectSessions } from "@/modules/sessions/session/components/project-sessions";

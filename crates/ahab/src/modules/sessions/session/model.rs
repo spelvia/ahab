@@ -139,6 +139,19 @@ pub fn state(chats: &[Chat]) -> SessionState {
     state
 }
 
+/// When the session was last worked in: created or renamed, or a chat's
+/// turn or request (a chat from before that was recorded: when it last
+/// changed). A chat's agent stopping or resuming does not count, so a
+/// machine restart leaves the order alone.
+pub fn last_active(session: &Session, chats: &[Chat]) -> OffsetDateTime {
+    chats
+        .iter()
+        .map(|chat| chat.active_at.unwrap_or(chat.updated_at))
+        .chain([session.updated_at])
+        .max()
+        .unwrap_or(session.updated_at)
+}
+
 /// When anything in the session last changed.
 pub fn last_activity(session: &Session, chats: &[Chat]) -> OffsetDateTime {
     chats
@@ -196,6 +209,7 @@ mod tests {
             created_at: now,
             updated_at: now,
             closed_at: None,
+            active_at: Some(now),
         }
     }
 

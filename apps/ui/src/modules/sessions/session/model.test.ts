@@ -67,6 +67,23 @@ describe("the Sessions view's tree", () => {
 		expect(tree.sessions.map((item) => item.id)).toEqual(["pinned", "new", "lost", "old"]);
 	});
 
+	it("orders by when a session was worked in, not by when its agent last stopped", () => {
+		const tree = sessionTree(
+			[
+				// Its agent stopped at the restart, after the other was worked in.
+				session("restarted", {
+					updatedAt: "2026-11-19T12:00:00Z",
+					activeAt: "2026-11-19T08:00:00Z",
+				}),
+				session("worked", { updatedAt: "2026-11-19T10:00:00Z", activeAt: "2026-11-19T10:00:00Z" }),
+				// From a server before `activeAt`.
+				session("older", { updatedAt: "2026-11-19T09:00:00Z" }),
+			],
+			[],
+		);
+		expect(tree.sessions.map((item) => item.id)).toEqual(["worked", "older", "restarted"]);
+	});
+
 	it("puts a folder in a loop, or under a folder that is gone, at the top", () => {
 		const tree = sessionTree(
 			[],

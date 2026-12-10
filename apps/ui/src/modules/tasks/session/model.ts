@@ -105,7 +105,10 @@ export function rollUpAgents(
 		agents.sort(
 			(a, b) =>
 				AGENT_STATES.indexOf(a.state) - AGENT_STATES.indexOf(b.state) ||
-				b.session.updatedAt.localeCompare(a.session.updatedAt),
+				// Most recently worked in first (from older servers: changed).
+				(b.session.activeAt ?? b.session.updatedAt).localeCompare(
+					a.session.activeAt ?? a.session.updatedAt,
+				),
 		);
 		const rollup = agents.length
 			? { agents, state: worstOf(agents.map((agent) => agent.state)) }

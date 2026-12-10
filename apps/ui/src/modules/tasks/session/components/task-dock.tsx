@@ -13,7 +13,13 @@ import {
 
 import { AgentIcon } from "@/modules/machines";
 import { useProject } from "@/modules/projects";
-import { ChatView, StartForm, markSessionsSeen, useCreateSession } from "@/modules/sessions";
+import {
+	ChatView,
+	StartForm,
+	lastActive,
+	markSessionsSeen,
+	useCreateSession,
+} from "@/modules/sessions";
 import {
 	EMPTY_AGENTS,
 	TASK_AGENTS,
@@ -303,8 +309,8 @@ export function TaskDock({
 				>
 					<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
 					{look.label}
-					<time dateTime={current.session.updatedAt} className="tabular-nums">
-						{ago(current.session.updatedAt, now)}
+					<time dateTime={lastActive(current.session)} className="tabular-nums">
+						{ago(lastActive(current.session), now)}
 					</time>
 					{number === undefined ? null : (
 						<span className="font-mono">{t("agents.on", { number })}</span>

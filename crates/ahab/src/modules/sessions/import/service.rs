@@ -598,6 +598,8 @@ impl Worker {
             created_at,
             updated_at,
             closed_at: Some(updated_at),
+            // When the agent last worked in it.
+            active_at: Some(updated_at),
         };
         self.chats.save_import(&chat, &events).await?;
         self.sessions.announce(project.id, chat.session_id);
