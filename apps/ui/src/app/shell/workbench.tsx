@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ArrowLeft, ChevronDown, PanelLeft, PanelRight, Search, Settings } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { BottomPanel, usePanel } from "@/app/shell/bottom-panel";
 import { useHints, useWorkbenchKeys } from "@/app/shell/keys";
@@ -934,6 +934,11 @@ export function WorkbenchPage({
 	const phonePlugins = extras.views;
 	const phonePlugin = phonePlugins.find((item) => item.key === phoneView);
 	const moreShown = phonePlugin?.title ?? phoneMore.find((item) => item === phoneView);
+	const phoneShown =
+		(phoneViews as readonly string[]).includes(phoneView) ||
+		phonePlugins.some((item) => item.key === phoneView && item.Component)
+			? phoneView
+			: "sessions";
 	const phoneList = (
 		<>
 			<div
@@ -995,12 +1000,13 @@ export function WorkbenchPage({
 					</DropdownMenu>
 				) : null}
 			</div>
-			{viewContent(
-				(phoneViews as readonly string[]).includes(phoneView) ||
-					phonePlugins.some((item) => item.key === phoneView && item.Component)
-					? phoneView
-					: "sessions",
-			)}
+			{phoneShown === "tasks" ? null : viewContent(phoneShown)}
+			{/* Tasks is a lot to draw: drawn ahead, while another tab shows, and kept, so its tab opens at once. */}
+			{phoneViews.includes("tasks") ? (
+				<Activity mode={phoneShown === "tasks" ? "visible" : "hidden"}>
+					{viewContent("tasks")}
+				</Activity>
+			) : null}
 		</>
 	);
 
