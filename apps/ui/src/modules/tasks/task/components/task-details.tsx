@@ -28,6 +28,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	type ReactNode,
 } from "react";
 
 import { attachToTask } from "@/modules/tasks/attachment";
@@ -248,7 +249,12 @@ export function TaskDetails({
 	// On a phone the panel covers the window: one pane, the focused one.
 	const split = leaves.length > 1 && !full;
 	const away = split ? !shown.includes(OVERVIEW) : view !== OVERVIEW;
-	const tabsOf = (at: string, showing: string, alone: boolean) => {
+	const tabsOf = (
+		at: string,
+		showing: string,
+		alone: boolean,
+		header?: { lead: ReactNode; end: ReactNode },
+	) => {
 		const free = freeView(
 			panes,
 			tabIds.filter((id) => id !== showing),
@@ -268,36 +274,40 @@ export function TaskDetails({
 				always={!alone}
 				onSplit={full ? undefined : (to, side) => work.split(at, to, side)}
 				actions={
-					full ? null : (
-						<>
-							<IconButton
-								label={t("work.split")}
-								className="size-6 [&_svg]:size-3.5"
-								disabled={free === undefined}
-								onClick={() => free !== undefined && work.split(at, free, "right")}
-							>
-								<Columns2 />
-							</IconButton>
-							<IconButton
-								label={t("work.splitBelow")}
-								className="size-6 [&_svg]:size-3.5"
-								disabled={free === undefined}
-								onClick={() => free !== undefined && work.split(at, free, "down")}
-							>
-								<Rows2 />
-							</IconButton>
-							{alone ? null : (
+					<>
+						{full ? null : (
+							<>
 								<IconButton
-									label={t("work.closePane")}
+									label={t("work.split")}
 									className="size-6 [&_svg]:size-3.5"
-									onClick={() => work.closePane(at)}
+									disabled={free === undefined}
+									onClick={() => free !== undefined && work.split(at, free, "right")}
 								>
-									<X />
+									<Columns2 />
 								</IconButton>
-							)}
-						</>
-					)
+								<IconButton
+									label={t("work.splitBelow")}
+									className="size-6 [&_svg]:size-3.5"
+									disabled={free === undefined}
+									onClick={() => free !== undefined && work.split(at, free, "down")}
+								>
+									<Rows2 />
+								</IconButton>
+								{alone ? null : (
+									<IconButton
+										label={t("work.closePane")}
+										className="size-6 [&_svg]:size-3.5"
+										onClick={() => work.closePane(at)}
+									>
+										<X />
+									</IconButton>
+								)}
+							</>
+						)}
+						{header?.end}
+					</>
 				}
+				lead={header?.lead}
 			/>
 		);
 	};
@@ -316,6 +326,29 @@ export function TaskDetails({
 		return scroll ? <div className="min-h-0 flex-1 overflow-y-auto">{body}</div> : body;
 	};
 	const focusedLeaf = leaves.find((leaf) => leaf.pane === panes.focused) ?? leaves[0];
+	// The header's controls, also at the end of the tabs on a work tab.
+	const working = !split && view !== OVERVIEW;
+	const back = full ? (
+		<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
+			<ArrowLeft />
+		</IconButton>
+	) : null;
+	const widen =
+		full || !onWiden ? null : (
+			<IconButton
+				label={wide ? t("dock.narrow") : t("dock.widen")}
+				aria-pressed={wide}
+				className={COARSE}
+				onClick={() => onWiden(!wide)}
+			>
+				{wide ? <Minimize2 /> : <Maximize2 />}
+			</IconButton>
+		);
+	const closeButton = full ? null : (
+		<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
+			<X />
+		</IconButton>
+	);
 
 	return (
 		<aside
@@ -357,61 +390,60 @@ export function TaskDetails({
 					away={away}
 					onReturn={() => work.go(OVERVIEW)}
 					top={
-						<>
-							<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
-								{full ? (
-									<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
-										<ArrowLeft />
-									</IconButton>
-								) : null}
-								<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
-									#{task.number}
-								</h2>
-								<CopyButton
-									text={
-										new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href
-									}
-									label={t("task.linkLabel")}
-									className={COARSE}
-								/>
-								<div className="ml-auto flex items-center gap-0.5">
-									<AskAgentButton className="mr-1" />
-									<IconButton
-										label={t("panel.previous")}
+						working && focusedLeaf ? (
+							// On an agent's, a commit's or a review's tab, its header is the tabs' row:
+							// the most room for what the tab shows.
+							tabsOf(focusedLeaf.pane, view, true, {
+								lead: back,
+								end: (
+									<>
+										<AskAgentButton iconOnly className={COARSE} />
+										{widen}
+										<PanelMenu task={task} close={close} />
+										{closeButton}
+									</>
+								),
+							})
+						) : (
+							<>
+								<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
+									{back}
+									<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
+										#{task.number}
+									</h2>
+									<CopyButton
+										text={
+											new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href
+										}
+										label={t("task.linkLabel")}
 										className={COARSE}
-										disabled={!previous}
-										onClick={() => previous && open(previous)}
-									>
-										<ChevronUp />
-									</IconButton>
-									<IconButton
-										label={t("panel.next")}
-										className={COARSE}
-										disabled={!next}
-										onClick={() => next && open(next)}
-									>
-										<ChevronDown />
-									</IconButton>
-									{full || !onWiden ? null : (
+									/>
+									<div className="ml-auto flex items-center gap-0.5">
+										<AskAgentButton className="mr-1" />
 										<IconButton
-											label={wide ? t("dock.narrow") : t("dock.widen")}
-											aria-pressed={wide}
+											label={t("panel.previous")}
 											className={COARSE}
-											onClick={() => onWiden(!wide)}
+											disabled={!previous}
+											onClick={() => previous && open(previous)}
 										>
-											{wide ? <Minimize2 /> : <Maximize2 />}
+											<ChevronUp />
 										</IconButton>
-									)}
-									<PanelMenu task={task} close={close} />
-									{full ? null : (
-										<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
-											<X />
+										<IconButton
+											label={t("panel.next")}
+											className={COARSE}
+											disabled={!next}
+											onClick={() => next && open(next)}
+										>
+											<ChevronDown />
 										</IconButton>
-									)}
-								</div>
-							</header>
-							{split || !focusedLeaf ? null : tabsOf(focusedLeaf.pane, view, true)}
-						</>
+										{widen}
+										<PanelMenu task={task} close={close} />
+										{closeButton}
+									</div>
+								</header>
+								{split || !focusedLeaf ? null : tabsOf(focusedLeaf.pane, view, true)}
+							</>
+						)
 					}
 					fill={split}
 				>

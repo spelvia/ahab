@@ -402,21 +402,29 @@ export function TaskDock({
  * The panel header's way into the chat: opens it (below the details, or
  * beside them in a wide panel) or closes it. A dot says an agent needs you.
  */
-export function AskAgentButton({ className }: { className?: string }) {
+export function AskAgentButton({
+	className,
+	iconOnly = false,
+}: {
+	className?: string;
+	/** Its icon alone, its words for assistive technology (in a row of tabs). */
+	iconOnly?: boolean;
+}) {
 	const { t } = useTranslation("tasks");
 	const dock = useContext(TaskDockContext);
 	if (!dock) return null;
 	return (
 		<Button
 			type="button"
-			size="sm"
+			size={iconOnly ? "icon-sm" : "sm"}
 			variant="ghost"
+			title={iconOnly ? t("dock.new") : undefined}
 			aria-pressed={dock.open}
 			className={cn("relative", dock.open && "bg-accent", className)}
 			onClick={dock.toggle}
 		>
 			<MessageSquareText aria-hidden />
-			{t("dock.new")}
+			<span className={iconOnly ? "sr-only" : undefined}>{t("dock.new")}</span>
 			{dock.needsYou ? (
 				<>
 					<i aria-hidden className="bg-warning absolute top-1 right-1 size-2 rounded-full" />

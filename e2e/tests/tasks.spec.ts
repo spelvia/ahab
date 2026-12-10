@@ -1928,6 +1928,9 @@ test("refining in the chat dock, working in tabs: its own keys, Start work, a sh
 		"true",
 	);
 	await expect(dock).toHaveCount(0);
+	// The task's header is the tabs' row there: the most room for the chat.
+	await expect(details.getByRole("heading", { name: `#${top.number}` })).toHaveCount(0);
+	await expect(views.getByRole("button", { name: "Close the task" })).toBeVisible();
 	await views.getByRole("tab", { name: "Overview" }).click();
 	await expect(details.getByRole("heading", { name: "Agents", exact: true })).toBeVisible();
 	await closePanel(page);

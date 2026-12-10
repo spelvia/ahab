@@ -341,6 +341,7 @@ function AgentPanel({
 	sessionId,
 	onStarted,
 	className = "h-[50dvh] min-h-48",
+	compact = false,
 }: {
 	projectId: string;
 	task?: Task;
@@ -350,6 +351,8 @@ function AgentPanel({
 	onStarted?: (sessionId: string) => void;
 	/** The session's room, once it shows here. */
 	className?: string;
+	/** Its chat sized by the panel, with the least around it. */
+	compact?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
 	const [active, setActive] = useState(sessionId);
@@ -362,7 +365,7 @@ function AgentPanel({
 	if (active)
 		return (
 			<div className={className}>
-				<SessionView project={project.data} sessionId={active} />
+				<SessionView project={project.data} sessionId={active} compact={compact} />
 			</div>
 		);
 	const context = task
@@ -428,6 +431,7 @@ export function TaskWork({
 			mode="open"
 			sessionId={sessionId}
 			className="h-full min-h-0"
+			compact
 		/>
 	) : (
 		<div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -512,6 +516,7 @@ export function TaskWorkTabs({
 	always = false,
 	onSplit,
 	actions,
+	lead,
 }: {
 	task: Task;
 	/** Commits and reviews opened here, after the agents. */
@@ -536,6 +541,8 @@ export function TaskWorkTabs({
 	onSplit?: (view: string, side: SplitSide) => void;
 	/** Buttons at the end, such as Split. */
 	actions?: ReactNode;
+	/** What comes first, before the tabs (Back, on a phone). */
+	lead?: ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
 	const tabs = useAgentTabs(task, [view, ...elsewhere], opened, closed);
@@ -629,8 +636,9 @@ export function TaskWorkTabs({
 		<div
 			role="tablist"
 			aria-label={t("work.tabs")}
-			className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b px-2"
+			className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b px-2 pointer-coarse:h-12"
 		>
+			{lead}
 			{chip({ id: OVERVIEW, label: t("work.overview") })}
 			{tabs.map((agent) => {
 				const look = agentLook(agent);

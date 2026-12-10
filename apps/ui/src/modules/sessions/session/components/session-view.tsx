@@ -37,6 +37,8 @@ interface SessionViewProps {
 	onGone?: () => void;
 	/** A message was sent or a chat started in it: its window stays (no longer a preview). */
 	onActivity?: () => void;
+	/** Inside something else (a task's panel): its chats made compact. */
+	compact?: boolean;
 }
 
 export function SessionView(props: SessionViewProps) {
@@ -57,6 +59,7 @@ function SessionBody({
 	onOpenFileDiff,
 	onGone,
 	onActivity,
+	compact,
 }: Omit<SessionViewProps, "sessionId"> & { data: Session }) {
 	const sessionId = data.id;
 	const [dropping, setDropping] = useState(false);
@@ -103,6 +106,7 @@ function SessionBody({
 				archived={archived}
 				root={root}
 				onOpenFile={onOpenFile}
+				compact={compact}
 				archivedActions={
 					archived ? (
 						<ArchivedActions sessionId={sessionId} title={data.title} onGone={onGone} />

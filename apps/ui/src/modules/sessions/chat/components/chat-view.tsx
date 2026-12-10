@@ -631,7 +631,12 @@ export function ChatView({
 							{viewing || compact ? null : (
 								<TurnRail chatId={chatId} turns={turns} scroller={scroller} />
 							)}
-							<div className="flex shrink-0 justify-end px-3 py-1">
+							{/* Compact, its menu floats in the corner rather than taking a row. */}
+							<div
+								className={
+									compact ? "absolute top-1 right-3 z-10" : "flex shrink-0 justify-end px-3 py-1"
+								}
+							>
 								<DropdownMenu>
 									<DropdownMenuTrigger
 										aria-label={t("chatActions.label")}

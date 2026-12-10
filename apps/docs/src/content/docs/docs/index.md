@@ -109,7 +109,10 @@ beside the one shown, and right-clicking a tab opens that one to the right or
 below. Each pane has the tabs and shows one of them (a tab shows in one pane at
 a time; clicking it in another goes to that pane); drag a divider, or focus it
 and use the arrow keys, to resize them. The panes stay as you left them, per
-task; on a phone the panel shows one. New tasks start at Medium priority. The description
+task; on a phone the panel shows one. On an agent's, a commit's or a review's
+tab, the panel's header folds into the row of tabs (with **Ask an agent**,
+**⤢**, **⋯** and close at its end), and an agent's chat is shown compact, so
+the chat has the room. New tasks start at Medium priority. The description
 is markdown, shown as it reads while you type; `/` offers headings, lists,
 to-dos, quotes, code and dividers, and **Image or file**. Pasting or dropping
 files attaches them too: they are kept on the server with the task, an image
