@@ -12,7 +12,7 @@ import {
 import { createContext, useContext, useRef, useState, type DragEvent } from "react";
 
 import type { useTaskActions } from "@/modules/tasks/task/api";
-import { sectionKey, type TaskFilters } from "@/modules/tasks/task/model";
+import { descendantsOf, sectionKey, type TaskFilters } from "@/modules/tasks/task/model";
 import type { Task, TaskCycle, TaskPatch, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import {
@@ -69,16 +69,34 @@ export function startDrag(event: DragEvent, task: Task) {
 	dragging = task;
 }
 
+/** The drop target that makes the dragged task a sub-task of `task`. */
+function nestKey(task: Task) {
+	return `nest:${task.id}`;
+}
+
+/**
+ * Whether dropping `moved` on `target` at the pointer makes it `target`'s
+ * sub-task: over the lower half of a task (the upper half places it
+ * before), when that changes its parent and makes no loop.
+ */
+function nests(event: DragEvent, moved: Task | null | undefined, target: Task, items: Task[]) {
+	if (!moved || moved.id === target.id || moved.parentId === target.id) return false;
+	const box = (event.currentTarget as Element).getBoundingClientRect();
+	if (event.clientY < box.top + box.height / 2) return false;
+	return !descendantsOf(moved, items).some((task) => task.id === target.id);
+}
+
 export function useDrop(status: TaskStatus, before?: Task) {
 	const { items, update, dropTarget, setDropTarget } = useActions();
 	const key = before?.id ?? status;
 	return {
 		"data-drop-active": dropTarget === key || undefined,
+		"data-drop-nest": (before && dropTarget === nestKey(before)) || undefined,
 		onDragOver(event: DragEvent) {
 			if (event.dataTransfer.types.includes(DRAG_TYPE)) {
 				event.preventDefault();
 				event.stopPropagation();
-				setDropTarget(key);
+				setDropTarget(before && nests(event, dragging, before, items) ? nestKey(before) : key);
 				event.dataTransfer.dropEffect = "move";
 			}
 		},
@@ -88,30 +106,40 @@ export function useDrop(status: TaskStatus, before?: Task) {
 			event.preventDefault();
 			setDropTarget(null);
 			event.stopPropagation();
+			dragging = null;
 			const item = items.find((task) => task.id === id);
-			if (item && id !== before?.id) update(item, { status, beforeId: before?.id, atEnd: !before });
+			if (!item || id === before?.id) return;
+			if (before && nests(event, item, before, items)) update(item, { parentId: before.id });
+			else update(item, { status, beforeId: before?.id, atEnd: !before });
 		},
 	};
 }
 
 /**
  * A List section's drops: a task dropped on the section goes into its cycle
- * (or the Backlog); dropped on a row, it also goes before that row when both
- * have the same status (a section lists each status in its own order).
+ * (or the Backlog); dropped on a row's upper half, it also goes before that
+ * row when both have the same status (a section lists each status in its
+ * own order); on its lower half, it becomes that row's sub-task.
  */
 export function useSectionDrop(cycleId: string | null, before?: Task) {
 	const { items, update, dropTarget, setDropTarget } = useActions();
 	const key = before?.id ?? sectionKey(cycleId);
 	return {
 		"data-drop-active": dropTarget === key || undefined,
+		"data-drop-nest": (before && dropTarget === nestKey(before)) || undefined,
 		onDragOver(event: DragEvent) {
 			if (event.dataTransfer.types.includes(DRAG_TYPE)) {
 				event.preventDefault();
 				event.stopPropagation();
-				// Over a row of its status, a line marks where it goes; otherwise
-				// it only changes cycle, and the section lights up.
+				// Over a row's lower half, the row lights up: the task goes under
+				// it. Over a row of its status, a line marks where it goes;
+				// otherwise it only changes cycle, and the section lights up.
 				setDropTarget(
-					before && dragging?.status === before.status ? before.id : sectionKey(cycleId),
+					before && nests(event, dragging, before, items)
+						? nestKey(before)
+						: before && dragging?.status === before.status
+							? before.id
+							: sectionKey(cycleId),
 				);
 				event.dataTransfer.dropEffect = "move";
 			}
@@ -125,6 +153,10 @@ export function useSectionDrop(cycleId: string | null, before?: Task) {
 			dragging = null;
 			const item = items.find((task) => task.id === id);
 			if (!item || id === before?.id) return;
+			if (before && nests(event, item, before, items)) {
+				update(item, { parentId: before.id });
+				return;
+			}
 			const patch: Omit<TaskPatch, "revision"> = {};
 			if ((item.cycleId ?? null) !== cycleId) patch.cycleId = cycleId;
 			if (before && before.status === item.status) patch.beforeId = before.id;

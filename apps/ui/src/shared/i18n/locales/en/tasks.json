@@ -47,6 +47,7 @@
 		"hidden": "Created #{{number}} · hidden by filters",
 		"show": "Show"
 	},
+	"titleTooLong": "A title has at most {{max}} characters; this one has {{count}}. Put the rest in the description.",
 	"card": {
 		"label": "Task {{number}}: {{title}}",
 		"type": "Task"

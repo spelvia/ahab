@@ -10,7 +10,15 @@ export class ApiError<Body = Problem> extends Error {
 
 	constructor(status: number, body: Body | undefined, message?: string) {
 		const problem = body as Partial<Problem> | undefined;
-		super(message ?? problem?.detail ?? problem?.title ?? t("errors.status", { status }));
+		// A refused field says why ("Use at most …"), clearer than the title
+		// ("The request is invalid").
+		const reasons = problem?.errors
+			?.map((error) => error.message)
+			.filter(Boolean)
+			.join(" ");
+		super(
+			message ?? problem?.detail ?? (reasons || problem?.title) ?? t("errors.status", { status }),
+		);
 		this.name = "ApiError";
 		this.status = status;
 		this.body = body;

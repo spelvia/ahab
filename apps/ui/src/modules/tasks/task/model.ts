@@ -6,6 +6,14 @@ import type {
 } from "@/shared/api/generated/ahab.schemas";
 
 /** The board's columns, in order. */
+/** The most characters a task's title has (the server's limit). */
+export const TITLE_MAX = 500;
+
+/** How many characters `title` has as the server counts them (its spaces collapsed); over `TITLE_MAX`, too long. */
+export function titleLength(title: string): number {
+	return [...title.trim().replace(/\s+/g, " ")].length;
+}
+
 export const STATUSES = [
 	"todo",
 	"inProgress",

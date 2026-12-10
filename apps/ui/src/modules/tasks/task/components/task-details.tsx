@@ -65,6 +65,8 @@ import {
 	PRIORITIES,
 	pruneDraft,
 	STATUSES,
+	TITLE_MAX,
+	titleLength,
 } from "@/modules/tasks/task/model";
 import type {
 	Task,
@@ -596,6 +598,8 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	};
 
 	const title = draft.title?.value ?? task.title;
+	const titleCount = titleLength(title);
+	const titleTooLong = titleCount > TITLE_MAX;
 	const description = draft.description?.value ?? task.description;
 	const titleField = useAutoGrow();
 	const id = useId();
@@ -650,22 +654,23 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						id={ids.title}
 						rows={1}
 						aria-label={t("task.title")}
-						maxLength={200}
 						required
 						value={title}
-						aria-invalid={!title.trim() || undefined}
+						aria-invalid={!title.trim() || titleTooLong || undefined}
+						aria-describedby={titleTooLong ? `${ids.title}-too-long` : undefined}
 						onChange={(event) => edit("title", event.target.value.replace(/\n/g, " "))}
 						onKeyDown={(event) => {
 							// Enter saves and stays: a title has one line.
 							if (event.key === "Enter" && !event.nativeEvent.isComposing) {
 								event.preventDefault();
-								if (title.trim()) save("title");
+								if (title.trim() && !titleTooLong) save("title");
 							}
 						}}
 						onBlur={() => {
 							// An empty title is never saved: it goes back to the saved one.
+							// One too long stays, unsaved, saying so.
 							if (!title.trim()) edit("title", task.title);
-							else save("title");
+							else if (!titleTooLong) save("title");
 						}}
 						className={cn(
 							"font-heading text-heading placeholder:text-muted-foreground focus-visible:ring-ring/40 -mx-1 block w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md bg-transparent px-1 text-xl leading-7 font-bold tracking-[-0.011em] outline-none focus-visible:ring-2",
@@ -673,6 +678,11 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						)}
 					/>
 				)}
+				{!frozen && titleTooLong ? (
+					<p id={`${ids.title}-too-long`} role="alert" className="text-destructive text-xs">
+						{t("titleTooLong", { max: TITLE_MAX, count: titleCount })}
+					</p>
+				) : null}
 				{/* Set values in the heading colour; unset ones stay muted. */}
 				<div
 					className={cn(

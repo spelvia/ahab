@@ -178,7 +178,10 @@ impl Actor {
 /// The built-in type every task has unless another is chosen.
 pub const DEFAULT_TYPE: &str = "task";
 
-/// A task's title: 1 to 200 characters, on one line.
+/// The most characters a task's title has.
+pub const TITLE_MAX: usize = 500;
+
+/// A task's title: 1 to [`TITLE_MAX`] characters, on one line.
 pub fn title(value: &str) -> Result<String, DomainError> {
     let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
     if value.is_empty() {
@@ -187,10 +190,14 @@ pub fn title(value: &str) -> Result<String, DomainError> {
             "Give the task a title.",
         )]));
     }
-    if value.chars().count() > 200 {
+    let count = value.chars().count();
+    if count > TITLE_MAX {
         return Err(DomainError::Invalid(vec![FieldError::new(
             "title",
-            "Use at most 200 characters.",
+            format!(
+                "A task's title has at most {TITLE_MAX} characters; this one has {count}. \
+                 Put the rest in its description."
+            ),
         )]));
     }
     Ok(value)
@@ -338,7 +345,8 @@ mod tests {
             "Fix the flaky test"
         );
         assert!(title(" \n ").is_err());
-        assert!(title(&"x".repeat(201)).is_err());
+        assert!(title(&"x".repeat(TITLE_MAX)).is_ok());
+        assert!(title(&"x".repeat(TITLE_MAX + 1)).is_err());
     }
 
     #[test]

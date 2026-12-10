@@ -6,7 +6,7 @@ import { useCatalog, useEditOrganization } from "@/modules/tasks/organization";
 import { useCreateTask } from "@/modules/tasks/task/api";
 import { useActions } from "@/modules/tasks/task/components/task-actions";
 import { TypeChoice } from "@/modules/tasks/task/components/task-properties";
-import { filterDefaults, showsUnder } from "@/modules/tasks/task/model";
+import { filterDefaults, showsUnder, TITLE_MAX, titleLength } from "@/modules/tasks/task/model";
 import type { TaskPriority, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
@@ -73,8 +73,12 @@ export function TaskComposer({
 		return () => screen.removeEventListener("resize", keep);
 	}, []);
 
+	const length = titleLength(title);
+	const tooLong = length > TITLE_MAX;
+	const tooLongText = t("titleTooLong", { max: TITLE_MAX, count: length });
 	const submit = (close: boolean) => {
 		const text = title.trim();
+		if (tooLong) return;
 		// Not the same title twice while it saves; the next one may go.
 		if (create.isPending && create.variables?.data.title === text) return;
 		if (!text) {
@@ -151,7 +155,7 @@ export function TaskComposer({
 					aria-label={t("composer.label", { status: statusName })}
 					placeholder={t("composer.placeholder")}
 					title={t("composer.keys")}
-					aria-invalid={create.isError || undefined}
+					aria-invalid={create.isError || tooLong || undefined}
 					aria-describedby={hint}
 					readOnly={create.isPending}
 					aria-busy={create.isPending || undefined}
@@ -162,9 +166,13 @@ export function TaskComposer({
 				<span id={hint} className="sr-only">
 					{t("composer.hint")}
 				</span>
-				{create.isError ? (
-					<span role="alert" className="text-destructive max-w-48 truncate text-xs">
-						{create.error.message}
+				{tooLong || create.isError ? (
+					<span
+						role="alert"
+						title={tooLong ? tooLongText : create.error?.message}
+						className="text-destructive max-w-64 truncate text-xs"
+					>
+						{tooLong ? tooLongText : create.error?.message}
 					</span>
 				) : null}
 				<TypeChoice value={type} onChange={setType} />
@@ -187,7 +195,7 @@ export function TaskComposer({
 				aria-label={t("composer.label", { status: statusName })}
 				placeholder={t("composer.placeholder")}
 				title={t("composer.keys")}
-				aria-invalid={create.isError || undefined}
+				aria-invalid={create.isError || tooLong || undefined}
 				aria-describedby={hint}
 				// Read-only, not disabled, while it adds: focus stays for the next one.
 				readOnly={create.isPending}
@@ -196,9 +204,9 @@ export function TaskComposer({
 				onKeyDown={keys}
 				className="text-heading placeholder:text-muted-foreground block w-full resize-none bg-transparent px-1 text-sm leading-5 outline-none"
 			/>
-			{create.isError ? (
+			{tooLong || create.isError ? (
 				<p role="alert" className="text-destructive px-1 text-xs">
-					{create.error.message}
+					{tooLong ? tooLongText : create.error?.message}
 				</p>
 			) : (
 				<p id={hint} className="text-muted-foreground px-1 text-xs">
@@ -209,7 +217,7 @@ export function TaskComposer({
 				<span className="mr-auto">
 					<TypeChoice value={type} onChange={setType} />
 				</span>
-				<Button type="submit" size="sm" disabled={create.isPending || !title.trim()}>
+				<Button type="submit" size="sm" disabled={create.isPending || !title.trim() || tooLong}>
 					{create.isPending ? t("composer.adding") : t("composer.add")}
 				</Button>
 				<Button type="button" size="sm" variant="ghost" onClick={onClose}>

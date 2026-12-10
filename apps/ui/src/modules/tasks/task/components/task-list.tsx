@@ -209,8 +209,9 @@ function TaskRow({
 		/>
 	);
 	const rowClass =
-		// A drop before this row: a line along its top. A moved row is marked for a moment.
-		"group/row data-[moved]:bg-accent transition-colors duration-150 hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative min-w-0 border-b pr-1 text-sm data-[drop-active]:before:bg-primary data-[drop-active]:before:absolute data-[drop-active]:before:inset-x-0 data-[drop-active]:before:-top-px data-[drop-active]:before:h-0.5";
+		// A drop before this row: a line along its top; under it (a sub-task): the
+		// row outlined. A moved row is marked for a moment.
+		"group/row data-[moved]:bg-accent transition-colors duration-150 hover:bg-accent/40 focus-within:bg-accent/40 data-[selected]:bg-accent/70 relative min-w-0 border-b pr-1 text-sm data-[drop-active]:before:bg-primary data-[drop-active]:before:absolute data-[drop-active]:before:inset-x-0 data-[drop-active]:before:-top-px data-[drop-active]:before:h-0.5 data-[drop-nest]:bg-primary/10 data-[drop-nest]:ring-primary data-[drop-nest]:ring-1 data-[drop-nest]:ring-inset";
 	return (
 		<li
 			{...(drag ? drop : {})}

@@ -104,7 +104,9 @@ In its **Sub-tasks**, Enter adds one and leaves the row open for the next,
 and pasting several lines adds one sub-task per line; a ring shows how many
 are done. Sub-tasks nest to any depth and a new one goes in its parent's
 cycle; **Move under…** (in a task's **⋯**) puts a task under another one, or
-**Make top-level** takes it out again. Deleting a task with sub-tasks asks
+**Make top-level** takes it out again. Dropping a task on the lower half of
+another task's row or card also makes it that task's sub-task (the upper half
+places it before). Deleting a task with sub-tasks asks
 "Also delete its N sub-tasks?" (yes unless you choose **Only this task**),
 and **Undo** brings the whole set back. A sub-task restored while its parent
 stays deleted becomes a top-level task. The "Done when" checklists of

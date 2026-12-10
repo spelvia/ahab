@@ -19,6 +19,7 @@ import {
 	SubtaskProgress,
 } from "@/modules/tasks/task/components/task-properties";
 import { ReadOnlyChips } from "@/modules/tasks/task/components/task-property-chip";
+import { TITLE_MAX, titleLength } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import {
@@ -311,6 +312,8 @@ function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 	const { t } = useTranslation("tasks");
 	const create = useCreateTask(parent.projectId);
 	const [title, setTitle] = useState("");
+	const length = titleLength(title);
+	const tooLong = length > TITLE_MAX;
 	const [saving, setSaving] = useState(0);
 	const add = (titles: string[]) => {
 		setSaving((count) => count + titles.length);
@@ -348,7 +351,7 @@ function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 		} else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
 			event.preventDefault();
 			const text = title.trim();
-			if (!text) return;
+			if (!text || titleLength(text) > TITLE_MAX) return;
 			setTitle("");
 			add([text]);
 		}
@@ -365,8 +368,11 @@ function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 			.split(/\r?\n/)
 			.map((line) => line.trim())
 			.filter(Boolean);
-		setTitle("");
-		add(lines);
+		// The lines that fit are added; the first too long for a title stays
+		// in the field, which says why.
+		const fit = lines.filter((line) => titleLength(line) <= TITLE_MAX);
+		setTitle(lines.find((line) => titleLength(line) > TITLE_MAX) ?? "");
+		if (fit.length) add(fit);
 	};
 	return (
 		<div className="group/add focus-within:bg-accent/50 hover:bg-accent/30 -mx-1.5 flex h-8 min-w-0 items-center gap-1.5 rounded-md pr-1 pl-1.5 transition-colors pointer-coarse:h-10">
@@ -379,9 +385,9 @@ function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 				id={id}
 				data-field-focus="subtasks"
 				value={title}
-				maxLength={200}
 				aria-label={t("subtasks.add")}
-				aria-describedby={`${id}-hint`}
+				aria-invalid={tooLong || undefined}
+				aria-describedby={tooLong ? `${id}-too-long` : `${id}-hint`}
 				placeholder={t("subtasks.add")}
 				onChange={(event) => setTitle(event.target.value)}
 				onKeyDown={keys}
@@ -391,6 +397,16 @@ function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 			<span id={`${id}-hint`} className="sr-only">
 				{t("subtasks.hint")}
 			</span>
+			{tooLong ? (
+				<span
+					id={`${id}-too-long`}
+					role="alert"
+					title={t("titleTooLong", { max: TITLE_MAX, count: length })}
+					className="text-destructive max-w-64 shrink truncate text-xs"
+				>
+					{t("titleTooLong", { max: TITLE_MAX, count: length })}
+				</span>
+			) : null}
 			{saving > 0 ? (
 				<span role="status" className="text-muted-foreground shrink-0 text-xs">
 					{t("subtasks.adding", { count: saving })}
