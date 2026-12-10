@@ -61,7 +61,8 @@ opt-level = 3
 lto = "thin"
 strip = true
 
-# Stubb's unreleased `Settings::append_system_prompt` (its release branch,
-# after 0.1.1-rc.3). Remove once the next Stubb release is published.
+# Stubb 0.1.1-rc.4 is not published yet: it comes from the checkout of its
+# release branch (release/stubb-0.1.1-rc.4) beside this repository. Remove
+# this once it is on crates.io.
 [patch.crates-io]
 stubb = { path = "../../stubb/crates/stubb" }
