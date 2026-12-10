@@ -564,6 +564,11 @@ pub enum ReviewCommand {
         /// default: this folder's.
         #[arg(long)]
         checkout: Option<String>,
+        /// The commit the work starts after, for a branch already merged into
+        /// the base; default: where the branch leaves the base, kept so the
+        /// review still shows the work once it is merged.
+        #[arg(long)]
+        since: Option<String>,
     },
     /// Link a review to a task.
     Link { task: String, review: Uuid },
@@ -593,6 +598,23 @@ async fn default_base(folder: &Path) -> Option<String> {
     None
 }
 
+/// Where `head` leaves `base`, while it has work of its own there: kept with
+/// the review, so it still shows that work once `head` is merged.
+async fn fork_point(folder: &Path, base: &str, head: &str) -> Option<String> {
+    let split = git(folder, &["merge-base", "--end-of-options", base, head]).await?;
+    let tip = git(
+        folder,
+        &[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{head}^{{commit}}"),
+        ],
+    )
+    .await?;
+    (split != tip).then_some(split)
+}
+
 pub async fn reviews(
     client: &Client,
     project: &str,
@@ -612,6 +634,7 @@ pub async fn reviews(
             base,
             head,
             checkout,
+            since,
         } => {
             let task = resolve_task(client, project, &task).await?;
             let folder = here(client.json())?;
@@ -628,14 +651,41 @@ pub async fn reviews(
                 })?,
             };
             let checkout = which_checkout(client, project, checkout.as_deref()).await?;
+            let fork = match since {
+                Some(since) => Some(
+                    git(
+                        &folder,
+                        &[
+                            "rev-parse",
+                            "--verify",
+                            "--end-of-options",
+                            &format!("{since}^{{commit}}"),
+                        ],
+                    )
+                    .await
+                    .ok_or_else(|| {
+                        output::failure(
+                            client.json(),
+                            Exit::Usage,
+                            "Unknown commit",
+                            &format!("There is no commit {since} here."),
+                        )
+                    })?,
+                ),
+                None => fork_point(&folder, &base, &head).await,
+            };
+            let mut input = json!({
+                "repository": checkout, "name": head, "base": base,
+                "head": head, "mode": "pullRequest",
+            });
+            if let Some(fork) = fork {
+                input["fork"] = json!(fork);
+            }
             let review = client
                 .send(
                     Method::POST,
                     &format!("/api/v1/projects/{}/reviews", urlencode(project)),
-                    Some(json!({
-                        "repository": checkout, "name": head, "base": base,
-                        "head": head, "mode": "pullRequest",
-                    })),
+                    Some(input),
                 )
                 .await?;
             let id = review["id"].as_str().unwrap_or_default();

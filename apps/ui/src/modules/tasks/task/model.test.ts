@@ -35,7 +35,6 @@ import {
 	moveActive,
 	fittingChips,
 	nestTasks,
-	neighbour,
 	panelLayout,
 	pruneDraft,
 	stepTask,
@@ -213,17 +212,6 @@ describe("drafts", () => {
 		expect(pruneDraft(draft, { title: "New", description: "" })).toEqual({
 			description: { base: "", value: "More" },
 		});
-	});
-});
-
-describe("neighbour", () => {
-	it("steps through the shown order and stops at either end", () => {
-		const order = ["a", "b", "c"];
-		expect(neighbour(order, "b", -1)).toBe("a");
-		expect(neighbour(order, "b", 1)).toBe("c");
-		expect(neighbour(order, "c", 1)).toBeUndefined();
-		expect(neighbour(order, "a", -1)).toBeUndefined();
-		expect(neighbour(order, "z", 1)).toBeUndefined();
 	});
 });
 

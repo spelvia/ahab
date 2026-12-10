@@ -2254,9 +2254,12 @@ async fn chat_cli_links_branches_and_commits_read_from_git() {
             .is_empty()
     );
     // A review of the sub-task's branch, started and linked; its comments read back.
+    git(&["branch", "main", &base]);
     let started = cli(&["reviews", "start", "2", "--base", "main", "--checkout", "."]).await;
     let review = started["review"]["id"].as_str().unwrap().to_owned();
     assert_eq!(started["review"]["head"], "feature/part");
+    // Where the branch leaves main is kept: the review outlives a merge.
+    assert_eq!(started["review"]["fork"], base.as_str());
     setup
         .post(
             &format!("/reviews/{review}/comments"),

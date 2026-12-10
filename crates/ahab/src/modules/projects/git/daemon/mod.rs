@@ -2170,10 +2170,15 @@ mod tests {
         assert_eq!(live.head_commit, review.head_commit);
         assert!(!review.worktree, "checked out elsewhere: its commits only");
 
-        // Merged into the base: nothing since they split, unless kept from before.
+        // Merged into the base: its work since the branch was made, as Git remembers it…
         sh(&fix, &["checkout", "-q", "-f", "--", "."]).await;
         std::fs::remove_file(fix.join("new.txt")).unwrap();
         sh(&app, &["merge", "-q", "--no-edit", "fix"]).await;
+        let merged = compare(Some("fix"), CompareMode::PullRequest, None).await;
+        assert_eq!(files(&merged), files(&review));
+        assert_eq!((merged.ahead, merged.behind), (1, 0));
+        // …or, forgotten, nothing since they split, unless kept from before.
+        sh(&app, &["reflog", "expire", "--expire=now", "--all"]).await;
         let merged = compare(Some("fix"), CompareMode::PullRequest, None).await;
         assert!(merged.files.is_empty());
         let kept: CompareDto = serde_json::from_value(

@@ -94,7 +94,9 @@ open their folder as a project.
 worktree, compares two sides: _base_ and _compare_. Pick a branch for each;
 it is taken at its latest commit (`HEAD`). The history button beside a side
 lists that branch's commits, to compare from or up to an earlier one instead
-(a commit range); **Latest commit (HEAD)** goes back to the branch's tip. A branch that is
+(a commit range); **Latest commit (HEAD)** goes back to the branch's tip.
+Both sides may be the same branch: `main` at an earlier commit against
+`main` shows what `main` gained since. A branch that is
 checked out is compared where it is checked out, with its uncommitted and new
 files too, so "my branch against `main`" shows what a pull request would hold
 if you committed now; there is no separate choice for a worktree's files,
@@ -138,7 +140,9 @@ Its head is a branch, so the review follows the branch as it moves; each
 comment notes the commit it was written on. The review also keeps where the
 branch left its base, as last seen while it had changes of its own: once the
 branch is merged into the base (by a fast-forward too), it still shows those
-changes instead of nothing. Comments kept in a browser by
+changes instead of nothing. A review started only after the merge starts
+where Git remembers the branch was made (its reflog), when it still does;
+`ahab tasks reviews start --since <commit>` says it outright. Comments kept in a browser by
 earlier versions move to the server the first time the project's Git opens
 there. A review can be linked to a task, and started from one (see
 [Tasks](/docs/)); an agent reads its comments with `ahab tasks reviews show`.

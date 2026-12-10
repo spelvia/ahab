@@ -296,6 +296,33 @@ async fn checked_out(dir: &Path) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
+/// The commit branch `name` was made at (the oldest entry of its reflog),
+/// when that is still behind `tip`: where a merged branch's work began.
+async fn created_at(dir: &Path, name: &str, tip: &str) -> Option<String> {
+    let reference = format!("refs/heads/{}", checked_ref(name).ok()?);
+    let out = run(
+        dir,
+        &[
+            "reflog",
+            "show",
+            "--format=%H",
+            "--end-of-options",
+            &reference,
+        ],
+        LOCAL,
+    )
+    .await
+    .ok()?;
+    let first = out.lines().map(str::trim).rfind(|line| !line.is_empty())?;
+    if first == tip {
+        return None;
+    }
+    run(dir, &["merge-base", "--is-ancestor", first, tip], LOCAL)
+        .await
+        .ok()?;
+    Some(first.to_owned())
+}
+
 /// Compares `base` with `head` (absent, or the branch checked out: the
 /// checkout's files as they are, uncommitted and new ones too), in `mode`.
 /// `since` is where the head left the base before: once the head is merged
@@ -338,13 +365,24 @@ pub async fn compare(
                     )
                 })?;
             // Merged into the base: its changes since it left it, as kept.
-            match since {
-                Some(since) if split == tip => {
-                    let at = resolve(dir, since).await?;
-                    since_commit = Some(at.clone());
-                    at
+            if split == tip {
+                let kept = match since {
+                    Some(since) => Some(resolve(dir, since).await?),
+                    // None kept: where the branch was made, if Git still remembers.
+                    None => match head {
+                        Some(head) => created_at(dir, head, &tip).await,
+                        None => None,
+                    },
+                };
+                match kept {
+                    Some(at) => {
+                        since_commit = Some(at.clone());
+                        at
+                    }
+                    None => split,
                 }
-                _ => split,
+            } else {
+                split
             }
         }
     };

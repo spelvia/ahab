@@ -63,7 +63,6 @@ import {
 	inOrder,
 	type DisplayChoices,
 	showsUnder,
-	neighbour,
 	panelLayout,
 	readDisplay,
 	readFilters,
@@ -205,7 +204,6 @@ export function TasksWindow({
 	const opener = useRef<HTMLElement | null>(null);
 	const width = useWidth(frame);
 	const phone = usePhone();
-	const order = useShownOrder(main);
 	useRovingTasks(main);
 	const stacked = width < SEARCH_FROM;
 	// Narrow, an open search takes the toolbar's row.
@@ -1149,8 +1147,6 @@ export function TasksWindow({
 										task={selectedTask}
 										drafts={drafts}
 										layout={layout}
-										previous={neighbour(order, selectedTask.id, -1)}
-										next={neighbour(order, selectedTask.id, 1)}
 										close={close}
 										wide={wide}
 										onWiden={setWide}
@@ -1261,41 +1257,6 @@ function useWidth(element: RefObject<HTMLElement | null>) {
 		return () => observer.disconnect();
 	}, [element]);
 	return width;
-}
-
-/**
- * The tasks in the order they show (board columns left to right, list
- * sections top to bottom), read from what is on screen so
- * that previous and next follow whatever the window shows.
- */
-function useShownOrder(element: RefObject<HTMLElement | null>) {
-	const [order, setOrder] = useState<string[]>([]);
-	useEffect(() => {
-		const target = element.current;
-		if (!target) return;
-		let frame = 0;
-		const read = () => {
-			frame = 0;
-			const ids = [
-				...new Set(
-					[...target.querySelectorAll<HTMLElement>("[data-task-id]")].map(
-						(node) => node.dataset.taskId ?? "",
-					),
-				),
-			];
-			setOrder((previous) => (previous.join() === ids.join() ? previous : ids));
-		};
-		frame = requestAnimationFrame(read);
-		const observer = new MutationObserver(() => {
-			frame ||= requestAnimationFrame(read);
-		});
-		observer.observe(target, { childList: true, subtree: true });
-		return () => {
-			observer.disconnect();
-			cancelAnimationFrame(frame);
-		};
-	}, [element]);
-	return order;
 }
 
 /** How long a toast offers to undo a move. */

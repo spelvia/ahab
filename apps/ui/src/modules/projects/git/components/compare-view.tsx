@@ -249,14 +249,9 @@ export function CompareView({
 						projectId={projectId}
 						repository={repository}
 						options={refs}
-						onChange={(next) =>
-							// The compared side chosen as the base: the two swap.
-							setComparison(
-								next === head
-									? { ...comparison, base: next, head: base }
-									: { ...comparison, base: next },
-							)
-						}
+						// Either side may be the other's branch: one of its earlier commits
+						// against its latest, say.
+						onChange={(next) => setComparison({ ...comparison, base: next })}
 					/>
 					<button
 						type="button"
@@ -275,11 +270,6 @@ export function CompareView({
 						repository={repository}
 						options={head ? refs : [asTheyAre, ...refs]}
 						onChange={(next) => {
-							if (next === base) {
-								// The base chosen as the compared side: the two swap, when they can.
-								if (head) setComparison({ ...comparison, base: head, head: base });
-								return;
-							}
 							// Compared where it is checked out, so its uncommitted files count.
 							const at = next ? worktreeOf(next) : undefined;
 							setComparison({

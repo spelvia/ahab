@@ -312,8 +312,6 @@
 		"attaching_other": "Attaching {{count}} files…",
 		"back": "Back to the tasks",
 		"close": "Close the task",
-		"previous": "Previous task",
-		"next": "Next task",
 		"more": "More actions",
 		"parent": "Open the parent task, #{{number}} {{title}}",
 		"describe": "Add a description…",

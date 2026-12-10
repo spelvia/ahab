@@ -4,7 +4,6 @@ import {
 	ArrowRight,
 	Bot,
 	ChevronDown,
-	ChevronUp,
 	CircleCheck,
 	CornerDownRight,
 	CornerLeftUp,
@@ -128,8 +127,6 @@ export function TaskDetails({
 	task,
 	drafts,
 	layout,
-	previous,
-	next,
 	close,
 	wide = false,
 	onWiden,
@@ -140,9 +137,6 @@ export function TaskDetails({
 	drafts: TaskDrafts;
 	/** Beside the tasks, over them, or covering the window, and how wide. */
 	layout: PanelLayout;
-	/** The tasks before and after it, in the order they are shown. */
-	previous?: string;
-	next?: string;
 	close: () => void;
 	/** Widened (⤢) over the tasks; `onWiden` turns it on or off. */
 	wide?: boolean;
@@ -153,7 +147,7 @@ export function TaskDetails({
 	onResize?: (width: number | undefined, done: boolean) => void;
 }) {
 	const { t } = useTranslation("tasks");
-	const { open, cycles } = useActions();
+	const { cycles } = useActions();
 	const root = useRef<HTMLElement>(null);
 	const full = layout.mode === "full";
 	useEffect(() => {
@@ -330,26 +324,6 @@ export function TaskDetails({
 			#{task.number}
 		</h2>
 	);
-	const browse = (
-		<>
-			<IconButton
-				label={t("panel.previous")}
-				className={COARSE}
-				disabled={!previous}
-				onClick={() => previous && open(previous)}
-			>
-				<ChevronUp />
-			</IconButton>
-			<IconButton
-				label={t("panel.next")}
-				className={COARSE}
-				disabled={!next}
-				onClick={() => next && open(next)}
-			>
-				<ChevronDown />
-			</IconButton>
-		</>
-	);
 	/** A tab dropped on pane `at`: on an edge it splits the pane, in the middle it shows there. */
 	const dropOn = (at: string, to: string, where: PaneDrop) =>
 		where === "center" ? work.move(at, to) : work.split(at, to, where);
@@ -410,7 +384,6 @@ export function TaskDetails({
 								end: (
 									<>
 										{taskActions ? <AskAgentButton iconOnly className={COARSE} /> : null}
-										{browse}
 										{widen}
 										{taskActions ? <PanelMenu task={task} close={close} /> : null}
 										{closeButton}
@@ -423,7 +396,6 @@ export function TaskDetails({
 								{number}
 								<div className="ml-auto flex items-center gap-0.5">
 									{taskActions ? <AskAgentButton className="mr-1" /> : null}
-									{browse}
 									{widen}
 									{taskActions ? <PanelMenu task={task} close={close} /> : null}
 									{closeButton}

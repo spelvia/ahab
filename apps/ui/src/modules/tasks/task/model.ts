@@ -119,17 +119,6 @@ export function pruneDraft(draft: TaskDraft, task: Pick<Task, DraftField>): Task
 	return next;
 }
 
-/** The task `step` places from `current` in `order`, or nothing past either end. */
-export function neighbour(
-	order: readonly string[],
-	current: string,
-	step: -1 | 1,
-): string | undefined {
-	const index = order.indexOf(current);
-	if (index < 0) return undefined;
-	return order[index + step];
-}
-
 /**
  * The options whose label holds every word of `query`, those starting with
  * it first; case and accents do not matter.

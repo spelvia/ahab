@@ -47,6 +47,10 @@ sessions linked to it.
    A sub-task on a branch other tasks share: first link its commits once,
    `ahab tasks commits link <n> <first>^..HEAD` (oldest first). On a branch
    of its own, the branch says it all: link no commits.
+   Asked for a review, `ahab tasks reviews start <n>` on the branch, before
+   it is merged into its base: the review keeps where the branch left the
+   base, so it still shows the work after a merge. Already merged (say, a
+   fast-forward to deploy): `--since <the commit before the work>`.
    Move to `done` only when the user says so.
 
 Link this session only to tasks you work on.
@@ -90,7 +94,7 @@ ahab tasks commits list 12
 ahab tasks commits link 31 abc123..HEAD            # read from Git here; unlinks rebased-away ones
 ahab tasks commits unlink 31 abc123
 ahab tasks reviews list 12                         # reviews of #12's work and its sub-tasks'
-ahab tasks reviews start 31                        # review the branch here; links it to #31
+ahab tasks reviews start 31                        # review the branch here; links it to #31 (--since <commit> once merged)
 ahab tasks reviews show <review-id>                # the comments to work through
 ahab tasks attachments list 12                     # files kept with #12 (screenshots, specs)
 ahab tasks attachments get 12 <id|name|address>    # saves one here, to open it
