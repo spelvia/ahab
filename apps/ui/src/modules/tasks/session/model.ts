@@ -68,29 +68,31 @@ function byUrgency(a: TaskAgent, b: TaskAgent) {
 	);
 }
 
-/** A task's agents linked to one task: itself, or one under it. */
-export interface AgentGroup {
-	taskId: string;
-	agents: TaskAgent[];
+/** An agent on a task's tree, once, with the tasks in it that it is linked to. */
+export interface TreeAgent extends TaskAgent {
+	/** The tasks it is linked to, in the tree's order: the task itself first. */
+	taskIds: string[];
 }
 
 /**
- * A task's agents grouped by the task each is linked to: its own first,
- * then each task under it as `under` lists them (the tree, in order), the
- * most urgent first in each. A session linked to several shows in each.
+ * A task's agents and those of the tasks under it, each session once (an
+ * agent working through sub-tasks links itself to each), the most urgent
+ * first, with the tasks it is linked to in the tree's order.
  */
-export function groupAgents(
+export function treeAgents(
 	taskId: string,
 	under: readonly Task[],
 	linked: ReadonlyMap<string, readonly Session[]>,
 	stateOf: (session: Session) => AgentState,
-): AgentGroup[] {
-	return [taskId, ...under.map((task) => task.id)].flatMap((id) => {
-		const sessions = linked.get(id) ?? [];
-		if (!sessions.length) return [];
-		const agents = sessions.map((session) => ({ session, taskId: id, state: stateOf(session) }));
-		return [{ taskId: id, agents: agents.toSorted(byUrgency) }];
-	});
+): TreeAgent[] {
+	const found = new Map<string, TreeAgent>();
+	for (const id of [taskId, ...under.map((task) => task.id)])
+		for (const session of linked.get(id) ?? []) {
+			const known = found.get(session.id);
+			if (known) known.taskIds.push(id);
+			else found.set(session.id, { session, taskId: id, state: stateOf(session), taskIds: [id] });
+		}
+	return [...found.values()].toSorted(byUrgency);
 }
 
 /**

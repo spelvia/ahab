@@ -44,13 +44,13 @@ import {
 	type TaskAgent,
 	agentState,
 	agentsTogether,
-	groupAgents,
+	treeAgents,
+	type TreeAgent,
 	rollUpAgents,
 } from "@/modules/tasks/session/model";
 import {
 	descendantsOf,
 	getTask,
-	StatusIcon,
 	TaskPropertyChip,
 	subtaskOutline,
 	useTasks,
@@ -716,12 +716,12 @@ export function TaskAgents({
 	// What was seen as it opened: what was new then still says so here.
 	const seenNow = useSessionsSeen();
 	const [opened] = useState(seenNow);
-	// Grouped by the task each is linked to: this one's, then each sub-task's.
+	// Each agent once, with the sub-tasks it works on under it.
 	const all = useTasks(projectId).data?.items ?? EMPTY_TASKS;
 	const tasksById = useMemo(() => new Map(all.map((item) => [item.id, item])), [all]);
-	const groups = useMemo(
+	const listed = useMemo(
 		() =>
-			groupAgents(task.id, descendantsOf(task, all), byTask, (session) => stateIn(session, opened)),
+			treeAgents(task.id, descendantsOf(task, all), byTask, (session) => stateIn(session, opened)),
 		[task, all, byTask, opened],
 	);
 	// Seen here: as it opens, and as they change while it shows.
@@ -740,14 +740,20 @@ export function TaskAgents({
 				!session.terminals.some((term) => term.state === "running"),
 		);
 	// One agent's row: open it, its state, since when, and unlink it.
-	const row = (agent: TaskAgent) => {
+	const row = (agent: TreeAgent) => {
 		const { session } = agent;
 		const look = agentLook(agent);
+		const subtasks = agent.taskIds
+			.filter((id) => id !== task.id)
+			.flatMap((id) => tasksById.get(id) ?? []);
+		const onTask = agent.taskIds.includes(task.id);
+		const shown = subtasks.slice(0, 4).map((item) => `#${item.number}`);
+		const more = subtasks.length - shown.length;
 		return (
 			<li
 				key={session.id}
 				data-agent-state={agent.state}
-				className="-ml-2.5 flex min-h-8 min-w-0 items-center gap-2"
+				className="-ml-2.5 flex min-h-8 min-w-0 flex-wrap items-center gap-x-2"
 			>
 				{work && session.kind === "chat" && session.chats[0] ? (
 					// Open: in a tab of the task panel.
@@ -810,14 +816,29 @@ export function TaskAgents({
 							aria-label={t("sessions.unlink", { name: session.title })}
 							title={t("sessions.unlink", { name: session.title })}
 							disabled={change.isPending}
-							onClick={() =>
-								change.mutate({ task: agent.taskId, session: session.id, link: false })
-							}
+							onClick={() => {
+								// Off this task and every sub-task it is linked to.
+								for (const id of agent.taskIds)
+									change.mutate({ task: id, session: session.id, link: false });
+							}}
 						>
 							<Unlink />
 						</Button>
 					)}
 				</span>
+				{subtasks.length ? (
+					<p
+						className="text-muted-foreground -mt-1 basis-full truncate pb-1 pl-2.5 text-xs"
+						title={subtasks.map((item) => `#${item.number} ${item.title}`).join("\n")}
+					>
+						{more
+							? t(onTask ? "agents.alsoOnMore" : "agents.onSubtasksMore", {
+									list: shown.join(", "),
+									more,
+								})
+							: t(onTask ? "agents.alsoOn" : "agents.onSubtasks", { list: shown.join(", ") })}
+					</p>
+				) : null}
 			</li>
 		);
 	};
@@ -850,34 +871,10 @@ export function TaskAgents({
 					</span>
 				)}
 			</div>
-			{groups.length ? (
-				<div
-					role="group"
-					aria-label={t("agents.list", { number: task.number })}
-					className="grid grid-cols-1 gap-1"
-				>
-					{groups.map((group) => {
-						// A sub-task's agents under its number, status and title.
-						const on = group.taskId === task.id ? undefined : tasksById.get(group.taskId);
-						return (
-							<div key={group.taskId} className="grid grid-cols-1">
-								{on ? (
-									<h4 className="text-muted-foreground flex min-h-7 min-w-0 items-center gap-1.5 text-xs">
-										<StatusIcon status={on.status} className="size-3.5" />
-										<span className="shrink-0 font-mono tabular-nums">#{on.number}</span>
-										<span className="truncate">{on.title}</span>
-									</h4>
-								) : null}
-								<ul
-									aria-label={t("agents.listOn", { number: on?.number ?? task.number })}
-									className={cn("grid grid-cols-1", on && "pl-5")}
-								>
-									{group.agents.map((agent) => row(agent))}
-								</ul>
-							</div>
-						);
-					})}
-				</div>
+			{listed.length ? (
+				<ul aria-label={t("agents.list", { number: task.number })} className="grid grid-cols-1">
+					{listed.map((agent) => row(agent))}
+				</ul>
 			) : null}
 			{error && (
 				<p role="alert" className="text-destructive text-xs">

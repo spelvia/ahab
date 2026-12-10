@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	agentState,
 	agentsTogether,
-	groupAgents,
+	treeAgents,
 	rollUpAgents,
 	worstOf,
 	type AgentState,
@@ -120,28 +120,25 @@ describe("rollUpAgents", () => {
 	});
 });
 
-describe("groupAgents", () => {
+describe("treeAgents", () => {
 	const states: Record<string, AgentState> = { a: "idle", b: "working", c: "needsYou" };
 	const stateOf = (each: Session) => states[each.id] ?? "idle";
 
-	it("puts the task's own first, then each sub-task in tree order, the worst first", () => {
+	it("lists each session once, the worst first, with its tasks in tree order", () => {
 		const linked = new Map([
-			["t3", [session("c")]],
+			["t3", [session("c"), session("b")]],
 			["t1", [session("a"), session("b")]],
-			// A session on the parent and a sub-task shows under both.
 			["t2", [session("b")]],
 		]);
-		const groups = groupAgents("t1", [task(2, 1), task(3, 2), task(5, 1)], linked, stateOf);
-		expect(
-			groups.map((group) => [group.taskId, group.agents.map((agent) => agent.session.id)]),
-		).toEqual([
-			["t1", ["b", "a"]],
-			["t2", ["b"]],
-			["t3", ["c"]],
+		const agents = treeAgents("t1", [task(2, 1), task(3, 2), task(5, 1)], linked, stateOf);
+		expect(agents.map((agent) => [agent.session.id, agent.taskIds])).toEqual([
+			["c", ["t3"]],
+			["b", ["t1", "t2", "t3"]],
+			["a", ["t1"]],
 		]);
 	});
 
 	it("is empty with no agents", () => {
-		expect(groupAgents("t1", [task(2, 1)], new Map(), stateOf)).toEqual([]);
+		expect(treeAgents("t1", [task(2, 1)], new Map(), stateOf)).toEqual([]);
 	});
 });
