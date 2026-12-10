@@ -951,6 +951,9 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 		"aria-selected",
 		"true",
 	);
+	// The commit itself: its message, then each file's diff.
+	await expect(panel.getByRole("heading", { name: "Work" })).toBeVisible();
+	await expect(panel.getByRole("region", { name: "notes.md" })).toContainText("three");
 	await views.getByRole("tab", { name: "Overview" }).click();
 
 	// A branch checked out nowhere opens its page in the Git panel.

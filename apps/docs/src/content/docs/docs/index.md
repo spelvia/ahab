@@ -120,8 +120,9 @@ linked to the task itself, each with the files and lines it changed (a
 sub-task's commits show in that sub-task): agents link the branch they work on, and a sub-task's share of a
 branch other tasks use too (`ahab tasks branches` and `commits`, in
 [the command line](/docs/installation/cli/)). Clicking a branch opens its page
-in the Git panel; clicking a commit opens its changes in a tab of the task's
-panel, beside Overview and the agents. Reviews lists the reviews linked to the
+in the Git panel (its checkout's, when it is checked out in the project); clicking
+a commit opens it in a tab of the task's panel, beside Overview and the agents:
+its message, then each file's diff. Reviews lists the reviews linked to the
 task and its sub-tasks the same way, each as base ← head with its comments and
 those not yet sent; clicking anywhere on one opens it in a tab of the task's
 panel too.

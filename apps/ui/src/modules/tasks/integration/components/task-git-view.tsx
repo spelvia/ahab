@@ -1,16 +1,20 @@
-import { CompareView, type Comparison } from "@/modules/projects";
+import { CommitView, CompareView, type Comparison } from "@/modules/projects";
 import type { TaskGitTab } from "@/shared/preferences/store";
 
 /** A commit or a review, opened in a tab of the task's panel. */
 export function TaskGitView({ projectId, tab }: { projectId: string; tab: TaskGitTab }) {
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<CompareView key={tab.id} projectId={projectId} comparison={tab.comparison} />
+			{tab.kind === "commit" ? (
+				<CommitView key={tab.id} projectId={projectId} repository={tab.repository} hash={tab.sha} />
+			) : (
+				<CompareView key={tab.id} projectId={projectId} comparison={tab.comparison} />
+			)}
 		</div>
 	);
 }
 
-/** A commit's tab: its changes, as against its parent. */
+/** A commit's tab: its message and its changes. */
 export function commitTab(commit: {
 	sha: string;
 	summary: string;
@@ -20,13 +24,8 @@ export function commitTab(commit: {
 		id: `commit:${commit.repository ?? ""}:${commit.sha}`,
 		kind: "commit",
 		title: `${commit.sha.slice(0, 7)} ${commit.summary}`,
-		comparison: {
-			repository: commit.repository || undefined,
-			name: commit.sha.slice(0, 7),
-			base: `${commit.sha}^`,
-			head: commit.sha,
-			mode: "pullRequest",
-		},
+		sha: commit.sha,
+		repository: commit.repository || undefined,
 	};
 }
 

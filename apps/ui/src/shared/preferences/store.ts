@@ -506,18 +506,27 @@ export interface TaskWorkPreference {
 }
 
 /** A commit's diff or a review, in a tab of a task's panel. */
-export interface TaskGitTab {
-	id: string;
-	kind: "commit" | "review";
-	title: string;
-	comparison: {
-		repository?: string;
-		name: string;
-		base: string;
-		head?: string;
-		mode: "pullRequest" | "direct";
-	};
-}
+export type TaskGitTab =
+	| {
+			id: string;
+			kind: "commit";
+			title: string;
+			sha: string;
+			/** A repository inside the project's folder; absent for the one it is in. */
+			repository?: string;
+	  }
+	| {
+			id: string;
+			kind: "review";
+			title: string;
+			comparison: {
+				repository?: string;
+				name: string;
+				base: string;
+				head?: string;
+				mode: "pullRequest" | "direct";
+			};
+	  };
 
 export function openTask(project: string): string | undefined {
 	return read().openTasks?.[project];

@@ -14,6 +14,7 @@ export {
 	BranchPicker,
 	type Comparison,
 	comparisonKey,
+	CommitView,
 	CompareView,
 	type GitOpeners,
 	GitPanel,
