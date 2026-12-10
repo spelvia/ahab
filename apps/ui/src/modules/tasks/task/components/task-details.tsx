@@ -796,7 +796,16 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						value={title}
 						aria-invalid={!title.trim() || titleTooLong || undefined}
 						aria-describedby={titleTooLong ? `${ids.title}-too-long` : undefined}
-						onChange={(event) => edit("title", event.target.value.replace(/\n/g, " "))}
+						onChange={(event) => {
+							const value = event.target.value;
+							// A phone's Enter may come as a new line rather than a key: it saves, as Enter does.
+							if (value.includes("\n")) {
+								edit("title", value.replace(/\n/g, " ").trimEnd());
+								// Once the title has it: leaving the field saves it.
+								const field = event.target;
+								requestAnimationFrame(() => field.blur());
+							} else edit("title", value);
+						}}
 						onKeyDown={(event) => {
 							// Enter saves and stays: a title has one line.
 							if (event.key === "Enter" && !event.nativeEvent.isComposing) {

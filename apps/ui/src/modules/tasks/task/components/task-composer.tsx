@@ -76,9 +76,9 @@ export function TaskComposer({
 	const length = titleLength(title);
 	const tooLong = length > TITLE_MAX;
 	const tooLongText = t("titleTooLong", { max: TITLE_MAX, count: length });
-	const submit = (close: boolean) => {
-		const text = title.trim();
-		if (tooLong) return;
+	const submit = (close: boolean, written = title) => {
+		const text = written.trim();
+		if (titleLength(written) > TITLE_MAX) return;
 		// Not the same title twice while it saves; the next one may go.
 		if (create.isPending && create.variables?.data.title === text) return;
 		if (!text) {
@@ -200,8 +200,17 @@ export function TaskComposer({
 				// Read-only, not disabled, while it adds: focus stays for the next one.
 				readOnly={create.isPending}
 				aria-busy={create.isPending || undefined}
-				onChange={(event) => setTitle(event.target.value)}
+				onChange={(event) => {
+					const value = event.target.value;
+					// A phone's Enter may come as a new line rather than a key: it adds the task.
+					if (value.includes("\n")) {
+						const written = value.replace(/\n/g, " ").trimEnd();
+						setTitle(written);
+						submit(false, written);
+					} else setTitle(value);
+				}}
 				onKeyDown={keys}
+				enterKeyHint="enter"
 				className="text-heading placeholder:text-muted-foreground block w-full resize-none bg-transparent px-1 text-sm leading-5 outline-none"
 			/>
 			{tooLong || create.isError ? (

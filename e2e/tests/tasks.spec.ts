@@ -326,6 +326,40 @@ test("a phone has a Tasks tab: board, list and a full-screen task", async ({ pag
 	await expect(page.getByRole("button", { name: "Pack the release", exact: true })).toBeFocused();
 });
 
+test("a phone's Enter, sent as a new line, adds a task, a sub-task, and saves a title", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const project = await openProject(page);
+	await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title: "Pack it" } });
+	await page.getByRole("tab", { name: "Tasks" }).click();
+	await page.getByRole("radio", { name: "Board" }).click();
+	const todo = page.getByRole("region", { name: "To Do" });
+	await todo.getByRole("button", { name: "Add task", exact: true }).click();
+	// A phone's keyboard may put Enter in as a line rather than press it.
+	await todo.getByRole("textbox", { name: "New task in To Do" }).fill("Label the boxes\n");
+	await expect(todo.getByRole("article", { name: /Label the boxes$/ })).toBeVisible();
+
+	await todo.getByRole("button", { name: "Pack it", exact: true }).click();
+	const details = page.getByRole("complementary", { name: "Task #1" });
+	const entry = details.getByRole("textbox", { name: "Add a sub-task" });
+	await entry.fill("Tape the lids");
+	// Enter submits the row: so the keyboard's own Enter (or Go) adds it.
+	await entry.evaluate((node) => (node as HTMLInputElement).form?.requestSubmit());
+	await expect(details.locator("[data-subtask-id]")).toContainText("Tape the lids");
+	await expect(entry).toHaveValue("");
+
+	await details.getByRole("textbox", { name: "Title", exact: true }).fill("Pack it all\n");
+	await expect
+		.poll(async () => {
+			const task = (await (await page.request.get(`/api/v1/projects/${project}/tasks`)).json()) as {
+				items: { number: number; title: string }[];
+			};
+			return task.items.find((item) => item.number === 1)?.title;
+		})
+		.toBe("Pack it all");
+});
+
 test("a 340px Tasks window fits its width", async ({ page }) => {
 	// With both sidebars open, the Tasks window is 340px wide here.
 	await page.setViewportSize({ width: 1024, height: 800 });

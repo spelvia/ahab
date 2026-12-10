@@ -8,7 +8,7 @@ import {
 	Plus,
 	Trash2,
 } from "lucide-react";
-import { type ClipboardEvent, type KeyboardEvent, useRef, useState } from "react";
+import { type ClipboardEvent, type FormEvent, type KeyboardEvent, useRef, useState } from "react";
 
 import { StartAgentDialog, TaskSessionStates } from "@/modules/tasks/session";
 import { useCreateTask } from "@/modules/tasks/task/api";
@@ -368,13 +368,16 @@ export function SubtaskEntry({
 			event.preventDefault();
 			event.stopPropagation();
 			setTitle("");
-		} else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-			event.preventDefault();
-			const text = title.trim();
-			if (!text || titleLength(text) > TITLE_MAX) return;
-			setTitle("");
-			add([text]);
 		}
+	};
+	// Enter submits the form: a phone's keyboard sends its Enter (or Go) as
+	// that, once the word being typed is in, where a key press may not come.
+	const submit = (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		const text = title.trim();
+		if (!text || titleLength(text) > TITLE_MAX) return;
+		setTitle("");
+		add([text]);
 	};
 	const paste = (event: ClipboardEvent<HTMLInputElement>) => {
 		const text = event.clipboardData.getData("text/plain");
@@ -395,7 +398,10 @@ export function SubtaskEntry({
 		if (fit.length) add(fit);
 	};
 	return (
-		<div className="group/add focus-within:bg-accent/50 hover:bg-accent/30 -mx-1.5 flex h-8 min-w-0 items-center gap-1.5 rounded-md pr-1 pl-1.5 transition-colors pointer-coarse:h-10">
+		<form
+			onSubmit={submit}
+			className="group/add focus-within:bg-accent/50 hover:bg-accent/30 -mx-1.5 flex h-8 min-w-0 items-center gap-1.5 rounded-md pr-1 pl-1.5 transition-colors pointer-coarse:h-10"
+		>
 			<span className="grid size-4 shrink-0 place-items-center" />
 			<Plus
 				aria-hidden
@@ -415,6 +421,8 @@ export function SubtaskEntry({
 				onChange={(event) => setTitle(event.target.value)}
 				onKeyDown={keys}
 				onPaste={paste}
+				enterKeyHint="enter"
+				autoComplete="off"
 				className="placeholder:text-muted-foreground h-7 min-w-0 flex-1 bg-transparent px-1 text-sm outline-none"
 			/>
 			<span id={`${id}-hint`} className="sr-only">
@@ -435,6 +443,6 @@ export function SubtaskEntry({
 					{t("subtasks.adding", { count: saving })}
 				</span>
 			) : null}
-		</div>
+		</form>
 	);
 }
