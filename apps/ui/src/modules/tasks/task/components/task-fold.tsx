@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 
 import { type TaskFold, UNFOLDED, isFolded, toggleFold } from "@/modules/tasks/task/model";
 import { useTranslation } from "@/shared/i18n";
@@ -25,14 +25,15 @@ const Context = createContext<FoldContext>({
 /** Which tasks show their sub-tasks, the same in the List and on the Board. */
 export function TaskFoldProvider({ children }: { children: ReactNode }) {
 	const [fold, setFold] = useState<TaskFold>(UNFOLDED);
+	// The same functions throughout: rows given them need not redraw.
+	const toggle = useCallback(
+		(id: string, folded?: boolean) => setFold((current) => toggleFold(current, id, folded)),
+		[],
+	);
+	const setAll = useCallback((all: boolean) => setFold({ all, except: new Set() }), []);
 	const value = useMemo<FoldContext>(
-		() => ({
-			fold,
-			folded: (id) => isFolded(fold, id),
-			toggle: (id, folded) => setFold((current) => toggleFold(current, id, folded)),
-			setAll: (all) => setFold({ all, except: new Set() }),
-		}),
-		[fold],
+		() => ({ fold, folded: (id) => isFolded(fold, id), toggle, setAll }),
+		[fold, toggle, setAll],
 	);
 	return <Context.Provider value={value}>{children}</Context.Provider>;
 }

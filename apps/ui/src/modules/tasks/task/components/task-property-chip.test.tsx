@@ -38,7 +38,8 @@ describe("TaskPropertyChip", () => {
 		await user.keyboard("{ArrowDown}{Enter}");
 		expect(onSelect).toHaveBeenCalledWith("inReview");
 		expect(screen.queryByRole("listbox")).toBeNull();
-		expect(chip).toHaveFocus();
+		// The chip, as drawn once opened (a plain button before), has the focus back.
+		expect(screen.getByRole("button", { name: "Status: In Progress" })).toHaveFocus();
 	});
 
 	it("jumps to the option typed in a short list", async () => {

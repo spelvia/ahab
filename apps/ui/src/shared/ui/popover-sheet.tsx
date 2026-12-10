@@ -1,4 +1,4 @@
-import type * as React from "react";
+import { type ComponentProps, type ReactNode, type Ref, useState } from "react";
 
 import { usePhone } from "@/shared/media";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
@@ -27,23 +27,54 @@ export function PopoverSheet({
 	/** The trigger's accessible name and tooltip. */
 	label: string;
 	triggerClassName?: string;
-	trigger: React.ReactNode;
+	trigger: ReactNode;
 	/** For the popover only: its width and padding. */
 	contentClassName?: string;
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
 	/** Which edge of the trigger the popover lines up with. */
 	align?: "start" | "center" | "end";
-	triggerRef?: React.Ref<HTMLButtonElement>;
+	triggerRef?: Ref<HTMLButtonElement>;
 	/** More for the trigger: `disabled`, `aria-haspopup`, data attributes. */
-	triggerProps?: Omit<React.ComponentProps<"button">, "children" | "className" | "ref"> &
+	triggerProps?: Omit<ComponentProps<"button">, "children" | "className" | "ref"> &
 		Record<`data-${string}`, string | undefined>;
-	children: React.ReactNode;
+	children: ReactNode;
 }) {
 	const phone = usePhone();
+	// Drawn as a plain button until first used: a list's every row has a few,
+	// and a popover's machinery is the most of what a row costs to draw.
+	const [live, setLive] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const shown = open ?? ownOpen;
+	const change = (next: boolean) => {
+		if (open === undefined) setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	if (!live && !shown)
+		return (
+			<button
+				ref={triggerRef}
+				type="button"
+				aria-label={label}
+				title={label}
+				aria-haspopup="dialog"
+				aria-expanded={false}
+				data-state="closed"
+				className={triggerClassName}
+				{...triggerProps}
+				onClick={(event) => {
+					triggerProps?.onClick?.(event);
+					if (event.defaultPrevented) return;
+					setLive(true);
+					change(true);
+				}}
+			>
+				{trigger}
+			</button>
+		);
 	if (phone)
 		return (
-			<Sheet open={open} onOpenChange={onOpenChange}>
+			<Sheet open={shown} onOpenChange={change}>
 				<SheetTrigger
 					ref={triggerRef}
 					aria-label={label}
@@ -59,7 +90,7 @@ export function PopoverSheet({
 			</Sheet>
 		);
 	return (
-		<Popover open={open} onOpenChange={onOpenChange}>
+		<Popover open={shown} onOpenChange={change}>
 			<PopoverTrigger
 				ref={triggerRef}
 				aria-label={label}

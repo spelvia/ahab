@@ -11,7 +11,14 @@ import {
 	PanelRightOpen,
 	Trash2,
 } from "lucide-react";
-import { createContext, useContext, useRef, useState, type DragEvent } from "react";
+import {
+	createContext,
+	useContext,
+	useRef,
+	useState,
+	useSyncExternalStore,
+	type DragEvent,
+} from "react";
 
 import type { useTaskActions } from "@/modules/tasks/task/api";
 import {
@@ -34,15 +41,12 @@ import {
 } from "@/shared/ui/dropdown-menu";
 
 type Actions = ReturnType<typeof useTaskActions> & {
-	dropTarget: string | null;
 	setDropTarget: (key: string | null) => void;
 	items: Task[];
 	/** Deleted tasks, when loaded: a sub-task names its deleted parent. */
 	deletedTasks: Task[];
 	childrenByParent: Map<string, Task[]>;
 	open: (id: string) => void;
-	/** The task open in the panel, if any. */
-	selected: string | null;
 	/** The project's cycles, in order. */
 	cycles: TaskCycle[];
 	/** What the window is filtered to, and the search: a task made here may not show. */
@@ -59,8 +63,6 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	remove: (task: Task, from: HTMLElement | null, after?: () => void) => void;
 	/** Move under…: picks a new parent for a task, or the top level. */
 	moveUnder: (task: Task, from: HTMLElement | null) => void;
-	/** The tasks selected to change together. */
-	checked: ReadonlySet<string>;
 	/** Selects a task or lets it go (`toggle`), or the tasks from the last one picked to it (`range`). */
 	check: (id: string, how: "toggle" | "range") => void;
 	/** Opens a review's comparison in its window, where the workbench can. */
@@ -72,6 +74,78 @@ export function useActions() {
 	const value = useContext(TaskActionsContext);
 	if (!value) throw new Error("Missing Tasks window");
 	return value;
+}
+
+/**
+ * What marks a few rows and changes often: the task open in the panel, those
+ * selected to change together, where a dragged task would drop. Kept apart
+ * from the actions, so a row redraws only when its own mark changes.
+ */
+export interface TaskMarks {
+	/** The task open in the panel, if any. */
+	selected: string | null;
+	/** The tasks selected to change together. */
+	checked: ReadonlySet<string>;
+	/** A task's id, a nest key or a section's key, while a task is dragged over it. */
+	dropTarget: string | null;
+}
+
+export interface TaskMarksStore {
+	get: () => TaskMarks;
+	set: (marks: TaskMarks) => void;
+	subscribe: (listener: () => void) => () => void;
+}
+
+export function createTaskMarks(): TaskMarksStore {
+	let marks: TaskMarks = { selected: null, checked: new Set(), dropTarget: null };
+	const listeners = new Set<() => void>();
+	return {
+		get: () => marks,
+		set: (next) => {
+			if (
+				next.selected === marks.selected &&
+				next.checked === marks.checked &&
+				next.dropTarget === marks.dropTarget
+			)
+				return;
+			marks = next;
+			for (const listener of listeners) listener();
+		},
+		subscribe: (listener) => {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
+		},
+	};
+}
+
+export const TaskMarksContext = createContext<TaskMarksStore>(createTaskMarks());
+
+/** One answer about the marks, redrawing only when it changes. */
+function useMarks<T>(pick: (marks: TaskMarks) => T): T {
+	const store = useContext(TaskMarksContext);
+	return useSyncExternalStore(store.subscribe, () => pick(store.get()));
+}
+
+/** Whether `id` is the task open in the panel. */
+export function useIsSelected(id: string) {
+	return useMarks((marks) => marks.selected === id);
+}
+
+/** Whether `id` is selected to change with others. */
+export function useIsChecked(id: string) {
+	return useMarks((marks) => marks.checked.has(id));
+}
+
+/** Whether any task is selected to change together: every row then has its box. */
+export function useChecking() {
+	return useMarks((marks) => marks.checked.size > 0);
+}
+
+/** Where a dragged task would go, as `key` (before it) or `nest` (under it) say. */
+function useDropMark(key: string, nest?: string) {
+	return useMarks((marks) =>
+		marks.dropTarget === key ? "active" : nest && marks.dropTarget === nest ? "nest" : null,
+	);
 }
 
 /** Opens a task in the panel; absent outside a Tasks window. */
@@ -111,11 +185,12 @@ function nests(event: DragEvent, moved: Task | null | undefined, target: Task, i
  * (an empty or folded column) only the status, the task keeping its place.
  */
 export function useDrop(status: TaskStatus, before?: Task, last?: Task) {
-	const { items, update, dropTarget, setDropTarget } = useActions();
+	const { items, update, setDropTarget } = useActions();
 	const key = before?.id ?? status;
+	const mark = useDropMark(key, before && nestKey(before));
 	return {
-		"data-drop-active": dropTarget === key || undefined,
-		"data-drop-nest": (before && dropTarget === nestKey(before)) || undefined,
+		"data-drop-active": mark === "active" || undefined,
+		"data-drop-nest": mark === "nest" || undefined,
 		onDragOver(event: DragEvent) {
 			if (event.dataTransfer.types.includes(DRAG_TYPE)) {
 				event.preventDefault();
@@ -149,11 +224,12 @@ export function useDrop(status: TaskStatus, before?: Task, last?: Task) {
  * its lower half, it becomes that row's sub-task.
  */
 export function useSectionDrop(cycleId: string | null, before?: Task) {
-	const { items, update, dropTarget, setDropTarget } = useActions();
+	const { items, update, setDropTarget } = useActions();
 	const key = before?.id ?? sectionKey(cycleId);
+	const mark = useDropMark(key, before && nestKey(before));
 	return {
-		"data-drop-active": dropTarget === key || undefined,
-		"data-drop-nest": (before && dropTarget === nestKey(before)) || undefined,
+		"data-drop-active": mark === "active" || undefined,
+		"data-drop-nest": mark === "nest" || undefined,
 		onDragOver(event: DragEvent) {
 			if (event.dataTransfer.types.includes(DRAG_TYPE)) {
 				event.preventDefault();
@@ -340,23 +416,55 @@ export function leaveRow(from: HTMLElement, taskId: string, alsoGone: readonly s
  * A task's actions behind ⋯; `className` places and reveals the trigger.
  * `readOnly` (a completed cycle's task) leaves only Open.
  */
-export function TaskMenu({
-	task,
-	peers,
-	className,
-	readOnly = false,
-	onAddSubtask,
-}: {
+interface TaskMenuProps {
 	task: Task;
 	peers: Task[];
 	className?: string;
 	readOnly?: boolean;
 	/** Opens a row to add sub-tasks under it, where the menu offers it. */
 	onAddSubtask?: () => void;
-}) {
+}
+
+const MENU_BUTTON =
+	"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-6 shrink-0 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:size-8";
+
+/**
+ * A task's ⋯: a plain button until first used, then the menu, open. Every
+ * row and card has one, and a menu's machinery costs more than the button.
+ */
+export function TaskMenu(props: TaskMenuProps) {
 	const { t } = useTranslation("tasks");
-	const { pending, open, remove, moveUnder, checked, check } = useActions();
-	const [menuOpen, setMenuOpen] = useState(false);
+	const { pending } = useActions();
+	const [live, setLive] = useState(false);
+	if (live) return <OpenedTaskMenu {...props} />;
+	return (
+		<button
+			type="button"
+			disabled={pending}
+			aria-label={t("task.actions", { title: props.task.title })}
+			aria-haspopup="menu"
+			aria-expanded={false}
+			data-state="closed"
+			className={cn(MENU_BUTTON, props.className)}
+			onClick={() => setLive(true)}
+			onKeyDown={(event) => {
+				// As a menu's button does: the arrow opens it too.
+				if (event.key !== "ArrowDown") return;
+				event.preventDefault();
+				setLive(true);
+			}}
+		>
+			<Ellipsis className="size-4" />
+		</button>
+	);
+}
+
+/** The menu itself, open as it first shows: it was asked for. */
+function OpenedTaskMenu({ task, peers, className, readOnly = false, onAddSubtask }: TaskMenuProps) {
+	const { t } = useTranslation("tasks");
+	const { pending, open, remove, moveUnder, check } = useActions();
+	const checked = useIsChecked(task.id);
+	const [menuOpen, setMenuOpen] = useState(true);
 	const trigger = useRef<HTMLButtonElement>(null);
 	// A move takes the row away (and this menu with it): the focus follows the row.
 	const moved = useRef(false);
@@ -371,10 +479,7 @@ export function TaskMenu({
 					type="button"
 					disabled={pending}
 					aria-label={t("task.actions", { title: task.title })}
-					className={cn(
-						"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent grid size-6 shrink-0 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:size-8",
-						className,
-					)}
+					className={cn(MENU_BUTTON, className)}
 				>
 					<Ellipsis className="size-4" />
 				</button>
@@ -407,7 +512,7 @@ export function TaskMenu({
 						) : null}
 						<DropdownMenuItem onSelect={() => check(task.id, "toggle")}>
 							<ListChecks />
-							{t(checked.has(task.id) ? "selection.deselect" : "selection.select")}
+							{t(checked ? "selection.deselect" : "selection.select")}
 						</DropdownMenuItem>
 						<TaskActions
 							task={task}

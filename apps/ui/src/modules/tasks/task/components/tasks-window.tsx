@@ -32,7 +32,12 @@ import {
 	useTasks,
 	useTaskUpdates,
 } from "@/modules/tasks/task/api";
-import { TaskActionsContext, leaveRow } from "@/modules/tasks/task/components/task-actions";
+import {
+	createTaskMarks,
+	leaveRow,
+	TaskActionsContext,
+	TaskMarksContext,
+} from "@/modules/tasks/task/components/task-actions";
 import { TaskBoard } from "@/modules/tasks/task/components/task-board";
 import { TaskDetails, type TaskDrafts } from "@/modules/tasks/task/components/task-details";
 import { type TaskDisplay, TaskDisplayContext } from "@/modules/tasks/task/components/task-display";
@@ -199,6 +204,8 @@ export function TasksWindow({
 	// the last one picked: Shift selects from it.
 	const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
 	const anchor = useRef<string | null>(null);
+	// The marks rows show (open, selected, a drop's place), told to just the rows they change.
+	const [marks] = useState(createTaskMarks);
 	const [drafts] = useState<TaskDrafts>(() => new Map());
 	const frame = useRef<HTMLDivElement>(null);
 	const main = useRef<HTMLDivElement>(null);
@@ -274,18 +281,32 @@ export function TasksWindow({
 	const [preferredWidth, setPreferredWidth] = useState(taskPanelWidth);
 	const fitted = panelLayout(width, showsTasks && onBoard, preferredWidth);
 	const layout = wide && fitted.mode !== "full" ? { mode: "over" as const, width } : fitted;
-	const open = useCallback(
-		(id: string) => {
-			const task = items.find((item) => item.id === id);
-			if (onShowTask && task) onShowTask(task.number, phone && !selected);
-			else if (linkedNumber) onDismissLink?.();
-			const active = document.activeElement;
-			if (active instanceof HTMLElement && !active.closest("[data-task-panel]"))
-				opener.current = active;
-			setSelected(id);
-		},
-		[items, linkedNumber, onDismissLink, onShowTask, phone, selected],
+	const opening = (id: string) => {
+		const task = items.find((item) => item.id === id);
+		if (onShowTask && task) onShowTask(task.number, phone && !selected);
+		else if (linkedNumber) onDismissLink?.();
+		const active = document.activeElement;
+		if (active instanceof HTMLElement && !active.closest("[data-task-panel]"))
+			opener.current = active;
+		setSelected(id);
+	};
+	const openLatest = useRef(opening);
+	useLayoutEffect(() => {
+		openLatest.current = opening;
+	});
+	// One function throughout, acting on what is current: opening a task
+	// changes nothing the rows were given, so they need not redraw.
+	const open = useCallback((id: string) => openLatest.current(id), []);
+	// The workbench's, made anew as it redraws: one function here, calling the latest.
+	const branchLatest = useRef(onOpenBranch);
+	useLayoutEffect(() => {
+		branchLatest.current = onOpenBranch;
+	});
+	const openBranchHere = useCallback(
+		(repository: string, branch: string) => branchLatest.current?.(repository, branch),
+		[],
 	);
+	const openBranch = onOpenBranch ? openBranchHere : undefined;
 	const close = useCallback(() => {
 		if (linkedNumber) onDismissLink?.();
 		setSelected(null);
@@ -602,8 +623,6 @@ export function TasksWindow({
 			cycles,
 			childrenByParent,
 			open,
-			selected,
-			dropTarget,
 			setDropTarget,
 			filters: applied,
 			query,
@@ -611,13 +630,11 @@ export function TasksWindow({
 			remove,
 			moveUnder,
 			deletedTasks,
-			checked,
 			check,
-			openBranch: onOpenBranch,
+			openBranch,
 		}),
 		[
-			onOpenBranch,
-			checked,
+			openBranch,
 			check,
 			remove,
 			moveUnder,
@@ -628,14 +645,16 @@ export function TasksWindow({
 			items,
 			cycles,
 			childrenByParent,
-			dropTarget,
 			open,
-			selected,
 			applied,
 			query,
 			clearFilters,
 		],
 	);
+
+	useLayoutEffect(() => {
+		marks.set({ selected, checked, dropTarget });
+	}, [marks, selected, checked, dropTarget]);
 
 	const changeDisplay = (next: DisplayChoices) => {
 		setDisplay(next);
@@ -644,23 +663,44 @@ export function TasksWindow({
 	const words = query.trim().toLowerCase();
 	const filterCount = Object.keys(applied).length;
 	const filtering = Boolean(words) || filterCount > 0;
-	const filtered = items.filter((item) =>
-		showsUnder(item, words, applied, assignments.get(item.id), agents.rollups.get(item.id)?.state),
+	// Kept while what they come from stays: the rows given them need not redraw.
+	const filtered = useMemo(
+		() =>
+			items.filter((item) =>
+				showsUnder(
+					item,
+					words,
+					applied,
+					assignments.get(item.id),
+					agents.rollups.get(item.id)?.state,
+				),
+			),
+		[items, words, applied, assignments, agents.rollups],
 	);
 	// Sub-tasks on the board unless Display says otherwise (their parents' rings still count them).
-	const onShownCycle = filtered.filter(
-		(item) => (item.cycleId ?? null) === shownCycle && (display.boardSubtasks || !item.parentId),
+	const boardColumns = useMemo(
+		() =>
+			columns(
+				filtered.filter(
+					(item) =>
+						(item.cycleId ?? null) === shownCycle && (display.boardSubtasks || !item.parentId),
+				),
+			),
+		[filtered, shownCycle, display.boardSubtasks],
 	);
-	const boardColumns = columns(onShownCycle);
 	// Open cycles stay while unfiltered, as places to plan into; filtered,
 	// sections with nothing to show go unless Display asks for them.
-	const sections = taskSections(filtered, cycles, showCompleted).filter(
-		(section) =>
-			!section.cycle ||
-			section.tasks.length > 0 ||
-			!filtering ||
-			display.showEmpty ||
-			section.key === composing,
+	const sections = useMemo(
+		() =>
+			taskSections(filtered, cycles, showCompleted).filter(
+				(section) =>
+					!section.cycle ||
+					section.tasks.length > 0 ||
+					!filtering ||
+					display.showEmpty ||
+					section.key === composing,
+			),
+		[filtered, cycles, showCompleted, filtering, display.showEmpty, composing],
 	);
 
 	const digits = String(items.reduce((most, item) => Math.max(most, item.number), 0)).length;
@@ -732,7 +772,7 @@ export function TasksWindow({
 	// add into (a filtered Module's new tasks go in under it).
 	const noMatches =
 		filtering &&
-		!(onBoard ? onShownCycle.length : filtered.length) &&
+		!(onBoard ? Object.values(boardColumns).some((column) => column.length) : filtered.length) &&
 		composing === null &&
 		!boardComposing ? (
 			<NoMatches
@@ -904,330 +944,339 @@ export function TasksWindow({
 		<TaskOrganizationProvider projectId={projectId}>
 			<TaskSessionProvider index={agents}>
 				<TaskActionsContext.Provider value={context}>
-					<TaskDisplayContext.Provider value={shown}>
-						<TaskFoldProvider>
-							<div
-								ref={frame}
-								data-task-window
-								onDragEndCapture={() => setDropTarget(null)}
-								onKeyDown={(event) => {
-									if (event.defaultPrevented) return;
-									// A picker closing (Esc, a choice) keeps the focus through its exit:
-									// a key then acts, once it has gone, from where it was opened.
-									const closing = closingPicker(event.target as HTMLElement);
-									if (closing) {
-										// Which keys count depends on where the focus goes back to: either
-										// set for now, checked again once it is there.
-										if (!taskKey(event, true) && !taskKey(event, false)) return;
+					<TaskMarksContext.Provider value={marks}>
+						<TaskDisplayContext.Provider value={shown}>
+							<TaskFoldProvider>
+								<div
+									ref={frame}
+									data-task-window
+									onDragEndCapture={() => setDropTarget(null)}
+									onKeyDown={(event) => {
+										if (event.defaultPrevented) return;
+										// A picker closing (Esc, a choice) keeps the focus through its exit:
+										// a key then acts, once it has gone, from where it was opened.
+										const closing = closingPicker(event.target as HTMLElement);
+										if (closing) {
+											// Which keys count depends on where the focus goes back to: either
+											// set for now, checked again once it is there.
+											if (!taskKey(event, true) && !taskKey(event, false)) return;
+											event.preventDefault();
+											const { key, altKey, ctrlKey, metaKey } = event;
+											const until = performance.now() + 1000;
+											const wait = () => {
+												if (closing.isConnected && performance.now() < until)
+													return void requestAnimationFrame(wait);
+												const back = document.activeElement;
+												const target =
+													back instanceof HTMLElement && back !== document.body
+														? back
+														: frame.current;
+												if (!target || isTextField(target) || inPicker(target)) return;
+												if (target.closest("[data-chat-dock]")) return;
+												const inPanel = Boolean(target.closest("[data-task-panel]"));
+												const action = taskKey({ key, altKey, ctrlKey, metaKey }, inPanel);
+												if (action) keyed(action, target, inPanel);
+											};
+											requestAnimationFrame(wait);
+											return;
+										}
+										const target = event.target as HTMLElement;
+										if (isTextField(target) || inPicker(target)) return;
+										// The chat dock keeps its keys: the panel's own don't act in it.
+										if (target.closest?.("[data-chat-dock]")) return;
+										const inPanel = Boolean(target.closest?.("[data-task-panel]"));
+										const key = taskKey(event, inPanel);
+										if (!key || !keyed(key, target, inPanel)) return;
 										event.preventDefault();
-										const { key, altKey, ctrlKey, metaKey } = event;
-										const until = performance.now() + 1000;
-										const wait = () => {
-											if (closing.isConnected && performance.now() < until)
-												return void requestAnimationFrame(wait);
-											const back = document.activeElement;
-											const target =
-												back instanceof HTMLElement && back !== document.body
-													? back
-													: frame.current;
-											if (!target || isTextField(target) || inPicker(target)) return;
-											if (target.closest("[data-chat-dock]")) return;
-											const inPanel = Boolean(target.closest("[data-task-panel]"));
-											const action = taskKey({ key, altKey, ctrlKey, metaKey }, inPanel);
-											if (action) keyed(action, target, inPanel);
-										};
-										requestAnimationFrame(wait);
-										return;
-									}
-									const target = event.target as HTMLElement;
-									if (isTextField(target) || inPicker(target)) return;
-									// The chat dock keeps its keys: the panel's own don't act in it.
-									if (target.closest?.("[data-chat-dock]")) return;
-									const inPanel = Boolean(target.closest?.("[data-task-panel]"));
-									const key = taskKey(event, inPanel);
-									if (!key || !keyed(key, target, inPanel)) return;
-									event.preventDefault();
-								}}
-								// Focusable, so that a click on empty space keeps the keys (`/`) here.
-								tabIndex={-1}
-								// A container: what is inside sizes to the window, not the screen.
-								className="bg-background @container relative flex h-full min-h-0 flex-col outline-none"
-							>
-								{/* The tasks' column (their toolbar, filters and the List or Board), and the
+									}}
+									// Focusable, so that a click on empty space keeps the keys (`/`) here.
+									tabIndex={-1}
+									// A container: what is inside sizes to the window, not the screen.
+									className="bg-background @container relative flex h-full min-h-0 flex-col outline-none"
+								>
+									{/* The tasks' column (their toolbar, filters and the List or Board), and the
 							    task's panel beside it, or over it, the window's whole height. */}
-								<div className="flex min-h-0 flex-1">
-									<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-										{/* One row: what to look at on the left, how to look on the right. */}
-										<div
-											inert={covered}
-											className="flex h-11 shrink-0 items-center border-b px-1.5"
-										>
-											<div ref={toolbar} className="flex min-w-0 flex-1 overflow-hidden">
-												<div
-													ref={controls}
-													role="toolbar"
-													aria-label={t("toolbar.label")}
-													className="flex w-max min-w-full shrink-0 items-center gap-1.5 p-0.5"
-												>
-													{onBoard && showsTasks && !searching ? (
-														<CyclePicker
-															cycles={cycles}
-															value={shownCycle}
-															onChange={pickCycle}
-															size={
-																width < ICON_PICKER_BELOW
-																	? "icon"
-																	: dropped >= 10
-																		? "tiny"
-																		: stacked || dropped >= 1
-																			? "narrow"
-																			: "full"
-															}
-														/>
-													) : null}
-													{showsTasks ? (
-														<TaskSearch
-															query={query}
-															onChange={setQuery}
-															collapsed={stacked || dropped >= 9}
-															open={searchOpen}
-															onOpenChange={setSearchOpen}
-															field={search}
-														/>
-													) : null}
-													{showsTasks && !searching ? (
-														<>
-															{/* Narrow, Module, Type and Label fold into Filter. */}
-															{stacked ? null : (
-																<>
-																	<QuickFilter
-																		projectId={projectId}
-																		kind="module"
-																		filters={filters}
-																		onChange={setFilters}
-																		compact={dropped >= 6}
-																	/>
-																	<QuickFilter
-																		projectId={projectId}
-																		kind="type"
-																		filters={filters}
-																		onChange={setFilters}
-																		compact={dropped >= 5}
-																	/>
-																	<QuickFilter
-																		projectId={projectId}
-																		kind="label"
-																		filters={filters}
-																		onChange={setFilters}
-																		compact={dropped >= 4}
-																	/>
-																</>
-															)}
-															<FilterMenu
-																projectId={projectId}
-																filters={filters}
-																onChange={setFilters}
-																omit={omit}
-																all={stacked}
-																// While filters apply, the label (and count) stays.
-																compact={stacked || (dropped >= 7 && !filterCount)}
-															/>
-															<NeedsYouChip
-																count={needingYou}
-																active={filters.agents?.includes("needsYou") ?? false}
-																onChange={(on) =>
-																	setFilters(withFilter(filters, "agents", on ? ["needsYou"] : []))
+									<div className="flex min-h-0 flex-1">
+										<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+											{/* One row: what to look at on the left, how to look on the right. */}
+											<div
+												inert={covered}
+												className="flex h-11 shrink-0 items-center border-b px-1.5"
+											>
+												<div ref={toolbar} className="flex min-w-0 flex-1 overflow-hidden">
+													<div
+														ref={controls}
+														role="toolbar"
+														aria-label={t("toolbar.label")}
+														className="flex w-max min-w-full shrink-0 items-center gap-1.5 p-0.5"
+													>
+														{onBoard && showsTasks && !searching ? (
+															<CyclePicker
+																cycles={cycles}
+																value={shownCycle}
+																onChange={pickCycle}
+																size={
+																	width < ICON_PICKER_BELOW
+																		? "icon"
+																		: dropped >= 10
+																			? "tiny"
+																			: stacked || dropped >= 1
+																				? "narrow"
+																				: "full"
 																}
-																compact={stacked || dropped >= 7}
 															/>
-															<div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
-																{/* The last to give way: then it is in ⋯. */}
-																{dropped >= LABELS ? null : <FoldAllButton />}
-																<ViewSwitch
-																	view={view}
-																	onChange={switchView}
-																	compact={dropped >= 2}
+														) : null}
+														{showsTasks ? (
+															<TaskSearch
+																query={query}
+																onChange={setQuery}
+																collapsed={stacked || dropped >= 9}
+																open={searchOpen}
+																onOpenChange={setSearchOpen}
+																field={search}
+															/>
+														) : null}
+														{showsTasks && !searching ? (
+															<>
+																{/* Narrow, Module, Type and Label fold into Filter. */}
+																{stacked ? null : (
+																	<>
+																		<QuickFilter
+																			projectId={projectId}
+																			kind="module"
+																			filters={filters}
+																			onChange={setFilters}
+																			compact={dropped >= 6}
+																		/>
+																		<QuickFilter
+																			projectId={projectId}
+																			kind="type"
+																			filters={filters}
+																			onChange={setFilters}
+																			compact={dropped >= 5}
+																		/>
+																		<QuickFilter
+																			projectId={projectId}
+																			kind="label"
+																			filters={filters}
+																			onChange={setFilters}
+																			compact={dropped >= 4}
+																		/>
+																	</>
+																)}
+																<FilterMenu
+																	projectId={projectId}
+																	filters={filters}
+																	onChange={setFilters}
+																	omit={omit}
+																	all={stacked}
+																	// While filters apply, the label (and count) stays.
+																	compact={stacked || (dropped >= 7 && !filterCount)}
 																/>
-																<DisplayMenu
-																	display={display}
-																	onChange={changeDisplay}
-																	sections={!onBoard}
-																	compact={dropped >= 3}
+																<NeedsYouChip
+																	count={needingYou}
+																	active={filters.agents?.includes("needsYou") ?? false}
+																	onChange={(on) =>
+																		setFilters(
+																			withFilter(filters, "agents", on ? ["needsYou"] : []),
+																		)
+																	}
+																	compact={stacked || dropped >= 7}
 																/>
+																<div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+																	{/* The last to give way: then it is in ⋯. */}
+																	{dropped >= LABELS ? null : <FoldAllButton />}
+																	<ViewSwitch
+																		view={view}
+																		onChange={switchView}
+																		compact={dropped >= 2}
+																	/>
+																	<DisplayMenu
+																		display={display}
+																		onChange={changeDisplay}
+																		sections={!onBoard}
+																		compact={dropped >= 3}
+																	/>
+																	<MoreMenu
+																		triggerRef={more}
+																		completed={onBoard ? undefined : showCompleted}
+																		onCompletedChange={setShowCompleted}
+																		lead={dropped >= LABELS ? <FoldAllItem /> : undefined}
+																		onPlan={() => setPlanning(true)}
+																		onImport={() => setImporting(true)}
+																		onDeleted={showDeleted}
+																		onShortcuts={() => setShortcuts(true)}
+																	/>
+																</div>
+															</>
+														) : null}
+														{trash ? (
+															<>
+																<Button
+																	variant="ghost"
+																	size="sm"
+																	onClick={() => {
+																		setTrash(false);
+																		// Back where it was entered from.
+																		requestAnimationFrame(() => more.current?.focus());
+																	}}
+																>
+																	<ArrowLeft aria-hidden />
+																	{t("toolbar.backToTasks")}
+																</Button>
+																<h3
+																	id="tasks-deleted"
+																	tabIndex={-1}
+																	ref={focusOnMount}
+																	className="text-heading min-w-0 truncate text-sm font-semibold outline-none"
+																>
+																	{t("toolbar.deleted")}
+																</h3>
+															</>
+														) : null}
+														{trash ? (
+															<div className="ml-auto">
 																<MoreMenu
 																	triggerRef={more}
-																	completed={onBoard ? undefined : showCompleted}
 																	onCompletedChange={setShowCompleted}
-																	lead={dropped >= LABELS ? <FoldAllItem /> : undefined}
-																	onPlan={() => setPlanning(true)}
 																	onImport={() => setImporting(true)}
 																	onDeleted={showDeleted}
 																	onShortcuts={() => setShortcuts(true)}
 																/>
 															</div>
-														</>
-													) : null}
-													{trash ? (
-														<>
-															<Button
-																variant="ghost"
-																size="sm"
-																onClick={() => {
-																	setTrash(false);
-																	// Back where it was entered from.
-																	requestAnimationFrame(() => more.current?.focus());
-																}}
-															>
-																<ArrowLeft aria-hidden />
-																{t("toolbar.backToTasks")}
-															</Button>
-															<h3
-																id="tasks-deleted"
-																tabIndex={-1}
-																ref={focusOnMount}
-																className="text-heading min-w-0 truncate text-sm font-semibold outline-none"
-															>
-																{t("toolbar.deleted")}
-															</h3>
-														</>
-													) : null}
-													{trash ? (
-														<div className="ml-auto">
-															<MoreMenu
-																triggerRef={more}
-																onCompletedChange={setShowCompleted}
-																onImport={() => setImporting(true)}
-																onDeleted={showDeleted}
-																onShortcuts={() => setShortcuts(true)}
+														) : null}
+													</div>
+												</div>
+											</div>
+											{showsTasks ? (
+												<FilterChips
+													projectId={projectId}
+													filters={filters}
+													onChange={setFilters}
+													omit={omit}
+												/>
+											) : null}
+											<div className={cn("flex min-h-0 flex-1", foot && "relative")}>
+												{/* The selection's bar stays over the tasks, clear of the task's panel. */}
+												<div className="relative flex min-h-0 min-w-0 flex-1">
+													<div
+														ref={main}
+														inert={covered}
+														className={cn(
+															"relative min-h-0 min-w-0 flex-1 overflow-auto",
+															// Room for the New task bar: its 12px inset, its height and 16px more.
+															// The board's columns keep clear of it themselves.
+															footed && "[--task-foot:calc(0.75rem+var(--task-foot-bar)+1rem)]",
+															"[--task-foot-bar:2rem] pointer-coarse:[--task-foot-bar:2.5rem]",
+														)}
+													>
+														{content}
+														{footed && !onBoard ? (
+															<div aria-hidden className="h-(--task-foot)" />
+														) : null}
+													</div>
+													{selecting && !covered ? (
+														<div
+															className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3"
+															style={overlay ? { right: overlay } : undefined}
+														>
+															<SelectionBar
+																tasks={checkedTasks}
+																onChange={(change) => void changeChecked(change)}
+																onClear={clearChecked}
 															/>
 														</div>
 													) : null}
 												</div>
-											</div>
-										</div>
-										{showsTasks ? (
-											<FilterChips
-												projectId={projectId}
-												filters={filters}
-												onChange={setFilters}
-												omit={omit}
-											/>
-										) : null}
-										<div className={cn("flex min-h-0 flex-1", foot && "relative")}>
-											{/* The selection's bar stays over the tasks, clear of the task's panel. */}
-											<div className="relative flex min-h-0 min-w-0 flex-1">
-												<div
-													ref={main}
-													inert={covered}
-													className={cn(
-														"relative min-h-0 min-w-0 flex-1 overflow-auto",
-														// Room for the New task bar: its 12px inset, its height and 16px more.
-														// The board's columns keep clear of it themselves.
-														footed && "[--task-foot:calc(0.75rem+var(--task-foot-bar)+1rem)]",
-														"[--task-foot-bar:2rem] pointer-coarse:[--task-foot-bar:2.5rem]",
-													)}
-												>
-													{content}
-													{footed && !onBoard ? (
-														<div aria-hidden className="h-(--task-foot)" />
-													) : null}
-												</div>
-												{selecting && !covered ? (
-													<div
-														className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3"
-														style={overlay ? { right: overlay } : undefined}
-													>
-														<SelectionBar
-															tasks={checkedTasks}
-															onChange={(change) => void changeChecked(change)}
-															onClear={clearChecked}
+												{foot ? (
+													<div className="absolute right-3 bottom-3 z-20 rounded-md shadow-md">
+														<NewTaskButton
+															onNew={newTask}
+															onPlan={() => setPlanning(true)}
+															compact={false}
 														/>
 													</div>
 												) : null}
 											</div>
-											{foot ? (
-												<div className="absolute right-3 bottom-3 z-20 rounded-md shadow-md">
-													<NewTaskButton
-														onNew={newTask}
-														onPlan={() => setPlanning(true)}
-														compact={false}
-													/>
-												</div>
-											) : null}
 										</div>
+										{selectedTask && (
+											<TaskDetails
+												task={selectedTask}
+												drafts={drafts}
+												layout={layout}
+												close={close}
+												wide={wide}
+												onWiden={setWide}
+												window={width}
+												onResize={(next, done) => {
+													setPreferredWidth(next);
+													if (done) rememberTaskPanelWidth(next);
+												}}
+											/>
+										)}
 									</div>
-									{selectedTask && (
-										<TaskDetails
-											task={selectedTask}
-											drafts={drafts}
-											layout={layout}
-											close={close}
-											wide={wide}
-											onWiden={setWide}
-											window={width}
-											onResize={(next, done) => {
-												setPreferredWidth(next);
-												if (done) rememberTaskPanelWidth(next);
-											}}
-										/>
-									)}
+									{linkedNumber && tasks.isSuccess && !linked ? (
+										<div
+											role="alert"
+											className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-sm"
+										>
+											<span>{t("task.linkMissing")}</span>
+											<Button variant="ghost" size="sm" onClick={close}>
+												{t("task.linkDismiss")}
+											</Button>
+										</div>
+									) : null}
+									<TaskIssueImport
+										projectId={projectId}
+										open={importing}
+										onOpenChange={setImporting}
+									/>
+									<TaskPlanning projectId={projectId} open={planning} onOpenChange={setPlanning} />
+									<ShortcutsDialog
+										open={shortcuts}
+										onOpenChange={setShortcuts}
+										returnFocus={more}
+									/>
+									<DeleteTreeDialog
+										task={removing?.task ?? null}
+										count={removing ? descendantsOf(removing.task, items).length : 0}
+										onAnswer={(withSubtasks) => {
+											if (!removing) return;
+											answered.current = withSubtasks === null ? "back" : "on";
+											setRemoving(null);
+											if (withSubtasks !== null)
+												deleteNow(removing.task, removing.from, withSubtasks, removing.after);
+										}}
+										onCloseAutoFocus={(event) => {
+											event.preventDefault();
+											// Kept: back to what asked. Deleted: its row's neighbour has it.
+											const from = removing?.from;
+											if (answered.current === "back" && from?.isConnected) from.focus();
+										}}
+									/>
+									<MoveUnderDialog
+										task={moving?.task ?? null}
+										items={items}
+										onPick={(parentId) => {
+											if (!moving) return;
+											setMoving(null);
+											if (parentId === undefined) return;
+											const current =
+												items.find((item) => item.id === moving.task.id) ?? moving.task;
+											void update(current, { parentId });
+										}}
+										onCloseAutoFocus={(event) => {
+											event.preventDefault();
+											const from = moving?.from;
+											if (from?.isConnected) from.focus();
+										}}
+									/>
+									{/* Where a task went, as it moves. */}
+									<div ref={live} role="status" aria-live="polite" className="sr-only" />
 								</div>
-								{linkedNumber && tasks.isSuccess && !linked ? (
-									<div
-										role="alert"
-										className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-sm"
-									>
-										<span>{t("task.linkMissing")}</span>
-										<Button variant="ghost" size="sm" onClick={close}>
-											{t("task.linkDismiss")}
-										</Button>
-									</div>
-								) : null}
-								<TaskIssueImport
-									projectId={projectId}
-									open={importing}
-									onOpenChange={setImporting}
-								/>
-								<TaskPlanning projectId={projectId} open={planning} onOpenChange={setPlanning} />
-								<ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} returnFocus={more} />
-								<DeleteTreeDialog
-									task={removing?.task ?? null}
-									count={removing ? descendantsOf(removing.task, items).length : 0}
-									onAnswer={(withSubtasks) => {
-										if (!removing) return;
-										answered.current = withSubtasks === null ? "back" : "on";
-										setRemoving(null);
-										if (withSubtasks !== null)
-											deleteNow(removing.task, removing.from, withSubtasks, removing.after);
-									}}
-									onCloseAutoFocus={(event) => {
-										event.preventDefault();
-										// Kept: back to what asked. Deleted: its row's neighbour has it.
-										const from = removing?.from;
-										if (answered.current === "back" && from?.isConnected) from.focus();
-									}}
-								/>
-								<MoveUnderDialog
-									task={moving?.task ?? null}
-									items={items}
-									onPick={(parentId) => {
-										if (!moving) return;
-										setMoving(null);
-										if (parentId === undefined) return;
-										const current = items.find((item) => item.id === moving.task.id) ?? moving.task;
-										void update(current, { parentId });
-									}}
-									onCloseAutoFocus={(event) => {
-										event.preventDefault();
-										const from = moving?.from;
-										if (from?.isConnected) from.focus();
-									}}
-								/>
-								{/* Where a task went, as it moves. */}
-								<div ref={live} role="status" aria-live="polite" className="sr-only" />
-							</div>
-						</TaskFoldProvider>
-					</TaskDisplayContext.Provider>
+							</TaskFoldProvider>
+						</TaskDisplayContext.Provider>
+					</TaskMarksContext.Provider>
 				</TaskActionsContext.Provider>
 			</TaskSessionProvider>
 		</TaskOrganizationProvider>

@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ChevronRight, CornerDownRight, Plus } from "lucide-react";
-import { Fragment, type ReactNode, useId, useState } from "react";
+import { Fragment, memo, type ReactNode, useCallback, useId, useMemo, useState } from "react";
 
 import { TaskTypeIcon, useTaskMarkers } from "@/modules/tasks/organization";
 import { TaskSessionStates } from "@/modules/tasks/session";
@@ -9,6 +9,8 @@ import {
 	TaskMenu,
 	useActions,
 	startDrag,
+	useIsChecked,
+	useIsSelected,
 	useSectionDrop,
 } from "@/modules/tasks/task/components/task-actions";
 import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
@@ -56,17 +58,24 @@ export function TaskList({
 }) {
 	const { items: all, deletedTasks } = useActions();
 	const { fold, folded, toggle: foldTask } = useTaskFold();
-	const collapsed = foldedOf(fold, items);
+	const collapsed = useMemo(() => foldedOf(fold, items), [fold, items]);
 	// The task whose row to add sub-tasks is open, under its own.
 	const [adding, setAdding] = useState<string | null>(null);
 	const entryId = useId();
-	const rows = nestTasks(items, [...all, ...deletedTasks], collapsed);
-	const toggle = (id: string) => foldTask(id);
-	const startAdding = (id: string) => {
-		// Unfolded, so what it adds shows above the row.
-		if (folded(id)) foldTask(id, false);
-		setAdding(id);
-	};
+	const rows = useMemo(
+		() => nestTasks(items, [...all, ...deletedTasks], collapsed),
+		[items, all, deletedTasks, collapsed],
+	);
+	// The same while nothing they use changes, so the rows need not redraw.
+	const toggle = useCallback((id: string) => foldTask(id), [foldTask]);
+	const startAdding = useCallback(
+		(id: string) => {
+			// Unfolded, so what it adds shows above the row.
+			if (folded(id)) foldTask(id, false);
+			setAdding(id);
+		},
+		[folded, foldTask],
+	);
 	if (!rows.length) return null;
 	// The add row goes after the parent's last row below it.
 	const at = rows.findIndex((row) => row.task.id === adding);
@@ -87,8 +96,8 @@ export function TaskList({
 							cycleId={cycleId}
 							drag={drag}
 							collapsed={collapsed.has(row.task.id)}
-							onToggle={() => toggle(row.task.id)}
-							onAddSubtask={drag ? () => startAdding(row.task.id) : undefined}
+							onToggle={toggle}
+							onAddSubtask={drag ? startAdding : undefined}
 						/>
 						{parentRow && index === end ? (
 							<li
@@ -110,26 +119,52 @@ export function TaskList({
 	);
 }
 
-function TaskRow({
-	row,
-	peers,
-	cycleId,
-	collapsed,
-	onToggle,
-	drag,
-	onAddSubtask,
-}: {
+interface TaskRowProps {
 	row: TaskRowEntry;
 	peers: Task[];
 	cycleId: string | null;
 	drag: boolean;
 	collapsed: boolean;
-	onToggle: () => void;
-	/** Opens the row to add sub-tasks under this one (not in a completed cycle). */
-	onAddSubtask?: () => void;
-}) {
+	/** Folds or unfolds the sub-tasks of the task with this id. */
+	onToggle: (id: string) => void;
+	/** Opens the row to add sub-tasks under the task with this id (not in a completed cycle). */
+	onAddSubtask?: (id: string) => void;
+}
+
+/**
+ * A row redraws only when what it shows changes: its task, its place in the
+ * tree, its section's order. Opening another task leaves it be.
+ */
+const TaskRow = memo(
+	TaskRowView,
+	(a: TaskRowProps, b: TaskRowProps) =>
+		a.row.task === b.row.task &&
+		a.row.depth === b.row.depth &&
+		a.row.children === b.row.children &&
+		a.row.parentNumber === b.row.parentNumber &&
+		a.peers === b.peers &&
+		a.cycleId === b.cycleId &&
+		a.drag === b.drag &&
+		a.collapsed === b.collapsed &&
+		a.onToggle === b.onToggle &&
+		a.onAddSubtask === b.onAddSubtask,
+);
+
+function TaskRowView({
+	row,
+	peers,
+	cycleId,
+	collapsed,
+	onToggle: toggleTask,
+	drag,
+	onAddSubtask: addUnder,
+}: TaskRowProps) {
 	const { t } = useTranslation("tasks");
-	const { open, selected, checked } = useActions();
+	const { open } = useActions();
+	const selected = useIsSelected(row.task.id);
+	const checked = useIsChecked(row.task.id);
+	const onToggle = () => toggleTask(row.task.id);
+	const onAddSubtask = addUnder ? () => addUnder(row.task.id) : undefined;
 	const selectClick = useSelectClick();
 	const display = useTaskDisplay();
 	const coarse = useCoarsePointer();
@@ -205,7 +240,7 @@ function TaskRow({
 			type="button"
 			data-row-title={twoLine ? undefined : ""}
 			data-task-open
-			aria-current={selected === task.id || undefined}
+			aria-current={selected || undefined}
 			title={task.title}
 			onClick={(event) => {
 				if (!drag || !selectClick(event, task)) open(task.id);
@@ -290,8 +325,8 @@ function TaskRow({
 		<li
 			{...(drag ? drop : {})}
 			data-task-id={task.id}
-			data-selected={selected === task.id || undefined}
-			data-checked={checked.has(task.id) || undefined}
+			data-selected={selected || undefined}
+			data-checked={checked || undefined}
 			draggable={drag || undefined}
 			onDragStart={drag ? (e) => startDrag(e, task) : undefined}
 			style={{ paddingLeft: 12 + Math.min(depth, MAX_INDENT) * INDENT }}

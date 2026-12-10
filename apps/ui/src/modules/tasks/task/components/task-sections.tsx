@@ -240,6 +240,9 @@ export function TaskSections({
 	);
 }
 
+/** No tasks, the same each time. */
+const EMPTY: Task[] = [];
+
 function Section({
 	projectId,
 	section,
@@ -275,8 +278,11 @@ function Section({
 	const completed = cycle?.state === "completed";
 	// Finished tasks wait at the end, folded, unless the filters ask for them;
 	// a completed cycle is the record of what got done, so it shows them.
-	const { open: opened, done } =
-		doneInline || completed ? { open: tasks, done: [] } : splitDone(tasks, items);
+	// Kept while the tasks stay the same: the rows given them need not redraw.
+	const { open: opened, done } = useMemo(
+		() => (doneInline || completed ? { open: tasks, done: EMPTY } : splitDone(tasks, items)),
+		[doneInline, completed, tasks, items],
+	);
 	const drop = useSectionDrop(cycle?.id ?? null);
 	const name = cycle?.name ?? t("cycle.backlog");
 	const heading = `task-section-${section.key.replace(/[^\w-]/g, "-")}`;

@@ -361,11 +361,12 @@ export function WorkbenchPage({
 	// Tasks before) must not take the address away first.
 	const linkingTask = useRef<string | undefined>(undefined);
 	useEffect(() => {
-		if (taskNumber && tasksReady && routeProject && tiles) {
+		// A phone shows it in its Tasks tab: a Tasks window behind it would be drawn for nothing.
+		if (taskNumber && tasksReady && routeProject && tiles && !phone) {
 			linkingTask.current = taskNumber;
 			tiles.open(tasksTab(routeProject));
 		}
-	}, [taskNumber, tasksReady, routeProject, tiles]);
+	}, [taskNumber, tasksReady, routeProject, tiles, phone]);
 
 	// The window in front decides the route: a session's, or the project.
 	const windowActive = useCallback(

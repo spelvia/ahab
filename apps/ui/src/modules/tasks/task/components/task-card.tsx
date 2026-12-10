@@ -1,11 +1,15 @@
 import { cn } from "cn";
 import { ChevronRight, CornerDownRight } from "lucide-react";
+import { memo } from "react";
 
 import { TaskTypeIcon } from "@/modules/tasks/organization";
 import { TaskSessionNeedsYou, TaskSessionStates } from "@/modules/tasks/session";
 import {
 	TaskMenu,
 	useActions,
+	useChecking,
+	useIsChecked,
+	useIsSelected,
 	startDrag,
 	useDrop,
 } from "@/modules/tasks/task/components/task-actions";
@@ -24,21 +28,36 @@ import { useTranslation } from "@/shared/i18n";
  * A task on the board: its type and number (and "Needs you" while a linked
  * session waits), the title in up to three lines, then its chips.
  */
-export function TaskCard({
-	task,
-	peers,
-	nested = false,
-	fold,
-}: {
+interface TaskCardProps {
 	task: Task;
 	peers: Task[];
 	/** Stacked under its parent's card: the parent is plain to see, and it is a layer down. */
 	nested?: boolean;
-	/** Its sub-tasks stacked under it: how many, and whether they are folded away. */
-	fold?: { count: number; folded: boolean; onToggle: () => void };
-}) {
+	/** Its sub-tasks stacked under it: how many (none: no toggle), and whether they are folded away. */
+	below?: number;
+	folded?: boolean;
+	/** Folds or unfolds the sub-tasks of the task with this id. */
+	onToggle?: (id: string) => void;
+}
+
+/** A card redraws only when what it shows changes: opening another task leaves it be. */
+export const TaskCard = memo(TaskCardView);
+
+function TaskCardView({
+	task,
+	peers,
+	nested = false,
+	below = 0,
+	folded = false,
+	onToggle,
+}: TaskCardProps) {
 	const { t } = useTranslation("tasks");
-	const { open, selected, items, deletedTasks, checked } = useActions();
+	const { open, items, deletedTasks } = useActions();
+	const selected = useIsSelected(task.id);
+	const checked = useIsChecked(task.id);
+	const checking = useChecking();
+	const fold =
+		below && onToggle ? { count: below, folded, onToggle: () => onToggle(task.id) } : undefined;
 	const selectClick = useSelectClick();
 	const { properties } = useTaskDisplay();
 	const parent =
@@ -51,8 +70,8 @@ export function TaskCard({
 		<article
 			{...drop}
 			data-task-id={task.id}
-			data-selected={selected === task.id || undefined}
-			data-checked={checked.has(task.id) || undefined}
+			data-selected={selected || undefined}
+			data-checked={checked || undefined}
 			draggable
 			onDragStart={(e) => startDrag(e, task)}
 			aria-label={t("card.label", { number: task.number, title: task.title })}
@@ -61,7 +80,7 @@ export function TaskCard({
 		>
 			<div className="text-muted-foreground flex h-5 min-w-0 items-center gap-1.5 pr-7 text-xs">
 				{/* While choosing, every card has its box (Ctrl or ⌘-click starts it). */}
-				{checked.size ? <TaskCheck task={task} /> : null}
+				{checking ? <TaskCheck task={task} /> : null}
 				{fold ? (
 					<button
 						type="button"
@@ -100,7 +119,7 @@ export function TaskCard({
 			<button
 				type="button"
 				data-task-open
-				aria-current={selected === task.id || undefined}
+				aria-current={selected || undefined}
 				onClick={(event) => {
 					if (!selectClick(event, task)) open(task.id);
 				}}

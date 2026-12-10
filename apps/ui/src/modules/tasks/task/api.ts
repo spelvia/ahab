@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { onEvent } from "@/shared/api/events";
 import type { Task, TaskList, TaskPatch } from "@/shared/api/generated/ahab.schemas";
@@ -104,17 +104,21 @@ export function useTaskActions(projectId: string) {
 	// way (a title saved on blur, then a status picked) goes after it, on the
 	// revision it returned, instead of failing as a conflict with itself.
 	const queue = useRef(new Map<string, Promise<Task | undefined>>());
-	return {
-		/** Changes a task; `after` hears of it saved. Answers the saved task, or nothing if it failed. */
-		update(
-			task: Task,
-			patch: Omit<TaskPatch, "revision">,
-			after?: (saved: Task) => void,
-		): Promise<Task | undefined> {
-			const before = queue.current.get(task.id);
-			const run = (previous?: Task) =>
-				edit
-					.mutateAsync({
+	const pending = edit.isPending || revert.isPending;
+	const { mutateAsync } = edit;
+	const { mutate: reverting } = revert;
+	// The same object while nothing in it changes: everything given it need not redraw.
+	return useMemo(
+		() => ({
+			/** Changes a task; `after` hears of it saved. Answers the saved task, or nothing if it failed. */
+			update(
+				task: Task,
+				patch: Omit<TaskPatch, "revision">,
+				after?: (saved: Task) => void,
+			): Promise<Task | undefined> {
+				const before = queue.current.get(task.id);
+				const run = (previous?: Task) =>
+					mutateAsync({
 						id: task.id,
 						data: {
 							...patch,
@@ -122,21 +126,23 @@ export function useTaskActions(projectId: string) {
 								previous && previous.revision > task.revision ? previous.revision : task.revision,
 						},
 					})
-					.then((saved) => {
-						after?.(saved);
-						return saved;
-					})
-					.catch(() => undefined);
-			const next = before ? before.then(run) : run();
-			queue.current.set(task.id, next);
-			void next.then(() => {
-				if (queue.current.get(task.id) === next) queue.current.delete(task.id);
-			});
-			return next;
-		},
-		undo(task: Task) {
-			revert.mutate({ id: task.id, data: { revision: task.revision } });
-		},
-		pending: edit.isPending || revert.isPending,
-	};
+						.then((saved) => {
+							after?.(saved);
+							return saved;
+						})
+						.catch(() => undefined);
+				const next = before ? before.then(run) : run();
+				queue.current.set(task.id, next);
+				void next.then(() => {
+					if (queue.current.get(task.id) === next) queue.current.delete(task.id);
+				});
+				return next;
+			},
+			undo(task: Task) {
+				reverting({ id: task.id, data: { revision: task.revision } });
+			},
+			pending,
+		}),
+		[mutateAsync, reverting, pending],
+	);
 }

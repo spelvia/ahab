@@ -4,7 +4,11 @@ import { type MouseEvent, useRef, useState } from "react";
 
 import { PriorityIcon } from "@/modules/tasks/task/components/priority-icon";
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
-import { useActions } from "@/modules/tasks/task/components/task-actions";
+import {
+	useActions,
+	useChecking,
+	useIsChecked,
+} from "@/modules/tasks/task/components/task-actions";
 import { PRIORITIES, STATUSES } from "@/modules/tasks/task/model";
 import type { Task, TaskPriority, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
@@ -47,13 +51,14 @@ export function useSelectClick() {
  */
 export function TaskCheck({ task, className }: { task: Task; className?: string }) {
 	const { t } = useTranslation("tasks");
-	const { checked, check } = useActions();
+	const { check } = useActions();
 	const shift = useRef(false);
-	const on = checked.has(task.id);
+	const on = useIsChecked(task.id);
+	const checking = useChecking();
 	return (
 		<span
 			className={cn("flex shrink-0 items-center", className)}
-			data-checking={checked.size > 0 || undefined}
+			data-checking={checking || undefined}
 			onClickCapture={(event) => {
 				shift.current = event.shiftKey;
 			}}
