@@ -81,7 +81,7 @@ export function useActions() {
  * selected to change together, where a dragged task would drop. Kept apart
  * from the actions, so a row redraws only when its own mark changes.
  */
-export interface TaskMarks {
+interface TaskMarks {
 	/** The task open in the panel, if any. */
 	selected: string | null;
 	/** The tasks selected to change together. */

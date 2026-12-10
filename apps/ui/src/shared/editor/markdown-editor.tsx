@@ -215,7 +215,7 @@ class Check extends WidgetType {
 }
 
 /** An image's address that may show in place: the server's own, or the web's. */
-export function showableImage(url: string) {
+function showableImage(url: string) {
 	return /^\/api\/v1\/|^https:\/\//i.test(url);
 }
 

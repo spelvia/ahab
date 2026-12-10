@@ -1130,7 +1130,7 @@ function AgentSubtasks({ session, tasks }: { session: string; tasks: Task[] }) {
  * After an agent starts on a task: when that moved the task to In Progress
  * (the startInProgress setting), a toast says so, with Undo.
  */
-export function useStartedToast(projectId: string) {
+function useStartedToast(projectId: string) {
 	const { t } = useTranslation("tasks");
 	const actions = useTaskActions(projectId);
 	return async (before: Task) => {
