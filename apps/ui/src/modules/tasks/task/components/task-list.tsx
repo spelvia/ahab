@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { ChevronRight, CornerDownRight } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ChevronRight, CornerDownRight, Plus } from "lucide-react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 
 import { TaskTypeIcon, useTaskMarkers } from "@/modules/tasks/organization";
 import { TaskSessionStates } from "@/modules/tasks/session";
@@ -20,6 +20,7 @@ import {
 	SubtaskProgress,
 } from "@/modules/tasks/task/components/task-properties";
 import { ReadOnlyChips } from "@/modules/tasks/task/components/task-property-chip";
+import { SubtaskEntry } from "@/modules/tasks/task/components/task-subtasks";
 import { LABELS, nestTasks, PRIORITIES, type TaskRowEntry } from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
@@ -47,6 +48,9 @@ export function TaskList({
 }) {
 	const { items: all, deletedTasks } = useActions();
 	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+	// The task whose row to add sub-tasks is open, under its own.
+	const [adding, setAdding] = useState<string | null>(null);
+	const entryId = useId();
 	const rows = nestTasks(items, [...all, ...deletedTasks], collapsed);
 	const toggle = (id: string) =>
 		setCollapsed((current) => {
@@ -54,21 +58,53 @@ export function TaskList({
 			if (!next.delete(id)) next.add(id);
 			return next;
 		});
+	const startAdding = (id: string) => {
+		// Unfolded, so what it adds shows above the row.
+		setCollapsed((current) => {
+			if (!current.has(id)) return current;
+			const next = new Set(current);
+			next.delete(id);
+			return next;
+		});
+		setAdding(id);
+	};
 	if (!rows.length) return null;
+	// The add row goes after the parent's last row below it.
+	const at = rows.findIndex((row) => row.task.id === adding);
+	const parentRow = at >= 0 ? rows[at] : undefined;
+	const after = parentRow
+		? rows.findIndex((row, index) => index > at && row.depth <= parentRow.depth)
+		: -1;
+	const end = !parentRow ? -1 : after === -1 ? rows.length - 1 : after - 1;
 	return (
 		// A completed cycle's rows only show (and open) their tasks.
 		<ReadOnlyChips.Provider value={!drag}>
 			<ul>
-				{rows.map((row) => (
-					<TaskRow
-						key={row.task.id}
-						row={row}
-						peers={items}
-						cycleId={cycleId}
-						drag={drag}
-						collapsed={collapsed.has(row.task.id)}
-						onToggle={() => toggle(row.task.id)}
-					/>
+				{rows.map((row, index) => (
+					<Fragment key={row.task.id}>
+						<TaskRow
+							row={row}
+							peers={items}
+							cycleId={cycleId}
+							drag={drag}
+							collapsed={collapsed.has(row.task.id)}
+							onToggle={() => toggle(row.task.id)}
+							onAddSubtask={drag ? () => startAdding(row.task.id) : undefined}
+						/>
+						{parentRow && index === end ? (
+							<li
+								className="border-b py-1 pr-2"
+								style={{ paddingLeft: 12 + Math.min(parentRow.depth + 1, MAX_INDENT) * INDENT }}
+							>
+								<SubtaskEntry
+									parent={parentRow.task}
+									id={entryId}
+									autoFocus
+									onClose={() => setAdding(null)}
+								/>
+							</li>
+						) : null}
+					</Fragment>
 				))}
 			</ul>
 		</ReadOnlyChips.Provider>
@@ -82,6 +118,7 @@ function TaskRow({
 	collapsed,
 	onToggle,
 	drag,
+	onAddSubtask,
 }: {
 	row: TaskRowEntry;
 	peers: Task[];
@@ -89,6 +126,8 @@ function TaskRow({
 	drag: boolean;
 	collapsed: boolean;
 	onToggle: () => void;
+	/** Opens the row to add sub-tasks under this one (not in a completed cycle). */
+	onAddSubtask?: () => void;
 }) {
 	const { t } = useTranslation("tasks");
 	const { open, selected } = useActions();
@@ -202,13 +241,34 @@ function TaskRow({
 			<StatusChip task={task} compact={twoLine} />
 		</div>
 	);
+	const reveal =
+		"opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100";
+	const addLabel = t("list.addSubtask", { number: task.number });
 	const menu = (
-		<TaskMenu
-			task={task}
-			peers={peers}
-			readOnly={!drag}
-			className="-ml-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
-		/>
+		<>
+			{onAddSubtask && !coarse ? (
+				// On a touch screen the ⋯ offers it instead: no hover to find it.
+				<button
+					type="button"
+					aria-label={addLabel}
+					title={addLabel}
+					onClick={onAddSubtask}
+					className={cn(
+						"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-6 shrink-0 place-items-center rounded outline-none focus-visible:ring-2",
+						reveal,
+					)}
+				>
+					<Plus aria-hidden className="size-4" />
+				</button>
+			) : null}
+			<TaskMenu
+				task={task}
+				peers={peers}
+				readOnly={!drag}
+				onAddSubtask={onAddSubtask}
+				className={cn("-ml-1", reveal)}
+			/>
+		</>
 	);
 	const rowClass =
 		// A drop before this row: a line along its top; under it (a sub-task): the

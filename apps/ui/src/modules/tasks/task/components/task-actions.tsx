@@ -6,6 +6,7 @@ import {
 	CornerDownRight,
 	Ellipsis,
 	Inbox,
+	ListPlus,
 	PanelRightOpen,
 	Trash2,
 } from "lucide-react";
@@ -331,11 +332,14 @@ export function TaskMenu({
 	peers,
 	className,
 	readOnly = false,
+	onAddSubtask,
 }: {
 	task: Task;
 	peers: Task[];
 	className?: string;
 	readOnly?: boolean;
+	/** Opens a row to add sub-tasks under it, where the menu offers it. */
+	onAddSubtask?: () => void;
 }) {
 	const { t } = useTranslation("tasks");
 	const { pending, open, remove, moveUnder } = useActions();
@@ -343,7 +347,8 @@ export function TaskMenu({
 	const trigger = useRef<HTMLButtonElement>(null);
 	// A move takes the row away (and this menu with it): the focus follows the row.
 	const moved = useRef(false);
-	const siblings = menuOpen ? peers.filter((item) => item.status === task.status) : [];
+	// Up and down step through the one order, whatever the status.
+	const siblings = menuOpen ? peers : [];
 	const index = siblings.findIndex((item) => task.id === item.id);
 	return (
 		<DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -374,23 +379,37 @@ export function TaskMenu({
 						{t("task.open")}
 					</DropdownMenuItem>
 				) : (
-					<TaskActions
-						task={task}
-						siblings={siblings}
-						index={index}
-						onMoved={(section) => {
-							moved.current = true;
-							if (trigger.current) followRow(trigger.current, task.id, section);
-						}}
-						onDeleted={() => {
-							moved.current = true;
-							remove(task, trigger.current);
-						}}
-						onMoveUnder={() => {
-							moved.current = true;
-							moveUnder(task, trigger.current);
-						}}
-					/>
+					<>
+						{onAddSubtask ? (
+							<DropdownMenuItem
+								onSelect={() => {
+									// The new row takes the focus, not the menu's button.
+									moved.current = true;
+									onAddSubtask();
+								}}
+							>
+								<ListPlus />
+								{t("task.addSubtask")}
+							</DropdownMenuItem>
+						) : null}
+						<TaskActions
+							task={task}
+							siblings={siblings}
+							index={index}
+							onMoved={(section) => {
+								moved.current = true;
+								if (trigger.current) followRow(trigger.current, task.id, section);
+							}}
+							onDeleted={() => {
+								moved.current = true;
+								remove(task, trigger.current);
+							}}
+							onMoveUnder={() => {
+								moved.current = true;
+								moveUnder(task, trigger.current);
+							}}
+						/>
+					</>
 				)}
 			</DropdownMenuContent>
 		</DropdownMenu>

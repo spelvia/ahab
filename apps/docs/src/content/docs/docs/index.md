@@ -114,7 +114,9 @@ about the task to refine it or split it into sub-tasks. **Activity** lists
 who changed what, the latest first, with **Undo latest change**.
 In its **Sub-tasks**, Enter adds one and leaves the row open for the next,
 and pasting several lines adds one sub-task per line; a ring shows how many
-are done. Sub-tasks nest to any depth and are always in their parent's
+are done. In the List, a row's **+** (or **Add sub-task** in its **⋯**)
+opens the same row under it, so you can split a task without opening it;
+Esc closes it. Sub-tasks nest to any depth and are always in their parent's
 cycle: moving a task to another cycle (or dropping it in another section)
 moves its sub-tasks too, and one **Undo** brings them all back. A sub-task's
 own Cycle says "Follows #N's cycle"; to plan it apart, make it top-level

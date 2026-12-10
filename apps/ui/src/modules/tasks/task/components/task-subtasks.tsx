@@ -306,7 +306,22 @@ function SubtaskMenu({ task, frozen }: { task: Task; frozen: boolean }) {
  * the next; several lines pasted at once make one sub-task each, in order.
  * Each takes the parent's cycle.
  */
-function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
+/**
+ * A title-only row that adds sub-tasks to `parent`: Enter adds one and stays
+ * for the next, several lines pasted add one each. Esc clears what is
+ * written; with nothing written, `onClose` (if any) closes it.
+ */
+export function SubtaskEntry({
+	parent,
+	id,
+	onClose,
+	autoFocus = false,
+}: {
+	parent: Task;
+	id: string;
+	onClose?: () => void;
+	autoFocus?: boolean;
+}) {
 	const { t } = useTranslation("tasks");
 	const create = useCreateTask(parent.projectId);
 	const [title, setTitle] = useState("");
@@ -341,8 +356,15 @@ function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 	};
 	const keys = (event: KeyboardEvent<HTMLInputElement>) => {
 		if (event.key === "Escape") {
-			// Esc clears what is written; with nothing written, it closes the panel.
-			if (!title) return;
+			// Esc clears what is written; with nothing written, it closes the row
+			// (or, in the panel, the panel).
+			if (!title) {
+				if (!onClose) return;
+				event.preventDefault();
+				event.stopPropagation();
+				onClose();
+				return;
+			}
 			event.preventDefault();
 			event.stopPropagation();
 			setTitle("");
@@ -382,6 +404,9 @@ function SubtaskEntry({ parent, id }: { parent: Task; id: string }) {
 			<input
 				id={id}
 				data-field-focus="subtasks"
+				// Opened by hand, from a row: the focus goes straight to it.
+				// oxlint-disable-next-line jsx-a11y/no-autofocus
+				autoFocus={autoFocus}
 				value={title}
 				aria-label={t("subtasks.add")}
 				aria-invalid={tooLong || undefined}
