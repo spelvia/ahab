@@ -12,7 +12,7 @@ import {
 	type GraphRow,
 	statusLetter,
 } from "@/modules/projects/git/model";
-import type { GitCommit } from "@/shared/api/generated/ahab.schemas";
+import type { GitChange, GitCommit, GitCommitDetail } from "@/shared/api/generated/ahab.schemas";
 import { ago } from "@/shared/format";
 import { formatDate, useTranslation } from "@/shared/i18n";
 import {
@@ -249,7 +249,6 @@ function CommitRow({
 	repository?: string;
 	onOpenDiff: GitOpeners["onOpenDiff"];
 }) {
-	const { t } = useTranslation("projects");
 	const when = formatDate(commit.time * 1000, COMMIT_TIME);
 	const refs = badges(commit.refs ?? [], remotes);
 	const head = (commit.refs ?? []).includes("HEAD");
@@ -290,48 +289,10 @@ function CommitRow({
 							))}
 						</p>
 					) : null}
-					{detail.data?.body ? (
-						<p className="text-muted-foreground my-1 text-xs whitespace-pre-wrap">
-							{detail.data.body}
-						</p>
-					) : null}
-					{detail.isPending ? (
-						<p className="text-muted-foreground text-xs">{t("state.loading", { ns: "common" })}</p>
-					) : (
-						<ul className="mt-0.5">
-							{(detail.data?.files ?? []).map((file) => {
-								const letter = statusLetter(file.status);
-								const slash = file.path.lastIndexOf("/");
-								return (
-									<li key={file.path}>
-										<button
-											type="button"
-											onClick={() => onOpenDiff(file, "commit", commit.hash)}
-											title={file.path}
-											className="hover:bg-accent/60 flex h-6 w-full items-center gap-1.5 rounded pr-1 text-left text-xs"
-										>
-											<FileIcon path={file.path} className="size-3.5" />
-											<span className="min-w-0 flex-1 truncate">
-												{file.path.slice(slash + 1)}
-												<span className="text-muted-foreground ml-1.5 text-[0.6875rem]">
-													{file.path.slice(0, Math.max(0, slash))}
-												</span>
-											</span>
-											<Counts change={file} />
-											<span
-												className={cn(
-													"w-3 shrink-0 text-center font-mono font-semibold",
-													LETTER_TONE[letter],
-												)}
-											>
-												{letter}
-											</span>
-										</button>
-									</li>
-								);
-							})}
-						</ul>
-					)}
+					<CommitFiles
+						detail={detail.data}
+						onOpen={(file) => onOpenDiff(file, "commit", commit.hash)}
+					/>
 				</div>
 			) : null}
 		</li>
@@ -470,5 +431,60 @@ function BadgeChip({ badge }: { badge: Badge }) {
 			<Icon />
 			<span className="truncate">{badge.name}</span>
 		</span>
+	);
+}
+
+/** A commit's message and the files it changed, each opening its diff (`undefined`: loading). */
+export function CommitFiles({
+	detail,
+	onOpen,
+}: {
+	detail: GitCommitDetail | undefined;
+	onOpen: (file: GitChange) => void;
+}) {
+	const { t } = useTranslation("projects");
+	return (
+		<>
+			{detail?.body ? (
+				<p className="text-muted-foreground my-1 text-xs whitespace-pre-wrap">{detail.body}</p>
+			) : null}
+			{!detail ? (
+				<p className="text-muted-foreground text-xs">{t("state.loading", { ns: "common" })}</p>
+			) : (
+				<ul className="mt-0.5">
+					{(detail?.files ?? []).map((file) => {
+						const letter = statusLetter(file.status);
+						const slash = file.path.lastIndexOf("/");
+						return (
+							<li key={file.path}>
+								<button
+									type="button"
+									onClick={() => onOpen(file)}
+									title={file.path}
+									className="hover:bg-accent/60 flex h-6 w-full items-center gap-1.5 rounded pr-1 text-left text-xs"
+								>
+									<FileIcon path={file.path} className="size-3.5" />
+									<span className="min-w-0 flex-1 truncate">
+										{file.path.slice(slash + 1)}
+										<span className="text-muted-foreground ml-1.5 text-[0.6875rem]">
+											{file.path.slice(0, Math.max(0, slash))}
+										</span>
+									</span>
+									<Counts change={file} />
+									<span
+										className={cn(
+											"w-3 shrink-0 text-center font-mono font-semibold",
+											LETTER_TONE[letter],
+										)}
+									>
+										{letter}
+									</span>
+								</button>
+							</li>
+						);
+					})}
+				</ul>
+			)}
+		</>
 	);
 }

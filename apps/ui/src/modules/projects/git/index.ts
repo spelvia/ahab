@@ -3,7 +3,7 @@ export { DiffView } from "@/modules/projects/git/components/diff-view";
 export type { GitOpeners } from "@/modules/projects/git/components/git-view";
 export { GitPanel } from "@/modules/projects/git/components/git-panel";
 export { ReviewPicker } from "@/modules/projects/git/components/review-picker";
-export { CommitView } from "@/modules/projects/git/components/commit-view";
+export { CommitFiles } from "@/modules/projects/git/components/graph-view";
 export { CompareView } from "@/modules/projects/git/components/compare-view";
 export {
 	type Comparison,

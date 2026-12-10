@@ -1,7 +1,9 @@
-import { FolderGit2, GitBranch, GitCommitHorizontal, Layers, Link2, X } from "lucide-react";
+import { cn } from "cn";
+import { ChevronRight, FolderGit2, GitBranch, Layers, Link2, X } from "lucide-react";
 import { useContext, useState } from "react";
 
 import {
+	CommitFiles,
 	repositoryCards,
 	useBranches,
 	useCommitDetail,
@@ -12,7 +14,7 @@ import { useTaskBranches } from "@/modules/tasks/integration/api";
 import { commitTab } from "@/modules/tasks/integration/components/task-git-view";
 import { TaskWorkContext } from "@/modules/tasks/session";
 import { useTasks } from "@/modules/tasks/task";
-import type { Task, TaskBranch, TaskCommit } from "@/shared/api/generated/ahab.schemas";
+import type { GitChange, Task, TaskBranch, TaskCommit } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { Picker, type PickerOption } from "@/shared/ui/picker";
@@ -141,7 +143,9 @@ export function TaskBranches({
 										projectId={task.projectId}
 										commits={group.commits}
 										indent={Boolean(under)}
-										onOpen={work ? (commit) => work.openGit(commitTab(commit)) : undefined}
+										onOpen={
+											work ? (commit, file) => work.openGit(commitTab(commit, file)) : undefined
+										}
 									/>
 								) : null}
 							</div>
@@ -246,7 +250,7 @@ function Commits({
 	commits: TaskCommit[];
 	indent: boolean;
 	/** Opens a commit's changes. */
-	onOpen?: (commit: TaskCommit) => void;
+	onOpen?: (commit: TaskCommit, file: GitChange) => void;
 }) {
 	const { t } = useTranslation("tasks");
 	return (
@@ -260,7 +264,7 @@ function Commits({
 						key={commit.sha}
 						projectId={projectId}
 						commit={commit}
-						onOpen={onOpen ? () => onOpen(commit) : undefined}
+						onOpen={onOpen ? (file) => onOpen(commit, file) : undefined}
 					/>
 				))}
 			</ul>
@@ -276,16 +280,24 @@ function CommitRow({
 }: {
 	projectId: string;
 	commit: TaskCommit;
-	onOpen?: () => void;
+	/** Opens one of its files' diff. */
+	onOpen?: (file: GitChange) => void;
 }) {
 	const { t } = useTranslation("tasks");
+	const [open, setOpen] = useState(false);
 	const detail = useCommitDetail(projectId, commit.repository ?? undefined, commit.sha).data;
 	const files = detail?.files ?? [];
 	const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0);
 	const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0);
 	const body = (
 		<>
-			<GitCommitHorizontal aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+			<ChevronRight
+				aria-hidden
+				className={cn(
+					"text-muted-foreground size-3.5 shrink-0 transition-transform",
+					open && "rotate-90",
+				)}
+			/>
 			<code className="text-muted-foreground shrink-0" title={commit.sha}>
 				{commit.sha.slice(0, 7)}
 			</code>
@@ -311,18 +323,21 @@ function CommitRow({
 	);
 	return (
 		<li>
-			{onOpen ? (
-				<button
-					type="button"
-					title={commit.summary}
-					onClick={onOpen}
-					className="hover:bg-accent/50 focus-visible:ring-ring flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-xs outline-none focus-visible:ring-2 pointer-coarse:min-h-9"
-				>
-					{body}
-				</button>
-			) : (
-				<span className="flex min-h-7 min-w-0 items-center gap-2 px-1.5 text-xs">{body}</span>
-			)}
+			{/* Opens to its files, as in the Git panel's graph. */}
+			<button
+				type="button"
+				title={commit.summary}
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+				className="hover:bg-accent/50 focus-visible:ring-ring flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-xs outline-none focus-visible:ring-2 pointer-coarse:min-h-9"
+			>
+				{body}
+			</button>
+			{open ? (
+				<div className="pb-1 pl-6">
+					<CommitFiles detail={detail} onOpen={(file) => onOpen?.(file)} />
+				</div>
+			) : null}
 		</li>
 	);
 }

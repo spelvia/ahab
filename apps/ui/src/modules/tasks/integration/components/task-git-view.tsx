@@ -1,4 +1,5 @@
-import { CommitView, CompareView, type Comparison } from "@/modules/projects";
+import { CompareView, type Comparison, DiffView } from "@/modules/projects";
+import type { GitChange } from "@/shared/api/generated/ahab.schemas";
 import type { TaskGitTab } from "@/shared/preferences/store";
 
 /** A commit or a review, opened in a tab of the task's panel. */
@@ -6,7 +7,15 @@ export function TaskGitView({ projectId, tab }: { projectId: string; tab: TaskGi
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			{tab.kind === "commit" ? (
-				<CommitView key={tab.id} projectId={projectId} repository={tab.repository} hash={tab.sha} />
+				<DiffView
+					key={tab.id}
+					projectId={projectId}
+					repository={tab.repository}
+					path={tab.path}
+					oldPath={tab.oldPath}
+					group="commit"
+					commit={tab.sha}
+				/>
 			) : (
 				<CompareView key={tab.id} projectId={projectId} comparison={tab.comparison} />
 			)}
@@ -14,18 +23,19 @@ export function TaskGitView({ projectId, tab }: { projectId: string; tab: TaskGi
 	);
 }
 
-/** A commit's tab: its message and its changes. */
-export function commitTab(commit: {
-	sha: string;
-	summary: string;
-	repository?: string | null;
-}): TaskGitTab {
+/** A tab of one file's changes in a commit. */
+export function commitTab(
+	commit: { sha: string; repository?: string | null },
+	file: Pick<GitChange, "path" | "oldPath">,
+): TaskGitTab {
 	return {
-		id: `commit:${commit.repository ?? ""}:${commit.sha}`,
+		id: `commit:${commit.repository ?? ""}:${commit.sha}:${file.path}`,
 		kind: "commit",
-		title: `${commit.sha.slice(0, 7)} ${commit.summary}`,
+		title: `${file.path.split("/").at(-1) ?? file.path} @ ${commit.sha.slice(0, 7)}`,
 		sha: commit.sha,
 		repository: commit.repository || undefined,
+		path: file.path,
+		oldPath: file.oldPath ?? undefined,
 	};
 }
 

@@ -527,6 +527,9 @@ export type TaskGitTab =
 			sha: string;
 			/** A repository inside the project's folder; absent for the one it is in. */
 			repository?: string;
+			/** The file whose changes it shows, relative to the repository. */
+			path: string;
+			oldPath?: string;
 	  }
 	| {
 			id: string;

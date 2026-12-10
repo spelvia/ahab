@@ -946,25 +946,29 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 	await expect(work).toContainText("1 file");
 	await expect(work).toContainText("+3");
 	await expect(work).toContainText("−0");
+	// It opens to its files, as in the Git panel's graph; a file's diff opens in a tab.
 	await work.click();
-	await expect(views.getByRole("tab", { name: /^[0-9a-f]{7} Work$/ })).toHaveAttribute(
+	await expect(work).toHaveAttribute("aria-expanded", "true");
+	await git.getByRole("button", { name: /^notes\.md/ }).click();
+	await expect(views.getByRole("tab", { name: /^notes\.md @ [0-9a-f]{7}$/ })).toHaveAttribute(
 		"aria-selected",
 		"true",
 	);
-	// The commit itself: its message, then each file's diff.
-	await expect(panel.getByRole("heading", { name: "Work" })).toBeVisible();
-	await expect(panel.getByRole("region", { name: "notes.md" })).toContainText("three");
+	await expect(panel.getByText("three").first()).toBeVisible();
 
 	// Split: the Overview beside the commit, each pane with its tabs.
 	await views.getByRole("button", { name: "Split right" }).click();
 	const left = panel.getByRole("group", { name: "Pane 1" });
 	const right = panel.getByRole("group", { name: "Pane 2" });
-	await expect(left.getByRole("tab", { name: /Work$/ })).toHaveAttribute("aria-selected", "true");
+	await expect(left.getByRole("tab", { name: /^notes\.md @/ })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
 	await expect(right.getByRole("tab", { name: "Overview" })).toHaveAttribute(
 		"aria-selected",
 		"true",
 	);
-	await expect(panel.getByRole("region", { name: "notes.md" })).toBeVisible();
+	await expect(panel.getByText("three").first()).toBeVisible();
 	await expect(git).toBeVisible();
 	// Its divider moves from the keyboard.
 	const divider = panel.getByRole("separator", { name: "Resize the panes" });
