@@ -1656,14 +1656,17 @@ test("agents: a task's and its sub-tasks' sessions, rolled up to the cycle and N
 	await page.getByRole("button", { name: "Ship the agents", exact: true }).click();
 	const details = page.getByRole("complementary", { name: `Task #${top.number}` });
 	const agents = details.getByRole("list", { name: `Agents on #${top.number} and its sub-tasks` });
-	await expect(agents.getByRole("listitem")).toHaveCount(3);
-	await expect(agents.getByRole("listitem").filter({ hasText: "Plan the release" })).toHaveCount(1);
-	await expect(agents.getByRole("listitem").filter({ hasText: "Build the roll-up" })).toContainText(
-		`On #${sub.number}`,
+	await expect(agents.locator(":scope > li")).toHaveCount(3);
+	await expect(agents.locator(":scope > li").filter({ hasText: "Plan the release" })).toHaveCount(
+		1,
 	);
+	// Under each, the sub-tasks it works on, with their status; a click opens one.
+	const building = agents.getByRole("list", { name: "Sub-tasks Build the roll-up works on" });
+	await expect(building).toContainText(`#${sub.number}`);
+	await expect(building).toContainText("Wire the roll-up");
 	await expect(
-		agents.getByRole("listitem").filter({ hasText: "Ask about the chip" }),
-	).toContainText(`On #${deep.number}`);
+		agents.getByRole("list", { name: "Sub-tasks Ask about the chip works on" }),
+	).toContainText(`#${deep.number}`);
 	await expect(
 		agents.getByRole("button", { name: "Open Plan the release in a window" }),
 	).toBeVisible();
@@ -1757,7 +1760,7 @@ test("refining in the chat dock, working in tabs: its own keys, Start work, a sh
 	);
 	// Refining is not work: the Agents list only the sub-task's agent.
 	const agents = details.getByRole("list", { name: `Agents on #${top.number} and its sub-tasks` });
-	await expect(agents.getByRole("listitem")).toHaveCount(1);
+	await expect(agents.locator(":scope > li")).toHaveCount(1);
 	await expect(agents).toContainText("Wire the keys");
 
 	// Keys in the dock stay there: no Status picker, and Esc leaves the panel open.

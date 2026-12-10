@@ -74,6 +74,11 @@ export function useActions() {
 	return value;
 }
 
+/** Opens a task in the panel; absent outside a Tasks window. */
+export function useTaskOpener(): ((id: string) => void) | undefined {
+	return useContext(TaskActionsContext)?.open;
+}
+
 const DRAG_TYPE = "application/x-ahab-task";
 // The task being dragged: a drag's data cannot be read until the drop.
 let dragging: Task | null = null;

@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import {
 	AppWindow,
+	ChevronRight,
 	Link2,
 	MessagesSquare,
 	Play,
@@ -13,6 +14,7 @@ import {
 	createContext,
 	useContext,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -51,10 +53,12 @@ import {
 import {
 	descendantsOf,
 	getTask,
+	StatusIcon,
 	TaskPropertyChip,
 	subtaskOutline,
 	useTasks,
 	useTaskActions,
+	useTaskOpener,
 	useTaskUpdates,
 } from "@/modules/tasks/task";
 import type { Session, Task } from "@/shared/api/generated/ahab.schemas";
@@ -746,9 +750,6 @@ export function TaskAgents({
 		const subtasks = agent.taskIds
 			.filter((id) => id !== task.id)
 			.flatMap((id) => tasksById.get(id) ?? []);
-		const onTask = agent.taskIds.includes(task.id);
-		const shown = subtasks.slice(0, 4).map((item) => `#${item.number}`);
-		const more = subtasks.length - shown.length;
 		return (
 			<li
 				key={session.id}
@@ -826,19 +827,7 @@ export function TaskAgents({
 						</Button>
 					)}
 				</span>
-				{subtasks.length ? (
-					<p
-						className="text-muted-foreground -mt-1 basis-full truncate pb-1 pl-2.5 text-xs"
-						title={subtasks.map((item) => `#${item.number} ${item.title}`).join("\n")}
-					>
-						{more
-							? t(onTask ? "agents.alsoOnMore" : "agents.onSubtasksMore", {
-									list: shown.join(", "),
-									more,
-								})
-							: t(onTask ? "agents.alsoOn" : "agents.onSubtasks", { list: shown.join(", ") })}
-					</p>
-				) : null}
+				{subtasks.length ? <AgentSubtasks session={session.title} tasks={subtasks} /> : null}
 			</li>
 		);
 	};
@@ -907,6 +896,88 @@ export function TaskAgents({
 }
 
 export const EMPTY_AGENTS: TaskAgent[] = [];
+
+/** Up to this many, an agent's sub-tasks show unfolded. */
+const SUBTASKS_OPEN = 5;
+
+/**
+ * The sub-tasks an agent is linked to, under it on a tree line and folding
+ * away: each with its status, number and title, opening it on a click.
+ */
+function AgentSubtasks({ session, tasks }: { session: string; tasks: Task[] }) {
+	const { t } = useTranslation("tasks");
+	const open = useTaskOpener();
+	const [unfolded, setUnfolded] = useState(tasks.length <= SUBTASKS_OPEN);
+	const list = useId();
+	const done = tasks.filter((item) => item.status === "done").length;
+	return (
+		<div className="basis-full pb-1 pl-4">
+			<button
+				type="button"
+				aria-expanded={unfolded}
+				aria-controls={list}
+				onClick={() => setUnfolded(!unfolded)}
+				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-7 items-center gap-1 rounded-md px-1 text-xs outline-none focus-visible:ring-2"
+			>
+				<ChevronRight
+					aria-hidden
+					className={cn("size-3.5 transition-transform", unfolded && "rotate-90")}
+				/>
+				{t("agents.worksOn", { count: tasks.length })}
+				<span className="tabular-nums">
+					· {t("agents.subtasksDone", { done, count: tasks.length })}
+				</span>
+			</button>
+			{unfolded ? (
+				<ul
+					id={list}
+					aria-label={t("agents.subtasksOf", { name: session })}
+					className="border-border ml-2.5 grid grid-cols-1 border-l pl-2"
+				>
+					{tasks.map((item) => {
+						const body = (
+							<>
+								<StatusIcon status={item.status} className="size-3.5 shrink-0" />
+								<span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
+									#{item.number}
+								</span>
+								<span
+									className={cn(
+										"min-w-0 flex-1 truncate",
+										item.status === "done" ? "text-muted-foreground line-through" : "text-heading",
+									)}
+								>
+									{item.title}
+								</span>
+								<span className="text-muted-foreground shrink-0 text-xs @max-[380px]:hidden">
+									{t(`status.${item.status}`)}
+								</span>
+							</>
+						);
+						return (
+							<li key={item.id}>
+								{open ? (
+									<button
+										type="button"
+										title={item.title}
+										onClick={() => open(item.id)}
+										className="hover:bg-accent/50 focus-visible:ring-ring flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-xs outline-none focus-visible:ring-2 pointer-coarse:min-h-9"
+									>
+										{body}
+									</button>
+								) : (
+									<span className="flex min-h-7 min-w-0 items-center gap-2 px-1.5 text-xs">
+										{body}
+									</span>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			) : null}
+		</div>
+	);
+}
 
 /**
  * After an agent starts on a task: when that moved the task to In Progress
