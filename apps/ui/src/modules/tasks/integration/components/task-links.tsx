@@ -1,29 +1,26 @@
 import { cn } from "cn";
-import { CircleDot, GitBranch, GitPullRequest, Link2, Plus, X } from "lucide-react";
-import { useId, useState } from "react";
+import { CircleDot, GitPullRequest, Link2, Plus, X } from "lucide-react";
+import { useState } from "react";
 
-import { useBranches, useRepositories } from "@/modules/projects";
 import { useReferences } from "@/modules/tasks/integration/api";
 import { type LinkItem, linkItem } from "@/modules/tasks/integration/model";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
-import { Picker } from "@/shared/ui/picker";
 import { toastRefusal } from "@/shared/ui/toast";
 
 /**
- * A task's links: its source issue, branches and reviews. Nothing shows
+ * A task's links: its source issue, reviews and pages (branches have their
+ * own field). Nothing shows
  * while there are none and none is being added; `adding` opens the form
  * (from the panel's action row).
  */
 export function TaskExternalLinks({
 	taskId,
-	projectId,
 	adding,
 	onAddingChange,
 	readOnly = false,
 }: {
 	taskId: string;
-	projectId: string;
 	adding: boolean;
 	onAddingChange: (adding: boolean) => void;
 	/** Links show, but none is removed. */
@@ -32,7 +29,9 @@ export function TaskExternalLinks({
 	const { t } = useTranslation("tasks");
 	const links = useReferences(taskId);
 	const data = links.list.data;
-	if (!adding && !links.list.error && !data?.source && !data?.links.length) return null;
+	// Branches have their own field (Branches & worktrees).
+	const others = data?.links.filter((link) => link.kind !== "branch") ?? [];
+	if (!adding && !links.list.error && !data?.source && !others.length) return null;
 	return (
 		<section className="grid grid-cols-1 gap-1.5">
 			<div className="flex min-h-7 items-center gap-2">
@@ -62,7 +61,7 @@ export function TaskExternalLinks({
 						note={t("integration.sourceNote")}
 					/>
 				) : null}
-				{data?.links.map((link) => {
+				{others.map((link) => {
 					const remove = readOnly ? null : (
 						<Button
 							variant="ghost"
@@ -78,31 +77,12 @@ export function TaskExternalLinks({
 							<X />
 						</Button>
 					);
-					if (link.kind === "branch") {
-						const name = [link.repository, link.target].filter(Boolean).join(" · ");
-						return (
-							<li key={link.id} className={ROW}>
-								<GitBranch aria-hidden className="text-muted-foreground size-4 shrink-0" />
-								<span
-									className="text-heading min-w-0 flex-1 truncate font-mono text-xs"
-									title={name}
-								>
-									{name}
-								</span>
-								<span className="text-muted-foreground shrink-0 text-xs">
-									{t("integration.branch")}
-								</span>
-								{remove}
-							</li>
-						);
-					}
 					return <LinkRow key={link.id} item={linkItem(link.target)} action={remove} />;
 				})}
 			</ul>
 			{adding ? (
 				<LinkForm
 					taskId={taskId}
-					projectId={projectId}
 					add={links.add}
 					close={() => {
 						links.add.reset();
@@ -164,29 +144,22 @@ function LinkRow({
 
 const KIND_LABELS = {
 	url: "integration.item",
-	branch: "integration.branch",
 	pullRequest: "integration.review",
 } as const;
 
 /** Adding a link: a fresh form each time it opens. */
 function LinkForm({
 	taskId,
-	projectId,
 	add,
 	close,
 }: {
 	taskId: string;
-	projectId: string;
 	add: ReturnType<typeof useReferences>["add"];
 	close: () => void;
 }) {
 	const { t } = useTranslation("tasks");
-	const [kind, setKind] = useState<"url" | "branch" | "pullRequest">("url");
-	const [repository, setRepository] = useState("");
+	const [kind, setKind] = useState<"url" | "pullRequest">("url");
 	const [target, setTarget] = useState("");
-	const options = useId();
-	const repositories = useRepositories(projectId, kind === "branch");
-	const branches = useBranches(projectId, repository || undefined, kind === "branch");
 	const field = "border-input bg-background min-w-0 rounded-md border px-2 py-1.5 text-sm";
 	return (
 		<form
@@ -207,7 +180,6 @@ function LinkForm({
 						data: {
 							kind,
 							target: target.trim(),
-							repository: kind === "branch" ? repository : undefined,
 						},
 					},
 					{ onSuccess: () => close() },
@@ -219,7 +191,7 @@ function LinkForm({
 				aria-label={t("integration.linkKind")}
 				className="flex w-fit rounded-md border p-0.5"
 			>
-				{(["url", "branch", "pullRequest"] as const).map((value) => (
+				{(["url", "pullRequest"] as const).map((value) => (
 					<button
 						key={value}
 						type="button"
@@ -237,63 +209,26 @@ function LinkForm({
 								: "text-muted-foreground hover:text-foreground",
 						)}
 					>
-						{value === "branch" ? (
-							<GitBranch aria-hidden />
-						) : value === "url" ? (
-							<Link2 aria-hidden />
-						) : (
-							<GitPullRequest aria-hidden />
-						)}
+						{value === "url" ? <Link2 aria-hidden /> : <GitPullRequest aria-hidden />}
 						{t(KIND_LABELS[value])}
 					</button>
 				))}
 			</div>
-			{kind === "branch" && repositories.data?.repositories.length ? (
-				<Picker
-					label={t("integration.repository")}
-					value={repository}
-					className="w-fit"
-					options={[
-						{ value: "", label: t("integration.projectFolder") },
-						...repositories.data.repositories
-							.filter((repo) => repo.path && repo.path !== ".")
-							.map((repo) => ({ value: repo.path, label: repo.path })),
-					]}
-					onChange={(value) => {
-						setRepository(value);
-						setTarget("");
-					}}
-				/>
-			) : null}
 			<label className="grid gap-1 text-xs">
-				{t(
-					kind === "branch"
-						? "integration.branchName"
-						: kind === "url"
-							? "integration.itemUrl"
-							: "integration.reviewUrl",
-				)}
+				{t(kind === "url" ? "integration.itemUrl" : "integration.reviewUrl")}
 				<input
 					required
 					autoFocus
 					data-field-focus="links"
 					className={field}
-					type={kind === "branch" ? "text" : "url"}
+					type="url"
 					placeholder={kind === "url" ? t("integration.itemPlaceholder") : undefined}
-					list={kind === "branch" ? options : undefined}
 					value={target}
 					onChange={(e) => setTarget(e.target.value)}
 				/>
 			</label>
 			{kind === "url" && /^https?:\/\/\S+$/.test(target.trim()) ? (
 				<Recognised item={linkItem(target.trim())} />
-			) : null}
-			{kind === "branch" ? (
-				<datalist id={options}>
-					{branches.data?.local.map((branch) => (
-						<option key={branch.name} value={branch.name} />
-					))}
-				</datalist>
 			) : null}
 			{add.error ? (
 				<p role="alert" className="text-destructive text-sm">

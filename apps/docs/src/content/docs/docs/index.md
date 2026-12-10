@@ -105,12 +105,19 @@ fit the window again). Opening an agent's chat or tab keeps the panel's
 width, so the tasks stay in view; **⤢** widens it by hand. New tasks start at Medium priority. The description
 is markdown, shown as it reads while you type; `/` offers headings, lists,
 to-dos, quotes, code and dividers. Below it are the task's fields:
-**Sub-tasks**, **Links** (an issue or page by its address, with GitHub,
-GitLab and Jira issues and reviews recognised, a branch, or a pull request)
-and **Agent sessions** (start an agent on the task or link a running
+**Sub-tasks**, **Branches & worktrees** (the branches the task is worked on,
+each on its checkout: the project's folder, or a worktree or repository
+inside it), **Links** (an issue or page by its address, with GitHub, GitLab
+and Jira issues and reviews recognised, or a pull request) and **Agent
+sessions** (start an agent on the task or link a running
 session); it lists the task's own agents, then each sub-task's under that
 sub-task's number and title. An agent working on a task links its session to
-each sub-task it takes on, so that sub-task shows the work too. Sub-tasks and
+each sub-task it takes on, so that sub-task shows the work too. Branches &
+worktrees lists the task's own
+branches, then each sub-task's under its number and title, with the commits
+linked to each, folded to a count: agents link the branch they work on, and a
+sub-task's share of a branch other tasks use too (`ahab tasks branches` and
+`commits`, in [the command line](/docs/installation/cli/)). Branches & worktrees, Sub-tasks and
 Agent sessions always show; Links shows once it has
 something, or once **Add field** adds it. Each sub-task says its status in
 words beside its icon (the icon alone in a narrow panel). **Ask an agent**, at the bottom of the panel, chats with an agent

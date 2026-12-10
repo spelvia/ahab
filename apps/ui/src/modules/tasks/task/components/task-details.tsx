@@ -29,7 +29,7 @@ import {
 } from "react";
 
 import { useEditCycles } from "@/modules/tasks/cycle";
-import { TaskExternalLinks, useReferences } from "@/modules/tasks/integration";
+import { TaskBranches, TaskExternalLinks, useReferences } from "@/modules/tasks/integration";
 import {
 	AskAgentButton,
 	NEW_WORK,
@@ -593,6 +593,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 		subtaskEntry: `${id}-subtask-entry`,
 		link: `${id}-link`,
 		sessions: `${id}-sessions`,
+		branches: `${id}-branches`,
 	};
 
 	return (
@@ -729,18 +730,20 @@ function TaskFields({
 }: {
 	task: Task;
 	frozen: boolean;
-	ids: { subtaskEntry: string; link: string; sessions: string };
+	ids: { subtaskEntry: string; link: string; sessions: string; branches: string };
 }) {
 	const { t } = useTranslation("tasks");
 	const references = useReferences(task.id).list.data;
 	const [added, setAdded] = useState<FieldKind | null>(null);
 	const [addingLink, setAddingLink] = useState(false);
 	const has: Record<FieldKind, boolean> = {
-		links: Boolean(references?.source || references?.links.length),
+		// Branches show in their own field.
+		links: Boolean(references?.source || references?.links.some((link) => link.kind !== "branch")),
 	};
 	const shown = (kind: FieldKind) =>
 		has[kind] || added === kind || (kind === "links" && addingLink);
-	// Sub-tasks and agent sessions are always there: any task can be split, or worked on.
+	// Sub-tasks, branches and agent sessions are always there: any task can be
+	// split, or worked on.
 	const missing = (["links"] as const).filter((kind) => !shown(kind));
 	const focusNext = useRef<FieldKind | null>(null);
 	const add = (kind: FieldKind) => {
@@ -753,9 +756,14 @@ function TaskFields({
 			<div data-focus-fallback={ids.subtaskEntry} className="contents">
 				<TaskSubtasks task={task} frozen={frozen} entryId={ids.subtaskEntry} />
 			</div>
+			<TaskBranches
+				key={`branches-${task.id}`}
+				task={task}
+				readOnly={frozen}
+				headingId={ids.branches}
+			/>
 			<div data-focus-fallback={ids.link} className="contents">
 				<TaskExternalLinks
-					projectId={task.projectId}
 					taskId={task.id}
 					adding={addingLink}
 					onAddingChange={(adding) => {

@@ -216,6 +216,19 @@
 			"idle_other": "{{count}} agents idle"
 		}
 	},
+	"branches": {
+		"heading": "Branches & worktrees",
+		"link": "Branch",
+		"linkLong": "Link a branch",
+		"list": "Branches of #{{number}} and its sub-tasks",
+		"listOn": "Branches of #{{number}}",
+		"empty": "No branch yet. Agents link the one they work on.",
+		"unlink": "Unlink {{branch}}",
+		"checkout": "Checkout",
+		"worktree": "{{path}} (worktree)",
+		"commits_one": "{{formatted}} commit",
+		"commits_other": "{{formatted}} commits"
+	},
 	"integration": {
 		"import": "Import issues",
 		"provider": "Source",
@@ -236,12 +249,10 @@
 		"addLink": "Add link",
 		"unlink": "Remove link to {{target}}",
 		"source": "Open source issue on {{provider}}",
-		"branch": "Local branch",
 		"review": "Pull or merge request",
 		"branchName": "Branch name",
 		"reviewUrl": "Review URL",
 		"linkKind": "Link to",
-		"repository": "Repository",
 		"projectFolder": "Project folder",
 		"chooseFile": "Choose a file",
 		"noFile": "No file chosen",
