@@ -14,6 +14,7 @@ export {
 	TaskWorkContext,
 	TaskWorkTabs,
 	type SplitSide,
+	DRAGGED_TAB,
 	useWorkTabIds,
 	OVERVIEW,
 	NEW_WORK,

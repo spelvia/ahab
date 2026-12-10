@@ -13,6 +13,7 @@ import { useCommitDetail, useCompare } from "@/modules/projects/git/api";
 import { Counts } from "@/modules/projects/git/components/changes";
 import { CompareFiles } from "@/modules/projects/git/components/compare-files";
 import { DiffView } from "@/modules/projects/git/components/diff-view";
+import { RefSide } from "@/modules/projects/git/components/ref-side";
 import { useRefOptions } from "@/modules/projects/git/components/repository-detail";
 import { ReviewBar } from "@/modules/projects/git/components/review-bar";
 import { type ReviewNote, reviewInput, useReviewNotes } from "@/modules/projects/git/hooks";
@@ -25,7 +26,7 @@ import { useTranslation } from "@/shared/i18n";
 import { gitViewed, rememberGitViewed } from "@/shared/preferences/store";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { FileIcon } from "@/shared/ui/file-icon";
-import { Picker, type PickerOption } from "@/shared/ui/picker";
+import type { PickerOption } from "@/shared/ui/picker";
 
 /** Whether the screen is too narrow for two columns or the file list beside the diffs. */
 function narrow(): boolean {
@@ -220,11 +221,9 @@ export function CompareView({
 	// checked out; an older review of them alone keeps that choice.
 	const {
 		refs,
-		commits,
 		files: asTheyAre,
 		worktreeOf,
 	} = useRefOptions(projectId, repository, comparison.name);
-	const sides = [...refs, ...commits];
 	return (
 		<div
 			tabIndex={-1}
@@ -247,7 +246,9 @@ export function CompareView({
 					<Side
 						label={t("compareView.base")}
 						value={base}
-						options={withCurrent(sides, base)}
+						projectId={projectId}
+						repository={repository}
+						options={refs}
 						onChange={(next) =>
 							// The compared side chosen as the base: the two swap.
 							setComparison(
@@ -270,7 +271,9 @@ export function CompareView({
 					<Side
 						label={t("compareView.compare")}
 						value={head ?? ""}
-						options={withCurrent(head ? sides : [asTheyAre, ...sides], head ?? "")}
+						projectId={projectId}
+						repository={repository}
+						options={head ? refs : [asTheyAre, ...refs]}
 						onChange={(next) => {
 							if (next === base) {
 								// The base chosen as the compared side: the two swap, when they can.
@@ -448,20 +451,14 @@ function Behind({
 }
 
 /** `options` with `value` among them: a side may be a tag or commit no list has. */
-function withCurrent(options: PickerOption[], value: string): PickerOption[] {
-	return options.some((option) => option.value === value)
-		? options
-		: [{ value, label: value, icon: <GitCommitHorizontal className="size-3.5" /> }, ...options];
-}
-
-/** One side of the comparison, as a picker that changes it. */
+/** One side of the comparison: a branch, or a commit from its history. */
 function Side({
 	label,
-	value,
-	options,
-	onChange,
+	...props
 }: {
 	label: string;
+	projectId: string;
+	repository?: string;
 	value: string;
 	options: PickerOption[];
 	onChange: (value: string) => void;
@@ -469,11 +466,9 @@ function Side({
 	return (
 		<span className="flex min-w-0 items-center gap-1.5">
 			<span className="text-muted-foreground text-xs">{label}</span>
-			<Picker
+			<RefSide
 				label={label}
-				value={value}
-				options={options}
-				onChange={onChange}
+				{...props}
 				className="bg-muted text-foreground max-w-72 font-mono text-xs [&>span]:truncate"
 			/>
 		</span>

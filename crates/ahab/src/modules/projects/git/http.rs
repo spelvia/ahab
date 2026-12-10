@@ -158,6 +158,9 @@ pub struct LogQuery {
     pub limit: Option<u32>,
     /// Every branch, remote branch and tag, not only the current branch's history.
     pub all: Option<bool>,
+    /// A branch, tag or commit whose history to list instead of the
+    /// current branch's (as a side of a comparison is picked).
+    pub rev: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -871,6 +874,7 @@ pub async fn git_log(
                     skip: query.skip.unwrap_or(0),
                     limit: query.limit.unwrap_or(50),
                     all: query.all.unwrap_or(false),
+                    rev: query.rev,
                 },
             )
             .await?,

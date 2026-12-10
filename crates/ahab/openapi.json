@@ -7839,6 +7839,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "rev",
+            "in": "query",
+            "description": "A branch, tag or commit whose history to list instead of the\ncurrent branch's (as a side of a comparison is picked).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

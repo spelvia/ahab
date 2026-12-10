@@ -925,6 +925,12 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 		"true",
 	);
 	await expect(panel.getByRole("region", { name: "notes.md" })).toBeVisible();
+	// Each side is a branch at its latest commit; its history beside it offers earlier ones.
+	await panel.getByRole("button", { name: "Compare: an earlier commit of feature/review" }).click();
+	const history = page.getByRole("menu");
+	await expect(history.getByRole("menuitem", { name: "Latest commit (HEAD)" })).toBeVisible();
+	await expect(history.getByRole("menuitem", { name: /Work/ })).toBeVisible();
+	await page.keyboard.press("Escape");
 	// It keeps where the branch left main: merged (fast-forward), it still shows the work.
 	await expect
 		.poll(async () => {
@@ -975,8 +981,14 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 	);
 	await expect(panel.getByText("three").first()).toBeVisible();
 
-	// Split: the Overview beside the commit, each pane with its tabs.
-	await views.getByRole("button", { name: "Split right" }).click();
+	// Split: the Overview dragged to the right edge goes beside the commit, each pane
+	// with its tabs.
+	const drop = panel.locator("[data-pane-drop]");
+	const box = await drop.boundingBox();
+	if (!box) throw new Error("no pane to drop on");
+	await views
+		.getByRole("tab", { name: "Overview" })
+		.dragTo(drop, { targetPosition: { x: box.width - 10, y: box.height / 2 } });
 	const left = panel.getByRole("group", { name: "Pane 1" });
 	const right = panel.getByRole("group", { name: "Pane 2" });
 	await expect(left.getByRole("tab", { name: /^notes\.md @/ })).toHaveAttribute(
@@ -1928,10 +1940,13 @@ test("refining in the chat dock, working in tabs: its own keys, Start work, a sh
 		"true",
 	);
 	await expect(dock).toHaveCount(0);
-	// The task's header is the tabs' row there: the most room for the chat.
-	await expect(details.getByRole("heading", { name: `#${top.number}` })).toHaveCount(0);
+	// The task's header is the tabs' row, on every tab: the most room for the chat, and
+	// the tabs stay put.
+	await expect(views.getByRole("heading", { name: `#${top.number}` })).toBeVisible();
 	await expect(views.getByRole("button", { name: "Close the task" })).toBeVisible();
 	await views.getByRole("tab", { name: "Overview" }).click();
+	await expect(views.getByRole("heading", { name: `#${top.number}` })).toBeVisible();
+	await expect(details.getByRole("heading", { name: `#${top.number}` })).toHaveCount(1);
 	await expect(details.getByRole("heading", { name: "Agents", exact: true })).toBeVisible();
 	await closePanel(page);
 

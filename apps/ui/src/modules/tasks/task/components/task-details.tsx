@@ -6,7 +6,6 @@ import {
 	ChevronDown,
 	ChevronUp,
 	CircleCheck,
-	Columns2,
 	CornerDownRight,
 	CornerLeftUp,
 	Ellipsis,
@@ -14,7 +13,6 @@ import {
 	Maximize2,
 	Minimize2,
 	Plus,
-	Rows2,
 	Trash2,
 	Undo2,
 	User,
@@ -57,7 +55,7 @@ import { useRefreshTasks, useTaskHistory } from "@/modules/tasks/task/api";
 import { PriorityIcon } from "@/modules/tasks/task/components/priority-icon";
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { CycleMoves, useActions } from "@/modules/tasks/task/components/task-actions";
-import { TaskPanes } from "@/modules/tasks/task/components/task-panes";
+import { type PaneDrop, PaneDropZone, TaskPanes } from "@/modules/tasks/task/components/task-panes";
 import {
 	CycleChip,
 	OrganizationChips,
@@ -77,6 +75,7 @@ import {
 	editDraft,
 	focusedView,
 	freeView,
+	moveView,
 	onePane,
 	panelBounds,
 	paneList,
@@ -217,6 +216,8 @@ export function TaskDetails({
 			go,
 			/** Shows `to` in pane `at`. */
 			show: (at: string, to: string) => setPanes((from) => showView(from, at, to)),
+			/** Moves `to` into pane `at` (dropped there), from any pane showing it. */
+			move: (at: string, to: string) => setPanes((from) => moveView(from, at, to, other(from, to))),
 			/** Opens `to` in a new pane beside pane `at`, or under it. */
 			split: (at: string, to: string, side: SplitSide) =>
 				setPanes((from) =>
@@ -255,10 +256,6 @@ export function TaskDetails({
 		alone: boolean,
 		header?: { lead: ReactNode; end: ReactNode },
 	) => {
-		const free = freeView(
-			panes,
-			tabIds.filter((id) => id !== showing),
-		);
 		return (
 			<TaskWorkTabs
 				task={task}
@@ -273,36 +270,17 @@ export function TaskDetails({
 				elsewhere={shown.filter((item) => item !== showing)}
 				always={!alone}
 				onSplit={full ? undefined : (to, side) => work.split(at, to, side)}
+				draggable={!full}
 				actions={
 					<>
-						{full ? null : (
-							<>
-								<IconButton
-									label={t("work.split")}
-									className="size-6 [&_svg]:size-3.5"
-									disabled={free === undefined}
-									onClick={() => free !== undefined && work.split(at, free, "right")}
-								>
-									<Columns2 />
-								</IconButton>
-								<IconButton
-									label={t("work.splitBelow")}
-									className="size-6 [&_svg]:size-3.5"
-									disabled={free === undefined}
-									onClick={() => free !== undefined && work.split(at, free, "down")}
-								>
-									<Rows2 />
-								</IconButton>
-								{alone ? null : (
-									<IconButton
-										label={t("work.closePane")}
-										className="size-6 [&_svg]:size-3.5"
-										onClick={() => work.closePane(at)}
-									>
-										<X />
-									</IconButton>
-								)}
-							</>
+						{alone || full ? null : (
+							<IconButton
+								label={t("work.closePane")}
+								className="size-6 [&_svg]:size-3.5"
+								onClick={() => work.closePane(at)}
+							>
+								<X />
+							</IconButton>
 						)}
 						{header?.end}
 					</>
@@ -326,8 +304,9 @@ export function TaskDetails({
 		return scroll ? <div className="min-h-0 flex-1 overflow-y-auto">{body}</div> : body;
 	};
 	const focusedLeaf = leaves.find((leaf) => leaf.pane === panes.focused) ?? leaves[0];
-	// The header's controls, also at the end of the tabs on a work tab.
-	const working = !split && view !== OVERVIEW;
+	// With tabs, the header is their row, on every tab alike: its controls at
+	// the end, the panel's height for what the tab shows the same throughout.
+	const tabbed = !split && (tabIds.length > 1 || view === NEW_WORK);
 	const back = full ? (
 		<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
 			<ArrowLeft />
@@ -344,6 +323,41 @@ export function TaskDetails({
 				{wide ? <Minimize2 /> : <Maximize2 />}
 			</IconButton>
 		);
+	const number = (
+		<>
+			<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
+				#{task.number}
+			</h2>
+			<CopyButton
+				text={new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href}
+				label={t("task.linkLabel")}
+				className={COARSE}
+			/>
+		</>
+	);
+	const browse = (
+		<>
+			<IconButton
+				label={t("panel.previous")}
+				className={COARSE}
+				disabled={!previous}
+				onClick={() => previous && open(previous)}
+			>
+				<ChevronUp />
+			</IconButton>
+			<IconButton
+				label={t("panel.next")}
+				className={COARSE}
+				disabled={!next}
+				onClick={() => next && open(next)}
+			>
+				<ChevronDown />
+			</IconButton>
+		</>
+	);
+	/** A tab dropped on pane `at`: on an edge it splits the pane, in the middle it shows there. */
+	const dropOn = (at: string, to: string, where: PaneDrop) =>
+		where === "center" ? work.move(at, to) : work.split(at, to, where);
 	const closeButton = full ? null : (
 		<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
 			<X />
@@ -390,14 +404,18 @@ export function TaskDetails({
 					away={away}
 					onReturn={() => work.go(OVERVIEW)}
 					top={
-						working && focusedLeaf ? (
-							// On an agent's, a commit's or a review's tab, its header is the tabs' row:
-							// the most room for what the tab shows.
+						tabbed && focusedLeaf ? (
 							tabsOf(focusedLeaf.pane, view, true, {
-								lead: back,
+								lead: (
+									<>
+										{back}
+										{number}
+									</>
+								),
 								end: (
 									<>
 										<AskAgentButton iconOnly className={COARSE} />
+										{browse}
 										{widen}
 										<PanelMenu task={task} close={close} />
 										{closeButton}
@@ -405,47 +423,20 @@ export function TaskDetails({
 								),
 							})
 						) : (
-							<>
-								<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
-									{back}
-									<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
-										#{task.number}
-									</h2>
-									<CopyButton
-										text={
-											new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href
-										}
-										label={t("task.linkLabel")}
-										className={COARSE}
-									/>
-									<div className="ml-auto flex items-center gap-0.5">
-										<AskAgentButton className="mr-1" />
-										<IconButton
-											label={t("panel.previous")}
-											className={COARSE}
-											disabled={!previous}
-											onClick={() => previous && open(previous)}
-										>
-											<ChevronUp />
-										</IconButton>
-										<IconButton
-											label={t("panel.next")}
-											className={COARSE}
-											disabled={!next}
-											onClick={() => next && open(next)}
-										>
-											<ChevronDown />
-										</IconButton>
-										{widen}
-										<PanelMenu task={task} close={close} />
-										{closeButton}
-									</div>
-								</header>
-								{split || !focusedLeaf ? null : tabsOf(focusedLeaf.pane, view, true)}
-							</>
+							<header className="flex h-10 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
+								{back}
+								{number}
+								<div className="ml-auto flex items-center gap-0.5">
+									<AskAgentButton className="mr-1" />
+									{browse}
+									{widen}
+									<PanelMenu task={task} close={close} />
+									{closeButton}
+								</div>
+							</header>
 						)
 					}
-					fill={split}
+					fill
 				>
 					{split ? (
 						<TaskPanes
@@ -466,13 +457,17 @@ export function TaskDetails({
 									>
 										{tabsOf(leaf.pane, leaf.view, false)}
 									</div>
-									{content(leaf.view, true)}
+									<PaneDropZone onDrop={(to, where) => dropOn(leaf.pane, to, where)}>
+										{content(leaf.view, true)}
+									</PaneDropZone>
 								</>
 							)}
 						/>
-					) : (
-						content(view, false)
-					)}
+					) : focusedLeaf ? (
+						<PaneDropZone onDrop={(to, where) => dropOn(focusedLeaf.pane, to, where)}>
+							{content(view, true)}
+						</PaneDropZone>
+					) : null}
 				</TaskDock>
 			</TaskWorkContext.Provider>
 		</aside>

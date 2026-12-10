@@ -91,9 +91,10 @@ open their folder as a project.
 ## Comparing
 
 **Compare** on a repository's page, or the compare button on a branch or
-worktree, compares two sides: _base_ and _compare_. A side is a branch, a
-tag or a commit (the pickers list the checkout's latest commits after the
-branches), so either side can be a commit for a range. A branch that is
+worktree, compares two sides: _base_ and _compare_. Pick a branch for each;
+it is taken at its latest commit (`HEAD`). The history button beside a side
+lists that branch's commits, to compare from or up to an earlier one instead
+(a commit range); **Latest commit (HEAD)** goes back to the branch's tip. A branch that is
 checked out is compared where it is checked out, with its uncommitted and new
 files too, so "my branch against `main`" shows what a pull request would hold
 if you committed now; there is no separate choice for a worktree's files,

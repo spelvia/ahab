@@ -540,7 +540,8 @@ impl Git {
                 skip,
                 limit: count,
                 all,
-            } => to_value(&log(dir, skip, count.clamp(1, 200), all).await?),
+                rev,
+            } => to_value(&log(dir, skip, count.clamp(1, 200), all, rev.as_deref()).await?),
             GitOp::Show { commit } => to_value(&show(dir, checked_commit(&commit)?).await?),
             GitOp::Stashes => to_value(&stashes(dir).await?),
             GitOp::Stash { message, untracked } => {
@@ -1109,7 +1110,13 @@ async fn branches(dir: &Path, project: &Path, levels: u8) -> Result<BranchesDto,
     Ok(list)
 }
 
-async fn log(dir: &Path, skip: u32, limit: u32, all: bool) -> Result<LogDto, DaemonError> {
+async fn log(
+    dir: &Path,
+    skip: u32,
+    limit: u32,
+    all: bool,
+    rev: Option<&str>,
+) -> Result<LogDto, DaemonError> {
     if !has_head(dir).await {
         return Ok(LogDto {
             commits: Vec::new(),
@@ -1130,6 +1137,8 @@ async fn log(dir: &Path, skip: u32, limit: u32, all: bool) -> Result<LogDto, Dae
     if all {
         // Parents after their children, so the graph's lanes stay unbroken.
         args.extend(["--topo-order", "--branches", "--remotes", "--tags", "HEAD"]);
+    } else if let Some(rev) = rev {
+        args.extend(["--end-of-options", compare::checked_ref(rev)?]);
     }
     let out = run(dir, &args, LOCAL).await?;
     let mut commits: Vec<CommitDto> = out
@@ -1470,6 +1479,7 @@ mod tests {
                     skip: 0,
                     limit: 10,
                     all: false,
+                    rev: None,
                 },
             )
             .await,
@@ -1574,6 +1584,7 @@ mod tests {
                     skip: 0,
                     limit: 10,
                     all: false,
+                    rev: None,
                 },
             )
             .await,
@@ -1588,6 +1599,7 @@ mod tests {
                     skip: 0,
                     limit: 10,
                     all: true,
+                    rev: None,
                 },
             )
             .await,
@@ -1596,6 +1608,38 @@ mod tests {
         assert_eq!(graph.commits[0].subject, "Elsewhere");
         assert_eq!(graph.commits[0].refs, ["feature"]);
         assert_eq!(graph.commits[1].refs, ["HEAD", "main"]);
+        // One branch's history, as a side of a comparison is picked from.
+        let branch: LogDto = serde_json::from_value(
+            ask(
+                &git,
+                &root,
+                GitOp::Log {
+                    skip: 0,
+                    limit: 10,
+                    all: false,
+                    rev: Some("feature".into()),
+                },
+            )
+            .await,
+        )
+        .unwrap();
+        assert_eq!(branch.commits[0].subject, "Elsewhere");
+        let refused = git
+            .run_with(
+                &root,
+                None,
+                Some(2),
+                false,
+                GitOp::Log {
+                    skip: 0,
+                    limit: 10,
+                    all: false,
+                    rev: Some("--all".into()),
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, "invalid_branch");
 
         std::fs::write(root.join("a.txt"), "changed\n").unwrap();
         ask(

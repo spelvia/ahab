@@ -826,8 +826,8 @@ export interface PaneLeaf {
 	view: string;
 }
 
-/** Where a new pane goes: beside one (`right`) or under it (`down`). */
-export type PaneSide = "right" | "down";
+/** Where a new pane goes, by the one it splits: on its left or right, above or below it. */
+export type PaneSide = "left" | "right" | "up" | "down";
 
 /** The smallest share of its split a pane keeps when resized. */
 export const MIN_PANE = 0.15;
@@ -883,23 +883,29 @@ function insertBeside(
 	at: string,
 	added: PaneLeaf,
 	direction: "row" | "column",
+	before: boolean,
 ): TaskPaneTree {
 	if ("pane" in tree)
 		return tree.pane === at
-			? { split: `${added.pane}:split`, direction, children: [tree, added], sizes: [0.5, 0.5] }
+			? {
+					split: `${added.pane}:split`,
+					direction,
+					children: before ? [added, tree] : [tree, added],
+					sizes: [0.5, 0.5],
+				}
 			: tree;
 	const index = tree.children.findIndex((child) => "pane" in child && child.pane === at);
 	if (index >= 0 && tree.direction === direction) {
 		const half = (tree.sizes[index] ?? 0) / 2;
 		return {
 			...tree,
-			children: tree.children.toSpliced(index + 1, 0, added),
+			children: tree.children.toSpliced(before ? index : index + 1, 0, added),
 			sizes: tree.sizes.toSpliced(index, 1, half, half),
 		};
 	}
 	return {
 		...tree,
-		children: tree.children.map((child) => insertBeside(child, at, added, direction)),
+		children: tree.children.map((child) => insertBeside(child, at, added, direction, before)),
 	};
 }
 
@@ -960,8 +966,43 @@ export function splitView(
 		else next = closePane(next, holder.pane);
 	}
 	return {
-		root: insertBeside(next.root, at, { pane: id, view }, side === "right" ? "row" : "column"),
+		root: insertBeside(
+			next.root,
+			at,
+			{ pane: id, view },
+			side === "left" || side === "right" ? "row" : "column",
+			side === "left" || side === "up",
+		),
 		focused: id,
+	};
+}
+
+/**
+ * Moves `view` into pane `at`, which takes the focus: a pane that showed it
+ * shows `instead`, or closes without one.
+ */
+export function moveView(
+	panes: TaskPanes,
+	at: string,
+	view: string,
+	instead: string | undefined,
+): TaskPanes {
+	const holder = paneList(panes).find((leaf) => leaf.view === view);
+	if (holder?.pane === at) return { ...panes, focused: at };
+	let next = panes;
+	if (holder)
+		next =
+			instead === undefined
+				? closePane(next, holder.pane)
+				: {
+						...next,
+						root: mapLeaves(next.root, (leaf) =>
+							leaf.pane === holder.pane ? { ...leaf, view: instead } : leaf,
+						),
+					};
+	return {
+		root: mapLeaves(next.root, (leaf) => (leaf.pane === at ? { ...leaf, view } : leaf)),
+		focused: at,
 	};
 }
 

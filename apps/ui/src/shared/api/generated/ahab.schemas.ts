@@ -5792,6 +5792,11 @@ export type GitLogParams = {
   limit?: number;
   /** Every branch, remote branch and tag, not only the current branch's history. */
   all?: boolean;
+  /**
+   * A branch, tag or commit whose history to list instead of the
+   * current branch's (as a side of a comparison is picked).
+   */
+  rev?: string;
 };
 
 export type GitPullParams = {

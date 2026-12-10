@@ -835,7 +835,7 @@
 		"isDefault": "The default branch",
 		"checkout": "checkout",
 		"currentLive": "checked out here, uncommitted files too",
-		"compareHint": "A branch checked out counts its uncommitted and new files too. Either side can be a commit, for a range."
+		"compareHint": "Each side is a branch at its latest commit; its history (beside it) picks an earlier one. A branch checked out counts its uncommitted and new files too."
 	},
 	"compareView": {
 		"base": "Base",
@@ -873,7 +873,9 @@
 		"onlyBehind_other": "{{head}} is {{count}} commits behind {{base}} and has nothing {{base}} lacks. As a pull request, it would change nothing.",
 		"swapTo": "See what {{base}} adds to {{head}}",
 		"collapseAll": "Collapse all folders",
-		"expandAll": "Expand all folders"
+		"expandAll": "Expand all folders",
+		"history": "{{side}}: an earlier commit of {{name}}",
+		"latest": "Latest commit (HEAD)"
 	},
 	"review": {
 		"title": "Review changes",

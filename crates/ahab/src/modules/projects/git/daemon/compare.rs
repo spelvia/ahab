@@ -242,7 +242,7 @@ pub async fn summary(dir: &Path) -> Result<SummaryDto, DaemonError> {
 
 /// A branch, tag or commit as one side of a comparison, refused when it
 /// could be read as an option or a range.
-fn checked_ref(name: &str) -> Result<&str, DaemonError> {
+pub(super) fn checked_ref(name: &str) -> Result<&str, DaemonError> {
     let bad = name.is_empty()
         || name.len() > 255
         || name.starts_with('-')

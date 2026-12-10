@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
 import type { GitCompareParams, GitDiffParams } from "@/shared/api/generated/ahab.schemas";
@@ -191,6 +191,23 @@ const PAGE = 100;
  * The graph's commits, a page at a time as it is scrolled: newest first,
  * every branch or only the current one.
  */
+/** The latest commits of `rev` (a branch, tag or commit), to pick one as a side. */
+export function useRefLog(
+	projectId: string,
+	repository: string | undefined,
+	rev: string | undefined,
+	enabled: boolean,
+) {
+	const params = { repository, rev, limit: 30 };
+	return useQuery({
+		queryKey: getGitLogQueryKey(projectId, params),
+		queryFn: ({ signal }) => gitLog(projectId, params, { signal }),
+		enabled: enabled && Boolean(rev),
+		staleTime: 30_000,
+		retry: false,
+	});
+}
+
 export function useGraphLog(
 	projectId: string,
 	repository: string | undefined,

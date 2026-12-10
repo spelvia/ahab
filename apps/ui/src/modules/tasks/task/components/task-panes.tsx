@@ -1,7 +1,8 @@
 import { cn } from "cn";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 
-import { MIN_PANE, type PaneLeaf, resizePanes } from "@/modules/tasks/task/model";
+import { DRAGGED_TAB } from "@/modules/tasks/session";
+import { MIN_PANE, type PaneLeaf, type PaneSide, resizePanes } from "@/modules/tasks/task/model";
 import { useTranslation } from "@/shared/i18n";
 import type { TaskPanes as Panes, TaskPaneTree } from "@/shared/preferences/store";
 
@@ -119,5 +120,85 @@ function Divider({
 					: "h-px cursor-row-resize before:inset-x-0 before:-top-1 before:-bottom-1",
 			)}
 		/>
+	);
+}
+
+/** Where a dragged tab would go: a side of the pane, or the pane itself. */
+export type PaneDrop = PaneSide | "center";
+
+/** The edges, as a share of the pane, that split it rather than show the tab there. */
+const EDGE = 0.25;
+
+function dropAt(event: React.DragEvent<HTMLElement>): PaneDrop {
+	const box = event.currentTarget.getBoundingClientRect();
+	const x = (event.clientX - box.left) / Math.max(box.width, 1);
+	const y = (event.clientY - box.top) / Math.max(box.height, 1);
+	if (x < EDGE) return "left";
+	if (x > 1 - EDGE) return "right";
+	if (y < EDGE) return "up";
+	if (y > 1 - EDGE) return "down";
+	return "center";
+}
+
+/** Whether a drag carries one of the panel's tabs. */
+function ours(event: React.DragEvent) {
+	return event.dataTransfer.types.includes(DRAGGED_TAB);
+}
+
+const SHADE: Record<PaneDrop, string> = {
+	left: "inset-y-0 left-0 w-1/2",
+	right: "inset-y-0 right-0 w-1/2",
+	up: "inset-x-0 top-0 h-1/2",
+	down: "inset-x-0 bottom-0 h-1/2",
+	center: "inset-0",
+};
+
+/**
+ * A pane's content, where a tab is dropped: on an edge it splits the pane
+ * that way, in the middle the pane shows it. Shaded where it would go.
+ */
+export function PaneDropZone({
+	onDrop,
+	children,
+}: {
+	onDrop: (view: string, where: PaneDrop) => void;
+	children: ReactNode;
+}) {
+	const [over, setOver] = useState<PaneDrop>();
+	return (
+		<div
+			data-pane-drop
+			className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+			// Before what is inside (a chat takes dropped files): a tab is the panel's.
+			onDragOverCapture={(event) => {
+				if (!ours(event)) return;
+				event.preventDefault();
+				event.stopPropagation();
+				event.dataTransfer.dropEffect = "move";
+				setOver(dropAt(event));
+			}}
+			onDragLeave={(event) => {
+				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(undefined);
+			}}
+			onDropCapture={(event) => {
+				if (!ours(event)) return;
+				event.preventDefault();
+				event.stopPropagation();
+				setOver(undefined);
+				const view = event.dataTransfer.getData(DRAGGED_TAB);
+				if (view) onDrop(view, dropAt(event));
+			}}
+		>
+			{children}
+			{over ? (
+				<div
+					aria-hidden
+					className={cn(
+						"bg-primary/10 border-primary/60 pointer-events-none absolute z-20 rounded-md border-2 border-dashed",
+						SHADE[over],
+					)}
+				/>
+			) : null}
+		</div>
 	);
 }

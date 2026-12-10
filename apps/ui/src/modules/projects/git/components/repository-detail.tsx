@@ -10,7 +10,6 @@ import {
 	FolderGit2,
 	FolderOpen,
 	GitBranch,
-	GitCommitHorizontal,
 	GitCompareArrows,
 	Info,
 	Layers,
@@ -23,12 +22,12 @@ import { type ReactNode, useState } from "react";
 import {
 	useBranches,
 	useGitActions,
-	useGraphLog,
 	useInfo,
 	useRefreshGit,
 	useSummary,
 	useWorktrees,
 } from "@/modules/projects/git/api";
+import { RefSide } from "@/modules/projects/git/components/ref-side";
 import { useReviews } from "@/modules/projects/git/hooks";
 import {
 	type BranchGrouping,
@@ -58,7 +57,6 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
-import { Picker } from "@/shared/ui/picker";
 import { toast, toastError } from "@/shared/ui/toast";
 import { ViewOptions } from "@/shared/ui/view-options";
 
@@ -157,7 +155,6 @@ export function useRefOptions(
 	const { t } = useTranslation("projects");
 	const branches = useBranches(projectId, checkout);
 	const data = branches.data;
-	const log = useGraphLog(projectId, checkout, false);
 	const option = (branch: Branch, remote: boolean) => ({
 		value: branch.name,
 		label: branch.name,
@@ -173,13 +170,6 @@ export function useRefOptions(
 	const refs = data
 		? [...data.local.map((b) => option(b, false)), ...data.remote.map((b) => option(b, true))]
 		: [];
-	// The checkout's latest commits, so either side can be a commit: a range.
-	const commits = (log.data?.pages[0]?.commits ?? []).slice(0, RECENT_COMMITS).map((commit) => ({
-		value: commit.short,
-		label: `${commit.short} ${commit.subject}`,
-		note: ago(commit.time * 1000),
-		icon: <GitCommitHorizontal className="size-3.5" />,
-	}));
 	const files = {
 		value: "",
 		label: t("gitPanel.filesAsTheyAre", { name: checkoutName }),
@@ -192,11 +182,11 @@ export function useRefOptions(
 		const found = data?.local.find((branch) => branch.name === name)?.worktree;
 		return found ?? undefined;
 	};
-	return { data, refs, commits, files, worktreeOf };
+	return { data, refs, files, worktreeOf };
 }
 
-/** How many of a checkout's latest commits the sides offer. */
-const RECENT_COMMITS = 30;
+const FIELD =
+	"border-input bg-background w-full max-w-none min-w-0 flex-1 border [&>span]:flex-1 [&>span]:text-left";
 
 export function CompareForm({
 	project,
@@ -217,13 +207,12 @@ export function CompareForm({
 	onCompare: (comparison: Comparison) => void;
 }) {
 	const { t } = useTranslation("projects");
-	const { data, refs, commits, worktreeOf } = useRefOptions(project.id, checkout, checkoutName);
+	const { data, refs, worktreeOf } = useRefOptions(project.id, checkout, checkoutName);
 	const [base, setBase] = useState<string>();
 	const [head, setHead] = useState<string | undefined>(initialHead || undefined);
 	const shownBase = base ?? (data ? defaultBase(data) : undefined);
 	// The branch checked out here, by default: with its uncommitted files.
 	const shownHead = head ?? data?.current ?? undefined;
-	const options = [...refs, ...commits];
 	return (
 		<div
 			className={cn(
@@ -233,20 +222,24 @@ export function CompareForm({
 		>
 			<div className="grid grid-cols-[4.5rem_1fr] items-center gap-x-2 gap-y-1.5">
 				<span className="text-muted-foreground">{t("gitPanel.base")}</span>
-				<Picker
+				<RefSide
+					projectId={project.id}
+					repository={checkout}
 					label={t("gitPanel.base")}
-					value={shownBase}
-					options={options}
+					value={shownBase ?? ""}
+					options={refs}
 					onChange={setBase}
-					className="border-input bg-background w-full max-w-none border [&>span]:flex-1 [&>span]:text-left"
+					className={FIELD}
 				/>
 				<span className="text-muted-foreground">{t("gitPanel.compareSide")}</span>
-				<Picker
+				<RefSide
+					projectId={project.id}
+					repository={checkout}
 					label={t("gitPanel.compareSide")}
-					value={shownHead}
-					options={options}
+					value={shownHead ?? ""}
+					options={refs}
 					onChange={setHead}
-					className="border-input bg-background w-full max-w-none border [&>span]:flex-1 [&>span]:text-left"
+					className={FIELD}
 				/>
 			</div>
 			<p className="text-muted-foreground">{t("gitPanel.compareHint")}</p>

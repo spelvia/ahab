@@ -106,15 +106,17 @@ height (over them in a narrow window, the whole screen on a phone); drag its lef
 fit the window again). Opening an agent's chat or tab keeps the panel's
 width, so the tasks stay in view; **⤢** widens it by hand. Once the panel
 has tabs, split it into panes, side by side or stacked, as many as fit:
-**Split right** and **Split down** at the end of the tabs open another tab
-beside the one shown, and right-clicking a tab opens that one to the right or
-below. Each pane has the tabs and shows one of them (a tab shows in one pane at
+drag a tab to the left, right, top or bottom edge of a pane to open it there
+in a pane of its own (the pane shades where it will go), or into the middle
+of another pane to show it there; right-clicking a tab opens it to the left,
+right or below too.
+Each pane has the tabs and shows one of them (a tab shows in one pane at
 a time; clicking it in another goes to that pane); drag a divider, or focus it
 and use the arrow keys, to resize them. The panes stay as you left them, per
-task; on a phone the panel shows one. On an agent's, a commit's or a review's
-tab, the panel's header folds into the row of tabs (with **Ask an agent**,
-**⤢**, **⋯** and close at its end), and an agent's chat is shown compact, so
-the chat has the room. New tasks start at Medium priority. The description
+task; on a phone the panel shows one. Once the task has tabs, the panel's
+header is the row of tabs, on every tab (the task's number, **Ask an agent**,
+**⤢**, **⋯** and close at its ends), so switching tabs moves nothing and an
+agent's chat, shown compact, has the room. New tasks start at Medium priority. The description
 is markdown, shown as it reads while you type; `/` offers headings, lists,
 to-dos, quotes, code and dividers, and **Image or file**. Pasting or dropping
 files attaches them too: they are kept on the server with the task, an image

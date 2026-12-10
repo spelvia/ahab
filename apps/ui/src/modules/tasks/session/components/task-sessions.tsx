@@ -2,14 +2,15 @@ import { cn } from "cn";
 import {
 	AppWindow,
 	ChevronRight,
-	Columns2,
 	GitCommitHorizontal,
 	GitCompareArrows,
 	Link2,
 	MessagesSquare,
 	Play,
+	PanelBottom,
+	PanelLeft,
+	PanelRight,
 	Plus,
-	Rows2,
 	SquareTerminal,
 	Unlink,
 	X,
@@ -458,8 +459,11 @@ const tab = (selected: boolean) =>
 const NONE_CLOSED: readonly string[] = [];
 const NONE_GIT: readonly TaskGitTab[] = [];
 
-/** Where a tab opens in a pane of its own: beside the one it is in, or under it. */
-export type SplitSide = "right" | "down";
+/** Where a tab opens in a pane of its own, by the one it splits. */
+export type SplitSide = "left" | "right" | "up" | "down";
+
+/** What a dragged tab of a task's panel carries: its view's ID. */
+export const DRAGGED_TAB = "application/x-ahab-task-tab";
 
 /**
  * The agents with a tab in a task's panel: its own (unless closed here), any
@@ -517,6 +521,7 @@ export function TaskWorkTabs({
 	onSplit,
 	actions,
 	lead,
+	draggable = false,
 }: {
 	task: Task;
 	/** Commits and reviews opened here, after the agents. */
@@ -537,8 +542,10 @@ export function TaskWorkTabs({
 	elsewhere?: readonly string[];
 	/** Shown even with Overview alone (a pane among others). */
 	always?: boolean;
-	/** Opens a tab in a new pane beside this one, or under it. */
+	/** Opens a tab in a new pane beside this one, or under it (its menu; or drag it). */
 	onSplit?: (view: string, side: SplitSide) => void;
+	/** Its tabs can be dragged onto a pane: to split it, or show them there. */
+	draggable?: boolean;
 	/** Buttons at the end, such as Split. */
 	actions?: ReactNode;
 	/** What comes first, before the tabs (Back, on a phone). */
@@ -582,6 +589,11 @@ export function TaskWorkTabs({
 					// No autoscroll on a middle click.
 					if (event.button === 1) event.preventDefault();
 				}}
+				draggable={draggable}
+				onDragStart={(event) => {
+					event.dataTransfer.setData(DRAGGED_TAB, id);
+					event.dataTransfer.effectAllowed = "move";
+				}}
 			>
 				<button
 					type="button"
@@ -620,12 +632,16 @@ export function TaskWorkTabs({
 			<ContextMenu key={id}>
 				<ContextMenuTrigger asChild>{element}</ContextMenuTrigger>
 				<ContextMenuContent>
+					<ContextMenuItem onSelect={() => onSplit(id, "left")}>
+						<PanelLeft aria-hidden />
+						{t("work.splitLeft")}
+					</ContextMenuItem>
 					<ContextMenuItem onSelect={() => onSplit(id, "right")}>
-						<Columns2 aria-hidden />
+						<PanelRight aria-hidden />
 						{t("work.splitRight")}
 					</ContextMenuItem>
 					<ContextMenuItem onSelect={() => onSplit(id, "down")}>
-						<Rows2 aria-hidden />
+						<PanelBottom aria-hidden />
 						{t("work.splitDown")}
 					</ContextMenuItem>
 				</ContextMenuContent>

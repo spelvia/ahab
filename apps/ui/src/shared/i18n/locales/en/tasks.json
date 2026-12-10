@@ -569,10 +569,9 @@
 		"elsewhere": "Shown in another pane",
 		"splitRight": "Open to the right",
 		"splitDown": "Open below",
-		"split": "Split right",
-		"splitBelow": "Split down",
 		"closePane": "Close this pane",
 		"pane": "Pane {{number}}",
-		"resize": "Resize the panes"
+		"resize": "Resize the panes",
+		"splitLeft": "Open to the left"
 	}
 }

@@ -4,6 +4,7 @@ import {
 	closePane,
 	dropView,
 	focusedView,
+	moveView,
 	freeView,
 	onePane,
 	paneList,
@@ -597,6 +598,19 @@ describe("panes", () => {
 		expect(views(panes)).toEqual(["chat", "overview", "commit", "review"]);
 		expect(focusedView(panes)).toBe("review");
 	});
+	it("splits on the left and above too", () => {
+		let panes = splitView(onePane("chat"), "main", "left", "overview", "b", undefined);
+		expect(views(panes)).toEqual(["overview", "chat"]);
+		panes = splitView(panes, "main", "up", "commit", "c", undefined);
+		expect(views(panes)).toEqual(["overview", "commit", "chat"]);
+		expect(panes.root).toMatchObject({
+			direction: "row",
+			children: [
+				{ pane: "b" },
+				{ direction: "column", children: [{ pane: "c" }, { pane: "main" }] },
+			],
+		});
+	});
 	it("shows a tab in one pane only", () => {
 		let panes = splitView(onePane("chat"), "main", "right", "overview", "b", undefined);
 		// Asked for in another pane, the one that shows it takes the focus.
@@ -611,6 +625,16 @@ describe("panes", () => {
 		expect(views(panes)).toEqual(["overview", "chat"]);
 		expect(panes.root).toMatchObject({ direction: "column" });
 		expect(freeView(panes, ["overview", "chat", "commit"])).toBe("commit");
+	});
+	it("moves a tab dropped on another pane there", () => {
+		const panes = splitView(onePane("chat"), "main", "right", "overview", "b", undefined);
+		// Another tab there instead of it.
+		expect(views(moveView(panes, "b", "chat", "commit"))).toEqual(["commit", "chat"]);
+		// None: its pane closes.
+		expect(moveView(panes, "b", "chat", undefined)).toEqual({
+			root: { pane: "b", view: "chat" },
+			focused: "b",
+		});
 	});
 	it("closes panes, and a pane whose tab closes", () => {
 		let panes = splitView(onePane("chat"), "main", "right", "overview", "b", undefined);

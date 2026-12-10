@@ -75,6 +75,9 @@ pub enum GitOp {
         /// Every branch, remote branch and tag, not only `HEAD`'s history (the graph).
         #[serde(default)]
         all: bool,
+        /// A branch, tag or commit whose history to list instead of `HEAD`'s.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rev: Option<String>,
     },
     Show {
         commit: String,
