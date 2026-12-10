@@ -458,6 +458,20 @@ export function TasksWindow({
 		setChecked(new Set());
 		anchor.current = null;
 	}, []);
+	// Esc with nothing focused (after Undo in a toast, say) lets go too.
+	const selectingAny = checked.size > 0;
+	useEffect(() => {
+		if (!selectingAny) return;
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			const active = document.activeElement;
+			if (active && active !== document.body) return;
+			event.preventDefault();
+			clearChecked();
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [selectingAny, clearChecked]);
 	// Selected tasks that are still there and can change: deleted ones, and a
 	// completed cycle's (read-only), drop out.
 	const checkedTasks = useMemo(() => {
@@ -855,7 +869,7 @@ export function TasksWindow({
 			}
 			case "close":
 				// Esc lets go of the selection first, then closes the panel.
-				if (checked.size && amongTasks && !inPanel) {
+				if (checked.size && (amongTasks || target.closest("[data-selection-bar]")) && !inPanel) {
 					clearChecked();
 					return true;
 				}
