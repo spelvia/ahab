@@ -287,13 +287,25 @@ async fn resolve(dir: &Path, name: &str) -> Result<String, DaemonError> {
     })
 }
 
-/// Compares `base` with `head` (absent: the checkout's files as they are,
-/// uncommitted and new ones too), in `mode`.
+/// The branch checked out in `dir`; none when its head is detached.
+async fn checked_out(dir: &Path) -> Option<String> {
+    run(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"], LOCAL)
+        .await
+        .ok()
+        .map(|out| out.trim().to_owned())
+        .filter(|name| !name.is_empty())
+}
+
+/// Compares `base` with `head` (absent, or the branch checked out: the
+/// checkout's files as they are, uncommitted and new ones too), in `mode`.
+/// `since` is where the head left the base before: once the head is merged
+/// into it, a pull request's changes are those since then.
 pub async fn compare(
     dir: &Path,
     base: &str,
     head: Option<&str>,
     mode: CompareMode,
+    since: Option<&str>,
 ) -> Result<CompareDto, DaemonError> {
     let base_commit = resolve(dir, base).await?;
     let head_commit = match head {
@@ -304,24 +316,41 @@ pub async fn compare(
             .map(|out| out.trim().to_owned())
             .filter(|hash| !hash.is_empty()),
     };
+    // The files as they are: asked for, or the compared branch is the one here.
+    let worktree = match head {
+        None => true,
+        Some(head) => checked_out(dir).await.as_deref() == Some(head),
+    };
     let tip = head_commit.clone().unwrap_or_else(|| base_commit.clone());
+    let mut since_commit = None;
     let from = match mode {
         CompareMode::Direct => base_commit.clone(),
-        CompareMode::PullRequest => run(dir, &["merge-base", &base_commit, &tip], LOCAL)
-            .await
-            .map(|out| out.trim().to_owned())
-            .ok()
-            .filter(|hash| !hash.is_empty())
-            .ok_or_else(|| {
-                fail(
-                    "no_common_history",
-                    "These two share no history: compare them directly instead.",
-                )
-            })?,
+        CompareMode::PullRequest => {
+            let split = run(dir, &["merge-base", &base_commit, &tip], LOCAL)
+                .await
+                .map(|out| out.trim().to_owned())
+                .ok()
+                .filter(|hash| !hash.is_empty())
+                .ok_or_else(|| {
+                    fail(
+                        "no_common_history",
+                        "These two share no history: compare them directly instead.",
+                    )
+                })?;
+            // Merged into the base: its changes since it left it, as kept.
+            match since {
+                Some(since) if split == tip => {
+                    let at = resolve(dir, since).await?;
+                    since_commit = Some(at.clone());
+                    at
+                }
+                _ => split,
+            }
+        }
     };
     // The files: against the compared commit, or the files as they are.
     let mut range = vec![from.as_str()];
-    if head.is_some() {
+    if !worktree {
         range.push(tip.as_str());
     }
     let base_args = ["diff", "-z", "-M"];
@@ -340,7 +369,7 @@ pub async fn compare(
     )
     .await?;
     let mut files: Vec<ChangeDto> = name_status(&names, &counts);
-    if head.is_none() {
+    if worktree {
         let untracked = run(
             dir,
             &["ls-files", "--others", "--exclude-standard", "-z"],
@@ -363,14 +392,16 @@ pub async fn compare(
     }
     let added = files.iter().filter_map(|file| file.added).sum();
     let removed = files.iter().filter_map(|file| file.removed).sum();
-    let sides = format!("{base_commit}...{tip}");
+    // Merged into the base: the commits since it left it, none behind.
+    let left = since_commit.as_deref().unwrap_or(&base_commit);
+    let sides = format!("{left}...{tip}");
     let counted = run(dir, &["rev-list", "--left-right", "--count", &sides], LOCAL).await?;
     let mut counts = counted.split_whitespace().map(|n| n.parse().unwrap_or(0));
     let behind = counts.next().unwrap_or(0);
     let ahead = counts.next().unwrap_or(0);
     let format = format!("--format={COMMIT_FORMAT}%x1e");
     let most = (MOST_COMMITS + 1).to_string();
-    let only = format!("{base_commit}..{tip}");
+    let only = format!("{left}..{tip}");
     let out = run(dir, &["log", &format, "-n", &most, &only], LOCAL).await?;
     let mut commits: Vec<_> = out
         .split('\u{1e}')
@@ -386,6 +417,7 @@ pub async fn compare(
         base_commit,
         head_commit: head.and(head_commit),
         from,
+        worktree,
         ahead,
         behind,
         files,

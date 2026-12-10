@@ -833,7 +833,9 @@
 		"commitsNotIn_one": "{{count}} commit not in {{base}}",
 		"commitsNotIn_other": "{{count}} commits not in {{base}}",
 		"isDefault": "The default branch",
-		"checkout": "checkout"
+		"checkout": "checkout",
+		"currentLive": "checked out here, uncommitted files too",
+		"compareHint": "A branch checked out counts its uncommitted and new files too. Either side can be a commit, for a range."
 	},
 	"compareView": {
 		"base": "Base",

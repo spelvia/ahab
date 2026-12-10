@@ -17,6 +17,10 @@ pub struct ReviewInput {
     pub head: Option<String>,
     /// `pullRequest` (the head's changes since it left the base) or `direct`.
     pub mode: String,
+    /// Where the head left the base (a commit's hash), as the comparison
+    /// shows it now that the head has changes of its own: kept, so the
+    /// review still shows them once the head is merged into the base.
+    pub fork: Option<String>,
     /// The chat its comments go to, by default.
     pub session_id: Option<Uuid>,
     pub session_title: Option<String>,
@@ -39,6 +43,9 @@ pub struct ReviewDto {
     pub base: String,
     pub head: Option<String>,
     pub mode: String,
+    /// Where the head left the base, last seen: give it to a comparison
+    /// as `since`.
+    pub fork: Option<String>,
     pub session: Option<ReviewSession>,
     /// How many comments it has, and how many are not sent to a chat yet.
     pub comments: i64,
@@ -59,6 +66,7 @@ impl From<Review> for ReviewDto {
             base: review.base,
             head: (!review.head.is_empty()).then_some(review.head),
             mode: review.mode.as_str().into(),
+            fork: review.fork,
             session: review
                 .session
                 .map(|(session_id, title)| ReviewSession { session_id, title }),

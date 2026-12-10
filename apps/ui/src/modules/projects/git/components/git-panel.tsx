@@ -190,7 +190,10 @@ function RepositoryPage({
 	const nameOf = (at: string | undefined) => (at && at !== repository ? at : name);
 	const compare = (head: string | undefined, at = checkout) => {
 		if (!base) return;
-		onCompare({ repository: at, name: nameOf(at), base, head, mode: "pullRequest" });
+		// A branch is compared where it is checked out, so its uncommitted files count.
+		const held = head ? checkoutOf(branches.data, head, checkout) : undefined;
+		const where = held === undefined ? at : apiPath(held);
+		onCompare({ repository: where, name: nameOf(where), base, head, mode: "pullRequest" });
 	};
 	const open = (target: RefTarget) => {
 		setPage(target);
@@ -218,15 +221,18 @@ function RepositoryPage({
 									worktree={at && at !== repository ? at : null}
 								/>
 							) : null}
-							<Button
-								size="icon-xs"
-								variant="ghost"
-								onClick={() => compare(undefined, at)}
-								aria-label={t("gitPanel.compareWorktree", { path: folder })}
-								title={t("gitPanel.compareWorktree", { path: folder })}
-							>
-								<FolderOpen />
-							</Button>
+							{/* Its branch compared counts its files as they are; without one, its files. */}
+							{page.branch ? null : (
+								<Button
+									size="icon-xs"
+									variant="ghost"
+									onClick={() => compare(undefined, at)}
+									aria-label={t("gitPanel.compareWorktree", { path: folder })}
+									title={t("gitPanel.compareWorktree", { path: folder })}
+								>
+									<FolderOpen />
+								</Button>
+							)}
 							{page.branch ? (
 								<Button
 									size="icon-xs"

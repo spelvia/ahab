@@ -7084,6 +7084,15 @@
                 "direct"
               ]
             }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Where the head left the base, as a review kept it (its `fork`):\ncompared from there once the head is merged into the base.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -18785,7 +18794,7 @@
           },
           "from": {
             "type": "string",
-            "description": "The commit the files are compared from: where the two split\n(`pullRequest`), or the base (`direct`). A file's diff asks for it."
+            "description": "The commit the files are compared from: where the two split\n(`pullRequest`; `since` once the head is merged into the base), or\nthe base (`direct`). A file's diff asks for it."
           },
           "headCommit": {
             "type": [
@@ -18804,6 +18813,10 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "worktree": {
+            "type": "boolean",
+            "description": "The compared side is the checkout's files as they are (its branch\nis checked out there): uncommitted and new files count too, and a\nfile's diff asks for the files, not `headCommit`."
           }
         }
       },
@@ -22515,6 +22528,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "fork": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the head left the base, last seen: give it to a comparison\nas `since`."
+          },
           "head": {
             "type": [
               "string",
@@ -22572,6 +22592,13 @@
         "properties": {
           "base": {
             "type": "string"
+          },
+          "fork": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the head left the base (a commit's hash), as the comparison\nshows it now that the head has changes of its own: kept, so the\nreview still shows them once the head is merged into the base."
           },
           "head": {
             "type": [

@@ -338,8 +338,9 @@ export function useCompare(projectId: string, params: GitCompareParams, enabled 
 	return useGeneratedCompare(projectId, params, {
 		query: {
 			enabled,
-			staleTime: params.head ? 60_000 : 5_000,
-			refetchInterval: params.head ? false : SHOWN * 2,
+			// Against the files as they are (its branch checked out there): kept fresh.
+			staleTime: (query) => (params.head && !query.state.data?.worktree ? 60_000 : 5_000),
+			refetchInterval: (query) => (params.head && !query.state.data?.worktree ? false : SHOWN * 2),
 			retry: false,
 		},
 	});

@@ -89,13 +89,19 @@ impl ReviewService {
                 false,
             )?,
             mode,
+            fork: None,
             session,
             comments: 0,
             unsent: 0,
             created_at: now,
             updated_at: now,
         };
-        let kept = self.repo.find_or_create(&review).await?;
+        let fork = input.fork.as_deref().map(model::fork).transpose()?;
+        let mut kept = self.repo.find_or_create(&review).await?;
+        if let Some(fork) = fork.filter(|fork| kept.fork.as_ref() != Some(fork)) {
+            self.repo.set_fork(kept.id, &fork).await?;
+            kept.fork = Some(fork);
+        }
         if kept.id == review.id {
             self.announce(&kept);
         }

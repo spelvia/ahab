@@ -143,6 +143,9 @@ pub struct CompareQuery {
     /// How to compare; absent: as a pull request shows it (`pullRequest`).
     #[param(inline)]
     pub mode: Option<CompareMode>,
+    /// Where the head left the base, as a review kept it (its `fork`):
+    /// compared from there once the head is merged into the base.
+    pub since: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -359,6 +362,7 @@ pub async fn git_compare(
                     base: query.base,
                     head: query.head,
                     mode,
+                    since: query.since,
                 },
             )
             .await?,

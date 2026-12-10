@@ -15,8 +15,9 @@ import { CompareFiles } from "@/modules/projects/git/components/compare-files";
 import { DiffView } from "@/modules/projects/git/components/diff-view";
 import { useRefOptions } from "@/modules/projects/git/components/repository-detail";
 import { ReviewBar } from "@/modules/projects/git/components/review-bar";
-import { type ReviewNote, useReviewNotes } from "@/modules/projects/git/hooks";
+import { type ReviewNote, reviewInput, useReviewNotes } from "@/modules/projects/git/hooks";
 import { type Comparison, comparisonKey, statusLetter } from "@/modules/projects/git/model";
+import { useComparisonReview, useRecordFork } from "@/modules/projects/review";
 import type { GitChange, GitCommit, GitDiffGroup } from "@/shared/api/generated/ahab.schemas";
 import { explain } from "@/shared/api/problems";
 import { ago } from "@/shared/format";
@@ -134,9 +135,25 @@ export function CompareView({
 	// Always as a pull request shows it (earlier comparisons may say `direct`).
 	const { repository, base, head } = comparison;
 	const mode = "pullRequest" as const;
-	const compared = useCompare(projectId, { repository, base, head, mode });
-	const data = compared.data;
 	const key = comparisonKey(projectId, comparison);
+	// Its review keeps where the head left the base: once the head is merged
+	// into it, the review shows the changes since then, not nothing.
+	const input = reviewInput(comparison);
+	const review = useComparisonReview(projectId, key, input);
+	const since = review.data?.fork ?? undefined;
+	const compared = useCompare(
+		projectId,
+		{ repository, base, head, mode, since },
+		!review.isPending,
+	);
+	const data = compared.data;
+	const recordFork = useRecordFork(projectId, key, input);
+	const seenFork =
+		review.data && data && data.ahead > 0 && data.from !== data.headCommit ? data.from : undefined;
+	useEffect(() => {
+		if (seenFork && seenFork !== since) void recordFork(seenFork);
+		// oxlint-disable-next-line react-hooks/exhaustive-deps -- once per fork seen
+	}, [seenFork, since]);
 	// The files ticked in this comparison: read again when the sides or mode change.
 	const [ticked, setTicked] = useState(() => ({ key, set: new Set(gitViewed(key)) }));
 	const viewed: ReadonlySet<string> = ticked.key === key ? ticked.set : new Set(gitViewed(key));
@@ -198,9 +215,16 @@ export function CompareView({
 	const files = data?.files ?? [];
 	const scrollTo = (path: string) => pinTo(document.getElementById(`compare-${key}-${path}`));
 	const headName = head ?? t("compareView.filesAsTheyAre", { name: comparison.name });
-	// Each side can be changed here, to any of the checkout's branches (the
-	// compared one also to its files as they are).
-	const { refs, files: asTheyAre } = useRefOptions(projectId, repository, comparison.name);
+	// Each side can be changed here, to any of the checkout's branches or
+	// latest commits (a range). The files as they are come with the branch
+	// checked out; an older review of them alone keeps that choice.
+	const {
+		refs,
+		commits,
+		files: asTheyAre,
+		worktreeOf,
+	} = useRefOptions(projectId, repository, comparison.name);
+	const sides = [...refs, ...commits];
 	return (
 		<div
 			tabIndex={-1}
@@ -223,7 +247,7 @@ export function CompareView({
 					<Side
 						label={t("compareView.base")}
 						value={base}
-						options={withCurrent(refs, base)}
+						options={withCurrent(sides, base)}
 						onChange={(next) =>
 							// The compared side chosen as the base: the two swap.
 							setComparison(
@@ -246,14 +270,20 @@ export function CompareView({
 					<Side
 						label={t("compareView.compare")}
 						value={head ?? ""}
-						options={withCurrent([asTheyAre, ...refs], head ?? "")}
+						options={withCurrent(head ? sides : [asTheyAre, ...sides], head ?? "")}
 						onChange={(next) => {
 							if (next === base) {
 								// The base chosen as the compared side: the two swap, when they can.
 								if (head) setComparison({ ...comparison, base: head, head: base });
 								return;
 							}
-							setComparison({ ...comparison, head: next || undefined });
+							// Compared where it is checked out, so its uncommitted files count.
+							const at = next ? worktreeOf(next) : undefined;
+							setComparison({
+								...comparison,
+								head: next || undefined,
+								...(at === undefined ? {} : { repository: at || undefined }),
+							});
 						}}
 					/>
 				</div>
@@ -354,7 +384,8 @@ export function CompareView({
 									repository={repository}
 									file={file}
 									from={data.from}
-									head={data.headCommit ?? undefined}
+									// Its branch checked out here: the files as they are.
+									head={data.worktree ? undefined : (data.headCommit ?? undefined)}
 									notes={notes.list}
 									focused={focused}
 									review={notes}
@@ -362,7 +393,7 @@ export function CompareView({
 									largeDiff={largeDiff}
 									onViewed={() => toggleViewed(file.path)}
 									onOpenFile={
-										!head && onOpenFile && file.status !== "deleted"
+										(!head || data.worktree) && onOpenFile && file.status !== "deleted"
 											? () => onOpenFile(file.path)
 											: undefined
 									}

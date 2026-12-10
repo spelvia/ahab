@@ -10,6 +10,7 @@ import {
 	FolderGit2,
 	FolderOpen,
 	GitBranch,
+	GitCommitHorizontal,
 	GitCompareArrows,
 	Info,
 	Layers,
@@ -22,6 +23,7 @@ import { type ReactNode, useState } from "react";
 import {
 	useBranches,
 	useGitActions,
+	useGraphLog,
 	useInfo,
 	useRefreshGit,
 	useSummary,
@@ -155,13 +157,14 @@ export function useRefOptions(
 	const { t } = useTranslation("projects");
 	const branches = useBranches(projectId, checkout);
 	const data = branches.data;
+	const log = useGraphLog(projectId, checkout, false);
 	const option = (branch: Branch, remote: boolean) => ({
 		value: branch.name,
 		label: branch.name,
-		// Where it is checked out: a branch of another worktree is compared all the same.
+		// Where it is checked out: compared there, its uncommitted files too.
 		note:
 			branch.name === data?.current
-				? t("gitPanel.current")
+				? t("gitPanel.currentLive")
 				: branch.worktree !== undefined && branch.worktree !== null
 					? t("gitPanel.inWorktree", { path: branch.worktree || t("gitPanel.projectFolder") })
 					: undefined,
@@ -170,14 +173,30 @@ export function useRefOptions(
 	const refs = data
 		? [...data.local.map((b) => option(b, false)), ...data.remote.map((b) => option(b, true))]
 		: [];
+	// The checkout's latest commits, so either side can be a commit: a range.
+	const commits = (log.data?.pages[0]?.commits ?? []).slice(0, RECENT_COMMITS).map((commit) => ({
+		value: commit.short,
+		label: `${commit.short} ${commit.subject}`,
+		note: ago(commit.time * 1000),
+		icon: <GitCommitHorizontal className="size-3.5" />,
+	}));
 	const files = {
 		value: "",
 		label: t("gitPanel.filesAsTheyAre", { name: checkoutName }),
 		description: t("gitPanel.filesAsTheyAreHint"),
 		icon: <FolderOpen className="size-3.5" />,
 	};
-	return { data, refs, files };
+	/** The checkout a local branch is checked out in, if any (`""`: the project's folder). */
+	const worktreeOf = (name: string): string | undefined => {
+		if (name === data?.current) return checkout ?? "";
+		const found = data?.local.find((branch) => branch.name === name)?.worktree;
+		return found ?? undefined;
+	};
+	return { data, refs, commits, files, worktreeOf };
 }
+
+/** How many of a checkout's latest commits the sides offer. */
+const RECENT_COMMITS = 30;
 
 export function CompareForm({
 	project,
@@ -190,18 +209,21 @@ export function CompareForm({
 	project: Project;
 	/** Without its own frame, inside a popover. */
 	bare?: boolean;
-	/** The checkout whose files can be one side. */
+	/** The checkout to compare in. */
 	checkout?: string;
 	checkoutName: string;
-	/** The side to compare, when a row asked ("" for the checkout's files). */
+	/** The side to compare, when a row asked. */
 	initialHead?: string;
 	onCompare: (comparison: Comparison) => void;
 }) {
 	const { t } = useTranslation("projects");
-	const { data, refs, files } = useRefOptions(project.id, checkout, checkoutName);
+	const { data, refs, commits, worktreeOf } = useRefOptions(project.id, checkout, checkoutName);
 	const [base, setBase] = useState<string>();
-	const [head, setHead] = useState<string>(initialHead ?? "");
+	const [head, setHead] = useState<string | undefined>(initialHead || undefined);
 	const shownBase = base ?? (data ? defaultBase(data) : undefined);
+	// The branch checked out here, by default: with its uncommitted files.
+	const shownHead = head ?? data?.current ?? undefined;
+	const options = [...refs, ...commits];
 	return (
 		<div
 			className={cn(
@@ -214,30 +236,33 @@ export function CompareForm({
 				<Picker
 					label={t("gitPanel.base")}
 					value={shownBase}
-					options={refs}
+					options={options}
 					onChange={setBase}
 					className="border-input bg-background w-full max-w-none border [&>span]:flex-1 [&>span]:text-left"
 				/>
 				<span className="text-muted-foreground">{t("gitPanel.compareSide")}</span>
 				<Picker
 					label={t("gitPanel.compareSide")}
-					value={head}
-					options={[files, ...refs]}
+					value={shownHead}
+					options={options}
 					onChange={setHead}
 					className="border-input bg-background w-full max-w-none border [&>span]:flex-1 [&>span]:text-left"
 				/>
 			</div>
+			<p className="text-muted-foreground">{t("gitPanel.compareHint")}</p>
 			<div className="flex justify-end">
 				<Button
 					size="xs"
-					disabled={!shownBase || shownBase === head}
+					disabled={!shownBase || !shownHead || shownBase === shownHead}
 					onClick={() => {
-						if (!shownBase) return;
+						if (!shownBase || !shownHead) return;
+						// Compared where it is checked out, so its uncommitted files count.
+						const at = worktreeOf(shownHead);
 						onCompare({
-							repository: checkout,
-							name: checkoutName,
+							repository: at === undefined ? checkout : at || undefined,
+							name: at === undefined ? checkoutName : at || project.name,
 							base: shownBase,
-							head: head || undefined,
+							head: shownHead,
 							mode: "pullRequest",
 						});
 					}}
@@ -669,7 +694,7 @@ function RefRow({
 						</DropdownMenuContent>
 					</DropdownMenu>
 				) : null}
-				{tree && !tree.prunable ? (
+				{tree && !tree.prunable && !branch ? (
 					<Button
 						size="icon-xs"
 						variant="ghost"

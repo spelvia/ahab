@@ -129,7 +129,7 @@ branch other tasks use too (`ahab tasks branches` and `commits`, in
 [the command line](/docs/installation/cli/)). Clicking a branch opens its page
 in the Git panel (its checkout's, when it is checked out in the project); clicking
 a commit opens it to its files, as in the Git panel's graph, and a file opens its
-its message, then each file's diff. Reviews lists the reviews linked to the
+diff in a tab of the task's panel, beside Overview and the agents. Reviews lists the reviews linked to the
 task and its sub-tasks the same way, each as base ← head with its comments and
 those not yet sent; clicking anywhere on one opens it in a tab of the task's
 panel too.

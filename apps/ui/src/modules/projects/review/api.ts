@@ -61,6 +61,19 @@ export function useComparisonReview(projectId: string, key: string, input: Revie
 	});
 }
 
+/**
+ * Notes where a comparison's head left its base, as it shows now: the review
+ * keeps it, to show the same changes once the head is merged into the base.
+ */
+export function useRecordFork(projectId: string, key: string, input: ReviewInput) {
+	const client = useQueryClient();
+	return (fork: string) =>
+		startReview(projectId, { ...input, fork }).then(
+			(review) => client.setQueryData(["review-of", key], review),
+			() => {},
+		);
+}
+
 /** A review's comments, and writing them. */
 export function useComments(reviewId: string | undefined) {
 	const client = useQueryClient();

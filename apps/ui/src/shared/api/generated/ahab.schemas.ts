@@ -2190,7 +2190,8 @@ export interface GitComparison {
   files: GitChange[];
   /**
      * The commit the files are compared from: where the two split
-     * (`pullRequest`), or the base (`direct`). A file's diff asks for it.
+     * (`pullRequest`; `since` once the head is merged into the base), or
+     * the base (`direct`). A file's diff asks for it.
      */
   from: string;
   /** @nullable */
@@ -2200,6 +2201,12 @@ export interface GitComparison {
   moreCommits: boolean;
   /** @minimum 0 */
   removed: number;
+  /**
+     * The compared side is the checkout's files as they are (its branch
+     * is checked out there): uncommitted and new files count too, and a
+     * file's diff asks for the files, not `headCommit`.
+     */
+  worktree?: boolean;
 }
 
 export interface GitCreateBranch {
@@ -4056,6 +4063,12 @@ export interface ReviewDto {
   /** How many comments it has, and how many are not sent to a chat yet. */
   comments: number;
   createdAt: string;
+  /**
+     * Where the head left the base, last seen: give it to a comparison
+     * as `since`.
+     * @nullable
+     */
+  fork?: string | null;
   /** @nullable */
   head?: string | null;
   id: string;
@@ -4074,6 +4087,13 @@ export interface ReviewDto {
  */
 export interface ReviewInput {
   base: string;
+  /**
+     * Where the head left the base (a commit's hash), as the comparison
+     * shows it now that the head has changes of its own: kept, so the
+     * review still shows them once the head is merged into the base.
+     * @nullable
+     */
+  fork?: string | null;
   /**
      * A branch (the review follows it), tag or commit; absent for the files as they are.
      * @nullable
@@ -5670,6 +5690,11 @@ export type GitCompareParams = {
   head?: string;
   /** How two sides are compared. */
   mode?: GitCompareMode;
+  /**
+   * Where the head left the base, as a review kept it (its `fork`):
+   * compared from there once the head is merged into the base.
+   */
+  since?: string;
 };
 
 export type GitCompareMode = typeof GitCompareMode[keyof typeof GitCompareMode];

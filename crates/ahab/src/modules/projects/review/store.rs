@@ -13,6 +13,8 @@ pub trait ReviewRepository: Send + Sync {
     /// The review of `review`'s comparison: the one kept already (its
     /// session updated when one is given), or `review` itself, saved.
     async fn find_or_create(&self, review: &Review) -> Result<Review, RepoError>;
+    /// Notes where the head of review `id` left its base.
+    async fn set_fork(&self, id: Uuid, fork: &str) -> Result<(), RepoError>;
     async fn get(&self, id: Uuid) -> Result<Option<Review>, RepoError>;
     async fn list(&self, project: Uuid) -> Result<Vec<Review>, RepoError>;
     async fn rename(&self, id: Uuid, name: &str, now: OffsetDateTime) -> Result<(), RepoError>;
@@ -33,6 +35,7 @@ macro_rules! reviews {
         concat!(
             "SELECT r.id, r.project_id, r.repository, r.name, r.base, r.head, r.mode,
              r.session_id, r.session_title, r.created_at, r.updated_at,
+             (SELECT f.fork FROM review_forks f WHERE f.review_id = r.id) AS fork,
              (SELECT COUNT(*) FROM review_comments c WHERE c.review_id = r.id) AS comments,
              (SELECT COUNT(*) FROM review_comments c
               WHERE c.review_id = r.id AND c.sent_to IS NULL) AS unsent
@@ -52,6 +55,7 @@ fn read_review(row: &sqlx::any::AnyRow) -> Result<Review, RepoError> {
         base: row.value("base")?,
         head: row.value("head")?,
         mode: ReviewMode::parse(&row.value::<String>("mode")?),
+        fork: row.value("fork")?,
         session: row
             .opt_uuid("session_id")?
             .map(|id| (id, session_title.unwrap_or_default())),
@@ -152,6 +156,17 @@ impl ReviewRepository for DbReviews {
         .fetch_one(&self.0)
         .await?;
         read_review(&row)
+    }
+    async fn set_fork(&self, id: Uuid, fork: &str) -> Result<(), RepoError> {
+        sqlx::query(
+            "INSERT INTO review_forks (review_id, fork) VALUES ($1, $2)
+             ON CONFLICT (review_id) DO UPDATE SET fork=$2",
+        )
+        .bind(id.to_string())
+        .bind(fork)
+        .execute(&self.0)
+        .await?;
+        Ok(())
     }
     async fn get(&self, id: Uuid) -> Result<Option<Review>, RepoError> {
         sqlx::query(reviews!("WHERE r.id=$1"))

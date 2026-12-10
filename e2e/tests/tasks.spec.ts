@@ -924,6 +924,25 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 		"aria-selected",
 		"true",
 	);
+	await expect(panel.getByRole("region", { name: "notes.md" })).toBeVisible();
+	// It keeps where the branch left main: merged (fast-forward), it still shows the work.
+	await expect
+		.poll(async () => {
+			const kept = (await (
+				await page.request.get(`/api/v1/projects/${project}/reviews`)
+			).json()) as {
+				items: { fork?: string | null }[];
+			};
+			return kept.items[0]?.fork ?? null;
+		})
+		.not.toBeNull();
+	await run("merge", "-q", "--ff-only", "feature/review");
+	await page.reload();
+	await expect(views.getByRole("tab", { name: "main ← feature/review" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await expect(panel.getByRole("region", { name: "notes.md" })).toBeVisible();
 	await views.getByRole("tab", { name: "Overview" }).click();
 
 	// The task's own commits show and open in a tab; a sub-task's stay with it.
@@ -999,6 +1018,12 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 		.getByRole("button", { name: /^feature\/review/ })
 		.click();
 	await expect(page.getByRole("textbox", { name: "Commit message" })).toBeVisible();
+
+	// Checked out, the review counts its uncommitted and new files too.
+	writeFileSync(join(path, "draft.md"), "not yet\n");
+	await reviews.getByRole("listitem").getByText("Project folder").click();
+	await expect(panel.getByRole("region", { name: "draft.md" })).toBeVisible();
+	await expect(panel.getByRole("region", { name: "notes.md" })).toBeVisible();
 });
 
 test("live edits preserve a draft and identify conflicting changes", async ({ page }) => {

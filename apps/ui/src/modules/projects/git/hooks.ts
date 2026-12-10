@@ -85,7 +85,7 @@ function comparisonOf(review: ReviewDto): Comparison {
 }
 
 /** What a comparison's review is started (or found) with. */
-function reviewInput(comparison: Comparison) {
+export function reviewInput(comparison: Comparison) {
 	return {
 		repository: comparison.repository ?? null,
 		name: comparison.name,

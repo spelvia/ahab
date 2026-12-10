@@ -112,12 +112,15 @@ pub enum GitOp {
         rev: String,
     },
     /// Two sides compared: the files and commits that differ. `head`
-    /// absent compares the checkout's files as they are, uncommitted ones
-    /// too.
+    /// absent, or the branch checked out, compares the checkout's files as
+    /// they are, uncommitted ones too. `since`: where the head left the
+    /// base, kept from before, for when it has been merged into it since.
     Compare {
         base: String,
         head: Option<String>,
         mode: CompareMode,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        since: Option<String>,
     },
 }
 
@@ -571,8 +574,14 @@ pub struct CompareDto {
     pub base_commit: String,
     pub head_commit: Option<String>,
     /// The commit the files are compared from: where the two split
-    /// (`pullRequest`), or the base (`direct`). A file's diff asks for it.
+    /// (`pullRequest`; `since` once the head is merged into the base), or
+    /// the base (`direct`). A file's diff asks for it.
     pub from: String,
+    /// The compared side is the checkout's files as they are (its branch
+    /// is checked out there): uncommitted and new files count too, and a
+    /// file's diff asks for the files, not `headCommit`.
+    #[serde(default)]
+    pub worktree: bool,
     /// Commits only the compared side has, and only the base has.
     pub ahead: u32,
     pub behind: u32,

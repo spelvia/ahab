@@ -43,6 +43,9 @@ pub struct Review {
     /// A branch, tag or commit; empty for the files as they are.
     pub head: String,
     pub mode: ReviewMode,
+    /// Where the head left the base, last seen while it had changes of its
+    /// own: the review shows its changes since then once it is merged.
+    pub fork: Option<String>,
     pub session: Option<(Uuid, String)>,
     /// Its comments, and those not sent to a chat yet.
     pub comments: i64,
@@ -166,6 +169,16 @@ pub fn commit(value: Option<&str>) -> Result<Option<String>, DomainError> {
         return Err(invalid("headCommit", "Give the commit's full hash."));
     }
     Ok(Some(value))
+}
+
+/// A commit's hash, as a review's fork: 7 to 64 hexadecimal digits.
+pub fn fork(text: &str) -> Result<String, DomainError> {
+    let ok = (7..=64).contains(&text.len()) && text.chars().all(|c| c.is_ascii_hexdigit());
+    if ok {
+        Ok(text.to_ascii_lowercase())
+    } else {
+        Err(invalid("fork", "A commit's hash."))
+    }
 }
 
 #[cfg(test)]

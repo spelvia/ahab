@@ -334,9 +334,12 @@ impl Git {
             GitOp::Summary => to_value(&summary(dir).await?),
             GitOp::Info => to_value(&info(dir).await?),
             GitOp::Blob { path, rev } => to_value(&whole(dir, &path, &rev).await?),
-            GitOp::Compare { base, head, mode } => {
-                to_value(&compare(dir, &base, head.as_deref(), mode).await?)
-            }
+            GitOp::Compare {
+                base,
+                head,
+                mode,
+                since,
+            } => to_value(&compare(dir, &base, head.as_deref(), mode, since.as_deref()).await?),
             GitOp::Stage { paths, all } => {
                 if all {
                     run(dir, &["add", "-A"], limit).await?;
@@ -2034,6 +2037,7 @@ mod tests {
                             base: "main".into(),
                             head: head.map(str::to_owned),
                             mode,
+                            since: None,
                         },
                     )
                     .await
@@ -2115,6 +2119,41 @@ mod tests {
         .unwrap();
         assert_eq!(diff.new.as_deref(), Some("b\nmore\n"));
 
+        // The branch checked out there, compared: its files as they are too.
+        let live = compare(Some("fix"), CompareMode::PullRequest, Some("../app-fix")).await;
+        assert!(live.worktree);
+        assert_eq!(files(&live), files(&working));
+        assert_eq!(live.head_commit, review.head_commit);
+        assert!(!review.worktree, "checked out elsewhere: its commits only");
+
+        // Merged into the base: nothing since they split, unless kept from before.
+        sh(&fix, &["checkout", "-q", "-f", "--", "."]).await;
+        std::fs::remove_file(fix.join("new.txt")).unwrap();
+        sh(&app, &["merge", "-q", "--no-edit", "fix"]).await;
+        let merged = compare(Some("fix"), CompareMode::PullRequest, None).await;
+        assert!(merged.files.is_empty());
+        let kept: CompareDto = serde_json::from_value(
+            git.run_with(
+                &app,
+                None,
+                Some(2),
+                false,
+                GitOp::Compare {
+                    base: "main".into(),
+                    head: Some("fix".into()),
+                    mode: CompareMode::PullRequest,
+                    since: Some(review.from.clone()),
+                },
+            )
+            .await
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(files(&kept), files(&review));
+        assert_eq!(kept.from, review.from);
+        assert_eq!((kept.ahead, kept.behind), (1, 0));
+        assert_eq!(kept.commits[0].subject, "Fix");
+
         let unknown = git
             .run_with(
                 &app,
@@ -2125,6 +2164,7 @@ mod tests {
                     base: "main..fix".into(),
                     head: None,
                     mode: CompareMode::Direct,
+                    since: None,
                 },
             )
             .await

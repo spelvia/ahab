@@ -1,6 +1,6 @@
 use crate::support::TestServer;
 use reqwest::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn a_comparison_is_kept_as_a_review_with_its_comments() {
@@ -15,8 +15,25 @@ async fn a_comparison_is_kept_as_a_review_with_its_comments() {
     let id = review["id"].as_str().unwrap().to_owned();
     assert_eq!(review["comments"], 0);
     // The same comparison again: the same review.
-    let (_, again) = server.post("/projects/app/reviews", comparison).await;
+    let (_, again) = server
+        .post("/projects/app/reviews", comparison.clone())
+        .await;
     assert_eq!(again["id"], id.as_str());
+    assert_eq!(again["fork"], Value::Null);
+    // Where the head left the base, as seen: kept, and kept up to date.
+    let mut seen = comparison.clone();
+    seen["fork"] = json!("ABC1234");
+    let (_, forked) = server.post("/projects/app/reviews", seen.clone()).await;
+    assert_eq!(forked["fork"], "abc1234");
+    seen["fork"] = json!("def5678");
+    server.post("/projects/app/reviews", seen.clone()).await;
+    let (_, kept) = server.post("/projects/app/reviews", comparison).await;
+    assert_eq!(kept["fork"], "def5678", "kept when not given");
+    seen["fork"] = json!("main^");
+    assert_eq!(
+        server.post("/projects/app/reviews", seen).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
 
     let comments = format!("/reviews/{id}/comments");
     let comment = json!({

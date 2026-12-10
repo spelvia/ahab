@@ -91,10 +91,13 @@ open their folder as a project.
 ## Comparing
 
 **Compare** on a repository's page, or the compare button on a branch or
-worktree, compares two sides: _base_ and _compare_. A side is a
-branch, a tag, a commit or a worktree; a worktree's side includes its
-uncommitted and new files, so "my worktree against `main`" shows what a pull
-request would hold if you committed now.
+worktree, compares two sides: _base_ and _compare_. A side is a branch, a
+tag or a commit (the pickers list the checkout's latest commits after the
+branches), so either side can be a commit for a range. A branch that is
+checked out is compared where it is checked out, with its uncommitted and new
+files too, so "my branch against `main`" shows what a pull request would hold
+if you committed now; there is no separate choice for a worktree's files,
+except for a worktree whose head is detached.
 
 A comparison shows what _compare_ adds since it split from _base_
 (`base...compare`), as GitHub's and GitLab's _Files changed_ do.
@@ -131,7 +134,10 @@ every browser and agent sees the same ones, closing its window or reloading
 the page loses nothing, the window's tab counts the comments not sent yet,
 and **Reviews** on the repository's page in the Git panel opens it again.
 Its head is a branch, so the review follows the branch as it moves; each
-comment notes the commit it was written on. Comments kept in a browser by
+comment notes the commit it was written on. The review also keeps where the
+branch left its base, as last seen while it had changes of its own: once the
+branch is merged into the base (by a fast-forward too), it still shows those
+changes instead of nothing. Comments kept in a browser by
 earlier versions move to the server the first time the project's Git opens
 there. A review can be linked to a task, and started from one (see
 [Tasks](/docs/)); an agent reads its comments with `ahab tasks reviews show`.
