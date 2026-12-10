@@ -98,9 +98,11 @@ Backlog.
 Switch from **List** to **Board** for the status columns of one cycle,
 picked at the start of the toolbar. The Board keeps the List's order, by
 status: dropping a card on another card puts it before that card, and
-dropping it on an empty column only changes its status. Click a task's title to open it in a
-panel beside the tasks (over them in a narrow window, the whole screen on a
-phone); drag its left edge to make it wider or narrower (double-click it to
+dropping it on an empty column only changes its status. Add a task with
+**Create task** in a section or column (or **New task** at the foot, on a
+phone). The toolbar and filters belong to the List and Board only. Click a
+task's title to open it in a panel beside the tasks, the window's whole
+height (over them in a narrow window, the whole screen on a phone); drag its left edge to make it wider or narrower (double-click it to
 fit the window again). Opening an agent's chat or tab keeps the panel's
 width, so the tasks stay in view; **⤢** widens it by hand. Once the panel
 has tabs, split it into panes, side by side or stacked, as many as fit:
@@ -179,7 +181,7 @@ too), with one **Undo** for all of them; Esc lets go of the selection. A
 sub-task keeps following its parent's cycle, and a completed cycle's tasks
 are left as they are.
 
-Use **Plan with agent** on the Tasks page to turn an idea into tasks, or **Refine
+Use **Plan with agent…** in the Tasks toolbar's **⋯** menu to turn an idea into tasks, or **Refine
 with agent** inside a task to work on its definition. Under **Settings →
 Features → Tasks**, you can manage labels for the whole server. Labels in
 the **Type** group give quick creation an optional type picker.

@@ -400,6 +400,7 @@ export function DisplayMenu({
  * Recently deleted (a mode, left from its own bar).
  */
 export function MoreMenu({
+	onPlan,
 	onImport,
 	onDeleted,
 	completed,
@@ -407,6 +408,8 @@ export function MoreMenu({
 	onShortcuts,
 	triggerRef,
 }: {
+	/** Plan with an agent; absent where it means nothing (Recently deleted). */
+	onPlan?: () => void;
 	onImport: () => void;
 	onShortcuts: () => void;
 	/** Recently deleted takes the focus to its own heading. */
@@ -436,6 +439,15 @@ export function MoreMenu({
 					setLeaving(false);
 				}}
 			>
+				{onPlan ? (
+					<>
+						<DropdownMenuItem onSelect={onPlan}>
+							<MessagesSquare />
+							{t("toolbar.plan")}
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
+					</>
+				) : null}
 				{completed === undefined ? null : (
 					<>
 						<DropdownMenuCheckboxItem checked={completed} onCheckedChange={onCompletedChange}>
