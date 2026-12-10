@@ -55,6 +55,8 @@ pub struct ChatTransition {
 
 pub struct ChatService {
     features: Arc<crate::modules::platform::FeatureService>,
+    /// What each agent is told beyond Ahab's own instructions.
+    settings: Arc<crate::modules::platform::CoreSettingService>,
     repo: Arc<dyn ChatRepository>,
     projects: Arc<ProjectService>,
     sessions: Arc<SessionService>,
@@ -238,6 +240,7 @@ impl ChatService {
         clock: Arc<dyn Clock>,
         model_cache: Arc<dyn ModelCacheRepository>,
         features: Arc<crate::modules::platform::FeatureService>,
+        settings: Arc<crate::modules::platform::CoreSettingService>,
     ) -> Self {
         let (drain, drained) = mpsc::unbounded_channel();
         Self {
@@ -252,6 +255,7 @@ impl ChatService {
             transitions: broadcast::channel(256).0,
             model_cache,
             features,
+            settings,
             refreshing: Arc::new(Mutex::new(HashSet::new())),
             machines: Mutex::new(HashMap::new()),
             next: Mutex::new(HashMap::new()),
@@ -599,6 +603,31 @@ impl ChatService {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+    }
+
+    /// What `agent` is told after its own system prompt: Ahab's
+    /// instructions when the chat may use Ahab (`access`), then the user's
+    /// own for that agent. `None` when there is neither.
+    async fn instructions(
+        &self,
+        agent: &str,
+        access: bool,
+    ) -> Result<Option<String>, ServiceError> {
+        let mut parts = Vec::new();
+        if access {
+            parts.push(crate::modules::machines::AHAB_INSTRUCTIONS.to_owned());
+        }
+        if let Some(field) = crate::modules::machines::prompt_setting(agent) {
+            let values = self.settings.get("agents", None).await?;
+            if let Some(own) = values.effective[field]
+                .as_str()
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+            {
+                parts.push(own.to_owned());
+            }
+        }
+        Ok((!parts.is_empty()).then(|| parts.join("\n\n")))
     }
 
     async fn issue_task_token(&self, chat: Uuid) -> Result<Option<String>, ServiceError> {
@@ -1123,6 +1152,8 @@ impl ChatService {
         self.repo.set_fast(session.id, fast).await?;
         let added = self.agents.launch_for(project.machine_id, agent).await?;
         let answer = async {
+            let token = self.issue_task_token(session.id).await?;
+            let instructions = self.instructions(agent, token.is_some()).await?;
             self.presence
                 .request(
                     project.machine_id,
@@ -1135,7 +1166,8 @@ impl ChatService {
                         "added": added,
                         "command": command,
                         "chat": session.id,
-                        "taskToken": self.issue_task_token(session.id).await?,
+                        "taskToken": token,
+                        "instructions": instructions,
                         "session": session_id,
                         "project": project.id,
                         "agent": agent,
@@ -1249,6 +1281,7 @@ impl ChatService {
             .await?;
         // Invalidate the previous process's token while the chat is still closed.
         let token = self.issue_task_token(chat.id).await?;
+        let instructions = self.instructions(&chat.agent, token.is_some()).await?;
         chat.reopen(self.clock.now());
         self.repo.update(&chat).await?;
         let answer = self
@@ -1264,6 +1297,7 @@ impl ChatService {
                     "added": added,
                     "chat": chat.id,
                     "taskToken": token,
+                    "instructions": instructions,
                     "session": chat.session_id,
                     "project": project.id,
                     "agent": chat.agent,

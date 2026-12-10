@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
+import { AgentPage } from "@/modules/machines/agents/components/agent-page";
 import { MachineAgents } from "@/modules/machines/agents/components/machine-agents";
 import type { AgentStatus, Machine } from "@/shared/api/generated/ahab.schemas";
 import {
@@ -69,7 +70,12 @@ const agents = [
 
 function Harness({ machine: item }: { machine: Machine }) {
 	const [selected, setSelected] = useState<string>();
-	return <MachineAgents machine={item} selected={selected} onSelect={setSelected} />;
+	// The routes do this: an agent opens its own page, which leads back.
+	return selected ? (
+		<AgentPage machine={item} agent={selected} onBack={() => setSelected(undefined)} />
+	) : (
+		<MachineAgents machine={item} onSelect={setSelected} />
+	);
 }
 
 async function render(item: Machine, items: AgentStatus[] = agents) {
@@ -143,18 +149,19 @@ describe("MachineAgents", () => {
 		expect(screen.queryByRole("button", { name: "Codex: details" })).not.toBeInTheDocument();
 	});
 
-	it("opens an agent's details in a drawer", async () => {
+	it("opens an agent's details on its own page, and leads back", async () => {
 		const user = userEvent.setup();
 		await render(machine());
 
 		await user.click(await screen.findByRole("button", { name: "Claude Code: details" }));
-		const drawer = await screen.findByRole("dialog", { name: "Claude Code" });
-		expect(within(drawer).getByText("me@example.com · Max 5x")).toBeInTheDocument();
-		expect(within(drawer).getByRole("meter", { name: "Session (5 hours)" })).toBeInTheDocument();
-		expect(await within(drawer).findByText(/is out/)).toHaveTextContent("2.1.325 is out");
+		expect(await screen.findByRole("heading", { name: "Claude Code" })).toBeInTheDocument();
+		expect(await screen.findByText("me@example.com · Max 5x")).toBeInTheDocument();
+		expect(screen.getByRole("meter", { name: "Session (5 hours)" })).toBeInTheDocument();
+		expect(await screen.findByText(/is out/)).toHaveTextContent("2.1.325 is out");
+		expect(screen.getByRole("heading", { name: "System prompt" })).toBeInTheDocument();
 
-		await user.keyboard("{Escape}");
-		await user.click(screen.getByRole("button", { name: "Codex: details" }));
+		await user.click(screen.getByRole("button", { name: "All agents" }));
+		await user.click(await screen.findByRole("button", { name: "Codex: details" }));
 		expect(
 			await screen.findByText(
 				(_, node) => node?.textContent === "Run codex login on atlas to sign in.",

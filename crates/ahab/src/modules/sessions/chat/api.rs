@@ -40,6 +40,9 @@ pub struct StartChat {
     /// Attachments kept on this machine, sent with the message.
     #[serde(default)]
     pub attachments: Vec<Uuid>,
+    /// Added to the agent's own system prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
 }
 
 /// Fork at this stored turnEnd event, into the same or a fresh session.
@@ -186,6 +189,9 @@ pub struct ResumeChat {
     pub attachments: Vec<Uuid>,
     /// The last event the server kept; new ones are numbered after it.
     pub after: i64,
+    /// Added to the agent's own system prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
 }
 
 /// `chats.mode`: change a live chat's permission mode.

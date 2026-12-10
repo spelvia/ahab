@@ -132,6 +132,19 @@
 		"machineId": "Machine ID",
 		"machineIdCopy": "machine ID"
 	},
+	"agentPage": {
+		"back": "All agents",
+		"notFound": "This agent is not on {{machine}}."
+	},
+	"prompt": {
+		"ahab": "Ahab adds this in sessions that may use Ahab:",
+		"own": "Then your own text for this agent",
+		"placeholder": "Conventions, tools or preferences this agent should know in every session.",
+		"save": "Save",
+		"discard": "Discard",
+		"saved": "Saved. New and resumed sessions use it.",
+		"when": "Used by new and resumed sessions, on every machine."
+	},
 	"agentsPage": {
 		"title": "Agents",
 		"description": "The coding agents installed here: whether each is signed in, where its program is, how much of its plan is used, and the models it offers. Each machine has its own sign-ins."
@@ -261,7 +274,8 @@
 		"checked": "Checked",
 		"planLimits": "Plan limits",
 		"models": "Models",
-		"skills": "Skills"
+		"skills": "Skills",
+		"systemPrompt": "System prompt"
 	},
 	"skills": {
 		"loading": "Reading its skills…",

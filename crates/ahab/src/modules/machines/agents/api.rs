@@ -205,6 +205,14 @@ pub struct UpdateAgent {
     pub agent: String,
 }
 
+/// What Ahab adds to an agent's system prompt in a session that may use
+/// Ahab, before the user's own text (the `agents` settings).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = AgentInstructions)]
+pub struct AgentInstructionsDto {
+    pub ahab: String,
+}
+
 /// A skill an agent loads on a machine: a folder with a `SKILL.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

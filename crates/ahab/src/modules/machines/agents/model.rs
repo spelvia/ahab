@@ -183,6 +183,27 @@ pub fn label(agent: &str) -> &str {
     }
 }
 
+/// What an agent with Ahab access is told after its own system prompt: that
+/// it runs in an Ahab session, and the CLI for the project's tasks. The
+/// Ahab skill holds the details.
+pub const AHAB_INSTRUCTIONS: &str = "You are running inside Ahab, in one of its sessions. Ahab \
+tracks this project's work as numbered tasks, and the `ahab` CLI in your shell is already set \
+up for them: `ahab tasks list`, `ahab tasks get <n>`, `ahab tasks --help`. Read and update \
+tasks when the user asks, and record follow-ups they agree to as sub-tasks. Do not link this \
+session to a task, repository, branch or review unless the user asks you to. Move a task to \
+done only when the user says so. The Ahab skill, when installed, has the details.";
+
+/// The `agents` setting that holds what the user adds to `agent`'s system
+/// prompt; `None` for an agent that cannot take one (an added ACP agent).
+pub fn prompt_setting(agent: &str) -> Option<&'static str> {
+    match agent {
+        "claude-code" => Some("claudeCodePrompt"),
+        "codex" => Some("codexPrompt"),
+        "pi" => Some("piPrompt"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,5 +243,21 @@ mod tests {
     fn agents_have_readable_names() {
         assert_eq!(label("claude-code"), "Claude Code");
         assert_eq!(label("unknown"), "unknown");
+    }
+
+    #[test]
+    fn only_ahabs_own_agents_have_a_prompt_setting() {
+        for agent in AGENTS {
+            let field = prompt_setting(agent);
+            assert!(
+                field.is_some_and(|name| crate::modules::platform::setting::model::AGENTS
+                    .fields
+                    .iter()
+                    .any(|known| known.name == name)),
+                "{agent}"
+            );
+        }
+        assert_eq!(prompt_setting("acp:gemini"), None);
+        assert!(AHAB_INSTRUCTIONS.contains("unless the user asks"));
     }
 }

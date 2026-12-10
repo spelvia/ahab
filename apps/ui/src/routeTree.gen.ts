@@ -44,6 +44,7 @@ import { Route as SettingsMachinesIdSettingsRouteImport } from './routes/setting
 import { Route as SettingsProjectsIdIndexRouteImport } from './routes/settings.projects_.$id.index'
 import { Route as SettingsProjectsIdLspsRouteImport } from './routes/settings.projects_.$id.lsps'
 import { Route as SettingsProjectsIdSettingsRouteImport } from './routes/settings.projects_.$id.settings'
+import { Route as SettingsMachinesIdAgentsAgentRouteImport } from './routes/settings.machines.$id.agents_.$agent'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -226,6 +227,12 @@ const SettingsProjectsIdSettingsRoute =
     path: '/settings',
     getParentRoute: () => SettingsProjectsIdRoute,
   } as any)
+const SettingsMachinesIdAgentsAgentRoute =
+  SettingsMachinesIdAgentsAgentRouteImport.update({
+    id: '/agents_/$agent',
+    path: '/agents/$agent',
+    getParentRoute: () => SettingsMachinesIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -263,6 +270,7 @@ export interface FileRoutesByFullPath {
   '/settings/projects/$id/settings': typeof SettingsProjectsIdSettingsRoute
   '/settings/machines/$id/': typeof SettingsMachinesIdIndexRoute
   '/settings/projects/$id/': typeof SettingsProjectsIdIndexRoute
+  '/settings/machines/$id/agents/$agent': typeof SettingsMachinesIdAgentsAgentRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -296,6 +304,7 @@ export interface FileRoutesByTo {
   '/settings/projects/$id/settings': typeof SettingsProjectsIdSettingsRoute
   '/settings/machines/$id': typeof SettingsMachinesIdIndexRoute
   '/settings/projects/$id': typeof SettingsProjectsIdIndexRoute
+  '/settings/machines/$id/agents/$agent': typeof SettingsMachinesIdAgentsAgentRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -334,6 +343,7 @@ export interface FileRoutesById {
   '/settings/projects_/$id/settings': typeof SettingsProjectsIdSettingsRoute
   '/settings/machines/$id/': typeof SettingsMachinesIdIndexRoute
   '/settings/projects_/$id/': typeof SettingsProjectsIdIndexRoute
+  '/settings/machines/$id/agents_/$agent': typeof SettingsMachinesIdAgentsAgentRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -373,6 +383,7 @@ export interface FileRouteTypes {
     | '/settings/projects/$id/settings'
     | '/settings/machines/$id/'
     | '/settings/projects/$id/'
+    | '/settings/machines/$id/agents/$agent'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -406,6 +417,7 @@ export interface FileRouteTypes {
     | '/settings/projects/$id/settings'
     | '/settings/machines/$id'
     | '/settings/projects/$id'
+    | '/settings/machines/$id/agents/$agent'
   id:
     | '__root__'
     | '/'
@@ -443,6 +455,7 @@ export interface FileRouteTypes {
     | '/settings/projects_/$id/settings'
     | '/settings/machines/$id/'
     | '/settings/projects_/$id/'
+    | '/settings/machines/$id/agents_/$agent'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -700,6 +713,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsProjectsIdSettingsRouteImport
       parentRoute: typeof SettingsProjectsIdRoute
     }
+    '/settings/machines/$id/agents_/$agent': {
+      id: '/settings/machines/$id/agents_/$agent'
+      path: '/agents/$agent'
+      fullPath: '/settings/machines/$id/agents/$agent'
+      preLoaderRoute: typeof SettingsMachinesIdAgentsAgentRouteImport
+      parentRoute: typeof SettingsMachinesIdRoute
+    }
   }
 }
 
@@ -711,6 +731,7 @@ interface SettingsMachinesIdRouteChildren {
   SettingsMachinesIdResourcesRoute: typeof SettingsMachinesIdResourcesRoute
   SettingsMachinesIdSettingsRoute: typeof SettingsMachinesIdSettingsRoute
   SettingsMachinesIdIndexRoute: typeof SettingsMachinesIdIndexRoute
+  SettingsMachinesIdAgentsAgentRoute: typeof SettingsMachinesIdAgentsAgentRoute
 }
 
 const SettingsMachinesIdRouteChildren: SettingsMachinesIdRouteChildren = {
@@ -721,6 +742,7 @@ const SettingsMachinesIdRouteChildren: SettingsMachinesIdRouteChildren = {
   SettingsMachinesIdResourcesRoute: SettingsMachinesIdResourcesRoute,
   SettingsMachinesIdSettingsRoute: SettingsMachinesIdSettingsRoute,
   SettingsMachinesIdIndexRoute: SettingsMachinesIdIndexRoute,
+  SettingsMachinesIdAgentsAgentRoute: SettingsMachinesIdAgentsAgentRoute,
 }
 
 const SettingsMachinesIdRouteWithChildren =

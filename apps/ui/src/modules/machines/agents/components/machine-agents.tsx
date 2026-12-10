@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ChevronDown, ChevronRight, RotateCw, Search } from "lucide-react";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { useState } from "react";
 
 import {
 	useAgents,
@@ -11,11 +11,9 @@ import {
 import {
 	AddCustomAgent,
 	AvailableAgents,
-	RemoveAgentButton,
 } from "@/modules/machines/agents/components/agent-catalog";
 import { AgentIcon } from "@/modules/machines/agents/components/agent-icon";
-import { AgentSkills, SKILLED_AGENTS } from "@/modules/machines/agents/components/agent-skills";
-import { AgentUpdateLine, UpdateButton } from "@/modules/machines/agents/components/agent-update";
+import { UpdateButton } from "@/modules/machines/agents/components/agent-update";
 import {
 	type AgentView,
 	type Facet,
@@ -24,26 +22,15 @@ import {
 	installed,
 	matches,
 	sections,
-	signInCommand,
 	stateOf,
 	tightest,
 	updatable,
 } from "@/modules/machines/agents/model";
-import {
-	METERED,
-	toneOf,
-	UsageWindows,
-	useAgentUsageOn,
-	useRefreshAgentUsage,
-} from "@/modules/machines/usage";
+import { METERED, toneOf, useAgentUsageOn, useRefreshAgentUsage } from "@/modules/machines/usage";
 import type { Machine } from "@/shared/api/generated/ahab.schemas";
 import { agoInWords } from "@/shared/format";
-import { formatDate, Trans, useTranslation } from "@/shared/i18n";
+import { formatDate, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
-import { CopyButton } from "@/shared/ui/copy-button";
-import { Drawer, DrawerContent } from "@/shared/ui/drawer";
-
-type ModelsList = ComponentType<{ machineId: string; agent: string }>;
 
 /** A time in full, as `toLocaleString` writes it. */
 const FULL: Intl.DateTimeFormatOptions = {
@@ -58,49 +45,28 @@ const FULL: Intl.DateTimeFormatOptions = {
 /**
  * The agents on a machine as one list made for many: searchable, filtered
  * by state, what needs you first, then the rest installed, then the agents
- * not installed here (folded). Each row says the essentials; the drawer
+ * not installed here (folded). Each row says the essentials; its page
  * holds the rest (version and update, program, account, plan limits,
- * models).
+ * models, skills, system prompt).
  */
 export function MachineAgents({
 	machine,
-	Models,
-	selected,
 	onSelect,
 }: {
 	machine: Machine;
-	/** The models an agent offers on this machine (sessions knows them). */
-	Models?: ModelsList;
-	/** The agent whose drawer is open. */
-	selected?: string;
-	onSelect: (agent: string | undefined) => void;
+	/** Opens an agent's page. */
+	onSelect: (agent: string) => void;
 }) {
 	const { t } = useTranslation("machines");
-	const agents = useAgents(machine.id);
+	const { agents, items, metered, views } = useAgentViews(machine);
 	const refresh = useRefreshAgents(machine.id);
-	const items = agents.data?.items ?? [];
-	const metered = items.some((item) => item.state === "ready" && METERED.has(item.agent));
-	const usage = useAgentUsageOn(machine.id, metered);
 	const refreshUsage = useRefreshAgentUsage(machine.id);
-	const updates = useAgentUpdates(
-		machine.id,
-		items.some((item) => item.state !== "notInstalled"),
-	);
 	const checkUpdates = useCheckAgentUpdates(machine.id);
 	const [query, setQuery] = useState("");
 	const [facet, setFacet] = useState<Facet>("all");
 
-	const views: AgentView[] = items.map((status) => ({
-		status,
-		update: updates.data?.items.find((item) => item.agent === status.agent),
-		usage:
-			status.state === "ready"
-				? usage.data?.items.find((item) => item.agent === status.agent)
-				: undefined,
-	}));
 	const shown = views.filter((view) => inFacet(view, facet) && matches(view, query));
 	const grouped = sections(shown);
-	const open = views.find((view) => view.status.agent === selected);
 	const checkedAt = items.reduce<string | undefined>(
 		(latest, item) => (!latest || item.checkedAt > latest ? item.checkedAt : latest),
 		undefined,
@@ -220,23 +186,6 @@ export function MachineAgents({
 					folded={facet !== "missing" && !query}
 				/>
 			)}
-
-			<Drawer open={Boolean(open)} onOpenChange={(next) => !next && onSelect(undefined)}>
-				{open && (
-					<DrawerContent
-						title={open.status.label}
-						description={stateOf(open.status.state).word}
-						header={<AgentIcon agent={open.status.agent} className="mt-0.5 size-5" />}
-					>
-						<Details
-							view={open}
-							machine={machine}
-							Models={Models}
-							onRemoved={() => onSelect(undefined)}
-						/>
-					</DrawerContent>
-				)}
-			</Drawer>
 		</div>
 	);
 }
@@ -363,135 +312,26 @@ function Row({ view, machine, onOpen }: { view: AgentView; machine: Machine; onO
 	);
 }
 
-/** Everything about one agent on the machine, in its drawer. */
-function Details({
-	view,
-	machine,
-	Models,
-	onRemoved,
-}: {
-	view: AgentView;
-	machine: Machine;
-	Models?: ModelsList;
-	onRemoved: () => void;
-}) {
-	const { t } = useTranslation("machines");
-	const { status, update, usage } = view;
-	const added = status.agent.startsWith("acp:") || status.agent.startsWith("custom:");
-	const command = status.state === "notSignedIn" ? signInCommand(status.agent) : undefined;
-	return (
-		<div className="space-y-6 text-sm">
-			{status.state !== "ready" && status.state !== "notInstalled" && (
-				<p className="border-warning/45 bg-warning/10 rounded-md border px-3 py-2">
-					{command ? (
-						<Trans
-							t={t}
-							i18nKey="agentDetails.signIn"
-							values={{ command, machine: machine.name }}
-							components={{ code: <code className="font-mono text-xs" /> }}
-						/>
-					) : (
-						(status.detail ?? stateOf(status.state).word)
-					)}
-				</p>
-			)}
-			{status.state === "notInstalled" && (
-				<p className="text-muted-foreground">
-					{status.detail
-						? t("agentDetails.notInstalledBecause", {
-								agent: status.label,
-								machine: machine.name,
-								detail: status.detail,
-							})
-						: t("agentDetails.notInstalled", { agent: status.label, machine: machine.name })}
-				</p>
-			)}
-			{status.state === "ready" && status.detail && (
-				<p className="border-border bg-muted/40 rounded-md border px-3 py-2">{status.detail}</p>
-			)}
-			{added && (
-				<p className="flex flex-wrap items-center gap-2">
-					<span className="text-muted-foreground text-xs">
-						{status.agent.startsWith("custom:")
-							? t("agentDetails.custom")
-							: t("agentDetails.registry")}
-					</span>
-					<RemoveAgentButton
-						machine={machine}
-						agent={status.agent}
-						name={status.label}
-						onRemoved={onRemoved}
-					/>
-				</p>
-			)}
-
-			{installed(view) && (
-				<DetailSection title={t("agentDetails.about")}>
-					<dl className="divide-border divide-y">
-						<Item label={t("agentDetails.version")}>
-							{update ? (
-								<AgentUpdateLine machine={machine} update={update} />
-							) : (
-								<span className="font-mono text-xs">
-									{status.version ?? t("agentDetails.unknownVersion")}
-								</span>
-							)}
-						</Item>
-						{status.path && (
-							<Item label={t("agentDetails.program")}>
-								<span className="flex min-w-0 items-center gap-1">
-									<span className="truncate font-mono text-xs" title={status.path}>
-										{status.path}
-									</span>
-									<CopyButton text={status.path} label={t("agentDetails.pathCopy")} />
-								</span>
-							</Item>
-						)}
-						{(status.account || usage?.plan) && (
-							<Item label={t("agentDetails.account")}>
-								{[status.account, usage?.plan].filter(Boolean).join(" · ")}
-							</Item>
-						)}
-						<Item label={t("agentDetails.checked")}>{agoInWords(status.checkedAt)}</Item>
-					</dl>
-				</DetailSection>
-			)}
-
-			{usage && (
-				<DetailSection title={t("agentDetails.planLimits")}>
-					<UsageWindows usage={usage} />
-				</DetailSection>
-			)}
-
-			{installed(view) && SKILLED_AGENTS.includes(status.agent) && (
-				<DetailSection title={t("agentDetails.skills")}>
-					<AgentSkills machine={machine} agent={status.agent} />
-				</DetailSection>
-			)}
-
-			{status.state === "ready" && Models && (
-				<DetailSection title={t("agentDetails.models")}>
-					<Models machineId={machine.id} agent={status.agent} />
-				</DetailSection>
-			)}
-		</div>
+/**
+ * A machine's agents, each with its update and plan usage: what its list and
+ * each agent's page show.
+ */
+export function useAgentViews(machine: Machine) {
+	const agents = useAgents(machine.id);
+	const items = agents.data?.items ?? [];
+	const metered = items.some((item) => item.state === "ready" && METERED.has(item.agent));
+	const usage = useAgentUsageOn(machine.id, metered);
+	const updates = useAgentUpdates(
+		machine.id,
+		items.some((item) => item.state !== "notInstalled"),
 	);
-}
-
-function DetailSection({ title, children }: { title: string; children: ReactNode }) {
-	return (
-		<section className="space-y-2">
-			<h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{title}</h3>
-			{children}
-		</section>
-	);
-}
-
-function Item({ label, children }: { label: string; children: ReactNode }) {
-	return (
-		<div className="grid gap-1 py-2 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-3">
-			<dt className="text-muted-foreground">{label}</dt>
-			<dd className="min-w-0">{children}</dd>
-		</div>
-	);
+	const views: AgentView[] = items.map((status) => ({
+		status,
+		update: updates.data?.items.find((item) => item.agent === status.agent),
+		usage:
+			status.state === "ready"
+				? usage.data?.items.find((item) => item.agent === status.agent)
+				: undefined,
+	}));
+	return { agents, items, metered, views };
 }

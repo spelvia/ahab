@@ -201,6 +201,22 @@ function Control({
 					))}
 				</select>
 			);
+		case "text":
+			return (
+				<textarea
+					// Typed text is saved when the field is left.
+					key={String(value)}
+					aria-label={label}
+					maxLength={field.maximum ?? undefined}
+					rows={3}
+					defaultValue={String(value ?? "")}
+					disabled={disabled}
+					onBlur={(event) => {
+						if (event.target.value !== value) onChange(event.target.value);
+					}}
+					className="border-input bg-background focus-visible:ring-ring w-72 rounded-md border px-2 py-1 text-sm outline-none focus-visible:ring-2"
+				/>
+			);
 		default:
 			return (
 				<input

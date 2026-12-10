@@ -9,7 +9,10 @@ export {
 	SectionRows,
 } from "@/modules/machines/machine/components/machine-section";
 export { WaitingCount } from "@/modules/machines/machine/components/waiting-count";
-export { MachineAgentsPage } from "@/modules/machines/machine/pages/machine-agents-page";
+export {
+	MachineAgentPage,
+	MachineAgentsPage,
+} from "@/modules/machines/machine/pages/machine-agents-page";
 export { MachineEnvironment } from "@/modules/machines/machine/pages/machine-environment";
 export { MachineLayout } from "@/modules/machines/machine/pages/machine-layout";
 export { MachineOverview } from "@/modules/machines/machine/pages/machine-overview";

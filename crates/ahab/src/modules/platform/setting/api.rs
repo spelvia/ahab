@@ -14,6 +14,7 @@ pub enum SettingKindDto {
     Boolean,
     Integer,
     Choice,
+    Text,
     #[serde(other)]
     Other,
 }
@@ -31,7 +32,7 @@ pub struct SettingFieldDto {
     pub default: Value,
     /// Integers: the smallest allowed.
     pub minimum: Option<i64>,
-    /// Integers: the largest allowed.
+    /// Integers: the largest allowed; text: the most characters.
     pub maximum: Option<i64>,
     /// Choices: the allowed values.
     pub options: Vec<String>,
@@ -51,6 +52,12 @@ impl From<&Field> for SettingFieldDto {
                 None,
                 None,
                 options.iter().map(|&option| option.to_owned()).collect(),
+            ),
+            Kind::Text { max } => (
+                SettingKindDto::Text,
+                None,
+                i64::try_from(max).ok(),
+                Vec::new(),
             ),
         };
         Self {

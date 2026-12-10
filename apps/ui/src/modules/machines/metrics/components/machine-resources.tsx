@@ -349,9 +349,8 @@ function AhabRow({ machineId, group }: { machineId: string; group: AhabUse }) {
 					`${t("ahabUse.sessions", { count: group.count })} · ${processes}`,
 					<Link
 						key="link"
-						to="/settings/machines/$id/agents"
-						params={{ id: machineId }}
-						search={{ agent: group.id ?? undefined }}
+						to="/settings/machines/$id/agents/$agent"
+						params={{ id: machineId, agent: group.id ?? "" }}
 						className="after:absolute after:inset-0"
 					>
 						<span className="sr-only">

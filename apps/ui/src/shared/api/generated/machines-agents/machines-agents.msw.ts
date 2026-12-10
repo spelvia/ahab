@@ -27,6 +27,7 @@ import type {
   AddAgent,
   AddedAgent,
   AgentCatalog,
+  AgentInstructions,
   AgentSkills,
   AgentSkillsList,
   AgentStatusList,
@@ -37,6 +38,8 @@ import type {
 
 
 export const getAgentCatalogResponseMock = (overrideResponse: Partial<Extract<AgentCatalog, object>> = {}): AgentCatalog => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({addable: faker.datatype.boolean(), description: faker.string.alpha({length: {min: 10, max: 20}}), hasLogo: faker.datatype.boolean(), id: "acp:gemini", license: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), maker: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), methods: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), monochrome: faker.datatype.boolean(), name: "Gemini CLI", repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), source: "registry", version: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), website: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])})), registrySource: faker.string.alpha({length: {min: 10, max: 20}}), registryVersion: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
+
+export const getAgentInstructionsResponseMock = (overrideResponse: Partial<Extract<AgentInstructions, object>> = {}): AgentInstructions => ({ahab: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
 export const getListAgentsResponseMock = (overrideResponse: Partial<Extract<AgentStatusList, object>> = {}): AgentStatusList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({account: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), agent: "claude-code", checkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', detail: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), label: "Claude Code", path: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), state: faker.helpers.arrayElement(Object.values(AgentState)), version: "2.1.322"})), ...overrideResponse})
 
@@ -66,6 +69,18 @@ export const getAgentCatalogMockHandler = (overrideResponse?: AgentCatalog | ((i
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getAgentCatalogResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getAgentInstructionsMockHandler = (overrideResponse?: AgentInstructions | ((info: Parameters<HttpResponseResolver>[0]) => Promise<AgentInstructions> | AgentInstructions), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/agents/instructions', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAgentInstructionsResponseMock(),
       { status: 200
       })
   }, options)
@@ -178,6 +193,7 @@ export const getUpdateAgentMockHandler = (overrideResponse?: AgentUpdated | ((in
 }
 export const getMachinesAgentsMock = () => [
   getAgentCatalogMockHandler(),
+  getAgentInstructionsMockHandler(),
   getListAgentsMockHandler(),
   getAddAgentMockHandler(),
   getRefreshAgentsMockHandler(),

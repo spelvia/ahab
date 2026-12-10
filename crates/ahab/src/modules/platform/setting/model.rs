@@ -35,6 +35,10 @@ pub enum Kind {
         default: &'static str,
         options: &'static [&'static str],
     },
+    /// Free text, empty by default, of at most `max` characters.
+    Text {
+        max: usize,
+    },
 }
 
 /// One setting.
@@ -54,6 +58,7 @@ impl Field {
             Kind::Boolean(default) => Value::Bool(default),
             Kind::Integer { default, .. } => Value::from(default),
             Kind::Choice { default, .. } => Value::from(default),
+            Kind::Text { .. } => Value::from(""),
         }
     }
 
@@ -69,6 +74,11 @@ impl Field {
             Kind::Choice { options, .. } => match value.as_str() {
                 Some(choice) if options.contains(&choice) => Ok(()),
                 _ => Err(format!("Use one of {}.", options.join(", "))),
+            },
+            Kind::Text { max } => match value.as_str() {
+                Some(text) if text.chars().count() <= max => Ok(()),
+                Some(_) => Err(format!("Use at most {max} characters.")),
+                None => Err("Use text.".to_owned()),
             },
         }
     }
@@ -228,7 +238,37 @@ pub const TASKS: Section = Section {
     ],
 };
 
-pub const SECTIONS: &[Section] = &[EDITOR, GIT, TASKS];
+/// The most a prompt setting holds.
+const PROMPT_MAX: usize = 20_000;
+
+/// What agents are told: each one's text added to its own system prompt,
+/// after Ahab's own (`machines::agents::model::AHAB_INSTRUCTIONS`).
+pub const AGENTS: Section = Section {
+    id: "agents",
+    name: "Agents",
+    fields: &[
+        Field {
+            name: "claudeCodePrompt",
+            description: "Added to Claude Code's system prompt in every session.",
+            kind: Kind::Text { max: PROMPT_MAX },
+            per_project: false,
+        },
+        Field {
+            name: "codexPrompt",
+            description: "Added to Codex's instructions in every session.",
+            kind: Kind::Text { max: PROMPT_MAX },
+            per_project: false,
+        },
+        Field {
+            name: "piPrompt",
+            description: "Added to Pi's system prompt in every session.",
+            kind: Kind::Text { max: PROMPT_MAX },
+            per_project: false,
+        },
+    ],
+};
+
+pub const SECTIONS: &[Section] = &[EDITOR, GIT, TASKS, AGENTS];
 
 pub fn find(id: &str) -> Option<&'static Section> {
     SECTIONS.iter().find(|section| section.id == id)

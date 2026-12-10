@@ -114,6 +114,27 @@
         }
       }
     },
+    "/api/v1/agents/instructions": {
+      "get": {
+        "tags": [
+          "machines.agents"
+        ],
+        "summary": "What Ahab adds to an agent's system prompt in a session that may use\nAhab: that it runs in Ahab, and the `ahab` CLI for the project's tasks.\nThe user's own text for each agent follows it (the `agents` settings).",
+        "operationId": "agent_instructions",
+        "responses": {
+          "200": {
+            "description": "Ahab's instructions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentInstructions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chats/{id}": {
       "get": {
         "tags": [
@@ -14583,6 +14604,18 @@
           }
         }
       },
+      "AgentInstructions": {
+        "type": "object",
+        "description": "What Ahab adds to an agent's system prompt in a session that may use\nAhab, before the user's own text (the `agents` settings).",
+        "required": [
+          "ahab"
+        ],
+        "properties": {
+          "ahab": {
+            "type": "string"
+          }
+        }
+      },
       "AgentModel": {
         "type": "object",
         "description": "A model an agent offers.",
@@ -22387,7 +22420,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Integers: the largest allowed."
+            "description": "Integers: the largest allowed; text: the most characters."
           },
           "minimum": {
             "type": [
@@ -22420,6 +22453,7 @@
           "boolean",
           "integer",
           "choice",
+          "text",
           "other"
         ]
       },

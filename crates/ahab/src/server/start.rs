@@ -177,6 +177,10 @@ pub fn build_state_with(
         Arc::new(DbFeatureRepository::new(db.clone())),
         Arc::clone(&clock),
     ));
+    let core_settings = Arc::new(CoreSettingService::new(
+        Arc::new(DbCoreSettingRepository::new(db.clone())),
+        Arc::clone(&clock),
+    ));
     let chats = Arc::new(ChatService::new(
         chat_repo,
         Arc::clone(&projects),
@@ -187,6 +191,7 @@ pub fn build_state_with(
         Arc::clone(&clock),
         Arc::new(DbModelCacheRepository::new(db.clone())),
         Arc::clone(&features),
+        Arc::clone(&core_settings),
     ));
     let terminals = Arc::new(TerminalService::new(
         Arc::new(DbTerminalRepository::new(db.clone())),
@@ -250,10 +255,6 @@ pub fn build_state_with(
         Arc::new(DbPushRepository::new(db.clone())),
         Arc::clone(&clients),
         Arc::clone(&notifications),
-        Arc::clone(&clock),
-    ));
-    let core_settings = Arc::new(CoreSettingService::new(
-        Arc::new(DbCoreSettingRepository::new(db.clone())),
         Arc::clone(&clock),
     ));
     let tool_settings = Arc::new(ToolSettingService::new(

@@ -221,6 +221,14 @@ export interface AgentHistory {
 }
 
 /**
+ * What Ahab adds to an agent's system prompt in a session that may use
+ * Ahab, before the user's own text (the `agents` settings).
+ */
+export interface AgentInstructions {
+  ahab: string;
+}
+
+/**
  * A reasoning effort a model accepts.
  */
 export interface ModelEffort {
@@ -4479,6 +4487,7 @@ export const SettingKind = {
   boolean: 'boolean',
   integer: 'integer',
   choice: 'choice',
+  text: 'text',
   other: 'other',
 } as const;
 
@@ -4490,7 +4499,7 @@ export interface SettingField {
   description: string;
   kind: SettingKind;
   /**
-     * Integers: the largest allowed.
+     * Integers: the largest allowed; text: the most characters.
      * @nullable
      */
   maximum?: number | null;

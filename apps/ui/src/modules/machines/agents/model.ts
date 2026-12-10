@@ -140,3 +140,8 @@ export function sections(views: readonly AgentView[]): {
 		missing: views.filter((view) => !installed(view)).toSorted(byName),
 	};
 }
+
+/** The `agents` setting holding what the user adds to `agent`'s system prompt. */
+export function promptSetting(agent: string): string | undefined {
+	return { "claude-code": "claudeCodePrompt", codex: "codexPrompt", pi: "piPrompt" }[agent];
+}

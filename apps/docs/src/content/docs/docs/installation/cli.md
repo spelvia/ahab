@@ -511,7 +511,12 @@ session. The task's activity records changes made by the session. Agents
 work with Ahab through this CLI; install the [Ahab skill](#agent-skills)
 so they know its commands. Ahab also adds a few lines to the agent's system
 prompt (Claude Code, Codex and Pi; not added ACP agents): that it runs in an
-Ahab session, and how to read, link and update the project's tasks. Codex's sandbox allows network access in its
+Ahab session, how to read and update the project's tasks, and not to link
+the session to a task, repository, branch or review unless asked. After them
+comes your own text for that agent: open **Machines → (a machine) → Agents →
+(an agent)** and edit **System prompt**, or `ahab settings set agents
+codexPrompt "…"` (also `claudeCodePrompt`, `piPrompt`). It applies on every
+machine, to new and resumed sessions. Codex's sandbox allows network access in its
 **Ask** and **Workspace** modes so its commands reach the server.
 
 ### Agent skills
@@ -527,8 +532,8 @@ ahab machines skills atlas --install claude-code # or codex, pi, all
 ahab machines skills atlas --remove all
 ```
 
-In the web app, open **Machines → (a machine) → Agents**, choose an agent
-and use **Skills**: it lists the agent's skills and installs, updates or
+In the web app, open **Machines → (a machine) → Agents** and choose an agent:
+its page's **Skills** section lists the agent's skills and installs, updates or
 removes Ahab's. The skill goes in the agent's personal skills folder:
 `~/.claude/skills/ahab` (or under `CLAUDE_CONFIG_DIR`) for Claude Code,
 `~/.agents/skills/ahab` for Codex (which also reads `~/.codex/skills`), and

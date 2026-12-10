@@ -10,8 +10,8 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::modules::machines::agents::api::{
-    AddAgentDto, AddedAgentDto, AgentCatalogDto, AgentSkillsDto, AgentSkillsListDto,
-    AgentStatusDto, AgentStatusListDto, AgentUpdateListDto, AgentUpdatedDto,
+    AddAgentDto, AddedAgentDto, AgentCatalogDto, AgentInstructionsDto, AgentSkillsDto,
+    AgentSkillsListDto, AgentStatusDto, AgentStatusListDto, AgentUpdateListDto, AgentUpdatedDto,
 };
 use crate::modules::machines::agents::model::AgentStatus;
 use crate::server::error::{ApiError, Problem};
@@ -267,6 +267,21 @@ pub async fn remove_ahab_skill(
     Ok(Json(state.agents.set_ahab_skill(id, &agent, false).await?))
 }
 
+/// What Ahab adds to an agent's system prompt in a session that may use
+/// Ahab: that it runs in Ahab, and the `ahab` CLI for the project's tasks.
+/// The user's own text for each agent follows it (the `agents` settings).
+#[utoipa::path(
+    get,
+    path = "/api/v1/agents/instructions",
+    tag = "machines.agents",
+    responses((status = 200, description = "Ahab's instructions", body = AgentInstructionsDto))
+)]
+pub async fn agent_instructions() -> Json<AgentInstructionsDto> {
+    Json(AgentInstructionsDto {
+        ahab: crate::modules::machines::agents::model::AHAB_INSTRUCTIONS.to_owned(),
+    })
+}
+
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_agents, add_agent))
@@ -280,5 +295,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
         )
         .routes(routes!(remove_agent))
         .routes(routes!(agent_skills))
+        .routes(routes!(agent_instructions))
         .routes(routes!(install_ahab_skill, remove_ahab_skill))
 }

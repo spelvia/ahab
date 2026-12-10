@@ -6,6 +6,7 @@ import {
 	useRemoveAgent as useGeneratedRemoveAgent,
 	agentUpdates,
 	getAgentSkillsQueryKey,
+	useAgentInstructions as useGeneratedAgentInstructions,
 	getAgentUpdatesQueryKey,
 	useAgentSkills as useGeneratedAgentSkills,
 	useInstallAhabSkill,
@@ -125,4 +126,9 @@ export function useAhabSkill(machineId: string) {
 		remove: (agent: string) => remove.mutateAsync({ id: machineId, agent }),
 		isPending: install.isPending || remove.isPending,
 	};
+}
+
+/** What Ahab adds to an agent's system prompt in a session that may use Ahab. */
+export function useAgentInstructions() {
+	return useGeneratedAgentInstructions({ query: { staleTime: Infinity } });
 }

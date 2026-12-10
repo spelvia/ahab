@@ -6,6 +6,7 @@ export {
 	AppearancePage,
 	type ChatDelivery,
 	SettingsFields,
+	useChangeSettings,
 	useSettings,
 	useChatSettings,
 	useEditorSettings,

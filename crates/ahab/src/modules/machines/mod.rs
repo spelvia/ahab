@@ -14,7 +14,8 @@ pub mod update;
 pub mod usage;
 
 pub use agents::model::{
-    AGENTS, AgentState, AgentStatus, Harness, added as added_agent, harness, label as agent_label,
+    AGENTS, AHAB_INSTRUCTIONS, AgentState, AgentStatus, Harness, added as added_agent, harness,
+    label as agent_label, prompt_setting,
 };
 pub use agents::service::AgentService;
 pub use enrollment::service::EnrollmentService;

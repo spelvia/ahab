@@ -110,7 +110,7 @@ describe("MachineResources", () => {
 		expect(ahab).toHaveTextContent("Plugin: docker");
 		expect(
 			within(ahab as HTMLElement).getByRole("link", { name: "Open Claude Code" }),
-		).toHaveAttribute("href", "/settings/machines/m1/agents?agent=claude-code");
+		).toHaveAttribute("href", "/settings/machines/m1/agents/claude-code");
 	});
 
 	it("lists processes by program, as a tree or one by one, and opens one's details", async () => {

@@ -20,7 +20,7 @@ ahab tasks get 12                        # status, revision, description, parent
 ahab tasks create "Title" --description "…" [--parent 12] [--cycle "0.2"]
 ahab tasks edit 12 [--title …] [--description …] [--priority high] [--parent 7|none] [--cycle …|backlog]
 ahab tasks move 12 inReview              # todo | inProgress | inReview | done
-ahab tasks link 12                       # link this session to the task
+ahab tasks link 12                       # link this session (only when asked)
 ahab tasks delete 12 [--with-subtasks]   # soft delete; restorable
 ```
 
@@ -32,10 +32,13 @@ ahab tasks delete 12 [--with-subtasks]   # soft delete; restorable
 
 ## Working on a task
 
-1. `ahab tasks get <n>`, then `ahab tasks link <n>` and `ahab tasks move <n> inProgress`.
-2. Record findings and follow-ups as sub-tasks: `ahab tasks create "…" --parent <n>`.
+1. `ahab tasks get <n>`, then `ahab tasks move <n> inProgress`.
+2. Record follow-ups the user agrees to as sub-tasks: `ahab tasks create "…" --parent <n>`.
 3. When the work is ready for the user, `ahab tasks move <n> inReview`.
    Move to `done` only when the user says so.
+
+Do not link this session to a task, repository, branch or review unless the
+user asks.
 
 ## Many changes: batch
 

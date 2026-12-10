@@ -8,6 +8,7 @@ export {
 } from "@/modules/machines/agents";
 export {
 	Empty,
+	MachineAgentPage,
 	MachineAgentsPage,
 	MachineEnvironment,
 	MachineLayout,

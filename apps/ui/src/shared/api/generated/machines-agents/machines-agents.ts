@@ -28,6 +28,7 @@ import type {
   AddAgent,
   AddedAgent,
   AgentCatalog,
+  AgentInstructions,
   AgentSkills,
   AgentSkillsList,
   AgentStatusList,
@@ -182,6 +183,124 @@ export function useAgentCatalog<TData = Awaited<ReturnType<typeof agentCatalog>>
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getAgentCatalogQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getAgentInstructionsUrl = () => {
+
+
+
+
+  return `/api/v1/agents/instructions`
+}
+
+/**
+ * @summary What Ahab adds to an agent's system prompt in a session that may use
+Ahab: that it runs in Ahab, and the `ahab` CLI for the project's tasks.
+The user's own text for each agent follows it (the `agents` settings).
+ */
+export const agentInstructions = async ( options?: Parameters<typeof apiFetch>[1]): Promise<AgentInstructions> => {
+
+  return apiFetch<AgentInstructions>(getAgentInstructionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAgentInstructionsQueryKey = () => {
+    return [
+    `/api/v1/agents/instructions`
+    ] as const;
+    }
+
+
+export const getAgentInstructionsQueryOptions = <TData = Awaited<ReturnType<typeof agentInstructions>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentInstructions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAgentInstructionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof agentInstructions>>> = ({ signal }) => agentInstructions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof agentInstructions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AgentInstructionsQueryResult = NonNullable<Awaited<ReturnType<typeof agentInstructions>>>
+export type AgentInstructionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary What Ahab adds to an agent's system prompt in a session that may use
+Ahab: that it runs in Ahab, and the `ahab` CLI for the project's tasks.
+The user's own text for each agent follows it (the `agents` settings).
+ */
+export function useAgentInstructions<TData = Awaited<ReturnType<typeof agentInstructions>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentInstructions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof agentInstructions>>,
+          TError,
+          Awaited<ReturnType<typeof agentInstructions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What Ahab adds to an agent's system prompt in a session that may use
+Ahab: that it runs in Ahab, and the `ahab` CLI for the project's tasks.
+The user's own text for each agent follows it (the `agents` settings).
+ */
+export function useAgentInstructions<TData = Awaited<ReturnType<typeof agentInstructions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentInstructions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof agentInstructions>>,
+          TError,
+          Awaited<ReturnType<typeof agentInstructions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What Ahab adds to an agent's system prompt in a session that may use
+Ahab: that it runs in Ahab, and the `ahab` CLI for the project's tasks.
+The user's own text for each agent follows it (the `agents` settings).
+ */
+export function useAgentInstructions<TData = Awaited<ReturnType<typeof agentInstructions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentInstructions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What Ahab adds to an agent's system prompt in a session that may use
+Ahab: that it runs in Ahab, and the `ahab` CLI for the project's tasks.
+The user's own text for each agent follows it (the `agents` settings).
+ */
+export function useAgentInstructions<TData = Awaited<ReturnType<typeof agentInstructions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentInstructions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAgentInstructionsQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -706,6 +706,7 @@ pub async fn handle(
                     params.added.as_ref(),
                     emit,
                     &variables,
+                    params.instructions,
                 )
                 .await
                 .map_err(WireError::from)?;
@@ -848,6 +849,7 @@ pub async fn handle(
                     params.added.as_ref(),
                     chat_emit(state),
                     &variables,
+                    params.instructions,
                 )
                 .await
                 .map_err(WireError::from)?;

@@ -281,6 +281,7 @@ impl ChatHost {
         added: Option<&AddedLaunch>,
         emit: Emit,
         variables: &[(String, String)],
+        instructions: Option<String>,
     ) -> Result<Started, DaemonError> {
         let (provider, harness) = self.chat_provider(agent, added, variables).await?;
         let session = provider
@@ -290,7 +291,7 @@ impl ChatHost {
                     effort,
                     fast_mode: fast,
                     additional_directories: readable,
-                    append_system_prompt: super::model::ahab_prompt(variables),
+                    append_system_prompt: instructions,
                     ..settings_for(harness, &cwd, read_only, mode.as_deref())
                 },
                 cwd,
@@ -554,6 +555,7 @@ impl ChatHost {
         added: Option<&AddedLaunch>,
         emit: Emit,
         variables: &[(String, String)],
+        instructions: Option<String>,
     ) -> Result<Started, DaemonError> {
         if self.live().contains_key(&id) {
             return Err(fail("chat_live", "This chat is already running."));
@@ -563,7 +565,7 @@ impl ChatHost {
             effort: effort.clone(),
             fast_mode: fast,
             additional_directories: readable.clone(),
-            append_system_prompt: super::model::ahab_prompt(variables),
+            append_system_prompt: instructions.clone(),
             ..settings_for(harness, &cwd, read_only, mode.as_deref())
         };
         let (session, harness, provider): (_, _, Arc<dyn Provider>) =
