@@ -4719,6 +4719,65 @@ export interface TaskAssignment {
   taskId: string;
 }
 
+/**
+ * A branch linked to a task or a task under it: on a checkout of the
+ * project (its own folder, or a worktree or repository inside it).
+ */
+export interface TaskBranch {
+  branch: string;
+  /** The link's ID (unlink it with `DELETE /tasks/{task}/references/{id}`). */
+  id: string;
+  /**
+     * The checkout's path within the project; absent for the project's own.
+     * @nullable
+     */
+  repository?: string | null;
+  taskId: string;
+}
+
+export interface TaskBranches {
+  /** The task's own first, then each task under it, in the tree's order. */
+  items: TaskBranch[];
+}
+
+/**
+ * A commit linked to a task or a task under it.
+ */
+export interface TaskCommit {
+  linkedAt: string;
+  linkedBy: TaskActor;
+  /** @nullable */
+  repository?: string | null;
+  sha: string;
+  summary: string;
+  taskId: string;
+}
+
+export interface TaskCommitInput {
+  /** The full commit hash (40 or 64 hexadecimal characters). */
+  sha: string;
+  /** The commit's first line. */
+  summary: string;
+}
+
+export interface TaskCommits {
+  /**
+     * The task's own first, then each task under it, in the tree's order;
+     * each task's in the order they were linked.
+     */
+  items: TaskCommit[];
+}
+
+export interface TaskCommitsInput {
+  /** Oldest first; one already linked keeps its place. */
+  commits: TaskCommitInput[];
+  /**
+     * The checkout's path within the project; empty or absent for the project's own.
+     * @nullable
+     */
+  repository?: string | null;
+}
+
 export type TaskCycleState = typeof TaskCycleState[keyof typeof TaskCycleState];
 
 

@@ -726,6 +726,43 @@ impl TaskService {
             .await
     }
 
+    /// `root` and the tasks under it that are not deleted, in the tree's
+    /// order: each task, then its sub-tasks in the one order.
+    pub async fn tree(&self, root: &Task) -> Result<Vec<Task>, ServiceError> {
+        let mut children: std::collections::HashMap<Uuid, Vec<Task>> =
+            std::collections::HashMap::new();
+        for task in self.repo.list_for_project(root.project_id).await? {
+            if let Some(parent) = task.parent_id {
+                children.entry(parent).or_default().push(task);
+            }
+        }
+        for siblings in children.values_mut() {
+            siblings.sort_by(|a, b| {
+                a.sort_key
+                    .as_bytes()
+                    .cmp(b.sort_key.as_bytes())
+                    .then(a.number.cmp(&b.number))
+            });
+        }
+        let mut found = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut stack = vec![root.clone()];
+        while let Some(task) = stack.pop() {
+            if !seen.insert(task.id) {
+                continue;
+            }
+            stack.extend(
+                children
+                    .remove(&task.id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .rev(),
+            );
+            found.push(task);
+        }
+        Ok(found)
+    }
+
     /// Every task under `root`, at any depth, deleted or not, nearest first.
     async fn descendants(&self, root: &Task) -> Result<Vec<Task>, ServiceError> {
         let mut all = self.repo.list_for_project(root.project_id).await?;

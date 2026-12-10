@@ -4,6 +4,7 @@ use super::model::TITLE_MAX;
 use crate::cli::client::{Client, urlencode};
 use crate::cli::{exit::Exit, output};
 use crate::modules::tasks::cycle::cli::{self as cycles, CycleCommand, resolve_cycle};
+use crate::modules::tasks::integration::cli::{self as integration, BranchCommand, CommitCommand};
 use crate::modules::tasks::organization::cli::{self as labels, LabelCommand};
 use crate::modules::tasks::session::cli::{self as sessions, SessionCommand};
 use clap::{Args, Subcommand};
@@ -169,6 +170,21 @@ enum TaskCommand {
     Sessions {
         #[command(subcommand)]
         command: SessionCommand,
+    },
+    /// The branches linked to a task, on the project's checkouts (its
+    /// folder, a worktree): list, link, unlink. Run in a checkout, link
+    /// takes the branch checked out there.
+    #[serde(skip)]
+    Branches {
+        #[command(subcommand)]
+        command: BranchCommand,
+    },
+    /// The commits linked to a task, mostly a sub-task's share of a branch
+    /// others work on too: list, link (read from Git here), unlink.
+    #[serde(skip)]
+    Commits {
+        #[command(subcommand)]
+        command: CommitCommand,
     },
     /// Run several operations in one go, in order: a JSON list of steps,
     /// each an op and its arguments, `[{"op": "create", "title": "…"},
@@ -394,6 +410,14 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
         TaskCommand::Sessions { command } => {
             let answer = sessions::execute(client, &project, command).await?;
             return sessions::print(client, &answer);
+        }
+        TaskCommand::Branches { command } => {
+            let answer = integration::branches(client, &project, command).await?;
+            return integration::print_branches(client, &answer);
+        }
+        TaskCommand::Commits { command } => {
+            let answer = integration::commits(client, &project, command).await?;
+            return integration::print_commits(client, &answer);
         }
         other => other,
     };
@@ -670,6 +694,10 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
             labels::execute(client, project, command.unwrap_or(LabelCommand::List)).await?
         }
         TaskCommand::Sessions { command } => sessions::execute(client, project, command).await?,
+        TaskCommand::Branches { command } => {
+            integration::branches(client, project, command).await?
+        }
+        TaskCommand::Commits { command } => integration::commits(client, project, command).await?,
     };
     Ok(answer)
 }

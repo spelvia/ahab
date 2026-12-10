@@ -122,3 +122,79 @@ async fn a_task_links_any_issue_by_its_address() {
     assert_eq!(links[0]["kind"], "url");
     assert_eq!(links[0]["target"], "https://tracker.example/browse/AHAB-16");
 }
+
+#[tokio::test]
+async fn a_task_lists_its_own_and_its_sub_tasks_branches_and_commits() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let (_, top) = server
+        .post("/projects/app/tasks", json!({"title":"Feature"}))
+        .await;
+    let top = top["id"].as_str().unwrap().to_owned();
+    let (_, sub) = server
+        .post(
+            "/projects/app/tasks",
+            json!({"title":"Part","parentId":top}),
+        )
+        .await;
+    let sub = sub["id"].as_str().unwrap().to_owned();
+    // A branch on the project's own folder, and a worktree's for the sub-task.
+    for (task, link) in [
+        (&top, json!({"kind":"branch","target":"feature/tasks"})),
+        (
+            &sub,
+            json!({"kind":"branch","target":"feature/part","repository":"wt-part"}),
+        ),
+    ] {
+        let (status, _) = server
+            .post(&format!("/tasks/{task}/references"), link)
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let branches = server.get(&format!("/tasks/{top}/branches")).await.1;
+    assert_eq!(branches["items"][0]["branch"], "feature/tasks");
+    assert_eq!(branches["items"][0]["taskId"], top.as_str());
+    assert_eq!(branches["items"][1]["branch"], "feature/part");
+    assert_eq!(branches["items"][1]["repository"], "wt-part");
+    assert_eq!(branches["items"][1]["taskId"], sub.as_str());
+    let own = server.get(&format!("/tasks/{sub}/branches")).await.1;
+    assert_eq!(own["items"].as_array().unwrap().len(), 1);
+
+    // Commits: oldest first, each once; linking again keeps their place.
+    let (a, b) = ("a".repeat(40), "B".repeat(40));
+    let commits = format!("/tasks/{sub}/commits");
+    let body = json!({"repository":"wt-part","commits":[
+        {"sha":a,"summary":"First\nmore"},
+        {"sha":b,"summary":"Second"},
+        {"sha":a,"summary":"First"},
+    ]});
+    assert_eq!(server.post(&commits, body).await.0, StatusCode::NO_CONTENT);
+    let again = json!({"commits":[{"sha":b,"summary":"Second"}]});
+    assert_eq!(server.post(&commits, again).await.0, StatusCode::NO_CONTENT);
+    let listed = server.get(&format!("/tasks/{top}/commits")).await.1;
+    let items = listed["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["sha"], a);
+    assert_eq!(items[0]["summary"], "First");
+    assert_eq!(items[0]["repository"], "wt-part");
+    assert_eq!(items[0]["taskId"], sub.as_str());
+    assert_eq!(items[0]["linkedBy"]["kind"], "person");
+    assert_eq!(items[1]["sha"], b.to_lowercase());
+
+    let bad = json!({"commits":[{"sha":"abc123","summary":"Short"}]});
+    assert_eq!(
+        server.post(&commits, bad).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let outside = json!({"repository":"../elsewhere","commits":[{"sha":a,"summary":"x"}]});
+    assert_eq!(
+        server.post(&commits, outside).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        server.delete(&format!("{commits}/{a}")).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let left = server.get(&commits).await.1;
+    assert_eq!(left["items"].as_array().unwrap().len(), 1);
+}

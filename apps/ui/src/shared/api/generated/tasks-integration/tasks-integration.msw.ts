@@ -19,6 +19,9 @@ import type {
 } from 'msw';
 
 import type {
+  TaskBranches,
+  TaskCommits,
+  TaskCommitsInput,
   TaskExternalLinkInput,
   TaskImportResult,
   TaskIssueImport,
@@ -28,6 +31,10 @@ import type {
 
 
 export const getImportTaskIssuesResponseMock = (overrideResponse: Partial<Extract<TaskImportResult, object>> = {}): TaskImportResult => ({created: faker.number.int({min: 0}), skipped: faker.number.int({min: 0}), ...overrideResponse})
+
+export const getTaskBranchesResponseMock = (overrideResponse: Partial<Extract<TaskBranches, object>> = {}): TaskBranches => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({branch: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), taskId: faker.string.uuid()})), ...overrideResponse})
+
+export const getTaskCommitsResponseMock = (overrideResponse: Partial<Extract<TaskCommits, object>> = {}): TaskCommits => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({linkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', linkedBy: {id: faker.helpers.arrayElement([faker.string.uuid(), null]), kind: "person"}, repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), sha: faker.string.alpha({length: {min: 10, max: 20}}), summary: faker.string.alpha({length: {min: 10, max: 20}}), taskId: faker.string.uuid()})), ...overrideResponse})
 
 export const getTaskReferencesResponseTaskIssueSourceMock = (overrideResponse: Partial<TaskIssueSource> = {}): TaskIssueSource => ({...{provider: faker.string.alpha({length: {min: 10, max: 20}}), url: faker.string.alpha({length: {min: 10, max: 20}})}, ...overrideResponse});
 
@@ -42,6 +49,50 @@ export const getImportTaskIssuesMockHandler = (overrideResponse?: TaskImportResu
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getImportTaskIssuesResponseMock(),
       { status: 200
+      })
+  }, options)
+}
+
+export const getTaskBranchesMockHandler = (overrideResponse?: TaskBranches | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<TaskBranches> | TaskBranches), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/tasks/:id/branches', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getTaskBranchesResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getTaskCommitsMockHandler = (overrideResponse?: TaskCommits | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<TaskCommits> | TaskCommits), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/tasks/:id/commits', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getTaskCommitsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getLinkTaskCommitsMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ id: string }, TaskCommitsInput>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.post<{ id: string }, TaskCommitsInput>('*/api/v1/tasks/:id/commits', async (info: Parameters<HttpResponseResolver<{ id: string }, TaskCommitsInput>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
+export const getUnlinkTaskCommitMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ id: string; sha: string }>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.delete<{ id: string; sha: string }>('*/api/v1/tasks/:id/commits/:sha', async (info: Parameters<HttpResponseResolver<{ id: string; sha: string }>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
       })
   }, options)
 }
@@ -79,6 +130,10 @@ export const getRemoveTaskReferenceMockHandler = (overrideResponse?: void | ((in
 }
 export const getTasksIntegrationMock = () => [
   getImportTaskIssuesMockHandler(),
+  getTaskBranchesMockHandler(),
+  getTaskCommitsMockHandler(),
+  getLinkTaskCommitsMockHandler(),
+  getUnlinkTaskCommitMockHandler(),
   getTaskReferencesMockHandler(),
   getAddTaskReferenceMockHandler(),
   getRemoveTaskReferenceMockHandler()

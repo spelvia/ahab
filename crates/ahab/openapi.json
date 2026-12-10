@@ -13212,6 +13212,172 @@
         }
       }
     },
+    "/api/v1/tasks/{id}/branches": {
+      "get": {
+        "tags": [
+          "tasks.integration"
+        ],
+        "operationId": "task_branches",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The branches linked to the task and the tasks under it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskBranches"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/commits": {
+      "get": {
+        "tags": [
+          "tasks.integration"
+        ],
+        "operationId": "task_commits",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The commits linked to the task and the tasks under it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCommits"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tasks.integration"
+        ],
+        "operationId": "link_task_commits",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskCommitsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Linked (those already linked keep their place)"
+          },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid commit hash or checkout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/commits/{sha}": {
+      "delete": {
+        "tags": [
+          "tasks.integration"
+        ],
+        "operationId": "unlink_task_commit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked"
+          },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid commit hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{id}/history": {
       "get": {
         "tags": [
@@ -22880,6 +23046,141 @@
           "taskId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "TaskBranch": {
+        "type": "object",
+        "description": "A branch linked to a task or a task under it: on a checkout of the\nproject (its own folder, or a worktree or repository inside it).",
+        "required": [
+          "id",
+          "taskId",
+          "branch"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The link's ID (unlink it with `DELETE /tasks/{task}/references/{id}`)."
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checkout's path within the project; absent for the project's own."
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "TaskBranches": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskBranch"
+            },
+            "description": "The task's own first, then each task under it, in the tree's order."
+          }
+        }
+      },
+      "TaskCommit": {
+        "type": "object",
+        "description": "A commit linked to a task or a task under it.",
+        "required": [
+          "taskId",
+          "sha",
+          "summary",
+          "linkedBy",
+          "linkedAt"
+        ],
+        "properties": {
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/TaskActor"
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "TaskCommitInput": {
+        "type": "object",
+        "required": [
+          "sha",
+          "summary"
+        ],
+        "properties": {
+          "sha": {
+            "type": "string",
+            "description": "The full commit hash (40 or 64 hexadecimal characters)."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The commit's first line."
+          }
+        }
+      },
+      "TaskCommits": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskCommit"
+            },
+            "description": "The task's own first, then each task under it, in the tree's order;\neach task's in the order they were linked."
+          }
+        }
+      },
+      "TaskCommitsInput": {
+        "type": "object",
+        "required": [
+          "commits"
+        ],
+        "properties": {
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskCommitInput"
+            },
+            "description": "Oldest first; one already linked keeps its place."
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checkout's path within the project; empty or absent for the project's own."
           }
         }
       },

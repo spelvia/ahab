@@ -600,7 +600,7 @@ async fn task_caller(
     match (method.as_str(), parts.as_slice()) {
         ("GET", ["task-label-catalog"]) => {}
         ("GET" | "POST", ["projects", id, "tasks" | "task-cycles"])
-        | ("GET", ["projects", id, "task-sessions"])
+        | ("GET", ["projects", id, "task-sessions"] | ["projects", id])
             if id.parse::<Uuid>().ok() == Some(chat.project_id) => {}
         ("PATCH", ["task-cycles", id]) | ("POST", ["task-cycles", id, "complete"]) => {
             let cycle = state
@@ -612,8 +612,10 @@ async fn task_caller(
             }
         }
         ("GET" | "PATCH", ["tasks", id])
+        | ("GET", ["tasks", id, "branches"])
+        | ("GET" | "POST", ["tasks", id, "references" | "commits"])
         | ("PUT", ["tasks", id, "sessions" | "labels", _])
-        | ("DELETE", ["tasks", id, "sessions", _]) => {
+        | ("DELETE", ["tasks", id, "sessions" | "references" | "commits", _]) => {
             if let ["tasks", _, "sessions", session] = parts.as_slice()
                 && session.parse::<Uuid>().ok() != Some(chat.session_id)
             {

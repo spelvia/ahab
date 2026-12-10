@@ -37,12 +37,16 @@ asked: the people watching it see where it is from its status and the
 sessions linked to it.
 
 1. `ahab tasks get <n>`, then `ahab tasks sessions link <n>` and
-   `ahab tasks move <n> inProgress`.
+   `ahab tasks move <n> inProgress`. Working on a branch or in a worktree:
+   `ahab tasks branches link <n>` there.
 2. A task with sub-tasks: as you take each one on, link this session to it
    and move it to `inProgress`; when its part is ready, `inReview`. Its row
    then shows the work going on.
 3. Record follow-ups the user agrees to as sub-tasks: `ahab tasks create "…" --parent <n>`.
 4. When the work is ready for the user, `ahab tasks move <n> inReview`.
+   A sub-task on a branch other tasks share: first link its commits once,
+   `ahab tasks commits link <n> <first>^..HEAD` (oldest first). On a branch
+   of its own, the branch says it all: link no commits.
    Move to `done` only when the user says so.
 
 Link this session only to tasks you work on.
@@ -66,7 +70,7 @@ ahab tasks batch - <<'EOF'
 EOF
 ```
 
-## Cycles, labels and sessions
+## Cycles, labels, sessions, branches and commits
 
 Each is its own group of commands:
 
@@ -79,7 +83,17 @@ ahab tasks labels list
 ahab tasks labels add 12 Bug                       # remove: ahab tasks labels remove 12 Bug
 ahab tasks sessions list 12                        # the sessions working on or refining #12
 ahab tasks sessions link 12                        # this session, as you work on #12; unlink to undo
+ahab tasks branches list 12                        # its branches and its sub-tasks'
+ahab tasks branches link 12                        # the branch checked out here (--branch, --checkout)
+ahab tasks branches unlink 12
+ahab tasks commits list 12
+ahab tasks commits link 31 abc123..HEAD            # read from Git here; unlinks rebased-away ones
+ahab tasks commits unlink 31 abc123
 ```
+
+Branches and commits read Git in the current folder: run them in the
+checkout you work in (the project's folder or a worktree inside it). Nothing
+is written into commit messages.
 
 ## Errors
 

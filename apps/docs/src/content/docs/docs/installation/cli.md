@@ -443,7 +443,8 @@ ahab tasks --project app move 12 --cycle backlog
 ahab tasks --project app delete 12 --with-subtasks  # and all its sub-tasks
 ```
 
-Cycles, labels and a task's sessions each have their own group of commands:
+Cycles, labels, and a task's sessions, branches and commits each have their
+own group of commands:
 
 ```sh
 ahab tasks --project app cycles list               # `ahab tasks cycles` alone lists them too
@@ -456,7 +457,24 @@ ahab tasks --project app labels remove 12 Bug
 ahab tasks --project app sessions list 12
 ahab tasks --project app sessions link 12 --session <session-id>
 ahab tasks --project app sessions unlink 12 --session <session-id>
+ahab tasks --project app branches list 12          # #12's branches and its sub-tasks'
+ahab tasks --project app branches link 12          # the branch checked out in this folder
+ahab tasks --project app branches link 12 --branch feature/x --checkout wt-x
+ahab tasks --project app branches unlink 12
+ahab tasks --project app commits list 12           # #12's commits and its sub-tasks'
+ahab tasks --project app commits link 31 abc123..HEAD  # read from Git here, oldest first
+ahab tasks --project app commits unlink 31 abc123
 ```
+
+A branch is linked on one of the project's checkouts: its own folder (`.`),
+or a worktree or repository inside it, by its path within the project. Run in
+a checkout, `branches link` takes the branch checked out there and that
+checkout. Commits are optional: link them for a sub-task's share of a branch
+others work on too. `commits link` reads them from Git in the current folder
+(`HEAD` alone by default, or a range), and unlinks those linked before on that
+checkout that no local branch holds any more (after a rebase); nothing is
+written into the commits themselves. A task lists its sub-tasks' branches and
+commits with its own.
 
 Use a task number such as `12` or its UUID. Status values are `todo`,
 `inProgress`, `inReview` and `done`. A project's tasks share one order,

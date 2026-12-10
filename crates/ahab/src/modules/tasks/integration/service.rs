@@ -1,8 +1,9 @@
 use super::{
     api::{
-        TaskExternalLink, TaskExternalLinkInput, TaskImportResult, TaskIssueImport, TaskReferences,
+        TaskBranches, TaskCommits, TaskCommitsInput, TaskExternalLink, TaskExternalLinkInput,
+        TaskImportResult, TaskIssueImport, TaskReferences,
     },
-    model::{parse, validated_link},
+    model::{commit_sha, parse, validated_commits, validated_link},
     store::{ChangeResult, LinkChange, ReferenceRepository},
 };
 use crate::modules::{
@@ -117,6 +118,72 @@ impl ReferenceService {
                 message: "This task changed. Refresh and try again.".into(),
             }),
         }
+    }
+    /// The ids of `id`'s task and those under it, in the tree's order.
+    async fn tree(&self, id: Uuid) -> Result<Vec<Uuid>, ServiceError> {
+        let task = self.task(id).await?;
+        Ok(self
+            .tasks
+            .tree(&task)
+            .await?
+            .into_iter()
+            .map(|task| task.id)
+            .collect())
+    }
+    /// The branches linked to a task and to the tasks under it.
+    pub async fn branches(&self, id: Uuid) -> Result<TaskBranches, ServiceError> {
+        let tree = self.tree(id).await?;
+        Ok(TaskBranches {
+            items: self.repo.branches(&tree).await?,
+        })
+    }
+    /// The commits linked to a task and to the tasks under it.
+    pub async fn commits(&self, id: Uuid) -> Result<TaskCommits, ServiceError> {
+        let tree = self.tree(id).await?;
+        Ok(TaskCommits {
+            items: self.repo.commits(&tree).await?,
+        })
+    }
+    /// Links commits to a task; answers how many were new.
+    pub async fn link_commits(
+        &self,
+        id: Uuid,
+        input: TaskCommitsInput,
+        actor: Actor,
+    ) -> Result<usize, ServiceError> {
+        let task = self.task(id).await?;
+        self.tasks.ensure_editable(&task).await?;
+        let links = validated_commits(input)?;
+        let added = self
+            .repo
+            .add_commits(
+                id,
+                links.repository.as_deref(),
+                &links.commits,
+                actor,
+                self.clock.now(),
+            )
+            .await?;
+        if added > 0 {
+            self.announce(&task);
+        }
+        Ok(added)
+    }
+    /// Unlinks a commit from a task (nothing to do when it is not linked).
+    pub async fn unlink_commit(&self, id: Uuid, sha: &str) -> Result<(), ServiceError> {
+        let task = self.task(id).await?;
+        self.tasks.ensure_editable(&task).await?;
+        if self.repo.remove_commit(id, &commit_sha(sha)?).await? {
+            self.announce(&task);
+        }
+        Ok(())
+    }
+    /// Tells the task's watchers its references changed.
+    fn announce(&self, task: &Task) {
+        self.projects.bus().publish(
+            "tasks.references",
+            json!({"project":task.project_id,"task":task.id}),
+        );
     }
     pub async fn import(
         &self,

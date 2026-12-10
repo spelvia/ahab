@@ -1,4 +1,6 @@
-use super::api::{TaskExternalLink, TaskImportResult, TaskIssueSource, TaskReferences};
+use super::api::{
+    TaskBranch, TaskCommit, TaskExternalLink, TaskImportResult, TaskIssueSource, TaskReferences,
+};
 use super::model::Issue;
 use crate::modules::tasks::task::{
     model::{DEFAULT_TYPE, Priority},
@@ -47,6 +49,22 @@ pub trait ReferenceRepository: Send + Sync {
         actor: Actor,
         now: OffsetDateTime,
     ) -> Result<TaskImportResult, RepoError>;
+    /// The branches linked to `tasks`, in their order, each task's oldest first.
+    async fn branches(&self, tasks: &[Uuid]) -> Result<Vec<TaskBranch>, RepoError>;
+    /// The commits linked to `tasks`, in their order, each task's in its order.
+    async fn commits(&self, tasks: &[Uuid]) -> Result<Vec<TaskCommit>, RepoError>;
+    /// Links commits to `task` after those it has; one it has keeps its
+    /// place. Answers how many were new.
+    async fn add_commits(
+        &self,
+        task: Uuid,
+        repository: Option<&str>,
+        commits: &[(String, String)],
+        actor: Actor,
+        now: OffsetDateTime,
+    ) -> Result<usize, RepoError>;
+    /// Unlinks a commit from `task`; whether it was linked.
+    async fn remove_commit(&self, task: Uuid, sha: &str) -> Result<bool, RepoError>;
 }
 pub struct DbReferences(pub Db);
 #[async_trait]
@@ -264,6 +282,106 @@ impl ReferenceRepository for DbReferences {
         }
         tx.commit().await?;
         Ok(result)
+    }
+    async fn branches(&self, tasks: &[Uuid]) -> Result<Vec<TaskBranch>, RepoError> {
+        let mut branches = Vec::new();
+        for task in tasks {
+            for row in sqlx::query(
+                "SELECT id, kind, target, data, data_format FROM task_links
+                 WHERE task_id=$1 AND kind='branch'
+                 ORDER BY created_at, id",
+            )
+            .bind(task.to_string())
+            .fetch_all(&self.0)
+            .await?
+            {
+                let link = read_link(&row)?;
+                branches.push(TaskBranch {
+                    id: link.id,
+                    task_id: *task,
+                    branch: link.target,
+                    repository: link.repository,
+                });
+            }
+        }
+        Ok(branches)
+    }
+    async fn commits(&self, tasks: &[Uuid]) -> Result<Vec<TaskCommit>, RepoError> {
+        let mut commits = Vec::new();
+        for task in tasks {
+            for row in sqlx::query(
+                "SELECT sha, summary, repository, linked_by_kind, linked_by_id, linked_at
+                 FROM task_commits WHERE task_id=$1
+                 ORDER BY position, sha",
+            )
+            .bind(task.to_string())
+            .fetch_all(&self.0)
+            .await?
+            {
+                let repository: String = row.value("repository")?;
+                let kind: String = row.value("linked_by_kind")?;
+                commits.push(TaskCommit {
+                    task_id: *task,
+                    sha: row.value("sha")?,
+                    summary: row.value("summary")?,
+                    repository: (!repository.is_empty()).then_some(repository),
+                    linked_by: Actor::parse(&kind, row.opt_uuid("linked_by_id")?).into(),
+                    linked_at: row.time("linked_at")?,
+                });
+            }
+        }
+        Ok(commits)
+    }
+    async fn add_commits(
+        &self,
+        task: Uuid,
+        repository: Option<&str>,
+        commits: &[(String, String)],
+        actor: Actor,
+        now: OffsetDateTime,
+    ) -> Result<usize, RepoError> {
+        let id = task.to_string();
+        let mut tx = self.0.begin().await?;
+        let last: Option<i64> =
+            sqlx::query_scalar("SELECT MAX(position) FROM task_commits WHERE task_id=$1")
+                .bind(&id)
+                .fetch_one(&mut *tx)
+                .await?;
+        let mut position = last.unwrap_or(0);
+        let mut added = 0;
+        for (sha, summary) in commits {
+            position += 1;
+            added += sqlx::query(
+                "INSERT INTO task_commits (task_id, sha, summary, repository, position,
+                 linked_by_kind, linked_by_id, linked_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(&id)
+            .bind(sha)
+            .bind(summary)
+            .bind(repository.unwrap_or_default())
+            .bind(position)
+            .bind(actor.kind())
+            .bind(actor.id().map(|id| id.to_string()))
+            .bind(to_unix_micros(now))
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        }
+        tx.commit().await?;
+        Ok(usize::try_from(added).unwrap_or(usize::MAX))
+    }
+    async fn remove_commit(&self, task: Uuid, sha: &str) -> Result<bool, RepoError> {
+        Ok(
+            sqlx::query("DELETE FROM task_commits WHERE task_id=$1 AND sha=$2")
+                .bind(task.to_string())
+                .bind(sha)
+                .execute(&self.0)
+                .await?
+                .rows_affected()
+                > 0,
+        )
     }
 }
 

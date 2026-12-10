@@ -1,4 +1,4 @@
-use super::api::{TaskExternalLinkInput, TaskIssueImport};
+use super::api::{TaskCommitsInput, TaskExternalLinkInput, TaskIssueImport};
 use crate::modules::tasks::task::model::{self, TaskStatus};
 use crate::shared::error::{DomainError, FieldError};
 use serde::Deserialize;
@@ -51,23 +51,10 @@ pub fn validated_link(link: TaskExternalLinkInput) -> Result<TaskExternalLinkInp
             {
                 return Err(invalid("target", "Enter a valid local branch name."));
             }
-            if repository.len() > 1024
-                || repository.contains('\\')
-                || repository.chars().any(char::is_control)
-                || (!repository.is_empty()
-                    && repository
-                        .split('/')
-                        .any(|p| p.is_empty() || matches!(p, ".." | ".")))
-            {
-                return Err(invalid(
-                    "repository",
-                    "Choose a checkout within this project.",
-                ));
-            }
             Ok(TaskExternalLinkInput {
                 kind: link.kind,
                 target: target.into(),
-                repository: (!repository.is_empty()).then_some(repository),
+                repository: checkout(&repository)?,
             })
         }
         "pullRequest" => {
@@ -103,6 +90,79 @@ pub fn validated_link(link: TaskExternalLinkInput) -> Result<TaskExternalLinkInp
         }
         _ => Err(invalid("kind", "Choose a branch, pull request or link.")),
     }
+}
+
+/// A checkout's path within the project: none for the project's own folder.
+fn checkout(repository: &str) -> Result<Option<String>, DomainError> {
+    if repository.len() > 1024
+        || repository.contains('\\')
+        || repository.chars().any(char::is_control)
+        || (!repository.is_empty()
+            && repository
+                .split('/')
+                .any(|p| p.is_empty() || matches!(p, ".." | ".")))
+    {
+        return Err(invalid(
+            "repository",
+            "Choose a checkout within this project.",
+        ));
+    }
+    Ok((!repository.is_empty()).then(|| repository.to_owned()))
+}
+
+/// The most commits linked in one go.
+pub const COMMITS_MAX: usize = 500;
+
+/// Commits to link: their checkout (none for the project's own folder), and
+/// each commit's hash and first line.
+pub struct CommitLinks {
+    pub repository: Option<String>,
+    pub commits: Vec<(String, String)>,
+}
+
+/// Commits to link, checked: full hashes (lowercase), first lines up to 500
+/// characters, each once, and the checkout they are in.
+pub fn validated_commits(input: TaskCommitsInput) -> Result<CommitLinks, DomainError> {
+    let repository = checkout(input.repository.as_deref().unwrap_or_default())?;
+    if input.commits.is_empty() || input.commits.len() > COMMITS_MAX {
+        return Err(invalid(
+            "commits",
+            format!("Link between 1 and {COMMITS_MAX} commits at a time."),
+        ));
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut commits = Vec::new();
+    for commit in input.commits {
+        let sha = commit.sha.trim().to_ascii_lowercase();
+        if !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err(invalid("sha", "Give each commit's full hash."));
+        }
+        let summary: String = commit
+            .summary
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .chars()
+            .take(500)
+            .collect();
+        if seen.insert(sha.clone()) {
+            commits.push((sha, summary));
+        }
+    }
+    Ok(CommitLinks {
+        repository,
+        commits,
+    })
+}
+
+/// A commit's full hash, as `DELETE /tasks/{id}/commits/{sha}` takes it.
+pub fn commit_sha(sha: &str) -> Result<String, DomainError> {
+    let sha = sha.trim().to_ascii_lowercase();
+    if !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err(invalid("sha", "Give the commit's full hash."));
+    }
+    Ok(sha)
 }
 
 pub struct Issue {

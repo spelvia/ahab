@@ -1,4 +1,7 @@
-use super::api::{TaskExternalLinkInput, TaskImportResult, TaskIssueImport, TaskReferences};
+use super::api::{
+    TaskBranches, TaskCommits, TaskCommitsInput, TaskExternalLinkInput, TaskImportResult,
+    TaskIssueImport, TaskReferences,
+};
 use crate::modules::tasks::task::http::actor;
 use crate::server::{
     error::{ApiError, Problem},
@@ -91,9 +94,84 @@ pub async fn import_task_issues(
             .await?,
     ))
 }
+#[utoipa::path(
+    get,
+    path = "/api/v1/tasks/{id}/branches",
+    tag = "tasks.integration",
+    params(("id" = Uuid,Path)),
+    responses(
+        (status = 200, description = "The branches linked to the task and the tasks under it", body = TaskBranches),
+    )
+)]
+pub async fn task_branches(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<TaskBranches>, ApiError> {
+    Ok(Json(state.task_references.branches(id).await?))
+}
+#[utoipa::path(
+    get,
+    path = "/api/v1/tasks/{id}/commits",
+    tag = "tasks.integration",
+    params(("id" = Uuid,Path)),
+    responses(
+        (status = 200, description = "The commits linked to the task and the tasks under it", body = TaskCommits),
+    )
+)]
+pub async fn task_commits(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<TaskCommits>, ApiError> {
+    Ok(Json(state.task_references.commits(id).await?))
+}
+#[utoipa::path(
+    post,
+    path = "/api/v1/tasks/{id}/commits",
+    tag = "tasks.integration",
+    params(("id" = Uuid,Path)),
+    request_body = TaskCommitsInput,
+    responses(
+        (status = 204, description = "Linked (those already linked keep their place)"),
+        (status = 422, description = "Invalid commit hash or checkout", body = Problem),
+        (status = 409, description = "`task_cycle_completed`: the task's cycle is completed", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn link_task_commits(
+    State(state): State<AppState>,
+    caller: Caller,
+    PathParams(id): PathParams<Uuid>,
+    JsonBody(body): JsonBody<TaskCommitsInput>,
+) -> Result<StatusCode, ApiError> {
+    state
+        .task_references
+        .link_commits(id, body, actor(&caller))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+#[utoipa::path(
+    delete,
+    path = "/api/v1/tasks/{id}/commits/{sha}",
+    tag = "tasks.integration",
+    params(("id" = Uuid,Path),("sha" = String,Path)),
+    responses(
+        (status = 204, description = "Unlinked"),
+        (status = 422, description = "Invalid commit hash", body = Problem),
+        (status = 409, description = "`task_cycle_completed`: the task's cycle is completed", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn unlink_task_commit(
+    State(state): State<AppState>,
+    PathParams((id, sha)): PathParams<(Uuid, String)>,
+) -> Result<StatusCode, ApiError> {
+    state.task_references.unlink_commit(id, &sha).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(task_references, add_task_reference))
         .routes(routes!(remove_task_reference))
+        .routes(routes!(task_branches))
+        .routes(routes!(task_commits, link_task_commits))
+        .routes(routes!(unlink_task_commit))
         .routes(routes!(import_task_issues))
 }

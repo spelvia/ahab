@@ -2157,3 +2157,107 @@ async fn chat_cli_assigns_an_existing_type_without_managing_definitions() {
         .unwrap();
     assert_eq!(denied.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn chat_cli_links_branches_and_commits_read_from_git() {
+    let setup = Setup::new().await;
+    setup.start().await;
+    let launch = setup.daemon.asked_for("chats.start").pop().unwrap();
+    let token = launch["taskToken"].as_str().unwrap();
+    let (_, top) = setup
+        .post("/projects/app/tasks", json!({"title":"Feature"}))
+        .await;
+    setup
+        .post(
+            "/projects/app/tasks",
+            json!({"title":"Part","parentId":top["id"]}),
+        )
+        .await;
+    // A checkout with two commits on its branch.
+    let folder = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(folder.path())
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    git(&["init", "-q", "-b", "feature/part"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let base = git(&["rev-parse", "HEAD"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "Do the part"]);
+    git(&[
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "Finish the part\n\nDetails",
+    ]);
+    let cli = |args: &[&str]| {
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .current_dir(folder.path())
+            .env("AHAB_TOKEN", token)
+            .env("AHAB_PROJECT", &setup.project)
+            .args(["--server", &setup.server.url, "--json", "tasks"])
+            .args(args);
+        async move {
+            let output = command.output().await.unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            serde_json::from_slice::<Value>(&output.stdout).unwrap()
+        }
+    };
+    // The branch checked out here, on the project's own folder.
+    cli(&["branches", "link", "2", "--checkout", "."]).await;
+    let listed = cli(&["branches", "list", "1"]).await;
+    assert_eq!(listed["items"][0]["branch"], "feature/part");
+    assert_eq!(listed["items"][0]["number"], 2);
+
+    // The sub-task's share of the branch: a range, oldest first.
+    let range = format!("{base}..HEAD");
+    let linked = cli(&["commits", "link", "2", &range, "--checkout", "."]).await;
+    assert_eq!(linked["linked"].as_array().unwrap().len(), 2);
+    let listed = cli(&["commits", "list", "1"]).await;
+    assert_eq!(listed["items"][0]["summary"], "Do the part");
+    assert_eq!(listed["items"][1]["summary"], "Finish the part");
+    assert_eq!(listed["items"][1]["linkedBy"]["kind"], "session");
+
+    // Rewritten: what no branch holds any more goes as the new ones come.
+    git(&["reset", "-q", "--hard", &base]);
+    git(&["commit", "-q", "--allow-empty", "-m", "Do the part again"]);
+    git(&["reflog", "expire", "--expire=now", "--all"]);
+    git(&["gc", "-q", "--prune=now"]);
+    let linked = cli(&["commits", "link", "2", "--checkout", "."]).await;
+    assert_eq!(linked["pruned"].as_array().unwrap().len(), 2);
+    let listed = cli(&["commits", "list", "2"]).await;
+    let items = listed["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["summary"], "Do the part again");
+    let sha = items[0]["sha"].as_str().unwrap();
+    cli(&["commits", "unlink", "2", &sha[..8]]).await;
+    assert!(
+        cli(&["commits", "list", "2"]).await["items"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    cli(&["branches", "unlink", "2", "--checkout", "."]).await;
+    assert!(
+        cli(&["branches", "list", "2"]).await["items"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
