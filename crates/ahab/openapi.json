@@ -2211,6 +2211,69 @@
         }
       }
     },
+    "/api/v1/machines/{id}/agents/skills": {
+      "get": {
+        "tags": [
+          "machines.agents"
+        ],
+        "summary": "Each agent's personal skills on a machine (Claude Code's, Codex's and\nPi's skills folders), and whether Ahab's own skill is among them.",
+        "operationId": "agent_skills",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The machine's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each agent's skills",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSkillsList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`machine_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`machine_outdated`: its daemon is older than skills",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`, `machine_timeout`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/machines/{id}/agents/updates": {
       "get": {
         "tags": [
@@ -2440,6 +2503,148 @@
           },
           "503": {
             "description": "`machine_offline`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machines/{id}/agents/{agent}/skills/ahab": {
+      "put": {
+        "tags": [
+          "machines.agents"
+        ],
+        "summary": "Installs Ahab's skill for an agent on a machine, or brings it up to this\nAhab's version: how the agent works with Ahab through the `ahab` CLI.",
+        "operationId": "install_ahab_skill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The machine's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "description": "`claude-code`, `codex` or `pi`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agent's skills now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSkills"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`machine_not_found`, `agent_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`machine_request_failed`: the skills folder cannot be written; `machine_outdated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`, `machine_timeout`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "machines.agents"
+        ],
+        "summary": "Removes Ahab's skill from an agent on a machine. Other skills stay.",
+        "operationId": "remove_ahab_skill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The machine's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "description": "`claude-code`, `codex` or `pi`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agent's skills now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSkills"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`machine_not_found`, `agent_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`machine_request_failed`, `machine_outdated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`machine_offline`, `machine_timeout`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14803,6 +15008,81 @@
           }
         }
       },
+      "AgentSkill": {
+        "type": "object",
+        "description": "A skill an agent loads on a machine: a folder with a `SKILL.md`.",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it says it is for: when the agent uses it."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its `name`, else its folder's.",
+            "example": "ahab"
+          },
+          "path": {
+            "type": "string",
+            "description": "Its folder."
+          }
+        }
+      },
+      "AgentSkills": {
+        "type": "object",
+        "description": "One agent's skills on a machine, and whether Ahab's is among them.",
+        "required": [
+          "agent",
+          "label",
+          "folder",
+          "ahab",
+          "skills"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "`claude-code`, `codex` or `pi`."
+          },
+          "ahab": {
+            "$ref": "#/components/schemas/AhabSkillState"
+          },
+          "folder": {
+            "type": "string",
+            "description": "The folder Ahab's skill is installed in."
+          },
+          "label": {
+            "type": "string"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSkill"
+            },
+            "description": "Every skill in the agent's personal skills folders, by name."
+          }
+        }
+      },
+      "AgentSkillsList": {
+        "type": "object",
+        "description": "The skills of a machine's agents.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSkills"
+            }
+          }
+        }
+      },
       "AgentState": {
         "type": "string",
         "description": "Whether an agent can be used on a machine.",
@@ -15289,6 +15569,15 @@
             "example": "0.1.0-rc.2"
           }
         }
+      },
+      "AhabSkillState": {
+        "type": "string",
+        "description": "Whether Ahab's own skill is in an agent's skills folder.",
+        "enum": [
+          "installed",
+          "outdated",
+          "missing"
+        ]
       },
       "AhabUpdates": {
         "type": "object",

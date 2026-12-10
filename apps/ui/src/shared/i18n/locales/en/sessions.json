@@ -86,7 +86,7 @@
 		},
 		"workspace": {
 			"label": "Workspace",
-			"description": "Edits this folder and runs commands, without network; asks to go beyond it."
+			"description": "Edits this folder and runs commands, with network; asks to go beyond it."
 		},
 		"fullAccess": {
 			"label": "Full access",
@@ -103,7 +103,7 @@
 		"reasoning": "Reasoning",
 		"agentDescription": {
 			"pi": "Runs without asking before it edits files or runs commands.",
-			"codex": "Works in its sandbox (this folder, no network) and asks you to go beyond it.",
+			"codex": "Works in its sandbox (this folder, with network) and asks you to go beyond it.",
 			"other": "Asks you before it edits files or runs commands."
 		},
 		"defaultNote": "default",

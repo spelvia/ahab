@@ -166,7 +166,8 @@ pub struct Defaults {
 /// default), edit without asking, or never ask.
 pub const CLAUDE_MODES: &[&str] = &["plan", "ask", "acceptEdits", "bypass"];
 /// Codex's modes, its sandbox and when it asks: read only, asking to go
-/// beyond it; the project's folder without network, asking before edits and
+/// beyond it; the project's folder with network (so the `ahab` CLI reaches
+/// the server), asking before edits and
 /// commands that are not plain reads (`ask`); the same folder, asking only to
 /// go beyond it (the default); or everything, never asking.
 pub const CODEX_MODES: &[&str] = &["readOnly", "ask", "workspace", "fullAccess"];
@@ -687,9 +688,11 @@ pub fn permissions(
         }
         Harness::Codex => {
             use stubb::providers::codex::{ApprovalPolicy, Sandbox};
+            // With network, so its commands reach the Ahab server: the
+            // agent works with tasks and sessions through the `ahab` CLI.
             let workspace = || Sandbox::WorkspaceWrite {
                 writable_roots: Some(vec![cwd.to_path_buf()]),
-                network_access: Some(false),
+                network_access: Some(true),
                 exclude_tmpdir_env_var: None,
                 exclude_slash_tmp: None,
             };

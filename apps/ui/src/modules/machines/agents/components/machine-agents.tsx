@@ -14,6 +14,7 @@ import {
 	RemoveAgentButton,
 } from "@/modules/machines/agents/components/agent-catalog";
 import { AgentIcon } from "@/modules/machines/agents/components/agent-icon";
+import { AgentSkills, SKILLED_AGENTS } from "@/modules/machines/agents/components/agent-skills";
 import { AgentUpdateLine, UpdateButton } from "@/modules/machines/agents/components/agent-update";
 import {
 	type AgentView,
@@ -459,6 +460,12 @@ function Details({
 			{usage && (
 				<DetailSection title={t("agentDetails.planLimits")}>
 					<UsageWindows usage={usage} />
+				</DetailSection>
+			)}
+
+			{installed(view) && SKILLED_AGENTS.includes(status.agent) && (
+				<DetailSection title={t("agentDetails.skills")}>
+					<AgentSkills machine={machine} agent={status.agent} />
 				</DetailSection>
 			)}
 

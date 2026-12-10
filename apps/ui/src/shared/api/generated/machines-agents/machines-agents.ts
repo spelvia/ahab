@@ -28,6 +28,8 @@ import type {
   AddAgent,
   AddedAgent,
   AgentCatalog,
+  AgentSkills,
+  AgentSkillsList,
   AgentStatusList,
   AgentUpdateList,
   AgentUpdated,
@@ -453,7 +455,120 @@ export const useRefreshAgents = <TError = ErrorType<Problem>,
       > => {
       return useMutation(getRefreshAgentsMutationOptions(options), queryClient);
     }
-    export const getAgentUpdatesUrl = (id: string,
+    export const getAgentSkillsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/machines/${id}/agents/skills`
+}
+
+/**
+ * @summary Each agent's personal skills on a machine (Claude Code's, Codex's and
+Pi's skills folders), and whether Ahab's own skill is among them.
+ */
+export const agentSkills = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<AgentSkillsList> => {
+
+  return apiFetch<AgentSkillsList>(getAgentSkillsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAgentSkillsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/machines/${id}/agents/skills`
+    ] as const;
+    }
+
+
+export const getAgentSkillsQueryOptions = <TData = Awaited<ReturnType<typeof agentSkills>>, TError = ErrorType<Problem>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentSkills>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAgentSkillsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof agentSkills>>> = ({ signal }) => agentSkills(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof agentSkills>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AgentSkillsQueryResult = NonNullable<Awaited<ReturnType<typeof agentSkills>>>
+export type AgentSkillsQueryError = ErrorType<Problem>
+
+
+/**
+ * @summary Each agent's personal skills on a machine (Claude Code's, Codex's and
+Pi's skills folders), and whether Ahab's own skill is among them.
+ */
+export function useAgentSkills<TData = Awaited<ReturnType<typeof agentSkills>>, TError = ErrorType<Problem>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentSkills>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof agentSkills>>,
+          TError,
+          Awaited<ReturnType<typeof agentSkills>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Each agent's personal skills on a machine (Claude Code's, Codex's and
+Pi's skills folders), and whether Ahab's own skill is among them.
+ */
+export function useAgentSkills<TData = Awaited<ReturnType<typeof agentSkills>>, TError = ErrorType<Problem>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentSkills>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof agentSkills>>,
+          TError,
+          Awaited<ReturnType<typeof agentSkills>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Each agent's personal skills on a machine (Claude Code's, Codex's and
+Pi's skills folders), and whether Ahab's own skill is among them.
+ */
+export function useAgentSkills<TData = Awaited<ReturnType<typeof agentSkills>>, TError = ErrorType<Problem>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentSkills>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Each agent's personal skills on a machine (Claude Code's, Codex's and
+Pi's skills folders), and whether Ahab's own skill is among them.
+ */
+export function useAgentSkills<TData = Awaited<ReturnType<typeof agentSkills>>, TError = ErrorType<Problem>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof agentSkills>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAgentSkillsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getAgentUpdatesUrl = (id: string,
     params?: AgentUpdatesParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -653,6 +768,156 @@ export const useRemoveAgent = <TError = ErrorType<Problem>,
         TContext
       > => {
       return useMutation(getRemoveAgentMutationOptions(options), queryClient);
+    }
+    export const getInstallAhabSkillUrl = (id: string,
+    agent: string,) => {
+
+
+
+
+  return `/api/v1/machines/${id}/agents/${agent}/skills/ahab`
+}
+
+/**
+ * @summary Installs Ahab's skill for an agent on a machine, or brings it up to this
+Ahab's version: how the agent works with Ahab through the `ahab` CLI.
+ */
+export const installAhabSkill = async (id: string,
+    agent: string, options?: Parameters<typeof apiFetch>[1]): Promise<AgentSkills> => {
+
+  return apiFetch<AgentSkills>(getInstallAhabSkillUrl(id,agent),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getInstallAhabSkillMutationKey = () => ['installAhabSkill'] as const;
+
+export const getInstallAhabSkillMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof installAhabSkill>>, TError,InstallAhabSkillMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof installAhabSkill>>, TError,InstallAhabSkillMutationVariables, TContext> => {
+
+const mutationKey = getInstallAhabSkillMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof installAhabSkill>>, InstallAhabSkillMutationVariables> = (props) => {
+          const {id,agent} = props ?? {};
+
+          return  installAhabSkill(id,agent,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type InstallAhabSkillMutationResult = NonNullable<Awaited<ReturnType<typeof installAhabSkill>>>
+
+    export type InstallAhabSkillMutationError = ErrorType<Problem>
+    export type InstallAhabSkillMutationVariables = {id: string;agent: string}
+
+    /**
+ * @summary Installs Ahab's skill for an agent on a machine, or brings it up to this
+Ahab's version: how the agent works with Ahab through the `ahab` CLI.
+ */
+export const useInstallAhabSkill = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof installAhabSkill>>, TError,InstallAhabSkillMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof installAhabSkill>>,
+        TError,
+        InstallAhabSkillMutationVariables,
+        TContext
+      > => {
+      return useMutation(getInstallAhabSkillMutationOptions(options), queryClient);
+    }
+    export const getRemoveAhabSkillUrl = (id: string,
+    agent: string,) => {
+
+
+
+
+  return `/api/v1/machines/${id}/agents/${agent}/skills/ahab`
+}
+
+/**
+ * @summary Removes Ahab's skill from an agent on a machine. Other skills stay.
+ */
+export const removeAhabSkill = async (id: string,
+    agent: string, options?: Parameters<typeof apiFetch>[1]): Promise<AgentSkills> => {
+
+  return apiFetch<AgentSkills>(getRemoveAhabSkillUrl(id,agent),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveAhabSkillMutationKey = () => ['removeAhabSkill'] as const;
+
+export const getRemoveAhabSkillMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeAhabSkill>>, TError,RemoveAhabSkillMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeAhabSkill>>, TError,RemoveAhabSkillMutationVariables, TContext> => {
+
+const mutationKey = getRemoveAhabSkillMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeAhabSkill>>, RemoveAhabSkillMutationVariables> = (props) => {
+          const {id,agent} = props ?? {};
+
+          return  removeAhabSkill(id,agent,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveAhabSkillMutationResult = NonNullable<Awaited<ReturnType<typeof removeAhabSkill>>>
+
+    export type RemoveAhabSkillMutationError = ErrorType<Problem>
+    export type RemoveAhabSkillMutationVariables = {id: string;agent: string}
+
+    /** @summary Removes Ahab's skill from an agent on a machine. Other skills stay. */
+export const useRemoveAhabSkill = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeAhabSkill>>, TError,RemoveAhabSkillMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeAhabSkill>>,
+        TError,
+        RemoveAhabSkillMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveAhabSkillMutationOptions(options), queryClient);
     }
     export const getUpdateAgentUrl = (id: string,
     agent: string,) => {

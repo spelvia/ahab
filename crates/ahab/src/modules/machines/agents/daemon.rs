@@ -10,8 +10,9 @@ use stubb::discovery::{Auth, Report};
 use time::OffsetDateTime;
 
 use crate::modules::machines::agents::api::{
-    AddedToDetect, AgentStateDto, AgentUpdateDto, AgentUpdateListDto, AgentUpdatedDto,
-    DetectRequest, Detected, DetectedAgent,
+    AddedToDetect, AgentSkillDto, AgentSkillsDto, AgentSkillsListDto, AgentStateDto,
+    AgentUpdateDto, AgentUpdateListDto, AgentUpdatedDto, AhabSkillStateDto, DetectRequest,
+    Detected, DetectedAgent,
 };
 use crate::modules::machines::agents::model::{agent_id, harness, label};
 use crate::shared::error::{DaemonError, fail};
@@ -252,6 +253,164 @@ fn method_name(method: &InstallMethod) -> &'static str {
     }
 }
 
+/// Ahab's own skill: how an agent works with Ahab through its CLI.
+pub const AHAB_SKILL: &str = include_str!("../../../../skills/ahab/SKILL.md");
+/// The folder Ahab's skill goes in, in an agent's skills folder.
+const AHAB_SKILL_FOLDER: &str = "ahab";
+/// The agents with personal skills folders Ahab knows.
+const SKILLED: [&str; 3] = ["claude-code", "codex", "pi"];
+
+/// An agent's personal skills folders under `home`, the one Ahab's skill
+/// goes in first; `None` for an agent Ahab knows none of.
+/// `variable` reads the environment (Claude's and Codex's own homes).
+fn skill_folders(
+    agent: &str,
+    home: &std::path::Path,
+    variable: impl Fn(&str) -> Option<String>,
+) -> Option<Vec<std::path::PathBuf>> {
+    let own = |name: &str, default: &str| {
+        variable(name)
+            .filter(|value| !value.is_empty())
+            .map_or_else(|| home.join(default), std::path::PathBuf::from)
+    };
+    match agent {
+        "claude-code" => Some(vec![own("CLAUDE_CONFIG_DIR", ".claude").join("skills")]),
+        // Codex reads the shared `~/.agents/skills`, and its older own folder.
+        "codex" => Some(vec![
+            home.join(".agents").join("skills"),
+            own("CODEX_HOME", ".codex").join("skills"),
+        ]),
+        "pi" => Some(vec![home.join(".pi").join("agent").join("skills")]),
+        _ => None,
+    }
+}
+
+/// A `SKILL.md`'s `name` and `description`, from its frontmatter.
+fn frontmatter(text: &str) -> (Option<String>, Option<String>) {
+    let mut lines = text.lines();
+    if lines.next().map(str::trim_end) != Some("---") {
+        return (None, None);
+    }
+    let block: Vec<&str> = lines.take_while(|line| line.trim_end() != "---").collect();
+    let value = |key: &str| -> Option<String> {
+        let at = block.iter().position(|line| {
+            line.strip_prefix(key)
+                .is_some_and(|rest| rest.starts_with(':'))
+        })?;
+        let first = block[at][key.len() + 1..].trim();
+        let text = if first.is_empty() || first.starts_with('>') || first.starts_with('|') {
+            // A folded or literal block: its indented lines.
+            block[at + 1..]
+                .iter()
+                .take_while(|line| line.starts_with(' ') || line.starts_with('\t'))
+                .map(|line| line.trim())
+                .collect::<Vec<_>>()
+                .join(" ")
+        } else {
+            first.trim_matches(|c| c == '"' || c == '\'').to_owned()
+        };
+        (!text.is_empty()).then_some(text)
+    };
+    (value("name"), value("description"))
+}
+
+/// The skills in `folders`, by name: each folder with a `SKILL.md`.
+fn skills_in(folders: &[std::path::PathBuf]) -> Vec<AgentSkillDto> {
+    let mut skills: Vec<AgentSkillDto> = folders
+        .iter()
+        .filter_map(|folder| std::fs::read_dir(folder).ok())
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let text = std::fs::read_to_string(path.join("SKILL.md")).ok()?;
+            let (name, description) = frontmatter(&text);
+            Some(AgentSkillDto {
+                name: name.unwrap_or_else(|| entry.file_name().to_string_lossy().into_owned()),
+                description,
+                path: path.display().to_string(),
+            })
+        })
+        .collect();
+    skills.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.path.cmp(&b.path)));
+    skills
+}
+
+fn agent_skills(agent: &str, folders: &[std::path::PathBuf]) -> Option<AgentSkillsDto> {
+    let folder = folders.first()?;
+    let ahab = match std::fs::read_to_string(folder.join(AHAB_SKILL_FOLDER).join("SKILL.md")) {
+        Ok(text) if text == AHAB_SKILL => AhabSkillStateDto::Installed,
+        Ok(_) => AhabSkillStateDto::Outdated,
+        Err(_) => AhabSkillStateDto::Missing,
+    };
+    Some(AgentSkillsDto {
+        agent: agent.to_owned(),
+        label: label(agent).to_owned(),
+        folder: folder.display().to_string(),
+        ahab,
+        skills: skills_in(folders),
+    })
+}
+
+fn home() -> Result<std::path::PathBuf, DaemonError> {
+    directories::BaseDirs::new()
+        .map(|dirs| dirs.home_dir().to_path_buf())
+        .ok_or_else(|| fail("no_home", "This machine's user has no home folder."))
+}
+
+fn folders_of(agent: &str) -> Result<Vec<std::path::PathBuf>, DaemonError> {
+    skill_folders(agent, &home()?, |name| std::env::var(name).ok()).ok_or_else(|| {
+        fail(
+            "not_found",
+            format!("Ahab knows no skills folder of the agent {agent}."),
+        )
+    })
+}
+
+/// `agents.skills`: each agent's personal skills on this machine, and
+/// whether Ahab's is among them.
+pub fn skills() -> Result<AgentSkillsListDto, DaemonError> {
+    let mut items = Vec::new();
+    for agent in SKILLED {
+        if let Some(skills) = agent_skills(agent, &folders_of(agent)?) {
+            items.push(skills);
+        }
+    }
+    Ok(AgentSkillsListDto { items })
+}
+
+/// `agents.installSkill`: puts (or refreshes) Ahab's skill in `agent`'s
+/// skills folder.
+pub fn install_skill(agent: &str) -> Result<AgentSkillsDto, DaemonError> {
+    let folders = folders_of(agent)?;
+    let failed = |error: std::io::Error| fail("install_failed", error.to_string());
+    if let Some(folder) = folders.first() {
+        let target = folder.join(AHAB_SKILL_FOLDER);
+        std::fs::create_dir_all(&target).map_err(failed)?;
+        // Written whole, then renamed: an agent never reads half of it.
+        let partial = target.join(".SKILL.md.partial");
+        std::fs::write(&partial, AHAB_SKILL).map_err(failed)?;
+        std::fs::rename(&partial, target.join("SKILL.md")).map_err(failed)?;
+    }
+    agent_skills(agent, &folders).ok_or_else(|| fail("not_found", "No skills folder."))
+}
+
+/// `agents.removeSkill`: takes Ahab's skill out of `agent`'s skills folder.
+/// Only a folder that is Ahab's skill (named `ahab`) is removed.
+pub fn remove_skill(agent: &str) -> Result<AgentSkillsDto, DaemonError> {
+    let folders = folders_of(agent)?;
+    if let Some(folder) = folders.first() {
+        let target = folder.join(AHAB_SKILL_FOLDER);
+        let ours = std::fs::read_to_string(target.join("SKILL.md"))
+            .is_ok_and(|text| frontmatter(&text).0.as_deref() == Some(AHAB_SKILL_FOLDER));
+        if ours {
+            std::fs::remove_dir_all(&target)
+                .map_err(|error| fail("remove_failed", error.to_string()))?;
+        }
+    }
+    agent_skills(agent, &folders).ok_or_else(|| fail("not_found", "No skills folder."))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -291,5 +450,70 @@ mod tests {
         let missing = to_detected(report(None, Auth::Unknown));
         assert_eq!(missing.state, AgentStateDto::NotInstalled);
         assert_eq!(missing.detail, None);
+    }
+
+    #[test]
+    fn skills_are_read_from_their_frontmatter() {
+        let (name, description) = frontmatter(
+            "---\nname: ahab\ndescription: >\n  Works with Ahab.\n  Its CLI.\n---\nBody",
+        );
+        assert_eq!(name.as_deref(), Some("ahab"));
+        assert_eq!(description.as_deref(), Some("Works with Ahab. Its CLI."));
+        let (name, description) =
+            frontmatter("---\nname: \"pdf\"\ndescription: Reads PDFs.\n---\n");
+        assert_eq!(name.as_deref(), Some("pdf"));
+        assert_eq!(description.as_deref(), Some("Reads PDFs."));
+        assert_eq!(frontmatter("# No frontmatter"), (None, None));
+        // Ahab's own has both.
+        let (name, description) = frontmatter(AHAB_SKILL);
+        assert_eq!(name.as_deref(), Some("ahab"));
+        assert!(description.is_some_and(|text| text.len() <= 1024));
+    }
+
+    #[test]
+    fn each_agent_has_its_skills_folders() {
+        let home = std::path::Path::new("/home/me");
+        let none = |_: &str| None;
+        assert_eq!(
+            skill_folders("claude-code", home, none),
+            Some(vec![PathBuf::from("/home/me/.claude/skills")])
+        );
+        assert_eq!(
+            skill_folders("claude-code", home, |_| Some("/cfg".into())),
+            Some(vec![PathBuf::from("/cfg/skills")])
+        );
+        assert_eq!(
+            skill_folders("codex", home, none).and_then(|folders| folders.first().cloned()),
+            Some(PathBuf::from("/home/me/.agents/skills"))
+        );
+        assert_eq!(skill_folders("acp:gemini", home, none), None);
+    }
+
+    #[test]
+    fn ahab_skill_installs_and_removes() {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let folders = vec![dir.path().join("skills")];
+        let state = |folders: &[PathBuf]| agent_skills("claude-code", folders).map(|s| s.ahab);
+        assert_eq!(state(&folders), Some(AhabSkillStateDto::Missing));
+        let target = folders[0].join(AHAB_SKILL_FOLDER);
+        std::fs::create_dir_all(&target).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::write(target.join("SKILL.md"), "---\nname: ahab\n---\nold")
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(state(&folders), Some(AhabSkillStateDto::Outdated));
+        std::fs::write(target.join("SKILL.md"), AHAB_SKILL)
+            .unwrap_or_else(|error| panic!("{error}"));
+        let listed = agent_skills("claude-code", &folders);
+        assert_eq!(
+            listed.as_ref().map(|s| s.ahab),
+            Some(AhabSkillStateDto::Installed)
+        );
+        assert_eq!(
+            listed.map(|s| s
+                .skills
+                .into_iter()
+                .map(|skill| skill.name)
+                .collect::<Vec<_>>()),
+            Some(vec!["ahab".to_owned()])
+        );
     }
 }

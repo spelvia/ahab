@@ -97,14 +97,17 @@ async fn a_daemon_without_capabilities_handles_the_protocol_1_methods() {
 
     // Beyond the baseline, this server calls the editor's file methods
     // (and moving files by dragging), plugins' notifications, answering
-    // every kind of request, importing stored sessions and language
-    // tooling's: such a daemon is
+    // every kind of request, importing stored sessions, language
+    // tooling's and agents' skills: such a daemon is
     // outdated for those alone.
     let (_, dto) = server.get(&format!("/machines/{}", machine.id)).await;
     assert_eq!(dto["outdated"], true, "{dto}");
     assert_eq!(
         dto["missingMethods"],
         json!([
+            "agents.skills",
+            "agents.installSkill",
+            "agents.removeSkill",
             "fs.image",
             "fs.write",
             "fs.create",

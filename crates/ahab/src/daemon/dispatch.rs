@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::daemon::channels::{Channels, DaemonChannel};
 use crate::daemon::outbox::Outbox;
-use crate::modules::machines::agents::api::{DetectRequest, UpdateAgent};
+use crate::modules::machines::agents::api::{DetectRequest, SkillAgent, UpdateAgent};
 use crate::modules::machines::agents::daemon as agents;
 use crate::modules::machines::metrics::daemon as metrics;
 use crate::modules::machines::presence::api::WireError;
@@ -192,6 +192,9 @@ pub const METHODS: &[&str] = &[
     "agents.detect",
     "agents.updates",
     "agents.update",
+    "agents.skills",
+    "agents.installSkill",
+    "agents.removeSkill",
     "agents.usage",
     "machine.metrics",
     "projects.sync",
@@ -293,6 +296,15 @@ pub async fn handle(
                     .await
                     .map_err(WireError::from)?,
             )
+        }
+        "agents.skills" => to_value(agents::skills().map_err(WireError::from)?),
+        "agents.installSkill" => {
+            let request: SkillAgent = parse(params)?;
+            to_value(agents::install_skill(&request.agent).map_err(WireError::from)?)
+        }
+        "agents.removeSkill" => {
+            let request: SkillAgent = parse(params)?;
+            to_value(agents::remove_skill(&request.agent).map_err(WireError::from)?)
         }
         "agents.usage" => to_value(usage::usage().await),
         "machine.metrics" => to_value(metrics::metrics().await),

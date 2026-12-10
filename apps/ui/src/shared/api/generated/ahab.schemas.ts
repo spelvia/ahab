@@ -389,6 +389,54 @@ export interface AgentSessionTurns {
 }
 
 /**
+ * A skill an agent loads on a machine: a folder with a `SKILL.md`.
+ */
+export interface AgentSkill {
+  /**
+     * What it says it is for: when the agent uses it.
+     * @nullable
+     */
+  description?: string | null;
+  /** Its `name`, else its folder's. */
+  name: string;
+  /** Its folder. */
+  path: string;
+}
+
+/**
+ * Whether Ahab's own skill is in an agent's skills folder.
+ */
+export type AhabSkillState = typeof AhabSkillState[keyof typeof AhabSkillState];
+
+
+export const AhabSkillState = {
+  installed: 'installed',
+  outdated: 'outdated',
+  missing: 'missing',
+} as const;
+
+/**
+ * One agent's skills on a machine, and whether Ahab's is among them.
+ */
+export interface AgentSkills {
+  /** `claude-code`, `codex` or `pi`. */
+  agent: string;
+  ahab: AhabSkillState;
+  /** The folder Ahab's skill is installed in. */
+  folder: string;
+  label: string;
+  /** Every skill in the agent's personal skills folders, by name. */
+  skills: AgentSkill[];
+}
+
+/**
+ * The skills of a machine's agents.
+ */
+export interface AgentSkillsList {
+  items: AgentSkills[];
+}
+
+/**
  * Whether an agent can be used on a machine.
  */
 export type AgentState = typeof AgentState[keyof typeof AgentState];

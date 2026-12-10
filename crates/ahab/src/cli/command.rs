@@ -140,11 +140,6 @@ enum Command {
     Sessions(SessionsArgs),
     /// A project’s tasks, its cycles and Backlog, and session links.
     Tasks(TasksArgs),
-    /// Serve task tools over the Model Context Protocol on standard input and output.
-    Mcp {
-        #[arg(long, env = "AHAB_PROJECT")]
-        project: String,
-    },
     /// Plugins: what extends Ahab. Alone, it lists them.
     #[command(visible_alias = "plugin")]
     Plugins(PluginsArgs),
@@ -320,12 +315,6 @@ pub fn run() -> ExitCode {
             client(&server, cli.json, |client| async move {
                 projects::run(&client, command).await
             })
-        }
-        Command::Mcp { project } => {
-            let server = cli
-                .server
-                .unwrap_or_else(|| config::local_server_url(&config::process_env));
-            client(&server, true, |client| tasks::serve(client, project))
         }
         Command::Tasks(command) => {
             let server = cli

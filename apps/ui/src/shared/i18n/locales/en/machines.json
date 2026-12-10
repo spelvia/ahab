@@ -260,7 +260,27 @@
 		"account": "Account",
 		"checked": "Checked",
 		"planLimits": "Plan limits",
-		"models": "Models"
+		"models": "Models",
+		"skills": "Skills"
+	},
+	"skills": {
+		"loading": "Reading its skills…",
+		"offline": "The machine is offline; its skills show when it is back.",
+		"loadFailed": "Its skills could not be read: {{message}}",
+		"ahab": "Ahab skill",
+		"ahabWhat": "Teaches the agent the ahab commands for this project's tasks, cycles and links.",
+		"state": {
+			"installed": "Installed",
+			"outdated": "Outdated",
+			"missing": "Not installed"
+		},
+		"install": "Install",
+		"update": "Update",
+		"remove": "Remove",
+		"installed": "Ahab's skill is installed for {{agent}}.",
+		"removed": "Ahab's skill is removed from {{agent}}.",
+		"failed": "The skill could not be changed: {{message}}",
+		"none": "No other skills in {{folder}}."
 	},
 	"agentSummary": {
 		"none": "None found",

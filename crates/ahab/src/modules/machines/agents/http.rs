@@ -10,8 +10,8 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::modules::machines::agents::api::{
-    AddAgentDto, AddedAgentDto, AgentCatalogDto, AgentStatusDto, AgentStatusListDto,
-    AgentUpdateListDto, AgentUpdatedDto,
+    AddAgentDto, AddedAgentDto, AgentCatalogDto, AgentSkillsDto, AgentSkillsListDto,
+    AgentStatusDto, AgentStatusListDto, AgentUpdateListDto, AgentUpdatedDto,
 };
 use crate::modules::machines::agents::model::AgentStatus;
 use crate::server::error::{ApiError, Problem};
@@ -199,6 +199,74 @@ pub async fn remove_agent(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Each agent's personal skills on a machine (Claude Code's, Codex's and
+/// Pi's skills folders), and whether Ahab's own skill is among them.
+#[utoipa::path(
+    get,
+    path = "/api/v1/machines/{id}/agents/skills",
+    tag = "machines.agents",
+    params(("id" = Uuid, Path, description = "The machine's ID")),
+    responses(
+        (status = 200, description = "Each agent's skills", body = AgentSkillsListDto),
+        (status = 404, description = "`machine_not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`machine_outdated`: its daemon is older than skills", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "`machine_offline`, `machine_timeout`", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn agent_skills(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<AgentSkillsListDto>, ApiError> {
+    Ok(Json(state.agents.skills(id).await?))
+}
+
+/// Installs Ahab's skill for an agent on a machine, or brings it up to this
+/// Ahab's version: how the agent works with Ahab through the `ahab` CLI.
+#[utoipa::path(
+    put,
+    path = "/api/v1/machines/{id}/agents/{agent}/skills/ahab",
+    tag = "machines.agents",
+    params(
+        ("id" = Uuid, Path, description = "The machine's ID"),
+        ("agent" = String, Path, description = "`claude-code`, `codex` or `pi`"),
+    ),
+    responses(
+        (status = 200, description = "The agent's skills now", body = AgentSkillsDto),
+        (status = 404, description = "`machine_not_found`, `agent_not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`machine_request_failed`: the skills folder cannot be written; `machine_outdated`", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "`machine_offline`, `machine_timeout`", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn install_ahab_skill(
+    State(state): State<AppState>,
+    PathParams((id, agent)): PathParams<(Uuid, String)>,
+) -> Result<Json<AgentSkillsDto>, ApiError> {
+    Ok(Json(state.agents.set_ahab_skill(id, &agent, true).await?))
+}
+
+/// Removes Ahab's skill from an agent on a machine. Other skills stay.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/machines/{id}/agents/{agent}/skills/ahab",
+    tag = "machines.agents",
+    params(
+        ("id" = Uuid, Path, description = "The machine's ID"),
+        ("agent" = String, Path, description = "`claude-code`, `codex` or `pi`"),
+    ),
+    responses(
+        (status = 200, description = "The agent's skills now", body = AgentSkillsDto),
+        (status = 404, description = "`machine_not_found`, `agent_not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`machine_request_failed`, `machine_outdated`", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "`machine_offline`, `machine_timeout`", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn remove_ahab_skill(
+    State(state): State<AppState>,
+    PathParams((id, agent)): PathParams<(Uuid, String)>,
+) -> Result<Json<AgentSkillsDto>, ApiError> {
+    Ok(Json(state.agents.set_ahab_skill(id, &agent, false).await?))
+}
+
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_agents, add_agent))
@@ -211,4 +279,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
             axum::routing::get(agent_logo),
         )
         .routes(routes!(remove_agent))
+        .routes(routes!(agent_skills))
+        .routes(routes!(install_ahab_skill, remove_ahab_skill))
 }

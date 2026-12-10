@@ -366,6 +366,7 @@ ahab machines add you@host [--name <name>]  # install, join and start it over SS
 ahab machines add [--name <name>]     # a one-time code for another computer
 ahab machines approve <machine>       # approve a computer that waits to join
 ahab machines agents <machine> [--refresh]  # Claude Code, Codex and Pi: ready?
+ahab machines skills <machine> [--install <agent>|--remove <agent>]  # Ahab's agent skill
 ```
 
 `<machine>` is a machine's name, its ID, or a unique start of its ID. Names
@@ -482,49 +483,57 @@ status, `edit --title` for its title, `delete` to remove it. The API's
 
 `ahab tasks list` takes `--status`, `--cycle` (a name, or `backlog`),
 `--parent` (a task, or `none` for top-level tasks) and `--search` (in
-titles) to narrow the list, as the MCP server's `list` tool does.
+titles) to narrow the list.
 
 `ahab tasks batch steps.json` (or `-` for standard input) runs several
-operations in one go, in order. The file is a JSON list of steps, each a
-tool of the MCP server below and its arguments; `$N` in `task`, `parent` or
-`before` stands for the task step N (from 1) created or changed, and in
-`cycle` for the cycle it made:
+operations in one go, in order. The file is a JSON list of steps, each an
+`op` (a `tasks` command that changes something, or `get`, with `cycle-create`
+written `cycle_create`) and that command's arguments by name; `$N` in `task`,
+`parent` or `before` stands for the task step N (from 1) created or changed,
+and in `cycle` or `to` for the cycle it made:
 
 ```json
 [
-	{ "tool": "create", "arguments": { "title": "Compare review", "cycle": "0.1.0rc3" } },
-	{ "tool": "edit", "arguments": { "task": "20", "parent": "$1" } },
-	{ "tool": "move", "arguments": { "task": "21", "status": "inReview" } }
+	{ "op": "create", "title": "Compare review", "cycle": "0.1.0rc3" },
+	{ "op": "edit", "task": "20", "parent": "$1" },
+	{ "op": "move", "task": "21", "status": "inReview" }
 ]
 ```
 
-Every step is checked before any runs, and they stop at the first that
-fails: the output lists those that ran and the one that failed. The MCP
-server's `batch` tool takes the same steps as `{"steps": [...]}`, so an
-agent makes many changes in one call.
+Every step is checked before any runs (an unknown argument is refused, not
+ignored), and they stop at the first that fails: the output lists those that
+ran and the one that failed. An agent makes many changes in one call.
 
 An Ahab chat with task access receives its project and session IDs, the
 server address and a chat-scoped credential. In its shell, `ahab tasks`
 lists the project's tasks, and `ahab tasks link 12` links the chat's own
-session. The task's activity records changes made by the session.
+session. The task's activity records changes made by the session. Agents
+work with Ahab through this CLI; install the [Ahab skill](#agent-skills)
+so they know its commands. Codex's sandbox allows network access in its
+**Ask** and **Workspace** modes so its commands reach the server.
 
-Ahab also registers its task tools with the Claude Code and Codex
-providers when the chat has task access. These tools use the chat's
-credential over MCP. Pi and added ACP agents use the CLI.
+### Agent skills
 
-For an MCP client, configure a standard-input/output server using
-`ahab mcp --project app`. The client can read, create (sub-tasks too),
-edit (including moving a task under another with `parent`, `none` for
-top-level), move, delete (with `with_subtasks` for its sub-tasks) and link
-tasks, and list, create, rename and complete cycles. It can also assign
-labels. Its answers hold what an agent needs, to spare its context: a
-task's number, title, status, revision and priority, a list's parent
-numbers and cycles, and a task read with its description and sub-tasks;
-not the API's IDs and timestamps (the CLI's `--json` prints those). Its
-`checklist` tool is deprecated as above: `add` creates a
-sub-task and the other actions fail. The process uses the same server and authentication
-settings as the CLI. A launcher inside an Ahab chat can inherit the
-chat's environment and run `ahab mcp` directly.
+Ahab ships a skill: a short `SKILL.md` that tells an agent which `ahab`
+commands matter in a session (reading and updating tasks, sub-tasks, batches,
+cycles and links) and how to handle a stale revision. Install it per agent
+and machine:
+
+```sh
+ahab machines skills atlas                       # each agent's skills, and Ahab's state
+ahab machines skills atlas --install claude-code # or codex, pi, all
+ahab machines skills atlas --remove all
+```
+
+In the web app, open **Machines → (a machine) → Agents**, choose an agent
+and use **Skills**: it lists the agent's skills and installs, updates or
+removes Ahab's. The skill goes in the agent's personal skills folder:
+`~/.claude/skills/ahab` (or under `CLAUDE_CONFIG_DIR`) for Claude Code,
+`~/.agents/skills/ahab` for Codex (which also reads `~/.codex/skills`), and
+`~/.pi/agent/skills/ahab` for Pi. **Outdated** means the file differs from
+the one this Ahab ships (an older Ahab's, or edited): install it again to
+replace it. Removing touches only the `ahab` folder. The machine's daemon
+needs this version of Ahab or newer.
 
 ## Language tools
 

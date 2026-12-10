@@ -53,7 +53,7 @@ impl ChecklistAction {
 }
 
 #[derive(Debug, Subcommand, serde::Deserialize)]
-#[serde(tag = "operation", rename_all = "snake_case")]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 enum TaskCommand {
     /// List this project's tasks, including the Backlog; the options narrow it.
     List {
@@ -185,12 +185,11 @@ enum TaskCommand {
         #[arg(long, env = "AHAB_SESSION")]
         session: Uuid,
     },
-    /// Run several operations in one go, in order, as the MCP `batch` tool
-    /// does: a JSON list of steps, `[{"tool": "create", "arguments":
-    /// {"title": "…"}}, {"tool": "move", "arguments": {"task": "$1",
-    /// "status": "inReview"}}]`, where `$N` in task, parent or before is
-    /// what step N made. Every step is checked first; they stop at the
-    /// first that fails.
+    /// Run several operations in one go, in order: a JSON list of steps,
+    /// each an op and its arguments, `[{"op": "create", "title": "…"},
+    /// {"op": "move", "task": "$1", "status": "inReview"}]`, where `$N` in
+    /// task, parent or before is the task step N made (in cycle or to, its
+    /// cycle). Every step is checked first; they stop at the first that fails.
     #[serde(skip)]
     Batch {
         /// The steps' JSON file, or `-` for standard input.
@@ -421,7 +420,7 @@ async fn run_batch(client: &Client, project: &str, file: &std::path::Path) -> Re
     let steps: Vec<Value> = serde_json::from_str(&text)
         .map_err(|error| usage(&format!("The steps are a JSON list: {error}")))?;
     let session = std::env::var("AHAB_SESSION").ok();
-    let answer = mcp::batch(client, project, session.as_deref(), &steps)
+    let answer = batch::batch(client, project, session.as_deref(), &steps)
         .await
         .map_err(|error| usage(&error))?;
     output::print(client.json(), &answer, || {
@@ -442,7 +441,7 @@ async fn run_batch(client: &Client, project: &str, file: &std::path::Path) -> Re
                 format!(
                     "{}. {}  {what}",
                     done["step"],
-                    done["tool"].as_str().unwrap_or_default()
+                    done["op"].as_str().unwrap_or_default()
                 )
             })
             .collect();
@@ -450,7 +449,7 @@ async fn run_batch(client: &Client, project: &str, file: &std::path::Path) -> Re
             lines.push(format!(
                 "{}. {} failed: {error} ({} not run)",
                 answer["failed"]["step"],
-                answer["failed"]["tool"].as_str().unwrap_or_default(),
+                answer["failed"]["op"].as_str().unwrap_or_default(),
                 answer["notRun"]
             ));
         }
@@ -586,8 +585,10 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
     } else {
         let task: TaskDto = client.parse(answer.clone())?;
         output::print(client.json(), &answer, || {
+            let status = super::model::TaskStatus::from(task.status).as_str();
             let mut lines = vec![
-                format!("#{}  {}", task.number, task.title),
+                format!("#{}  {status}  {}", task.number, task.title),
+                format!("Revision {}", task.revision),
                 task.description,
             ];
             if let Some(parent) = task
@@ -894,5 +895,4 @@ fn backlog_is_fixed(client: &Client) -> Exit {
     )
 }
 
-mod mcp;
-pub use mcp::serve;
+mod batch;

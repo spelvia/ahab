@@ -20,12 +20,15 @@ import type {
 
 import {
   AgentState,
-  AgentUpdateState
+  AgentUpdateState,
+  AhabSkillState
 } from '../ahab.schemas';
 import type {
   AddAgent,
   AddedAgent,
   AgentCatalog,
+  AgentSkills,
+  AgentSkillsList,
   AgentStatusList,
   AgentUpdateList,
   AgentUpdateRun,
@@ -41,11 +44,17 @@ export const getAddAgentResponseMock = (overrideResponse: Partial<Extract<AddedA
 
 export const getRefreshAgentsResponseMock = (overrideResponse: Partial<Extract<AgentStatusList, object>> = {}): AgentStatusList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({account: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), agent: "claude-code", checkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', detail: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), label: "Claude Code", path: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), state: faker.helpers.arrayElement(Object.values(AgentState)), version: "2.1.322"})), ...overrideResponse})
 
+export const getAgentSkillsResponseMock = (overrideResponse: Partial<Extract<AgentSkillsList, object>> = {}): AgentSkillsList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({agent: faker.string.alpha({length: {min: 10, max: 20}}), ahab: faker.helpers.arrayElement(Object.values(AhabSkillState)), folder: faker.string.alpha({length: {min: 10, max: 20}}), label: faker.string.alpha({length: {min: 10, max: 20}}), skills: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({description: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), name: "ahab", path: faker.string.alpha({length: {min: 10, max: 20}})}))})), ...overrideResponse})
+
 export const getAgentUpdatesResponseAgentUpdatedMock = (overrideResponse: Partial<AgentUpdated> = {}): AgentUpdated => ({...{after: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), agent: faker.string.alpha({length: {min: 10, max: 20}}), before: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), output: faker.string.alpha({length: {min: 10, max: 20}}), success: faker.datatype.boolean()}, ...overrideResponse});
 
 export const getAgentUpdatesResponseAgentUpdateRunMock = (overrideResponse: Partial<AgentUpdateRun> = {}): AgentUpdateRun => ({...{error: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), finishedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), result: faker.helpers.arrayElement([{...getAgentUpdatesResponseAgentUpdatedMock()},null,]), startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', state: faker.helpers.arrayElement(Object.values(AgentUpdateState))}, ...overrideResponse});
 
 export const getAgentUpdatesResponseMock = (overrideResponse: Partial<Extract<AgentUpdateList, object>> = {}): AgentUpdateList => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({agent: "codex", available: faker.datatype.boolean(), canUpdate: faker.datatype.boolean(), channel: faker.string.alpha({length: {min: 10, max: 20}}), checkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', command: "codex update", installed: "0.167.1", label: "Codex", latest: "0.169.0", method: "npm", reason: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), run: faker.helpers.arrayElement([{...getAgentUpdatesResponseAgentUpdateRunMock()},null,])})), ...overrideResponse})
+
+export const getInstallAhabSkillResponseMock = (overrideResponse: Partial<Extract<AgentSkills, object>> = {}): AgentSkills => ({agent: faker.string.alpha({length: {min: 10, max: 20}}), ahab: faker.helpers.arrayElement(Object.values(AhabSkillState)), folder: faker.string.alpha({length: {min: 10, max: 20}}), label: faker.string.alpha({length: {min: 10, max: 20}}), skills: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({description: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), name: "ahab", path: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
+
+export const getRemoveAhabSkillResponseMock = (overrideResponse: Partial<Extract<AgentSkills, object>> = {}): AgentSkills => ({agent: faker.string.alpha({length: {min: 10, max: 20}}), ahab: faker.helpers.arrayElement(Object.values(AhabSkillState)), folder: faker.string.alpha({length: {min: 10, max: 20}}), label: faker.string.alpha({length: {min: 10, max: 20}}), skills: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({description: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), name: "ahab", path: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
 
 export const getUpdateAgentResponseMock = (overrideResponse: Partial<Extract<AgentUpdated, object>> = {}): AgentUpdated => ({after: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), agent: faker.string.alpha({length: {min: 10, max: 20}}), before: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), output: faker.string.alpha({length: {min: 10, max: 20}}), success: faker.datatype.boolean(), ...overrideResponse})
 
@@ -98,6 +107,18 @@ export const getRefreshAgentsMockHandler = (overrideResponse?: AgentStatusList |
   }, options)
 }
 
+export const getAgentSkillsMockHandler = (overrideResponse?: AgentSkillsList | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<AgentSkillsList> | AgentSkillsList), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/machines/:id/agents/skills', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAgentSkillsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getAgentUpdatesMockHandler = (overrideResponse?: AgentUpdateList | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<AgentUpdateList> | AgentUpdateList), options?: RequestHandlerOptions) => {
   return http.get<{ id: string }>('*/api/v1/machines/:id/agents/updates', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
 
@@ -120,6 +141,30 @@ export const getRemoveAgentMockHandler = (overrideResponse?: void | ((info: Para
   }, options)
 }
 
+export const getInstallAhabSkillMockHandler = (overrideResponse?: AgentSkills | ((info: Parameters<HttpResponseResolver<{ id: string; agent: string }>>[0]) => Promise<AgentSkills> | AgentSkills), options?: RequestHandlerOptions) => {
+  return http.put<{ id: string; agent: string }>('*/api/v1/machines/:id/agents/:agent/skills/ahab', async (info: Parameters<HttpResponseResolver<{ id: string; agent: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getInstallAhabSkillResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getRemoveAhabSkillMockHandler = (overrideResponse?: AgentSkills | ((info: Parameters<HttpResponseResolver<{ id: string; agent: string }>>[0]) => Promise<AgentSkills> | AgentSkills), options?: RequestHandlerOptions) => {
+  return http.delete<{ id: string; agent: string }>('*/api/v1/machines/:id/agents/:agent/skills/ahab', async (info: Parameters<HttpResponseResolver<{ id: string; agent: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getRemoveAhabSkillResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getUpdateAgentMockHandler = (overrideResponse?: AgentUpdated | ((info: Parameters<HttpResponseResolver<{ id: string; agent: string }>>[0]) => Promise<AgentUpdated> | AgentUpdated), options?: RequestHandlerOptions) => {
   return http.post<{ id: string; agent: string }>('*/api/v1/machines/:id/agents/:agent/update', async (info: Parameters<HttpResponseResolver<{ id: string; agent: string }>>[0]) => {
 
@@ -136,7 +181,10 @@ export const getMachinesAgentsMock = () => [
   getListAgentsMockHandler(),
   getAddAgentMockHandler(),
   getRefreshAgentsMockHandler(),
+  getAgentSkillsMockHandler(),
   getAgentUpdatesMockHandler(),
   getRemoveAgentMockHandler(),
+  getInstallAhabSkillMockHandler(),
+  getRemoveAhabSkillMockHandler(),
   getUpdateAgentMockHandler()
 ]

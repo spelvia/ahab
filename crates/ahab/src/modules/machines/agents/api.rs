@@ -205,6 +205,61 @@ pub struct UpdateAgent {
     pub agent: String,
 }
 
+/// A skill an agent loads on a machine: a folder with a `SKILL.md`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AgentSkill)]
+pub struct AgentSkillDto {
+    /// Its `name`, else its folder's.
+    #[schema(example = "ahab")]
+    pub name: String,
+    /// What it says it is for: when the agent uses it.
+    pub description: Option<String>,
+    /// Its folder.
+    pub path: String,
+}
+
+/// Whether Ahab's own skill is in an agent's skills folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AhabSkillState)]
+pub enum AhabSkillStateDto {
+    /// As this Ahab ships it.
+    Installed,
+    /// There, but not as this Ahab ships it (an older Ahab's, or edited).
+    Outdated,
+    Missing,
+}
+
+/// One agent's skills on a machine, and whether Ahab's is among them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AgentSkills)]
+pub struct AgentSkillsDto {
+    /// `claude-code`, `codex` or `pi`.
+    pub agent: String,
+    pub label: String,
+    /// The folder Ahab's skill is installed in.
+    pub folder: String,
+    pub ahab: AhabSkillStateDto,
+    /// Every skill in the agent's personal skills folders, by name.
+    pub skills: Vec<AgentSkillDto>,
+}
+
+/// The skills of a machine's agents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = AgentSkillsList)]
+pub struct AgentSkillsListDto {
+    pub items: Vec<AgentSkillsDto>,
+}
+
+/// Which agent's Ahab skill to install or remove, for
+/// `agents.installSkill` and `agents.removeSkill`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillAgent {
+    pub agent: String,
+}
+
 /// An added agent for the daemon to detect (and later start): a registry
 /// entry (as the registry has it) or a custom command.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

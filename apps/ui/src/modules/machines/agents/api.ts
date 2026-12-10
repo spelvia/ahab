@@ -5,7 +5,11 @@ import {
 	useAgentCatalog as useGeneratedAgentCatalog,
 	useRemoveAgent as useGeneratedRemoveAgent,
 	agentUpdates,
+	getAgentSkillsQueryKey,
 	getAgentUpdatesQueryKey,
+	useAgentSkills as useGeneratedAgentSkills,
+	useInstallAhabSkill,
+	useRemoveAhabSkill,
 	getListAgentsQueryKey,
 	useAgentUpdates as useGeneratedAgentUpdates,
 	useUpdateAgent as useGeneratedUpdateAgent,
@@ -99,4 +103,26 @@ export function useAddAgent(machineId: string) {
 export function useRemoveAgent(machineId: string) {
 	const follow = useFollowDetection(machineId);
 	return useGeneratedRemoveAgent({ mutation: { onSuccess: follow } });
+}
+
+/** Each agent's skills on a machine, and whether Ahab's is among them. */
+export function useAgentSkills(machineId: string, enabled = true) {
+	return useGeneratedAgentSkills(machineId, {
+		query: { enabled, staleTime: 60_000, retry: false },
+	});
+}
+
+/** Installs Ahab's skill for an agent on a machine (or removes it), then shows its skills. */
+export function useAhabSkill(machineId: string) {
+	const queryClient = useQueryClient();
+	const mutation = {
+		onSettled: () => queryClient.invalidateQueries({ queryKey: getAgentSkillsQueryKey(machineId) }),
+	};
+	const install = useInstallAhabSkill({ mutation });
+	const remove = useRemoveAhabSkill({ mutation });
+	return {
+		install: (agent: string) => install.mutateAsync({ id: machineId, agent }),
+		remove: (agent: string) => remove.mutateAsync({ id: machineId, agent }),
+		isPending: install.isPending || remove.isPending,
+	};
 }

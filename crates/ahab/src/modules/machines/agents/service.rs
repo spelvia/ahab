@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::modules::machines::agents::api::{
-    AddAgentDto, AddedToDetect, AgentCatalogDto, AgentUpdateListDto, AgentUpdateRunDto,
-    AgentUpdateStateDto, AgentUpdatedDto, CatalogAgentDto, DetectRequest, Detected, UpdateAgent,
+    AddAgentDto, AddedToDetect, AgentCatalogDto, AgentSkillsDto, AgentSkillsListDto,
+    AgentUpdateListDto, AgentUpdateRunDto, AgentUpdateStateDto, AgentUpdatedDto, CatalogAgentDto,
+    DetectRequest, Detected, SkillAgent, UpdateAgent,
 };
 use crate::modules::machines::agents::model::{
     AGENTS, AddedAgent, AgentState, AgentStatus, CustomLaunch, harness, kind, registry_id,
@@ -29,6 +30,8 @@ const UPDATES_TIMEOUT: Duration = Duration::from_secs(60);
 const UPDATES_FRESH: Duration = Duration::from_hours(1);
 /// How long an update may take: the agent downloads and installs itself.
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(6);
+/// How long reading or changing an agent's skills folder may take.
+const SKILLS_TIMEOUT: Duration = Duration::from_secs(20);
 /// How often the ACP registry is fetched again.
 const REGISTRY_EVERY: Duration = Duration::from_hours(24);
 
@@ -84,6 +87,56 @@ impl AgentService {
             logos: Mutex::new(HashMap::new()),
             runs: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    /// Each agent's personal skills on `machine`, and whether Ahab's is
+    /// among them.
+    pub async fn skills(&self, machine: Uuid) -> Result<AgentSkillsListDto, ServiceError> {
+        self.machines.get(machine).await?;
+        let answer = self
+            .presence
+            .request(
+                machine,
+                "agents.skills",
+                serde_json::json!({}),
+                SKILLS_TIMEOUT,
+            )
+            .await?;
+        serde_json::from_value(answer).map_err(|error| {
+            ServiceError::Internal(format!("unreadable agents.skills answer: {error}"))
+        })
+    }
+
+    /// Installs (or refreshes) Ahab's skill for `agent` on `machine`, or
+    /// removes it: what its skills are then.
+    pub async fn set_ahab_skill(
+        &self,
+        machine: Uuid,
+        agent: &str,
+        installed: bool,
+    ) -> Result<AgentSkillsDto, ServiceError> {
+        self.machines.get(machine).await?;
+        if !AGENTS.contains(&agent) {
+            return Err(ServiceError::NotFound {
+                code: "agent_not_found",
+                message: format!("Ahab has no skill for the agent {agent}."),
+            });
+        }
+        let method = if installed {
+            "agents.installSkill"
+        } else {
+            "agents.removeSkill"
+        };
+        let params = serde_json::to_value(SkillAgent {
+            agent: agent.to_owned(),
+        })
+        .map_err(|error| ServiceError::Internal(error.to_string()))?;
+        let answer = self
+            .presence
+            .request(machine, method, params, SKILLS_TIMEOUT)
+            .await?;
+        serde_json::from_value(answer)
+            .map_err(|error| ServiceError::Internal(format!("unreadable {method} answer: {error}")))
     }
 
     /// Whether newer versions of `machine`'s agents are out, checked at most

@@ -1,146 +1,85 @@
-//! Exercise the actual CLI and stdio transport against one isolated server.
+//! Exercise the actual CLI against one isolated server.
 use std::process::Stdio;
-use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
-use tokio::process::{ChildStdin, ChildStdout, Command};
+use tokio::io::AsyncWriteExt;
+use tokio::process::Command;
 
 use crate::support::TestServer;
 
-async fn write(input: &mut ChildStdin, value: Value) {
-    input
-        .write_all(format!("{value}\n").as_bytes())
-        .await
-        .unwrap();
-    input.flush().await.unwrap();
-}
-
-async fn reply(output: &mut Lines<BufReader<ChildStdout>>, id: i32) -> Value {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let line = output.next_line().await.unwrap().unwrap();
-            let msg: Value = serde_json::from_str(&line).unwrap();
-            if msg["id"] == id {
-                assert!(msg.get("error").is_none(), "{msg}");
-                return msg["result"].clone();
-            }
-        }
-    })
-    .await
-    .unwrap()
-}
-
-async fn raw_reply(output: &mut Lines<BufReader<ChildStdout>>, id: i32) -> Value {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let line = output.next_line().await.unwrap().unwrap();
-            let msg: Value = serde_json::from_str(&line).unwrap();
-            if msg["id"] == id {
-                return msg;
-            }
-        }
-    })
-    .await
-    .unwrap()
-}
-
 #[tokio::test]
-async fn the_cli_and_stdio_tools_share_state_and_honour_the_feature_switch() {
+async fn the_cli_batches_steps_and_honours_the_feature_switch() {
     let server = TestServer::start().await;
     let project = server.stored_project("app").await;
     let command = || {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ahab"));
         command
             .env_remove("AHAB_CHAT")
+            .env_remove("AHAB_SESSION")
             .env("AHAB_SERVER", &server.url)
             .env("AHAB_PROJECT", &project)
             .env("AHAB_TOKEN", &server.credential)
             .kill_on_drop(true);
         command
     };
-    let created = command()
-        .args(["--json", "tasks", "create", "Review import"])
-        .output()
-        .await
-        .unwrap();
-    assert!(
-        created.status.success(),
-        "{}",
-        String::from_utf8_lossy(&created.stderr)
-    );
-    let task: Value = serde_json::from_slice(&created.stdout).unwrap();
-    let mut mcp = command()
-        .arg("mcp")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut input = mcp.stdin.take().unwrap();
-    let mut output = BufReader::new(mcp.stdout.take().unwrap()).lines();
-    write(&mut input,json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ahab-test","version":"1"}}})).await;
-    let hello = reply(&mut output, 1).await;
-    assert!(hello["capabilities"]["tools"].is_object());
-    write(
-        &mut input,
-        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
-    )
+    let batch = |steps: Value| {
+        let mut child = command()
+            .args(["--json", "tasks", "batch", "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        async move {
+            input.write_all(steps.to_string().as_bytes()).await.unwrap();
+            drop(input);
+            child.wait_with_output().await.unwrap()
+        }
+    };
+    let ran = batch(json!([
+        {"op": "create", "title": "Review import"},
+        {"op": "create", "title": "Review duplicates", "parent": "$1"},
+        {"op": "move", "task": "$2", "status": "inReview"},
+    ]))
     .await;
-    write(&mut input,json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get","arguments":{"task":"#1"}}})).await;
-    let got = reply(&mut output, 2).await;
-    let record: Value = serde_json::from_str(got["content"][0]["text"].as_str().unwrap()).unwrap();
-    // Over MCP a task is what an agent needs of it: no IDs or sort keys.
-    assert_eq!(record["number"], task["number"]);
-    assert_eq!(record["title"], "Review import");
-    assert_eq!(record["revision"], task["revision"]);
-    assert!(record.get("id").is_none() && record.get("sortKey").is_none());
-    let criterion = command()
-        .args([
-            "--json",
-            "tasks",
-            "checklist",
-            "1",
-            "add",
-            "--text",
-            "Review duplicates",
-            "--revision",
-            "1",
-        ])
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let answer: Value = serde_json::from_slice(&ran.stdout).unwrap();
+    assert_eq!(answer["completed"], 3);
+    assert_eq!(answer["results"][2]["result"]["number"], 2);
+    assert_eq!(answer["results"][2]["result"]["status"], "inReview");
+    // A bad step stops the batch before any runs.
+    let refused = batch(json!([
+        {"op": "create", "title": "Never made"},
+        {"op": "edit", "task": "1", "revisionNumber": 2},
+    ]))
+    .await;
+    assert!(!refused.status.success());
+    let listed = command()
+        .args(["--json", "tasks", "list"])
         .output()
         .await
         .unwrap();
-    assert!(
-        criterion.status.success(),
-        "{}",
-        String::from_utf8_lossy(&criterion.stderr)
-    );
-    // "Done when" is deprecated: add makes a sub-task, the rest fail.
-    let sub: Value = serde_json::from_slice(&criterion.stdout).unwrap();
-    assert_eq!(sub["parentId"], task["id"]);
-    assert_eq!(sub["title"], "Review duplicates");
-    write(&mut input,json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"checklist","arguments":{"task":"1","action":"check","item":sub["id"],"revision":2}}})).await;
-    let refused = raw_reply(&mut output, 9).await;
-    assert!(
-        refused["error"]["message"]
-            .as_str()
-            .is_some_and(|message| message.contains("sub-task")),
-        "{refused}"
-    );
+    let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    assert_eq!(listed["items"].as_array().map(Vec::len), Some(2));
+    // "Done when" is deprecated: actions other than add fail.
+    let checked = command()
+        .args(["tasks", "checklist", "1", "check", "--item"])
+        .arg("0190f5a2-1111-7000-8000-000000000000")
+        .output()
+        .await
+        .unwrap();
+    assert!(!checked.status.success());
     let (status, problem) = server
         .put("/features/tasks", json!({"enabled":false}))
         .await;
     assert!(status.is_success(), "{problem}");
-    write(
-        &mut input,
-        json!({"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}),
-    )
-    .await;
-    assert_eq!(reply(&mut output, 3).await["tools"], json!([]));
-    drop(input);
-    tokio::time::timeout(Duration::from_secs(5), mcp.wait())
-        .await
-        .unwrap()
-        .unwrap();
+    let off = command().args(["tasks", "list"]).output().await.unwrap();
+    assert!(!off.status.success());
 }
 
 #[tokio::test]

@@ -78,6 +78,20 @@ pub enum MachinesCommand {
         #[arg(long)]
         refresh: bool,
     },
+    /// The skills each coding agent loads on a machine, and whether Ahab's
+    /// own skill (how agents use the `ahab` CLI) is installed. `--install`
+    /// puts it in, or brings it up to date; `--remove` takes it out.
+    Skills {
+        /// The machine's name, ID or a unique start of its ID.
+        machine: String,
+        /// Install Ahab's skill for this agent (`claude-code`, `codex`,
+        /// `pi`), or `all` for each of them.
+        #[arg(long, value_name = "AGENT", conflicts_with = "remove")]
+        install: Option<String>,
+        /// Remove Ahab's skill from this agent, or `all`.
+        #[arg(long, value_name = "AGENT")]
+        remove: Option<String>,
+    },
     /// Update Ahab. Alone, what each computer runs and could be updated to;
     /// with a machine, update it there; `--all` updates every computer (the
     /// server first, then its machines). `ahab update` updates this one.
@@ -193,6 +207,20 @@ pub async fn run(client: &Client, args: MachinesArgs) -> Result<(), Exit> {
             let machine = find(client, &machine).await?;
             crate::modules::machines::agents::cli::run(client, machine.id, &machine.name, refresh)
                 .await
+        }
+        MachinesCommand::Skills {
+            machine,
+            install,
+            remove,
+        } => {
+            let machine = find(client, &machine).await?;
+            crate::modules::machines::agents::cli::skills(
+                client,
+                machine.id,
+                install.as_deref(),
+                remove.as_deref(),
+            )
+            .await
         }
         MachinesCommand::Update { machine, all, yes } => {
             if all {

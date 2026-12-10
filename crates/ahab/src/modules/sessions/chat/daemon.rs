@@ -70,10 +70,6 @@ struct Live {
 /// Every live session on this machine.
 #[derive(Default)]
 pub struct ChatHost {
-    /// Private executable shims for Stubb providers that accept an executable
-    /// but have no launch-argument field. They contain no credentials.
-    #[cfg(unix)]
-    task_launchers: tokio::sync::OnceCell<tempfile::TempDir>,
     providers: tokio::sync::Mutex<HashMap<Harness, CachedProvider>>,
     /// ACP agents' providers, by agent and how they start.
     acp: tokio::sync::Mutex<
@@ -154,13 +150,6 @@ impl ChatHost {
         for (name, value) in variables {
             environment = environment.set(name, value);
         }
-        #[cfg(unix)]
-        let (executable, environment) =
-            if !variables.is_empty() && matches!(harness, Harness::Codex | Harness::Claude) {
-                self.task_launcher(harness, executable, environment).await?
-            } else {
-                (executable, environment)
-            };
         let provider: Arc<dyn Provider> = match harness {
             Harness::Claude => Arc::new(stubb::providers::claude::Claude::new(
                 stubb::providers::claude::ClaudeConfig {
@@ -185,83 +174,6 @@ impl ChatHost {
             )),
         };
         Ok(provider)
-    }
-
-    #[cfg(unix)]
-    async fn task_launcher(
-        &self,
-        harness: Harness,
-        executable: PathBuf,
-        environment: Environment,
-    ) -> Result<(PathBuf, Environment), DaemonError> {
-        use std::os::unix::fs::PermissionsExt;
-        // Only operator-probed executables and Ahab itself supply these
-        // values. Each argument remains separate, including paths with spaces.
-        let directory = self
-            .task_launchers
-            .get_or_try_init(|| async {
-                let dir = tempfile::Builder::new()
-                    .prefix("ahab-task-mcp-")
-                    .permissions(std::fs::Permissions::from_mode(0o700))
-                    .tempdir()?;
-                let codex = r#"#!/bin/sh
-if [ "$1" = app-server ]; then
-    exec "$AHAB_PROVIDER_BIN" "$@" -c "$AHAB_TASK_MCP_CONFIG"
-fi
-exec "$AHAB_PROVIDER_BIN" "$@"
-"#;
-                let claude = r#"#!/bin/sh
-if [ "$1" = --output-format ]; then
-    exec "$AHAB_PROVIDER_BIN" "$@" --mcp-config "$AHAB_TASK_MCP_CONFIG"
-fi
-exec "$AHAB_PROVIDER_BIN" "$@"
-"#;
-                for (name, script) in [("codex", codex), ("claude", claude)] {
-                    let path = dir.path().join(name);
-                    std::fs::write(&path, script)?;
-                    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
-                }
-                Ok::<_, std::io::Error>(dir)
-            })
-            .await
-            .map_err(|error| fail("task_mcp_launch", error.to_string()))?;
-        let ahab =
-            std::env::current_exe().map_err(|error| fail("task_mcp_launch", error.to_string()))?;
-        let variables = [
-            "AHAB_CHAT",
-            "AHAB_SERVER",
-            "AHAB_PROJECT",
-            "AHAB_SESSION",
-            "AHAB_TOKEN",
-        ];
-        let (name, config) = if harness == Harness::Codex {
-            (
-                "codex",
-                format!(
-                    "mcp_servers.ahab_tasks={{command={},args=[\"mcp\"],env_vars={}}}",
-                    json!(ahab),
-                    json!(variables)
-                ),
-            )
-        } else {
-            // Claude expands these placeholders in the child environment.
-            // Neither process arguments nor launcher files hold the token.
-            let env: serde_json::Map<String, Value> = variables
-                .iter()
-                .map(|name| (name.to_string(), json!(format!("${{{name}}}"))))
-                .collect();
-            (
-                "claude",
-                json!({"mcpServers":{"ahab_tasks":{"command":ahab,"args":["mcp"],"env":env}}})
-                    .to_string(),
-            )
-        };
-        Ok((
-            directory.path().join(name),
-            environment
-                .set("AHAB_PROVIDER_BIN", executable)
-                .set("AHAB_TASK_MCP_CONFIG", config),
-        ))
     }
 
     /// The provider for an added (ACP) agent, made again when how it starts
@@ -1338,7 +1250,7 @@ mod tests {
         assert!(matches!(
             permissions.sandbox,
             Some(stubb::providers::codex::Sandbox::WorkspaceWrite {
-                network_access: Some(false),
+                network_access: Some(true),
                 ..
             })
         ));
