@@ -233,6 +233,9 @@
 		"branch": "Branch",
 		"loading": "Loading…",
 		"noRepository": "No Git repository in this project.",
+		"files_one": "{{formatted}} file",
+		"files_other": "{{formatted}} files",
+		"lines": "{{added}} lines added, {{removed}} removed",
 		"commits_one": "{{formatted}} commit",
 		"commits_other": "{{formatted}} commits"
 	},

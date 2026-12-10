@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtempSync, mkdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -868,7 +868,9 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 	await run("init", "-q", "-b", "main");
 	await run("commit", "-q", "--allow-empty", "-m", "Start");
 	await run("checkout", "-q", "-b", "feature/review");
-	await run("commit", "-q", "--allow-empty", "-m", "Work");
+	writeFileSync(join(path, "notes.md"), "one\ntwo\nthree\n");
+	await run("add", "notes.md");
+	await run("commit", "-q", "-m", "Work");
 	await run("checkout", "-q", "main");
 	const title = "Review the work";
 	const created = await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } });
@@ -937,9 +939,14 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 	await page.request.post(`/api/v1/tasks/${sub.id}/commits`, {
 		data: { commits: [{ sha: await sha("main"), summary: "Start" }] },
 	});
-	await git.getByRole("button", { name: "1 commit" }).click();
+	// Listed as they are, with the files and lines each changed.
+	await expect(git.getByText("1 commit", { exact: true })).toBeVisible();
 	await expect(git.getByText("Start", { exact: true })).toHaveCount(0);
-	await git.getByRole("button", { name: /Work$/ }).click();
+	const work = git.getByRole("button", { name: /Work/ });
+	await expect(work).toContainText("1 file");
+	await expect(work).toContainText("+3");
+	await expect(work).toContainText("−0");
+	await work.click();
 	await expect(views.getByRole("tab", { name: /^[0-9a-f]{7} Work$/ })).toHaveAttribute(
 		"aria-selected",
 		"true",

@@ -18,4 +18,5 @@ export {
 	useGitStatus,
 	useRepositories,
 	useBranches,
+	useCommitDetail,
 } from "@/modules/projects/git/api";

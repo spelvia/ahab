@@ -23,6 +23,7 @@ export {
 	useUnsentCount,
 	useRepositories,
 	useBranches,
+	useCommitDetail,
 	useProjectRepository,
 } from "@/modules/projects/git";
 export { startProjectReview } from "@/modules/projects/review";

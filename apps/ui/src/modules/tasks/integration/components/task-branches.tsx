@@ -1,15 +1,13 @@
-import {
-	ChevronRight,
-	FolderGit2,
-	GitBranch,
-	GitCommitHorizontal,
-	Layers,
-	Link2,
-	X,
-} from "lucide-react";
-import { useContext, useId, useState } from "react";
+import { FolderGit2, GitBranch, GitCommitHorizontal, Layers, Link2, X } from "lucide-react";
+import { useContext, useState } from "react";
 
-import { repositoryCards, useBranches, useRepositories, withOwn } from "@/modules/projects";
+import {
+	repositoryCards,
+	useBranches,
+	useCommitDetail,
+	useRepositories,
+	withOwn,
+} from "@/modules/projects";
 import { useTaskBranches } from "@/modules/tasks/integration/api";
 import { commitTab } from "@/modules/tasks/integration/components/task-git-view";
 import { TaskWorkContext } from "@/modules/tasks/session";
@@ -140,6 +138,7 @@ export function TaskBranches({
 								</ul>
 								{group.commits.length ? (
 									<Commits
+										projectId={task.projectId}
 										commits={group.commits}
 										indent={Boolean(under)}
 										onOpen={work ? (commit) => work.openGit(commitTab(commit)) : undefined}
@@ -236,74 +235,95 @@ function BranchRow({
 	);
 }
 
-/** A task's linked commits, folded to their count; unfolded, oldest first. */
+/** A task's linked commits, oldest first, each with what it changed. */
 function Commits({
+	projectId,
 	commits,
 	indent,
 	onOpen,
 }: {
+	projectId: string;
 	commits: TaskCommit[];
 	indent: boolean;
 	/** Opens a commit's changes. */
 	onOpen?: (commit: TaskCommit) => void;
 }) {
 	const { t } = useTranslation("tasks");
-	const [open, setOpen] = useState(false);
-	const list = useId();
 	return (
 		<div className={indent ? "pl-5" : undefined}>
-			<button
-				type="button"
-				aria-expanded={open}
-				aria-controls={list}
-				onClick={() => setOpen(!open)}
-				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -mx-1.5 flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-xs outline-none focus-visible:ring-2"
-			>
-				<ChevronRight
-					aria-hidden
-					className={
-						open ? "size-3.5 rotate-90 transition-transform" : "size-3.5 transition-transform"
-					}
-				/>
+			<h4 className="text-muted-foreground flex min-h-7 items-center text-xs">
 				{t("branches.commits", { count: commits.length, formatted: formatNumber(commits.length) })}
-			</button>
-			{open ? (
-				<ul id={list} className="-mx-1.5 grid grid-cols-1">
-					{commits.map((commit) => {
-						const body = (
-							<>
-								<GitCommitHorizontal
-									aria-hidden
-									className="text-muted-foreground size-3.5 shrink-0"
-								/>
-								<code className="text-muted-foreground shrink-0" title={commit.sha}>
-									{commit.sha.slice(0, 7)}
-								</code>
-								<span className="text-heading min-w-0 truncate">{commit.summary}</span>
-							</>
-						);
-						return (
-							<li key={commit.sha}>
-								{onOpen ? (
-									<button
-										type="button"
-										title={commit.summary}
-										onClick={() => onOpen(commit)}
-										className="hover:bg-accent/50 focus-visible:ring-ring flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-xs outline-none focus-visible:ring-2 pointer-coarse:min-h-9"
-									>
-										{body}
-									</button>
-								) : (
-									<span className="flex min-h-7 min-w-0 items-center gap-2 px-1.5 text-xs">
-										{body}
-									</span>
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			) : null}
+			</h4>
+			<ul className="-mx-1.5 grid grid-cols-1">
+				{commits.map((commit) => (
+					<CommitRow
+						key={commit.sha}
+						projectId={projectId}
+						commit={commit}
+						onOpen={onOpen ? () => onOpen(commit) : undefined}
+					/>
+				))}
+			</ul>
 		</div>
+	);
+}
+
+/** A commit: its hash and summary, then its files and lines changed (read from Git). */
+function CommitRow({
+	projectId,
+	commit,
+	onOpen,
+}: {
+	projectId: string;
+	commit: TaskCommit;
+	onOpen?: () => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const detail = useCommitDetail(projectId, commit.repository ?? undefined, commit.sha).data;
+	const files = detail?.files ?? [];
+	const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0);
+	const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0);
+	const body = (
+		<>
+			<GitCommitHorizontal aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+			<code className="text-muted-foreground shrink-0" title={commit.sha}>
+				{commit.sha.slice(0, 7)}
+			</code>
+			<span className="text-heading min-w-0 flex-1 truncate">{commit.summary}</span>
+			{detail ? (
+				<span className="flex shrink-0 items-center gap-2 tabular-nums">
+					<span className="text-muted-foreground @max-[380px]:hidden">
+						{t("branches.files", { count: files.length, formatted: formatNumber(files.length) })}
+					</span>
+					<span
+						className="flex items-center gap-1"
+						aria-label={t("branches.lines", {
+							added: formatNumber(added),
+							removed: formatNumber(removed),
+						})}
+					>
+						<span className="text-success">+{formatNumber(added)}</span>
+						<span className="text-destructive">−{formatNumber(removed)}</span>
+					</span>
+				</span>
+			) : null}
+		</>
+	);
+	return (
+		<li>
+			{onOpen ? (
+				<button
+					type="button"
+					title={commit.summary}
+					onClick={onOpen}
+					className="hover:bg-accent/50 focus-visible:ring-ring flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-xs outline-none focus-visible:ring-2 pointer-coarse:min-h-9"
+				>
+					{body}
+				</button>
+			) : (
+				<span className="flex min-h-7 min-w-0 items-center gap-2 px-1.5 text-xs">{body}</span>
+			)}
+		</li>
 	);
 }
 
