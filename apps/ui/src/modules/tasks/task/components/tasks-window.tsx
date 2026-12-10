@@ -1107,27 +1107,35 @@ export function TasksWindow({
 									(layout.mode === "over" || foot) && "relative",
 								)}
 							>
-								<div
-									ref={main}
-									inert={covered}
-									className={cn(
-										"relative min-h-0 min-w-0 flex-1 overflow-auto",
-										// Room for the New task bar: its 12px inset, its height and 16px more.
-										// The board's columns keep clear of it themselves.
-										footed && "[--task-foot:calc(0.75rem+var(--task-foot-bar)+1rem)]",
-										"[--task-foot-bar:2rem] pointer-coarse:[--task-foot-bar:2.5rem]",
-									)}
-								>
-									{content}
-									{footed && !onBoard ? <div aria-hidden className="h-(--task-foot)" /> : null}
+								{/* The selection's bar stays over the tasks, clear of the task's panel. */}
+								<div className="relative flex min-h-0 min-w-0 flex-1">
+									<div
+										ref={main}
+										inert={covered}
+										className={cn(
+											"relative min-h-0 min-w-0 flex-1 overflow-auto",
+											// Room for the New task bar: its 12px inset, its height and 16px more.
+											// The board's columns keep clear of it themselves.
+											footed && "[--task-foot:calc(0.75rem+var(--task-foot-bar)+1rem)]",
+											"[--task-foot-bar:2rem] pointer-coarse:[--task-foot-bar:2.5rem]",
+										)}
+									>
+										{content}
+										{footed && !onBoard ? <div aria-hidden className="h-(--task-foot)" /> : null}
+									</div>
+									{selecting && !covered ? (
+										<div
+											className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3"
+											style={overlay ? { right: overlay } : undefined}
+										>
+											<SelectionBar
+												tasks={checkedTasks}
+												onChange={(change) => void changeChecked(change)}
+												onClear={clearChecked}
+											/>
+										</div>
+									) : null}
 								</div>
-								{selecting ? (
-									<SelectionBar
-										tasks={checkedTasks}
-										onChange={(change) => void changeChecked(change)}
-										onClear={clearChecked}
-									/>
-								) : null}
 								{foot ? (
 									<div className="absolute right-3 bottom-3 z-20 rounded-md shadow-md">
 										<NewTaskButton

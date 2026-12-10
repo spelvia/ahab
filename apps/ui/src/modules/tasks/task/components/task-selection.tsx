@@ -102,7 +102,7 @@ export function SelectionBar({
 			role="toolbar"
 			aria-label={t("selection.label")}
 			data-selection-bar
-			className="bg-popover text-popover-foreground absolute bottom-3 left-1/2 z-30 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-lg border p-1 shadow-lg"
+			className="bg-popover text-popover-foreground pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border p-1 shadow-lg"
 		>
 			<span className="px-2 text-sm whitespace-nowrap tabular-nums" aria-live="polite">
 				{t("selection.count", { count, formatted: formatNumber(count) })}
