@@ -7,10 +7,12 @@ import {
 	Link2,
 	X,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 
 import { repositoryCards, useBranches, useRepositories, withOwn } from "@/modules/projects";
 import { useTaskBranches } from "@/modules/tasks/integration/api";
+import { commitTab } from "@/modules/tasks/integration/components/task-git-view";
+import { TaskWorkContext } from "@/modules/tasks/session";
 import { useTasks } from "@/modules/tasks/task";
 import type { Task, TaskBranch, TaskCommit } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
@@ -23,26 +25,32 @@ const EMPTY_TASKS: Task[] = [];
 /**
  * A task's branches and worktrees: the branches linked to it and to the tasks
  * under it, each on its checkout (the project's folder, or a worktree or
- * repository inside it), grouped by task; and under each task the commits
- * linked to it, folded. People link them here, agents with `ahab tasks
- * branches link`.
+ * repository inside it), grouped by task; then the commits linked to the
+ * task itself, folded (a sub-task's show in that sub-task). A branch opens
+ * its page in the Git panel, a commit its changes in a tab of the panel.
+ * People link them here, agents with `ahab tasks branches link`.
  */
 export function TaskBranches({
 	task,
 	readOnly = false,
 	headingId,
+	onOpenBranch,
 }: {
 	task: Task;
 	/** They show, but none is linked or unlinked. */
 	readOnly?: boolean;
 	headingId?: string;
+	/** Opens a branch's page in the Git panel; absent where there is none. */
+	onOpenBranch?: (repository: string, branch: string) => void;
 }) {
 	const { t } = useTranslation("tasks");
+	const work = useContext(TaskWorkContext);
 	const { branches, commits, add, remove } = useTaskBranches(task.id);
 	const [adding, setAdding] = useState(false);
 	const all = useTasks(task.projectId).data?.items ?? EMPTY_TASKS;
 	const linked = branches.data?.items ?? [];
-	const committed = commits.data?.items ?? [];
+	// Only the task's own: a sub-task's commits are that sub-task's.
+	const committed = (commits.data?.items ?? []).filter((item) => item.taskId === task.id);
 	// The task's own first, then each task under it with something linked.
 	const order: string[] = [];
 	for (const item of [...linked, ...committed])
@@ -112,6 +120,11 @@ export function TaskBranches({
 										<BranchRow
 											key={branch.id}
 											branch={branch}
+											onOpen={
+												onOpenBranch
+													? () => onOpenBranch(branch.repository ?? "", branch.branch)
+													: undefined
+											}
 											onRemove={
 												readOnly
 													? undefined
@@ -126,7 +139,11 @@ export function TaskBranches({
 									))}
 								</ul>
 								{group.commits.length ? (
-									<Commits commits={group.commits} indent={Boolean(under)} />
+									<Commits
+										commits={group.commits}
+										indent={Boolean(under)}
+										onOpen={work ? (commit) => work.openGit(commitTab(commit)) : undefined}
+									/>
 								) : null}
 							</div>
 						);
@@ -162,21 +179,21 @@ const ROW =
 /** A branch on its checkout: the project's folder, or a worktree's path. */
 function BranchRow({
 	branch,
+	onOpen,
 	onRemove,
 	pending,
 }: {
 	branch: TaskBranch;
+	onOpen?: () => void;
 	onRemove?: () => void;
 	pending: boolean;
 }) {
 	const { t } = useTranslation("tasks");
 	const checkout = branch.repository || t("integration.projectFolder");
-	return (
-		<li className={ROW}>
+	const body = (
+		<>
 			<GitBranch aria-hidden className="text-muted-foreground size-4 shrink-0" />
-			<span className="text-heading min-w-0 truncate font-mono text-xs" title={branch.branch}>
-				{branch.branch}
-			</span>
+			<span className="text-heading min-w-0 truncate font-mono text-xs">{branch.branch}</span>
 			<span
 				className="text-muted-foreground ml-auto flex min-w-0 shrink items-center gap-1 text-xs"
 				title={checkout}
@@ -184,6 +201,23 @@ function BranchRow({
 				<FolderGit2 aria-hidden className="size-3.5 shrink-0" />
 				<span className="truncate">{checkout}</span>
 			</span>
+		</>
+	);
+	return (
+		<li className={ROW}>
+			{onOpen ? (
+				// The whole row opens the branch's page.
+				<button
+					type="button"
+					title={t("branches.open", { branch: branch.branch })}
+					onClick={onOpen}
+					className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left outline-none pointer-coarse:min-h-10"
+				>
+					{body}
+				</button>
+			) : (
+				<span className="flex min-w-0 flex-1 items-center gap-2">{body}</span>
+			)}
 			{onRemove ? (
 				<Button
 					variant="ghost"
@@ -203,7 +237,16 @@ function BranchRow({
 }
 
 /** A task's linked commits, folded to their count; unfolded, oldest first. */
-function Commits({ commits, indent }: { commits: TaskCommit[]; indent: boolean }) {
+function Commits({
+	commits,
+	indent,
+	onOpen,
+}: {
+	commits: TaskCommit[];
+	indent: boolean;
+	/** Opens a commit's changes. */
+	onOpen?: (commit: TaskCommit) => void;
+}) {
 	const { t } = useTranslation("tasks");
 	const [open, setOpen] = useState(false);
 	const list = useId();
@@ -226,20 +269,38 @@ function Commits({ commits, indent }: { commits: TaskCommit[]; indent: boolean }
 			</button>
 			{open ? (
 				<ul id={list} className="-mx-1.5 grid grid-cols-1">
-					{commits.map((commit) => (
-						<li key={commit.sha} className="flex min-h-7 min-w-0 items-center gap-2 px-1.5 text-xs">
-							<GitCommitHorizontal
-								aria-hidden
-								className="text-muted-foreground size-3.5 shrink-0"
-							/>
-							<code className="text-muted-foreground shrink-0" title={commit.sha}>
-								{commit.sha.slice(0, 7)}
-							</code>
-							<span className="text-heading min-w-0 truncate" title={commit.summary}>
-								{commit.summary}
-							</span>
-						</li>
-					))}
+					{commits.map((commit) => {
+						const body = (
+							<>
+								<GitCommitHorizontal
+									aria-hidden
+									className="text-muted-foreground size-3.5 shrink-0"
+								/>
+								<code className="text-muted-foreground shrink-0" title={commit.sha}>
+									{commit.sha.slice(0, 7)}
+								</code>
+								<span className="text-heading min-w-0 truncate">{commit.summary}</span>
+							</>
+						);
+						return (
+							<li key={commit.sha}>
+								{onOpen ? (
+									<button
+										type="button"
+										title={commit.summary}
+										onClick={() => onOpen(commit)}
+										className="hover:bg-accent/50 focus-visible:ring-ring flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-xs outline-none focus-visible:ring-2 pointer-coarse:min-h-9"
+									>
+										{body}
+									</button>
+								) : (
+									<span className="flex min-h-7 min-w-0 items-center gap-2 px-1.5 text-xs">
+										{body}
+									</span>
+								)}
+							</li>
+						);
+					})}
 				</ul>
 			) : null}
 		</div>

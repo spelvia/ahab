@@ -36,7 +36,14 @@ export function GitPanel({
 	onOpenFile,
 	onCompare,
 	checkoutActions,
+	reveal,
 }: {
+	/**
+	 * A branch's page to show, asked from elsewhere (a task's branch): on the
+	 * checkout at `repository` (`""` for the project's folder); `at` tells
+	 * one ask from the next.
+	 */
+	reveal?: { repository: string; branch: string; at: number };
 	project: Project;
 	/** The current checkout (the status bar's); absent for the project's own folder. */
 	repository?: string;
@@ -67,10 +74,26 @@ export function GitPanel({
 	const [opened, setOpened] = useState<string | null>(() =>
 		cards.length === 1 ? (cards[0]?.repository ?? null) : null,
 	);
+	// A branch asked for opens its repository, then the branch's page.
+	const [revealed, setRevealed] = useState<number>();
+	const revealIn = reveal
+		? (cards.find((item) =>
+				item.checkouts.some((checkout) => checkout.path === reveal.repository),
+			) ?? cards.find((item) => item.repository === reveal.repository))
+		: undefined;
+	if (reveal && revealIn && revealed !== reveal.at) {
+		setRevealed(reveal.at);
+		setOpened(revealIn.repository);
+	}
+	const branchPage = (at: string): RefTarget | undefined =>
+		reveal && revealed === reveal.at && revealIn?.repository === at
+			? { kind: "branch", name: reveal.branch, remote: false }
+			: undefined;
 	if (inside && !nested.length)
 		return (
 			<RepositoryPage
-				key=""
+				key={`:${revealed ?? ""}`}
+				initialPage={branchPage("")}
 				project={project}
 				name={project.name}
 				current={repository}
@@ -87,7 +110,8 @@ export function GitPanel({
 	const holdsCurrent = card.checkouts.some((checkout) => checkout.path === (repository ?? ""));
 	return (
 		<RepositoryPage
-			key={card.repository}
+			key={`${card.repository}:${revealIn?.repository === card.repository ? (revealed ?? "") : ""}`}
+			initialPage={branchPage(card.repository)}
 			project={project}
 			repository={card.repository || undefined}
 			name={card.name || project.name}

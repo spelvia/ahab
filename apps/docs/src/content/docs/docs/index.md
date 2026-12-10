@@ -115,12 +115,16 @@ sessions** (start an agent on the task or link a running
 session); it lists each agent on the task or its sub-tasks once, with the
 sub-tasks it works on under it. An agent working on a task links its session
 to each sub-task it takes on, so that sub-task shows the work too. Git lists the task's own
-branches, then each sub-task's under its number and title, with the commits
-linked to each, folded to a count: agents link the branch they work on, and a
-sub-task's share of a branch other tasks use too (`ahab tasks branches` and
-`commits`, in [the command line](/docs/installation/cli/)). Reviews lists the
-reviews linked to the task and its sub-tasks the same way, each as base ← head
-with its comments and those not yet sent; clicking one opens the comparison.
+branches, then each sub-task's under its number and title, and the commits
+linked to the task itself, folded to a count (a sub-task's commits show in that
+sub-task): agents link the branch they work on, and a sub-task's share of a
+branch other tasks use too (`ahab tasks branches` and `commits`, in
+[the command line](/docs/installation/cli/)). Clicking a branch opens its page
+in the Git panel; clicking a commit opens its changes in a tab of the task's
+panel, beside Overview and the agents. Reviews lists the reviews linked to the
+task and its sub-tasks the same way, each as base ← head with its comments and
+those not yet sent; clicking anywhere on one opens it in a tab of the task's
+panel too.
 **Review** offers the linked branches first (each against its checkout's
 default branch), and **Choose branches…** for any other comparison; without a
 linked branch it goes straight to that choice. The review is linked to the

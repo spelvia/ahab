@@ -2,6 +2,8 @@ import { cn } from "cn";
 import {
 	AppWindow,
 	ChevronRight,
+	GitCommitHorizontal,
+	GitCompareArrows,
 	Link2,
 	MessagesSquare,
 	Play,
@@ -65,6 +67,7 @@ import type { Session, Task } from "@/shared/api/generated/ahab.schemas";
 import { useChatContext } from "@/shared/chat-context/context";
 import { ago, agoInWords } from "@/shared/format";
 import { i18n, useTranslation } from "@/shared/i18n";
+import type { TaskGitTab } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
 import {
 	Dialog,
@@ -177,6 +180,8 @@ export const TaskWorkContext = createContext<{
 	open: (sessionId: string) => void;
 	/** A new tab to start an agent on the task, its brief ready to send. */
 	start: () => void;
+	/** Show a commit's diff or a review in a tab. */
+	openGit: (tab: TaskGitTab) => void;
 } | null>(null);
 
 /** What an agent is told of a task as its session starts: `intro`, then the task. */
@@ -439,6 +444,7 @@ const tab = (selected: boolean) =>
 	);
 
 const NONE_CLOSED: readonly string[] = [];
+const NONE_GIT: readonly TaskGitTab[] = [];
 
 /**
  * The task panel's tabs, once an agent works on the task: Overview, each of
@@ -452,9 +458,14 @@ export function TaskWorkTabs({
 	onView,
 	onClose,
 	onDiscard,
+	gitTabs = NONE_GIT,
+	onCloseGit,
 }: {
 	task: Task;
-	/** `OVERVIEW`, `NEW_WORK` or a session's ID. */
+	/** Commits and reviews opened here, after the agents. */
+	gitTabs?: readonly TaskGitTab[];
+	onCloseGit?: (id: string) => void;
+	/** `OVERVIEW`, `NEW_WORK`, a session's ID or a Git tab's. */
 	view: string;
 	/** Sessions opened here that are not the task's own (a sub-task's). */
 	opened: readonly string[];
@@ -477,7 +488,7 @@ export function TaskWorkTabs({
 					!closed.includes(agent.session.id))),
 	);
 	tabs.sort((a, b) => a.session.createdAt.localeCompare(b.session.createdAt));
-	if (!tabs.length && view !== NEW_WORK) return null;
+	if (!tabs.length && !gitTabs.length && view !== NEW_WORK) return null;
 	return (
 		<div
 			role="tablist"
@@ -542,6 +553,57 @@ export function TaskWorkTabs({
 									selected && "opacity-100",
 								)}
 								onClick={() => onClose(id)}
+							>
+								<X />
+							</IconButton>
+						) : null}
+					</span>
+				);
+			})}
+			{gitTabs.map((item) => {
+				const selected = view === item.id;
+				const Icon = item.kind === "commit" ? GitCommitHorizontal : GitCompareArrows;
+				return (
+					<span
+						key={item.id}
+						className={cn(
+							tab(selected),
+							"group/tab has-[[role=tab]:focus-visible]:ring-ring pr-0.5 has-[[role=tab]:focus-visible]:ring-2",
+						)}
+						onAuxClick={(event) => {
+							if (event.button !== 1 || !onCloseGit) return;
+							event.preventDefault();
+							onCloseGit(item.id);
+						}}
+						onMouseDown={(event) => {
+							if (event.button === 1) event.preventDefault();
+						}}
+					>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={selected}
+							title={item.title}
+							className="flex min-w-0 items-center gap-1.5 outline-none"
+							onClick={() => onView(item.id)}
+							onKeyDown={(event) => {
+								if (onCloseGit && (event.key === "Delete" || event.key === "Backspace")) {
+									event.preventDefault();
+									onCloseGit(item.id);
+								}
+							}}
+						>
+							<Icon aria-hidden className="size-3.5 shrink-0" />
+							<span className="truncate">{item.title}</span>
+						</button>
+						{onCloseGit ? (
+							<IconButton
+								label={t("work.close", { title: item.title })}
+								className={cn(
+									"size-5 opacity-0 group-focus-within/tab:opacity-100 group-hover/tab:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5",
+									selected && "opacity-100",
+								)}
+								onClick={() => onCloseGit(item.id)}
 							>
 								<X />
 							</IconButton>

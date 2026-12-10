@@ -50,7 +50,6 @@ import {
 	QuickOpen,
 	SearchView,
 	projectFileDiff,
-	type Comparison,
 	type GitOpeners,
 	type OpenTab,
 	type Tab,
@@ -488,14 +487,14 @@ export function WorkbenchPage({
 			) : null,
 		[project, found, gitInside, repository, tiles, phone],
 	);
-	// A comparison's window, opened from elsewhere (a task's review).
-	const openComparison = useCallback(
-		(comparison: Comparison) => {
-			if (!project) return;
-			tiles?.open(compareTab(project.id, comparison));
-			if (phone) setScreen("work");
+	// A branch's page in the Git panel, asked from elsewhere (a task's branch).
+	const [gitReveal, setGitReveal] = useState<{ repository: string; branch: string; at: number }>();
+	const openBranch = useCallback(
+		(checkout: string, branch: string) => {
+			setGitReveal({ repository: checkout, branch, at: Date.now() });
+			show("git");
 		},
-		[project, tiles, phone],
+		[show],
 	);
 	const context = useMemo(
 		() => ({
@@ -514,7 +513,7 @@ export function WorkbenchPage({
 			onOpenCheckoutFile: openCheckoutFile,
 			onOpenCommitDiff: openCommitDiff,
 			onOpenSessionIn: openSessionIn,
-			onOpenComparison: openComparison,
+			onOpenBranch: openBranch,
 			phone,
 			terminals: on.terminal,
 		}),
@@ -535,7 +534,7 @@ export function WorkbenchPage({
 			openCheckoutFile,
 			openCommitDiff,
 			openSessionIn,
-			openComparison,
+			openBranch,
 			openFromWindow,
 			on.terminal,
 		],
@@ -903,6 +902,7 @@ export function WorkbenchPage({
 								if (phone) setScreen("work");
 							}}
 							checkoutActions={RepositoryPin}
+							reveal={gitReveal}
 						/>
 					) : (
 						<p className="text-muted-foreground px-3 text-sm">{t("workbench.findingRepository")}</p>

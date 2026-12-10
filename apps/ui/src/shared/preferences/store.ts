@@ -501,6 +501,22 @@ export interface TaskWorkPreference {
 	view?: string;
 	opened?: string[];
 	closed?: string[];
+	/** Commits and reviews opened in the task's panel, in their order. */
+	git?: TaskGitTab[];
+}
+
+/** A commit's diff or a review, in a tab of a task's panel. */
+export interface TaskGitTab {
+	id: string;
+	kind: "commit" | "review";
+	title: string;
+	comparison: {
+		repository?: string;
+		name: string;
+		base: string;
+		head?: string;
+		mode: "pullRequest" | "direct";
+	};
 }
 
 export function openTask(project: string): string | undefined {

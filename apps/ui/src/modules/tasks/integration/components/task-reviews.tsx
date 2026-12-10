@@ -1,5 +1,5 @@
 import { FolderGit2, GitCompareArrows, MessageSquare, Play, X } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import {
 	type Comparison,
@@ -9,6 +9,8 @@ import {
 	useRepositories,
 } from "@/modules/projects";
 import { useTaskBranches, useTaskReviews } from "@/modules/tasks/integration/api";
+import { reviewTab } from "@/modules/tasks/integration/components/task-git-view";
+import { TaskWorkContext } from "@/modules/tasks/session";
 import { useTasks } from "@/modules/tasks/task";
 import type { Task, TaskBranch, TaskReview } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
@@ -39,21 +41,20 @@ function comparisonOf(review: TaskReview): Comparison {
 /**
  * A task's reviews: those linked to it and to the tasks under it, grouped by
  * task. A review is started here from one of the tree's branches (against
- * its checkout's default branch) and opens in the workbench; agents link
- * theirs with `ahab tasks reviews link`.
+ * its checkout's default branch) or any others, and opens in a tab of the
+ * task's panel; agents link theirs with `ahab tasks reviews link`.
  */
 export function TaskReviews({
 	task,
 	readOnly = false,
-	onOpen,
 }: {
 	task: Task;
 	/** They show, but none is started or unlinked. */
 	readOnly?: boolean;
-	/** Opens a review's comparison; absent where there is no workbench. */
-	onOpen?: (comparison: Comparison) => void;
 }) {
 	const { t } = useTranslation("tasks");
+	const work = useContext(TaskWorkContext);
+	const onOpen = work ? (comparison: Comparison) => work.openGit(reviewTab(comparison)) : undefined;
 	const { list, start, unlink } = useTaskReviews(task);
 	const { branches } = useTaskBranches(task.id);
 	const [pending, setPending] = useState(false);
@@ -176,22 +177,6 @@ function ReviewRow({
 		<>
 			<GitCompareArrows aria-hidden className="text-muted-foreground size-4 shrink-0" />
 			<span className="text-heading min-w-0 truncate font-mono text-xs">{label}</span>
-		</>
-	);
-	return (
-		<li className={ROW}>
-			{onOpen ? (
-				<button
-					type="button"
-					className="flex min-w-0 items-center gap-2 rounded-sm text-left outline-none focus-visible:underline"
-					title={t("reviews.open", { name: label })}
-					onClick={onOpen}
-				>
-					{body}
-				</button>
-			) : (
-				<span className="flex min-w-0 items-center gap-2">{body}</span>
-			)}
 			<span className="text-muted-foreground ml-auto flex min-w-0 shrink items-center gap-3 text-xs">
 				{review.comments ? (
 					<span
@@ -215,6 +200,23 @@ function ReviewRow({
 					<span className="truncate">{checkout}</span>
 				</span>
 			</span>
+		</>
+	);
+	return (
+		<li className={ROW}>
+			{onOpen ? (
+				// The whole row opens it.
+				<button
+					type="button"
+					className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left outline-none pointer-coarse:min-h-10"
+					title={t("reviews.open", { name: label })}
+					onClick={onOpen}
+				>
+					{body}
+				</button>
+			) : (
+				<span className="flex min-w-0 flex-1 items-center gap-2">{body}</span>
+			)}
 			{onRemove ? (
 				<Button
 					variant="ghost"

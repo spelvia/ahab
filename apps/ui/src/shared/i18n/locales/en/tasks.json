@@ -228,6 +228,7 @@
 		"listOn": "Branches of #{{number}}",
 		"empty": "No branch or worktree yet. Agents link the one they work on.",
 		"unlink": "Unlink {{branch}}",
+		"open": "Open {{branch}} in the Git panel",
 		"repository": "Repository",
 		"branch": "Branch",
 		"loading": "Loading…",

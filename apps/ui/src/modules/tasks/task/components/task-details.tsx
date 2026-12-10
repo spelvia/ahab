@@ -33,6 +33,7 @@ import { useEditCycles } from "@/modules/tasks/cycle";
 import {
 	TaskBranches,
 	TaskExternalLinks,
+	TaskGitView,
 	TaskReviews,
 	useReferences,
 } from "@/modules/tasks/integration";
@@ -84,7 +85,7 @@ import type {
 import { MarkdownEditor } from "@/shared/editor/markdown-editor";
 import { agoInWords } from "@/shared/format";
 import { formatDate, formatList, useTranslation } from "@/shared/i18n";
-import { rememberTaskWork, taskWork } from "@/shared/preferences/store";
+import { rememberTaskWork, type TaskGitTab, taskWork } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
 import { CopyButton } from "@/shared/ui/copy-button";
 import {
@@ -150,17 +151,24 @@ export function TaskDetails({
 	const [view, setView] = useState(() => storedView(task.id));
 	const [opened, setOpened] = useState<string[]>(() => taskWork(task.id).opened ?? []);
 	const [closed, setClosed] = useState<string[]>(() => taskWork(task.id).closed ?? []);
+	const [gitTabs, setGitTabs] = useState<TaskGitTab[]>(() => taskWork(task.id).git ?? []);
 	const [viewsOf, setViewsOf] = useState(task.id);
 	if (viewsOf !== task.id) {
 		setViewsOf(task.id);
 		setView(storedView(task.id));
 		setOpened(taskWork(task.id).opened ?? []);
 		setClosed(taskWork(task.id).closed ?? []);
+		setGitTabs(taskWork(task.id).git ?? []);
 	}
 	useEffect(() => {
 		if (viewsOf !== task.id) return;
-		rememberTaskWork(task.id, { view: view === NEW_WORK ? OVERVIEW : view, opened, closed });
-	}, [task.id, viewsOf, view, opened, closed]);
+		rememberTaskWork(task.id, {
+			view: view === NEW_WORK ? OVERVIEW : view,
+			opened,
+			closed,
+			git: gitTabs,
+		});
+	}, [task.id, viewsOf, view, opened, closed, gitTabs]);
 	// An agent's tab keeps the panel's width: widening it (⤢) is the person's
 	// choice, so that the tasks beside it stay in view.
 	const work = useMemo(() => {
@@ -180,9 +188,15 @@ export function TaskDetails({
 				setClosed((ids) => (ids.includes(sessionId) ? ids : [...ids, sessionId]));
 			},
 			start: () => go(NEW_WORK),
+			openGit: (tab: TaskGitTab) => {
+				setGitTabs((tabs) => (tabs.some((item) => item.id === tab.id) ? tabs : [...tabs, tab]));
+				go(tab.id);
+			},
+			closeGit: (id: string) => setGitTabs((tabs) => tabs.filter((item) => item.id !== id)),
 		};
 	}, []);
 	const away = view !== OVERVIEW;
+	const gitView = gitTabs.find((item) => item.id === view);
 
 	return (
 		<aside
@@ -288,11 +302,18 @@ export function TaskDetails({
 									work.close(sessionId);
 								}}
 								onDiscard={() => work.go(OVERVIEW)}
+								gitTabs={gitTabs}
+								onCloseGit={(id) => {
+									if (view === id) work.go(OVERVIEW);
+									work.closeGit(id);
+								}}
 							/>
 						</>
 					}
 				>
-					{away ? (
+					{gitView ? (
+						<TaskGitView projectId={task.projectId} tab={gitView} />
+					) : away ? (
 						<TaskWork
 							task={task}
 							sessionId={view === NEW_WORK ? undefined : view}
@@ -756,7 +777,7 @@ function TaskFields({
 	ids: { subtaskEntry: string; link: string; sessions: string; branches: string };
 }) {
 	const { t } = useTranslation("tasks");
-	const { openReview } = useActions();
+	const { openBranch } = useActions();
 	const references = useReferences(task.id).list.data;
 	const [added, setAdded] = useState<FieldKind | null>(null);
 	const [addingLink, setAddingLink] = useState(false);
@@ -785,8 +806,9 @@ function TaskFields({
 				task={task}
 				readOnly={frozen}
 				headingId={ids.branches}
+				onOpenBranch={openBranch}
 			/>
-			<TaskReviews key={`reviews-${task.id}`} task={task} readOnly={frozen} onOpen={openReview} />
+			<TaskReviews key={`reviews-${task.id}`} task={task} readOnly={frozen} />
 			<div data-focus-fallback={ids.link} className="contents">
 				<TaskExternalLinks
 					taskId={task.id}

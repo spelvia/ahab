@@ -12,7 +12,6 @@ import {
 	useState,
 } from "react";
 
-import type { Comparison } from "@/modules/projects";
 import { useCycles, useCycleUpdates } from "@/modules/tasks/cycle";
 import { TaskIssueImport } from "@/modules/tasks/integration";
 import {
@@ -130,7 +129,7 @@ export function TasksWindow({
 	linkedNumber,
 	onDismissLink,
 	onShowTask,
-	onOpenReview,
+	onOpenBranch,
 }: {
 	projectId: string;
 	/** The task number in the address, if any. */
@@ -139,7 +138,8 @@ export function TasksWindow({
 	/** Puts the open task in the address; only for the address's project. */
 	onShowTask?: (number: number, push: boolean) => void;
 	/** Opens a review's comparison in its window (where the workbench can). */
-	onOpenReview?: (comparison: Comparison) => void;
+	/** Opens a branch's page in the Git panel. */
+	onOpenBranch?: (repository: string, branch: string) => void;
 }) {
 	const { t } = useTranslation("tasks");
 	useTaskUpdates(projectId);
@@ -610,10 +610,10 @@ export function TasksWindow({
 			deletedTasks,
 			checked,
 			check,
-			openReview: onOpenReview,
+			openBranch: onOpenBranch,
 		}),
 		[
-			onOpenReview,
+			onOpenBranch,
 			checked,
 			check,
 			remove,

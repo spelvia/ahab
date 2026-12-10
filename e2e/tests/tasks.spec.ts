@@ -904,11 +904,51 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 
 	await reviews.getByRole("button", { name: "Start a review" }).click();
 	await page.getByRole("menuitem").filter({ hasText: "main ← feature/review" }).click();
+	// Started, it opens in a tab of the task's panel, not the workbench's.
+	const views = panel.getByRole("tablist", { name: "Task views" });
+	await expect(views.getByRole("tab", { name: "main ← feature/review" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await views.getByRole("tab", { name: "Overview" }).click();
 	await expect(reviews.getByRole("listitem")).toContainText("main ← feature/review");
 	const listed = (await (await page.request.get(`/api/v1/tasks/${task.id}/reviews`)).json()) as {
 		items: { head: string }[];
 	};
 	expect(listed.items.map((item) => item.head)).toEqual(["feature/review"]);
+	// Anywhere on its row opens it again.
+	await reviews.getByRole("listitem").getByText("Project folder").click();
+	await expect(views.getByRole("tab", { name: "main ← feature/review" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await views.getByRole("tab", { name: "Overview" }).click();
+
+	// The task's own commits show and open in a tab; a sub-task's stay with it.
+	const sha = async (rev: string) => (await run("rev-parse", rev)).stdout.trim();
+	await page.request.post(`/api/v1/tasks/${task.id}/commits`, {
+		data: { commits: [{ sha: await sha("feature/review"), summary: "Work" }] },
+	});
+	const sub = (await (
+		await page.request.post(`/api/v1/projects/${project}/tasks`, {
+			data: { title: "A part", parentId: task.id },
+		})
+	).json()) as Task;
+	await page.request.post(`/api/v1/tasks/${sub.id}/commits`, {
+		data: { commits: [{ sha: await sha("main"), summary: "Start" }] },
+	});
+	await git.getByRole("button", { name: "1 commit" }).click();
+	await expect(git.getByText("Start", { exact: true })).toHaveCount(0);
+	await git.getByRole("button", { name: /Work$/ }).click();
+	await expect(views.getByRole("tab", { name: /^[0-9a-f]{7} Work$/ })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await views.getByRole("tab", { name: "Overview" }).click();
+
+	// A branch opens its page in the Git panel.
+	await git.getByRole("button", { name: /^feature\/review/ }).click();
+	await expect(page.getByRole("button", { name: /^Back to / })).toBeVisible();
 });
 
 test("live edits preserve a draft and identify conflicting changes", async ({ page }) => {
