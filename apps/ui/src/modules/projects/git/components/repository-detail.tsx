@@ -878,7 +878,7 @@ function Tag({ tone, children }: { tone?: "primary" | "success"; children: React
 
 /**
  * Reviews in progress in this project: each comparison with comments,
- * kept in this browser; one opens again where it was.
+ * kept on the server; one opens again where it was.
  */
 export function ReviewsSection({
 	project,
@@ -894,7 +894,7 @@ export function ReviewsSection({
 		<Section title={t("gitPanel.reviews")} count={reviews.length} icon={<MessageSquare />}>
 			<div className="flex flex-col gap-1 px-2 pb-2">
 				{reviews.map((review) => {
-					const unsent = review.notes.filter((note) => !note.sentTo).length;
+					const { unsent } = review;
 					const { base, head, name } = review.comparison;
 					return (
 						<button
@@ -910,7 +910,7 @@ export function ReviewsSection({
 								</span>
 							</span>
 							<span className="text-muted-foreground flex items-center gap-2 pl-5 text-[0.6875rem]">
-								<span>{t("reviewBar.comments", { count: review.notes.length })}</span>
+								<span>{t("reviewBar.comments", { count: review.comments })}</span>
 								{unsent ? (
 									<span className="font-medium text-amber-600 dark:text-amber-400">
 										{t("reviewBar.notSent", { count: unsent })}

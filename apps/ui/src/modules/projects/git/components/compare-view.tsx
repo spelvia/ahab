@@ -141,7 +141,7 @@ export function CompareView({
 	const [ticked, setTicked] = useState(() => ({ key, set: new Set(gitViewed(key)) }));
 	const viewed: ReadonlySet<string> = ticked.key === key ? ticked.set : new Set(gitViewed(key));
 	const setViewed = (set: Set<string>) => setTicked({ key, set });
-	const notes = useReviewNotes(key, projectId, comparison);
+	const notes = useReviewNotes(key, projectId, comparison, data?.headCommit);
 	const gitSettings = useSettings("git", projectId);
 	const largeDiff = largeDiffLines(gitSettings.data?.values as Record<string, unknown> | undefined);
 	// The comment jumped to last (the bar's previous and next, `p` and `n`).

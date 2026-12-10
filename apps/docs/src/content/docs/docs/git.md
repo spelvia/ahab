@@ -126,9 +126,15 @@ lists them all, and its arrows, or `n` and `p`, go to the next and previous.
 the lines it is about, to send with your next message. The files are listed
 as a tree whose folders open and close, all at once too.
 
-A review is kept in this browser: closing its window or reloading the page
-loses nothing, the window's tab counts the comments not sent yet, and
-**Reviews** on the repository's page in the Git panel opens it again.
+A review is kept on the server as its comparison opens, with its comments:
+every browser and agent sees the same ones, closing its window or reloading
+the page loses nothing, the window's tab counts the comments not sent yet,
+and **Reviews** on the repository's page in the Git panel opens it again.
+Its head is a branch, so the review follows the branch as it moves; each
+comment notes the commit it was written on. Comments kept in a browser by
+earlier versions move to the server the first time the project's Git opens
+there. A review can be linked to a task, and started from one (see
+[Tasks](/docs/)); an agent reads its comments with `ahab tasks reviews show`.
 
 Where the comments go:
 

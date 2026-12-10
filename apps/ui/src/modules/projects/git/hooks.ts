@@ -1,14 +1,21 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { GLANCE, useGitStatus, useRepositories } from "@/modules/projects/git/api";
-import type { Comparison } from "@/modules/projects/git/model";
-import type { Project } from "@/shared/api/generated/ahab.schemas";
+import { type Comparison, comparisonKey } from "@/modules/projects/git/model";
+import {
+	bringInReview,
+	useComments,
+	useComparisonReview,
+	useProjectReviews,
+} from "@/modules/projects/review";
+import type { Project, ReviewDto } from "@/shared/api/generated/ahab.schemas";
 import {
 	gitRepository,
 	gitReviews,
 	rememberGitRepository,
 	rememberGitReviews,
 } from "@/shared/preferences/store";
+import { toastRefusal } from "@/shared/ui/toast";
 
 /**
  * Where a project's Git is: its folder's repository, or the one chosen
@@ -53,116 +60,163 @@ export interface ReviewNote {
 	sentTo?: string;
 }
 
-/** A comparison under review: what it compares and its comments, kept in this browser. */
-export interface Review {
-	key: string;
-	projectId: string;
-	comparison: Comparison;
-	notes: ReviewNote[];
-	/** Milliseconds since 1970, of the last change. */
-	updatedAt: number;
-}
-
-/** At most this many reviews are kept; the least recently changed go first. */
-const KEPT = 30;
-const listeners = new Set<() => void>();
-let reviews: Record<string, Review> | undefined;
 const NONE: ReviewNote[] = [];
 
-function all(): Record<string, Review> {
-	reviews ??= gitReviews<Review>();
-	return reviews;
+/** A review kept on the server: what it compares, and how many comments it has. */
+export interface Review {
+	key: string;
+	id: string;
+	projectId: string;
+	comparison: Comparison;
+	comments: number;
+	unsent: number;
+	updatedAt: string;
 }
 
-function subscribe(listener: () => void) {
-	listeners.add(listener);
-	// Another tab of this browser changed them.
-	const storage = (event: StorageEvent) => {
-		if (event.key === "ahab.reviews") {
-			reviews = undefined;
-			listener();
-		}
+function comparisonOf(review: ReviewDto): Comparison {
+	return {
+		repository: review.repository ?? undefined,
+		name: review.name,
+		base: review.base,
+		head: review.head ?? undefined,
+		mode: review.mode === "direct" ? "direct" : "pullRequest",
+		session: review.session ?? undefined,
 	};
-	window.addEventListener("storage", storage);
-	return () => {
-		listeners.delete(listener);
-		window.removeEventListener("storage", storage);
+}
+
+/** What a comparison's review is started (or found) with. */
+function reviewInput(comparison: Comparison) {
+	return {
+		repository: comparison.repository ?? null,
+		name: comparison.name,
+		base: comparison.base,
+		head: comparison.head ?? null,
+		mode: comparison.mode,
+		sessionId: comparison.session?.sessionId ?? null,
+		sessionTitle: comparison.session?.title ?? null,
 	};
 }
 
-function save(next: Record<string, Review>) {
-	const kept = Object.values(next)
-		.filter((review) => review.notes.length)
-		.toSorted((a, b) => b.updatedAt - a.updatedAt)
-		.slice(0, KEPT);
-	reviews = Object.fromEntries(kept.map((review) => [review.key, review]));
-	rememberGitReviews(reviews);
-	for (const listener of listeners) listener();
-}
-
-function changeNotes(
-	key: string,
-	projectId: string,
-	comparison: Comparison,
-	change: (notes: ReviewNote[]) => ReviewNote[],
-) {
-	const current = all()[key];
-	save({
-		...all(),
-		[key]: {
-			key,
-			projectId,
-			comparison: { ...comparison, ...current?.comparison, session: comparison.session },
-			notes: change(current?.notes ?? []),
-			updatedAt: Date.now(),
-		},
-	});
+/** Comments written before reviews were kept on the server: brought there once. */
+const broughtIn = new Set<string>();
+function useBringIn(projectId: string) {
+	useEffect(() => {
+		if (broughtIn.has(projectId)) return;
+		broughtIn.add(projectId);
+		const kept = gitReviews<{
+			projectId: string;
+			comparison: Comparison;
+			notes: ReviewNote[];
+		}>();
+		const mine = Object.entries(kept).filter(([, review]) => review.projectId === projectId);
+		if (!mine.length) return;
+		void Promise.all(
+			mine.map(([key, review]) =>
+				bringInReview(
+					projectId,
+					reviewInput(review.comparison),
+					review.notes.map((note) => ({
+						path: note.path,
+						side: note.side,
+						startLine: note.startLine,
+						endLine: note.endLine,
+						diff: note.diff,
+						body: note.comment,
+						sentTo: note.sentTo ?? null,
+					})),
+				).then(() => key),
+			),
+		).then((done) => {
+			const left = gitReviews<unknown>();
+			for (const key of done) delete left[key];
+			rememberGitReviews(left);
+		});
+	}, [projectId]);
 }
 
 /**
- * A comparison's review comments, kept in this browser (also after its
- * window closes or the page reloads): adding, editing, removing them, and
- * marking those sent to a chat.
+ * A comparison's review comments, kept on the server with its review
+ * (started as the comparison opens): adding, editing, removing them, and
+ * marking those sent to a chat. `headCommit`: the head's commit now, noted
+ * on each comment written.
  */
-export function useReviewNotes(key: string, projectId: string, comparison: Comparison) {
-	const list = useSyncExternalStore(
-		subscribe,
-		() => all()[key]?.notes ?? NONE,
-		() => NONE,
+export function useReviewNotes(
+	key: string,
+	projectId: string,
+	comparison: Comparison,
+	headCommit?: string | null,
+) {
+	useBringIn(projectId);
+	const review = useComparisonReview(projectId, key, reviewInput(comparison));
+	const comments = useComments(review.data?.id);
+	const items = comments.list.data?.items;
+	const list = useMemo<ReviewNote[]>(
+		() =>
+			(items ?? []).map((comment) => ({
+				id: comment.id,
+				path: comment.path,
+				side: comment.side === "old" ? "old" : "new",
+				startLine: comment.startLine,
+				endLine: comment.endLine,
+				diff: comment.diff,
+				comment: comment.body,
+				sentTo: comment.sentTo ?? undefined,
+			})),
+		[items],
 	);
-	const edit = (change: (notes: ReviewNote[]) => ReviewNote[]) =>
-		changeNotes(key, projectId, comparison, change);
 	return {
-		list,
+		list: items ? list : NONE,
 		add: (note: Omit<ReviewNote, "id">) =>
-			edit((notes) => [...notes, { ...note, id: `${Date.now().toString(36)}-${notes.length}` }]),
+			void comments
+				.add({
+					path: note.path,
+					side: note.side,
+					startLine: note.startLine,
+					endLine: note.endLine,
+					diff: note.diff,
+					body: note.comment,
+					headCommit: headCommit ?? null,
+				})
+				.catch(toastRefusal),
 		update: (id: string, comment: string) =>
-			edit((notes) => notes.map((note) => (note.id === id ? { ...note, comment } : note))),
-		remove: (id: string) => edit((notes) => notes.filter((note) => note.id !== id)),
+			void comments.change(id, { body: comment }).catch(toastRefusal),
+		remove: (id: string) => void comments.remove(id).catch(toastRefusal),
 		markSent: (ids: readonly string[], chat: string) =>
-			edit((notes) =>
-				notes.map((note) => (ids.includes(note.id) ? { ...note, sentTo: chat } : note)),
-			),
+			void Promise.all(ids.map((id) => comments.change(id, { sentTo: chat }))).catch(toastRefusal),
 	};
 }
 
 /** The project's reviews with comments, the most recently changed first. */
 export function useReviews(projectId: string): Review[] {
-	const snapshot = useSyncExternalStore(subscribe, all, all);
+	useBringIn(projectId);
+	const items = useProjectReviews(projectId).data?.items;
 	return useMemo(
 		() =>
-			Object.values(snapshot)
-				.filter((review) => review.projectId === projectId && review.notes.length)
-				.toSorted((a, b) => b.updatedAt - a.updatedAt),
-		[snapshot, projectId],
+			(items ?? [])
+				.filter((review) => review.comments > 0)
+				.map((review) => {
+					const comparison = comparisonOf(review);
+					return {
+						key: comparisonKey(projectId, comparison),
+						id: review.id,
+						projectId,
+						comparison,
+						comments: review.comments,
+						unsent: review.unsent,
+						updatedAt: review.updatedAt,
+					};
+				}),
+		[items, projectId],
 	);
 }
 
 /** How many of a comparison's comments are not sent yet (its window's tab says). */
 export function useUnsentCount(key: string): number {
-	return useSyncExternalStore(
-		subscribe,
-		() => (all()[key]?.notes ?? NONE).filter((note) => !note.sentTo).length,
-		() => 0,
+	// A comparison's key starts with its project: `compare:<project>:…`.
+	const projectId = key.startsWith("compare:") ? key.split(":")[1] : undefined;
+	const items = useProjectReviews(projectId).data?.items;
+	if (!projectId || !items) return 0;
+	return (
+		items.find((review) => comparisonKey(projectId, comparisonOf(review)) === key)?.unsent ?? 0
 	);
 }
