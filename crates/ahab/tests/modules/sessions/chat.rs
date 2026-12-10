@@ -2058,15 +2058,47 @@ async fn chat_cli_assigns_an_existing_type_without_managing_definitions() {
         String::from_utf8_lossy(&list.stderr)
     );
     for (name, rev) in [("bug", "1"), ("Feature", "2")] {
-        let result = cli(&["label", "1", name, "--revision", rev]).await;
+        let result = cli(&["labels", "add", "1", name, "--revision", rev]).await;
         assert!(
             result.status.success(),
             "{}",
             String::from_utf8_lossy(&result.stderr)
         );
     }
-    let stale = cli(&["label", "1", "Bug", "--revision", "1"]).await;
+    let stale = cli(&["labels", "add", "1", "Bug", "--revision", "1"]).await;
     assert!(!stale.status.success());
+    // The session's own links, listed, made and taken back.
+    let session = launch["session"].as_str().unwrap();
+    let listed = |output: std::process::Output| {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+        answer["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|link| link["sessionId"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let linked = cli(&["sessions", "link", "1", "--session", session]).await;
+    assert!(
+        linked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&linked.stderr)
+    );
+    assert_eq!(listed(cli(&["sessions", "list", "1"]).await), [session]);
+    let unlinked = cli(&["sessions", "unlink", "#1", "--session", session]).await;
+    assert!(
+        unlinked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&unlinked.stderr)
+    );
+    assert!(listed(cli(&["sessions", "list", "1"]).await).is_empty());
+    // The flat commands are gone.
+    assert!(!cli(&["label", "1", "Bug"]).await.status.success());
     assert_eq!(
         setup.get("/projects/app/task-organization").await["assignments"][0]["labelIds"],
         json!([feature])
@@ -2101,6 +2133,25 @@ async fn chat_cli_assigns_an_existing_type_without_managing_definitions() {
         .post(setup.url("/task-labels"))
         .bearer_auth(token)
         .json(&json!({"name":"Arbitrary"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    // Another project's session links, and unlinking another session.
+    let denied = reqwest::Client::new()
+        .get(setup.url(&format!("/projects/{other}/task-sessions")))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    let denied = reqwest::Client::new()
+        .delete(setup.url(&format!(
+            "/tasks/{}/sessions/{}",
+            task["id"].as_str().unwrap(),
+            uuid::Uuid::now_v7()
+        )))
+        .bearer_auth(token)
         .send()
         .await
         .unwrap();

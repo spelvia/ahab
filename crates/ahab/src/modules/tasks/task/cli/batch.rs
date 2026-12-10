@@ -1,6 +1,7 @@
 //! `ahab tasks batch`: several task operations in one call, in order, each
-//! as `{"op": …, …its arguments}`.
-use super::{Client, Exit, TaskCommand, execute};
+//! as `{"op": …, …its arguments}`. A group's operation is named like its
+//! command: `cycles.create`, `labels.add`, `sessions.link`.
+use super::{Client, CycleCommand, Exit, LabelCommand, SessionCommand, TaskCommand, execute};
 use serde_json::{Map, Value, json};
 
 /// The most steps one batch runs.
@@ -10,7 +11,7 @@ const BATCH_MAX: usize = 200;
 const TASK_REFERENCES: &[&str] = &["task", "parent", "before"];
 const CYCLE_REFERENCES: &[&str] = &["cycle", "to"];
 /// What a batch cannot run: what only reads, and itself.
-const NOT_IN_BATCH: &[&str] = &["list", "cycles", "labels", "batch"];
+const NOT_IN_BATCH: &[&str] = &["list", "batch"];
 
 /// A batch's step: its operation and arguments.
 type Step = (String, Map<String, Value>);
@@ -90,15 +91,42 @@ fn parse_command(
     if let Some((field, _)) = args.iter().find(|(_, value)| value.is_null()) {
         return Err(format!("Argument {field} cannot be null."));
     }
-    if op == "link"
+    let (group, operation) = op.split_once('.').unwrap_or(("", op));
+    if group == "sessions"
         && !args.contains_key("session")
         && let Some(id) = session
     {
         args.insert("session".into(), json!(id));
     }
-    args.insert("operation".into(), json!(op));
-    let command: TaskCommand =
-        serde_json::from_value(Value::Object(args)).map_err(|error| error.to_string())?;
+    args.insert("operation".into(), json!(operation));
+    let args = Value::Object(args);
+    let parsed = |error: serde_json::Error| error.to_string();
+    let command = match group {
+        "" => serde_json::from_value::<TaskCommand>(args).map_err(parsed)?,
+        "cycles" => TaskCommand::Cycles {
+            command: Some(serde_json::from_value::<CycleCommand>(args).map_err(parsed)?),
+        },
+        "labels" => TaskCommand::Labels {
+            command: Some(serde_json::from_value::<LabelCommand>(args).map_err(parsed)?),
+        },
+        "sessions" => TaskCommand::Sessions {
+            command: serde_json::from_value::<SessionCommand>(args).map_err(parsed)?,
+        },
+        _ => return Err(format!("Unknown op {op}.")),
+    };
+    let reads = match &command {
+        TaskCommand::Cycles {
+            command: Some(command),
+        } => command.reads(),
+        TaskCommand::Labels {
+            command: Some(command),
+        } => command.reads(),
+        TaskCommand::Sessions { command } => command.reads(),
+        _ => false,
+    };
+    if reads {
+        return Err(format!("{op} only reads; it cannot run in a batch."));
+    }
     command.validate().map_err(str::to_owned)?;
     Ok(command)
 }
@@ -269,12 +297,58 @@ mod tests {
     }
 
     #[test]
-    fn link_defaults_to_the_calling_session() {
+    fn session_links_default_to_the_calling_session() {
         let id = "0190f5a2-1111-7000-8000-000000000000";
-        assert!(parse("link", json!({"task":"1"}), None).is_err());
+        assert!(parse("sessions.link", json!({"task":"1"}), None).is_err());
+        assert!(matches!(
+            parse("sessions.link", json!({"task":"1"}), Some(id)),
+            Ok(TaskCommand::Sessions { command: SessionCommand::Link { session, .. } })
+                if session.to_string() == id
+        ));
+        assert!(matches!(
+            parse("sessions.unlink", json!({"task":"1"}), Some(id)),
+            Ok(TaskCommand::Sessions {
+                command: SessionCommand::Unlink { .. }
+            })
+        ));
         assert!(
-            matches!(parse("link", json!({"task":"1"}), Some(id)), Ok(TaskCommand::Link { session, .. }) if session.to_string() == id)
+            parse(
+                "sessions.link",
+                json!({"task":"1","session":"bad"}),
+                Some(id)
+            )
+            .is_err()
         );
-        assert!(parse("link", json!({"task":"1","session":"bad"}), Some(id)).is_err());
+    }
+
+    #[test]
+    fn groups_run_by_their_command_names() {
+        assert!(parse("cycles.create", json!({"name":"0.3"}), None).is_ok());
+        assert!(parse("cycles.create", json!({"name":"  "}), None).is_err());
+        assert!(
+            parse(
+                "cycles.complete",
+                json!({"cycle":"0.2","to":"backlog"}),
+                None
+            )
+            .is_ok()
+        );
+        assert!(parse("labels.add", json!({"task":"1","name":"Bug"}), None).is_ok());
+        assert!(
+            parse(
+                "labels.remove",
+                json!({"task":"1","name":"Bug","remove":true}),
+                None
+            )
+            .is_err()
+        );
+        // Reads, unknown groups and the old flat names are refused.
+        assert!(parse("cycles.list", json!({}), None).is_err());
+        assert!(parse("labels.list", json!({}), None).is_err());
+        assert!(parse("sessions.list", json!({"task":"1"}), None).is_err());
+        assert!(parse("cycle_create", json!({"name":"0.3"}), None).is_err());
+        assert!(parse("label", json!({"task":"1","name":"Bug"}), None).is_err());
+        assert!(parse("link", json!({"task":"1"}), None).is_err());
+        assert!(parse("widgets.add", json!({}), None).is_err());
     }
 }

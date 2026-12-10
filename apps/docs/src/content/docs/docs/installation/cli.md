@@ -435,27 +435,37 @@ ahab tasks --project app create "Retry webhooks" --cycle "Release 0.2"
 ahab tasks --project app edit 12 --description "Check how we handle duplicate issues."
 ahab tasks --project app edit 31 --parent 12       # move #31 under #12; --parent none: top-level
 ahab tasks --project app move 12 inProgress
+ahab tasks --project app move 12 --before 9         # put #12 just before #9
 ahab tasks --project app move 12 --cycle backlog
-ahab tasks --project app cycles
-ahab tasks --project app cycle-create "Release 0.3"
-ahab tasks --project app cycle-rename "Release 0.3" "Release 0.4"
-ahab tasks --project app cycle-complete "Release 0.2" --to "Release 0.4"
 ahab tasks --project app delete 12 --with-subtasks  # and all its sub-tasks
-ahab tasks --project app labels
-ahab tasks --project app label 12 Bug
-ahab tasks --project app link 12 --session <session-id>
+```
+
+Cycles, labels and a task's sessions each have their own group of commands:
+
+```sh
+ahab tasks --project app cycles list               # `ahab tasks cycles` alone lists them too
+ahab tasks --project app cycles create "Release 0.3"
+ahab tasks --project app cycles rename "Release 0.3" "Release 0.4"
+ahab tasks --project app cycles complete "Release 0.2" --to "Release 0.4"
+ahab tasks --project app labels list               # `ahab tasks labels` alone lists them too
+ahab tasks --project app labels add 12 Bug
+ahab tasks --project app labels remove 12 Bug
+ahab tasks --project app sessions list 12
+ahab tasks --project app sessions link 12 --session <session-id>
+ahab tasks --project app sessions unlink 12 --session <session-id>
 ```
 
 Use a task number such as `12` or its UUID. Status values are `todo`,
-`inProgress`, `inReview` and `done`. Use `--before <number>` with
-`move` to choose a position within the destination status. For scripts,
+`inProgress`, `inReview` and `done`. A project's tasks share one order,
+whatever their status: a status change keeps a task's place, and
+`move --before <number>` puts it just before another task. For scripts,
 `ahab --json tasks --project app get 12` returns the task and its
 revision; without `--json`, `get` also names the task's parent and lists its
 sub-tasks (`[x] #31 title` when done). `edit --parent` refuses to put a task
 under itself or one of its own sub-tasks, and under a task that is deleted or
 in another project. The list shows each task's number, status,
 cycle (`Backlog` when it is in none) and title. Name a cycle by its name or
-UUID. `cycle-complete` moves the cycle's unfinished tasks to `--to` (another
+UUID. `cycles complete` moves the cycle's unfinished tasks to `--to` (another
 open cycle, or `backlog`); without `--to`, they go where the web app suggests:
 the next open cycle after it, else the first other open cycle, else the
 Backlog. Done tasks stay with it. A completed cycle's tasks are read-only:
@@ -487,8 +497,9 @@ titles) to narrow the list.
 
 `ahab tasks batch steps.json` (or `-` for standard input) runs several
 operations in one go, in order. The file is a JSON list of steps, each an
-`op` (a `tasks` command that changes something, or `get`, with `cycle-create`
-written `cycle_create`) and that command's arguments by name; `$N` in `task`,
+`op` (a `tasks` command that changes something, or `get`; a group's command
+is written with a dot, such as `cycles.create`, `labels.add` or
+`sessions.link`) and that command's arguments by name; `$N` in `task`,
 `parent` or `before` stands for the task step N (from 1) created or changed,
 and in `cycle` or `to` for the cycle it made:
 
@@ -506,8 +517,8 @@ ran and the one that failed. An agent makes many changes in one call.
 
 An Ahab chat with task access receives its project and session IDs, the
 server address and a chat-scoped credential. In its shell, `ahab tasks`
-lists the project's tasks, and `ahab tasks link 12` links the chat's own
-session. The task's activity records changes made by the session. Agents
+lists the project's tasks, and `ahab tasks sessions link 12` links the chat's
+own session (`sessions unlink` takes it back). The task's activity records changes made by the session. Agents
 work with Ahab through this CLI; install the [Ahab skill](#agent-skills)
 so they know its commands. Ahab also adds a few lines to the agent's system
 prompt (Claude Code, Codex and Pi; not added ACP agents): that it runs in an

@@ -3,8 +3,9 @@ use super::api::{TaskDto, TaskListDto};
 use super::model::TITLE_MAX;
 use crate::cli::client::{Client, urlencode};
 use crate::cli::{exit::Exit, output};
-use crate::modules::tasks::cycle::api::{CycleDto, CycleListDto, CycleStateDto};
-use crate::modules::tasks::organization::api::TaskLabelCatalog;
+use crate::modules::tasks::cycle::cli::{self as cycles, CycleCommand, resolve_cycle};
+use crate::modules::tasks::organization::cli::{self as labels, LabelCommand};
+use crate::modules::tasks::session::cli::{self as sessions, SessionCommand};
 use clap::{Args, Subcommand};
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -128,24 +129,6 @@ enum TaskCommand {
         #[arg(long)]
         revision: Option<i64>,
     },
-    /// List this project's cycles, open and completed.
-    Cycles,
-    /// Make an open cycle, after the others.
-    CycleCreate {
-        name: String,
-        #[arg(long)]
-        description: Option<String>,
-    },
-    /// Rename a cycle (by name or ID).
-    CycleRename { cycle: String, name: String },
-    /// Complete an open cycle. Unfinished tasks go to --to (another open
-    /// cycle, or `backlog`); by default to the next open cycle after it, else
-    /// the first other open cycle, else the Backlog. Done ones stay.
-    CycleComplete {
-        cycle: String,
-        #[arg(long)]
-        to: Option<String>,
-    },
     /// Deprecated: “Done when” items are sub-tasks now. `add` creates a
     /// sub-task (use `create --parent`); the other actions fail.
     #[command(hide = true)]
@@ -169,23 +152,23 @@ enum TaskCommand {
         #[arg(long)]
         revision: Option<i64>,
     },
-    /// List the available server-wide labels, including Type choices.
-    Labels,
-    /// Assign an existing label by name. A group permits one choice at a time.
-    Label {
-        task: String,
-        name: String,
-        #[arg(long)]
-        #[serde(default)]
-        remove: bool,
-        #[arg(long)]
-        revision: Option<i64>,
+    /// A project's cycles: list (the default), create, rename, complete.
+    #[serde(skip)]
+    Cycles {
+        #[command(subcommand)]
+        command: Option<CycleCommand>,
     },
-    /// Link a session; defaults to the calling agent's session.
-    Link {
-        task: String,
-        #[arg(long, env = "AHAB_SESSION")]
-        session: Uuid,
+    /// Labels: list them (the default), add one to a task or remove it.
+    #[serde(skip)]
+    Labels {
+        #[command(subcommand)]
+        command: Option<LabelCommand>,
+    },
+    /// The agent sessions linked to a task: list, link, unlink.
+    #[serde(skip)]
+    Sessions {
+        #[command(subcommand)]
+        command: SessionCommand,
     },
     /// Run several operations in one go, in order: a JSON list of steps,
     /// each an op and its arguments, `[{"op": "create", "title": "…"},
@@ -226,11 +209,12 @@ impl TaskCommand {
                 before: None,
                 ..
             } => Err("Choose a status, a cycle, a task to go before, or several."),
-            Self::CycleCreate { name, .. } | Self::CycleRename { name, .. }
-                if name.trim().is_empty() || name.trim().chars().count() > 100 =>
-            {
-                Err("Use a cycle name between 1 and 100 characters.")
-            }
+            Self::Cycles {
+                command: Some(command),
+            } => command.validate(),
+            Self::Labels {
+                command: Some(command),
+            } => command.validate(),
             Self::Edit {
                 priority: Some(priority),
                 ..
@@ -258,10 +242,6 @@ impl TaskCommand {
                 revision: Some(revision),
                 ..
             }
-            | Self::Label {
-                revision: Some(revision),
-                ..
-            }
             | Self::Checklist {
                 revision: Some(revision),
                 ..
@@ -273,12 +253,22 @@ impl TaskCommand {
             Self::Checklist {
                 action, item, text, ..
             } => action.text(*item, text.as_deref()).map(|_| ()),
-            Self::Label { name, .. } if name.trim().is_empty() => {
-                Err("Enter an existing label name.")
-            }
             _ => Ok(()),
         }
     }
+}
+
+fn tasks_path(project: &str) -> String {
+    format!("/api/v1/projects/{}/tasks", urlencode(project))
+}
+
+/// A task of `project` by number (`12` or `#12`) or ID.
+pub async fn resolve_task(
+    client: &Client,
+    project: &str,
+    reference: &str,
+) -> Result<TaskDto, Exit> {
+    resolve(client, &tasks_path(project), reference).await
 }
 
 async fn resolve(client: &Client, collection: &str, reference: &str) -> Result<TaskDto, Exit> {
@@ -295,100 +285,8 @@ async fn resolve(client: &Client, collection: &str, reference: &str) -> Result<T
         .ok_or_else(|| output::failure(client.json(), Exit::Rejected, "Task not found", reference))
 }
 
-/// The Backlog's name for --cycle and --to.
-const BACKLOG: &str = "backlog";
-
 /// "No parent" for --parent: top-level.
 const NONE: &str = "none";
-
-/// A cycle by name (any case) or ID; `backlog` is none.
-async fn resolve_cycle(
-    client: &Client,
-    project: &str,
-    reference: &str,
-) -> Result<Option<CycleDto>, Exit> {
-    let reference = reference.trim();
-    if reference.eq_ignore_ascii_case(BACKLOG) {
-        return Ok(None);
-    }
-    let list: CycleListDto = client.parse(client.get(&cycles_path(project)).await?)?;
-    let id = reference.parse::<Uuid>().ok();
-    let wanted = reference.to_lowercase();
-    let mut found = list
-        .items
-        .into_iter()
-        .filter(|cycle| Some(cycle.id) == id || cycle.name.to_lowercase() == wanted);
-    match (found.next(), found.next()) {
-        (Some(cycle), None) => Ok(Some(cycle)),
-        (Some(_), Some(_)) => Err(output::failure(
-            client.json(),
-            Exit::Rejected,
-            "More than one cycle has that name",
-            "Use the cycle's ID; ahab tasks cycles lists them.",
-        )),
-        (None, _) => Err(output::failure(
-            client.json(),
-            Exit::Rejected,
-            "Cycle not found",
-            reference,
-        )),
-    }
-}
-
-/// Where a completed cycle's unfinished tasks go unless told, as in the web
-/// app: the next open cycle after it, else the first other open cycle, else
-/// the Backlog (none).
-async fn default_destination(
-    client: &Client,
-    project: &str,
-    cycle: Uuid,
-) -> Result<Option<Uuid>, Exit> {
-    let list: CycleListDto = client.parse(client.get(&cycles_path(project)).await?)?;
-    Ok(next_open(&list.items, cycle))
-}
-
-fn next_open(cycles: &[CycleDto], cycle: Uuid) -> Option<Uuid> {
-    let open = |other: &&CycleDto| other.state == CycleStateDto::Open && other.id != cycle;
-    let after = cycles
-        .iter()
-        .position(|other| other.id == cycle)
-        .map_or(0, |index| index + 1);
-    cycles[after..]
-        .iter()
-        .find(open)
-        .or_else(|| cycles.iter().find(open))
-        .map(|other| other.id)
-}
-
-/// Each cycle's name by ID, for the task list.
-async fn cycle_names(
-    client: &Client,
-    project: &str,
-) -> Result<std::collections::HashMap<Uuid, String>, Exit> {
-    let list: CycleListDto = client.parse(client.get(&cycles_path(project)).await?)?;
-    Ok(list
-        .items
-        .into_iter()
-        .map(|cycle| (cycle.id, cycle.name))
-        .collect())
-}
-
-fn cycles_path(project: &str) -> String {
-    format!("/api/v1/projects/{}/task-cycles", urlencode(project))
-}
-
-fn cycle_line(cycle: &CycleDto) -> String {
-    format!(
-        "{}  {}  {}/{} done",
-        cycle.name,
-        match cycle.state {
-            CycleStateDto::Open => "open",
-            CycleStateDto::Completed => "completed",
-        },
-        cycle.done_count,
-        cycle.task_count
-    )
-}
 
 async fn patch(
     client: &Client,
@@ -481,14 +379,31 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
     command.validate().map_err(|detail| {
         output::failure(client.json(), Exit::Usage, "Invalid task command", detail)
     })?;
-    let cycles = matches!(command, TaskCommand::Cycles);
+    // Each group runs and prints its own.
+    let command = match command {
+        TaskCommand::Cycles { command } => {
+            let answer =
+                cycles::execute(client, &project, command.unwrap_or(CycleCommand::List)).await?;
+            return cycles::print(client, &answer);
+        }
+        TaskCommand::Labels { command } => {
+            let answer =
+                labels::execute(client, &project, command.unwrap_or(LabelCommand::List)).await?;
+            return labels::print(client, &answer);
+        }
+        TaskCommand::Sessions { command } => {
+            let answer = sessions::execute(client, &project, command).await?;
+            return sessions::print(client, &answer);
+        }
+        other => other,
+    };
     let listing = matches!(command, TaskCommand::List { .. });
     let checklist = matches!(command, TaskCommand::Checklist { .. });
     let getting = matches!(command, TaskCommand::Get { .. });
     let answer = execute(client, &project, command).await?;
     // The human list names each task's cycle.
     let names = if listing && !client.json() {
-        cycle_names(client, &project).await?
+        crate::modules::tasks::cycle::cli::cycle_names(client, &project).await?
     } else {
         std::collections::HashMap::new()
     };
@@ -512,18 +427,6 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
                 task.number, task.title
             )
         });
-    } else if cycles {
-        let list: CycleListDto = client.parse(answer.clone())?;
-        output::print(client.json(), &answer, || {
-            list.items
-                .iter()
-                .map(cycle_line)
-                .collect::<Vec<_>>()
-                .join("\n")
-        });
-    } else if answer.get("taskCount").is_some() {
-        let cycle: CycleDto = client.parse(answer.clone())?;
-        output::print(client.json(), &answer, || cycle_line(&cycle));
     } else if answer.get("items").is_some() {
         let list: TaskListDto = client.parse(answer.clone())?;
         output::print(client.json(), &answer, || {
@@ -543,42 +446,6 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
-        });
-    } else if answer.get("labels").is_some() {
-        let catalog: TaskLabelCatalog = client.parse(answer.clone())?;
-        output::print(client.json(), &answer, || {
-            catalog
-                .labels
-                .iter()
-                .map(|label| {
-                    match catalog
-                        .groups
-                        .iter()
-                        .find(|group| Some(group.id) == label.group_id)
-                    {
-                        Some(group) => format!("{} / {}", group.name, label.name),
-                        None => label.name.clone(),
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-        });
-    } else if let Some(label) = answer.get("label") {
-        output::print(client.json(), &answer, || {
-            format!(
-                "{} {} on #{}.",
-                if answer["selected"] == true {
-                    "Set"
-                } else {
-                    "Removed"
-                },
-                label.as_str().unwrap_or_default(),
-                answer["number"]
-            )
-        });
-    } else if let Some(session) = answer.get("sessionId") {
-        output::print(client.json(), &answer, || {
-            format!("Linked task {} to session {session}.", answer["taskId"])
         });
     } else {
         let task: TaskDto = client.parse(answer.clone())?;
@@ -669,38 +536,6 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
             }
             list
         }
-        TaskCommand::Labels => client.get("/api/v1/task-label-catalog").await?,
-        TaskCommand::Label {
-            task,
-            name,
-            remove,
-            revision,
-        } => {
-            let task = resolve(client, &collection, &task).await?;
-            let catalog: TaskLabelCatalog =
-                client.parse(client.get("/api/v1/task-label-catalog").await?)?;
-            let value = name.trim().to_lowercase();
-            let label = catalog
-                .labels
-                .into_iter()
-                .find(|label| label.name.to_lowercase() == value)
-                .ok_or_else(|| {
-                    output::failure(
-                        client.json(),
-                        Exit::Rejected,
-                        "Unknown label",
-                        "Run ahab tasks labels to see configured names.",
-                    )
-                })?;
-            client
-                .send(
-                    Method::PUT,
-                    &format!("/api/v1/tasks/{}/labels/{}", task.id, label.id),
-                    Some(json!({"selected":!remove,"revision":revision.unwrap_or(task.revision)})),
-                )
-                .await?;
-            json!({"taskId":task.id,"number":task.number,"labelId":label.id,"label":label.name,"selected":!remove})
-        }
         TaskCommand::Get { task } => {
             let task = resolve(client, &collection, &task).await?;
             client.get(&format!("/api/v1/tasks/{}", task.id)).await?
@@ -781,46 +616,6 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
             }
             patch(client, &task, revision, changes).await?
         }
-        TaskCommand::Cycles => client.get(&cycles_path(project)).await?,
-        TaskCommand::CycleCreate { name, description } => {
-            client
-                .send(
-                    Method::POST,
-                    &cycles_path(project),
-                    Some(json!({"name":name,"description":description})),
-                )
-                .await?
-        }
-        TaskCommand::CycleRename { cycle, name } => {
-            let cycle = resolve_cycle(client, project, &cycle)
-                .await?
-                .ok_or_else(|| backlog_is_fixed(client))?;
-            client
-                .send(
-                    Method::PATCH,
-                    &format!("/api/v1/task-cycles/{}", cycle.id),
-                    Some(json!({"name":name})),
-                )
-                .await?
-        }
-        TaskCommand::CycleComplete { cycle, to } => {
-            let cycle = resolve_cycle(client, project, &cycle)
-                .await?
-                .ok_or_else(|| backlog_is_fixed(client))?;
-            let destination = match to {
-                Some(reference) => resolve_cycle(client, project, &reference)
-                    .await?
-                    .map(|cycle| cycle.id),
-                None => default_destination(client, project, cycle.id).await?,
-            };
-            client
-                .send(
-                    Method::POST,
-                    &format!("/api/v1/task-cycles/{}/complete", cycle.id),
-                    Some(json!({"destinationId":destination})),
-                )
-                .await?
-        }
         TaskCommand::Checklist {
             task,
             action,
@@ -868,28 +663,15 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
         }
         // Run by `run_batch`, never here.
         TaskCommand::Batch { .. } => return Err(Exit::Usage),
-        TaskCommand::Link { task, session } => {
-            let task = resolve(client, &collection, &task).await?;
-            client
-                .send(
-                    Method::PUT,
-                    &format!("/api/v1/tasks/{}/sessions/{session}", task.id),
-                    None,
-                )
-                .await?;
-            json!({"taskId":task.id,"sessionId":session})
+        TaskCommand::Cycles { command } => {
+            cycles::execute(client, project, command.unwrap_or(CycleCommand::List)).await?
         }
+        TaskCommand::Labels { command } => {
+            labels::execute(client, project, command.unwrap_or(LabelCommand::List)).await?
+        }
+        TaskCommand::Sessions { command } => sessions::execute(client, project, command).await?,
     };
     Ok(answer)
-}
-
-fn backlog_is_fixed(client: &Client) -> Exit {
-    output::failure(
-        client.json(),
-        Exit::Rejected,
-        "The Backlog is not a cycle",
-        "It can't be renamed or completed.",
-    )
 }
 
 mod batch;

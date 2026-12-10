@@ -19,8 +19,8 @@ ahab tasks list --status inProgress      # also --cycle <name|backlog>, --parent
 ahab tasks get 12                        # status, revision, description, parent, sub-tasks
 ahab tasks create "Title" --description "…" [--parent 12] [--cycle "0.2"]
 ahab tasks edit 12 [--title …] [--description …] [--priority high] [--parent 7|none] [--cycle …|backlog]
-ahab tasks move 12 inReview              # todo | inProgress | inReview | done
-ahab tasks link 12                       # link this session (only when asked)
+ahab tasks move 12 inReview              # todo | inProgress | inReview | done; keeps its place
+ahab tasks move 12 --before 9            # reorder: tasks share one order, whatever their status
 ahab tasks delete 12 [--with-subtasks]   # soft delete; restorable
 ```
 
@@ -43,10 +43,11 @@ user asks.
 ## Many changes: batch
 
 Several changes in one call, checked before any runs, stopping at the first
-failure. Each step is an `op` (`create`, `edit`, `move`, `delete`, `label`,
-`link`, `get`, `cycle_create`, `cycle_rename`, `cycle_complete`) with that
-command's arguments by name. `$N` in `task`, `parent` or `before` is the task
-step N made; in `cycle` or `to`, the cycle it made.
+failure. Each step is an `op` (`create`, `edit`, `move`, `delete`, `get`,
+`cycles.create`, `cycles.rename`, `cycles.complete`, `labels.add`,
+`labels.remove`, `sessions.link`, `sessions.unlink`) with that command's
+arguments by name. `$N` in `task`, `parent` or `before` is the task step N
+made; in `cycle` or `to`, the cycle it made.
 
 ```sh
 ahab tasks batch - <<'EOF'
@@ -58,14 +59,19 @@ ahab tasks batch - <<'EOF'
 EOF
 ```
 
-## Cycles and labels
+## Cycles, labels and sessions
+
+Each is its own group of commands:
 
 ```sh
-ahab tasks cycles                                 # open and completed, with counts
-ahab tasks cycle-create "0.3"
-ahab tasks cycle-complete "0.2" [--to "0.3"|backlog]  # unfinished tasks move on
-ahab tasks labels
-ahab tasks label 12 Bug [--remove]
+ahab tasks cycles list                             # open and completed, with counts
+ahab tasks cycles create "0.3"
+ahab tasks cycles rename "0.3" "0.4"
+ahab tasks cycles complete "0.2" [--to "0.3"|backlog]  # unfinished tasks move on
+ahab tasks labels list
+ahab tasks labels add 12 Bug                       # remove: ahab tasks labels remove 12 Bug
+ahab tasks sessions list 12                        # the sessions working on or refining #12
+ahab tasks sessions link 12                        # this session (only when asked); unlink to undo
 ```
 
 ## Errors

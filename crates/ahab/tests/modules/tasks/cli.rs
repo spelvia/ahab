@@ -107,9 +107,9 @@ async fn the_cli_and_stdio_tools_plan_with_cycles() {
             serde_json::from_slice::<Value>(&output.stdout).unwrap()
         }
     };
-    let release = run(&["cycle-create", "Release 0.2"]).await;
+    let release = run(&["cycles", "create", "Release 0.2"]).await;
     assert_eq!(release["state"], "open");
-    let next = run(&["cycle-create", "Next"]).await;
+    let next = run(&["cycles", "create", "Next"]).await;
     let task = run(&["create", "Ship it", "--cycle", "release 0.2"]).await;
     assert_eq!(task["cycleId"], release["id"]);
     let moved = run(&["move", "1", "--cycle", "backlog"]).await;
@@ -120,27 +120,27 @@ async fn the_cli_and_stdio_tools_plan_with_cycles() {
     let edited = run(&["edit", "1", "--cycle", "Next"]).await;
     assert_eq!(edited["cycleId"], next["id"]);
     run(&["edit", "1", "--cycle", "Release 0.2"]).await;
-    let renamed = run(&["cycle-rename", "Release 0.2", "Release 0.3"]).await;
+    let renamed = run(&["cycles", "rename", "Release 0.2", "Release 0.3"]).await;
     assert_eq!(renamed["name"], "Release 0.3");
-    let completed = run(&["cycle-complete", "Release 0.3", "--to", "Next"]).await;
+    let completed = run(&["cycles", "complete", "Release 0.3", "--to", "Next"]).await;
     assert_eq!(completed["state"], "completed");
-    let cycles = run(&["cycles"]).await;
+    let cycles = run(&["cycles", "list"]).await;
     assert_eq!(cycles["items"][1]["taskCount"], 1);
     let task = run(&["get", "1"]).await;
     assert_eq!(task["cycleId"], next["id"]);
 
     // Without --to, unfinished tasks go to the next open cycle after it.
-    let later = run(&["cycle-create", "Later"]).await;
-    run(&["cycle-complete", "Next"]).await;
+    let later = run(&["cycles", "create", "Later"]).await;
+    run(&["cycles", "complete", "Next"]).await;
     let task = run(&["get", "1"]).await;
     assert_eq!(task["cycleId"], later["id"]);
     // With no other open cycle, to the Backlog.
-    run(&["cycle-complete", "Later"]).await;
+    run(&["cycles", "complete", "Later"]).await;
     let task = run(&["get", "1"]).await;
     assert!(task["cycleId"].is_null());
 
     // The human list names each task's cycle.
-    let soon = run(&["cycle-create", "Soon"]).await;
+    let soon = run(&["cycles", "create", "Soon"]).await;
     run(&["create", "Plan it", "--cycle", "Soon"]).await;
     assert!(soon["id"].is_string());
     let listed = Command::new(env!("CARGO_BIN_EXE_ahab"))
@@ -190,7 +190,7 @@ async fn the_cli_moves_tasks_under_others_and_deletes_subtrees() {
             serde_json::from_slice::<Value>(&output.stdout).unwrap()
         }
     };
-    let sprint = run(&["cycle-create", "Sprint"]).await;
+    let sprint = run(&["cycles", "create", "Sprint"]).await;
     let parent = run(&["create", "Parent", "--cycle", "Sprint"]).await;
     let child = run(&["create", "Child", "--parent", "#1"]).await;
     assert_eq!(child["parentId"], parent["id"]);
