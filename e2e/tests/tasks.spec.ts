@@ -813,6 +813,49 @@ test("the description is markdown, shown as it reads", async ({ page }) => {
 	await expect.poll(saved).toBe("# Plan\nSome **bold** words\n- [x] first\n- [ ] second");
 });
 
+test("a description takes images and files, kept on the server", async ({ page }) => {
+	const project = await openProject(page);
+	const title = "Attach the screenshot";
+	const created = await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } });
+	const task = (await created.json()) as Task;
+	const path = `/api/v1/tasks/${task.id}`;
+	const saved = async () => ((await (await page.request.get(path)).json()) as Task).description;
+	await openTasks(page);
+	await page.getByRole("button", { name: title, exact: true }).click();
+	const panel = page.getByRole("complementary", { name: "Task #1" });
+	const description = panel.getByRole("textbox", { name: "Description", exact: true });
+	await description.click();
+	await page.keyboard.type("Before");
+	await page.keyboard.press("Enter");
+	// `/` offers a file; the image's markdown goes in where the cursor was.
+	await page.keyboard.type("/image");
+	const chooser = page.waitForEvent("filechooser");
+	await page.getByRole("option", { name: /Image or file/ }).click();
+	await (
+		await chooser
+	).setFiles({
+		name: "shot.png",
+		mimeType: "image/png",
+		buffer: Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+			"base64",
+		),
+	});
+	await expect
+		.poll(() => editorText(description))
+		.toMatch(/^Before\n!\[shot\.png\]\(\/api\/v1\/tasks\//);
+	await description.blur();
+	await expect.poll(saved).toMatch(/^Before\n!\[shot\.png\]\(\/api\/v1\/tasks\/.+\/shot\.png\)$/);
+	// Off the line being edited it shows as the image, served by the server.
+	const image = description.getByRole("img", { name: "shot.png" });
+	await expect(image).toBeVisible();
+	await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(1);
+	const listed = (await (await page.request.get(`${path}/attachments`)).json()) as {
+		items: { name: string }[];
+	};
+	expect(listed.items.map((item) => item.name)).toEqual(["shot.png"]);
+});
+
 test("live edits preserve a draft and identify conflicting changes", async ({ page }) => {
 	const project = await openProject(page);
 	const title = "Review task changes";

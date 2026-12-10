@@ -104,7 +104,9 @@ phone); drag its left edge to make it wider or narrower (double-click it to
 fit the window again). Opening an agent's chat or tab keeps the panel's
 width, so the tasks stay in view; **⤢** widens it by hand. New tasks start at Medium priority. The description
 is markdown, shown as it reads while you type; `/` offers headings, lists,
-to-dos, quotes, code and dividers. Below it are the task's fields:
+to-dos, quotes, code and dividers, and **Image or file**. Pasting or dropping
+files attaches them too: they are kept on the server with the task, an image
+shows in place and another file is a link to it. Below it are the task's fields:
 **Sub-tasks**, **Branches & worktrees** (the branches the task is worked on,
 each on its checkout: the project's folder, or a worktree or repository
 inside it), **Reviews** (the reviews of those branches), **Links** (an issue or page by its address, with GitHub, GitLab

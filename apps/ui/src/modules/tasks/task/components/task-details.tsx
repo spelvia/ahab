@@ -28,6 +28,7 @@ import {
 	useState,
 } from "react";
 
+import { attachToTask } from "@/modules/tasks/attachment";
 import { useEditCycles } from "@/modules/tasks/cycle";
 import {
 	TaskBranches,
@@ -94,6 +95,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { IconButton } from "@/shared/ui/icon-button";
+import { toastRefusal } from "@/shared/ui/toast";
 
 /** Unsaved titles and descriptions by task, kept while the panel moves between tasks. */
 export type TaskDrafts = Map<string, TaskDraft>;
@@ -592,6 +594,16 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	const titleTooLong = titleCount > TITLE_MAX;
 	const description = draft.description?.value ?? task.description;
 	const titleField = useAutoGrow();
+	const [uploading, setUploading] = useState(0);
+	const attach = (files: File[]) => {
+		setUploading((count) => count + files.length);
+		return attachToTask(task.id, files)
+			.catch((error: Error) => {
+				toastRefusal(error);
+				return [];
+			})
+			.finally(() => setUploading((count) => count - files.length));
+	};
 	const id = useId();
 	const ids = {
 		title: `${id}-title`,
@@ -705,6 +717,7 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 						value={frozen ? task.description : description}
 						onChange={(value) => edit("description", value)}
 						onBlur={() => save("description")}
+						onFiles={frozen ? undefined : attach}
 						className={cn(
 							// Editing, it gets room and a quiet surface; reading, it is just text.
 							"-mx-2 min-h-6 rounded-lg border border-transparent px-2 py-1 text-sm leading-6 transition-[background-color,border-color] duration-150",
@@ -715,6 +728,11 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 					/>
 				)}
 			</div>
+			{uploading ? (
+				<p role="status" className="text-muted-foreground -mt-4 text-xs">
+					{t("panel.attaching", { count: uploading })}
+				</p>
+			) : null}
 			<TaskFields task={task} frozen={frozen} ids={ids} />
 			<Activity task={task} />
 		</div>

@@ -3,7 +3,9 @@
  * write), shown as it reads. Marks (`#`, `**`, `[…](…)`, `>`) hide off the
  * line being edited, as in Obsidian's live preview; lists become bullets and
  * `- [ ]` a box to tick. `/` at a line's start (or after a space) offers
- * blocks, as Notion does.
+ * blocks, as Notion does. Given `onFiles`, pasted and dropped files (and
+ * `/` "Image or file") are uploaded and their markdown put in; images show in
+ * place off the line being edited.
  */
 
 import {
@@ -28,6 +30,7 @@ import {
 	EditorSelection,
 	EditorState,
 	type Extension,
+	Facet,
 	Prec,
 	type Range,
 	type StateCommand,
@@ -94,6 +97,15 @@ const theme = EditorView.theme({
 		textUnderlineOffset: "2px",
 	},
 	".cm-md-mark": { color: "var(--muted-foreground)" },
+	".cm-md-image": {
+		display: "block",
+		maxWidth: "100%",
+		maxHeight: "20rem",
+		margin: "0.25rem 0",
+		borderRadius: "0.375rem",
+		border: "1px solid var(--border)",
+		cursor: "text",
+	},
 	".cm-md-quote": {
 		borderLeft: "2px solid var(--border)",
 		paddingLeft: "0.75rem !important",
@@ -202,6 +214,35 @@ class Check extends WidgetType {
 	}
 }
 
+/** An image's address that may show in place: the server's own, or the web's. */
+export function showableImage(url: string) {
+	return /^\/api\/v1\/|^https:\/\//i.test(url);
+}
+
+class Picture extends WidgetType {
+	constructor(
+		readonly src: string,
+		readonly alt: string,
+	) {
+		super();
+	}
+	eq(other: Picture) {
+		return other.src === this.src && other.alt === this.alt;
+	}
+	toDOM() {
+		const image = document.createElement("img");
+		image.className = "cm-md-image";
+		image.src = this.src;
+		image.alt = this.alt;
+		image.loading = "lazy";
+		image.draggable = false;
+		return image;
+	}
+	get estimatedHeight() {
+		return 160;
+	}
+}
+
 class Rule extends WidgetType {
 	eq() {
 		return true;
@@ -275,6 +316,18 @@ function decorate(view: EditorView): DecorationSet {
 					const end = doc.sliceString(node.to, node.to + 1) === " " ? node.to + 1 : node.to;
 					if (end > node.from) found.push(hide.range(node.from, end));
 					return;
+				}
+				if (name === "Image") {
+					// `![alt](url)` shows as the image off the lines being edited.
+					if (lineActive(node.from)) return;
+					const url = node.node.getChild("URL");
+					const src = url ? doc.sliceString(url.from, url.to) : "";
+					if (!showableImage(src)) return;
+					const alt = /^!\[([^\]]*)\]/.exec(doc.sliceString(node.from, node.to))?.[1] ?? "";
+					found.push(
+						Decoration.replace({ widget: new Picture(src, alt) }).range(node.from, node.to),
+					);
+					return false;
 				}
 				if (marks[name] && node.to > node.from) {
 					found.push(marks[name].range(node.from, node.to));
@@ -385,7 +438,7 @@ const linkClicks = EditorView.domEventHandlers({
 		const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
 		if (pos == null) return false;
 		const url = linkAt(view.state, pos);
-		if (!url || !/^(https?:|mailto:)/i.test(url)) return false;
+		if (!url || !/^(https?:|mailto:|\/api\/v1\/)/i.test(url)) return false;
 		event.preventDefault();
 		window.open(url, "_blank", "noopener,noreferrer");
 		return true;
@@ -471,12 +524,33 @@ const blocks: Block[] = [
 	{ label: "Divider", detail: "---", keys: "hr rule line separator", insert: "---\n" },
 ];
 
+/** Opens the file picker, when the editor takes files. */
+const filePicker = Facet.define<() => void, (() => void) | undefined>({
+	combine: (values) => values[0],
+});
+
 function slashMenu(context: CompletionContext) {
 	const word = context.matchBefore(/\/[\w-]*$/);
 	if (!word) return null;
 	const before = context.state.sliceDoc(word.from - 1, word.from);
 	if (word.from > 0 && before !== "" && !/\s/.test(before)) return null;
 	const query = word.text.slice(1).toLowerCase();
+	const pick = context.state.facet(filePicker);
+	const attach: Completion[] =
+		pick &&
+		(!query ||
+			"image file attach upload picture photo".split(" ").some((key) => key.startsWith(query)))
+			? [
+					{
+						label: "Image or file",
+						detail: "↑",
+						apply: (view, _completion, from, to) => {
+							view.dispatch({ changes: { from, to, insert: "" }, userEvent: "input.complete" });
+							pick();
+						},
+					},
+				]
+			: [];
 	const options: Completion[] = blocks
 		.filter(
 			(block) =>
@@ -507,7 +581,7 @@ function slashMenu(context: CompletionContext) {
 				});
 			},
 		}));
-	return { from: word.from, options, filter: false };
+	return { from: word.from, options: [...options, ...attach], filter: false };
 }
 
 const pasteLinks = EditorView.domEventHandlers({
@@ -535,10 +609,16 @@ export function MarkdownEditor({
 	id,
 	readOnly = false,
 	className,
+	onFiles,
 }: {
 	value: string;
 	onChange?: (value: string) => void;
 	onBlur?: () => void;
+	/**
+	 * Uploads files put in the text (pasted, dropped, or chosen from `/`):
+	 * answers the markdown that shows each. Without it, files are not taken.
+	 */
+	onFiles?: (files: File[]) => Promise<string[]>;
 	placeholder?: string;
 	label: string;
 	/** On the editable text, for labels and focus. */
@@ -548,9 +628,15 @@ export function MarkdownEditor({
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const view = useRef<EditorView | null>(null);
-	const latest = useRef({ onChange, onBlur });
-	latest.current = { onChange, onBlur };
-	const config = useRef({ placeholder: new Compartment(), editable: new Compartment() });
+	const latest = useRef({ onChange, onBlur, onFiles });
+	latest.current = { onChange, onBlur, onFiles };
+	const config = useRef({
+		placeholder: new Compartment(),
+		editable: new Compartment(),
+		files: new Compartment(),
+	});
+	const picker = useRef<HTMLInputElement>(null);
+	const takesFiles = Boolean(onFiles) && !readOnly;
 
 	useEffect(() => {
 		const parent = host.current;
@@ -606,8 +692,26 @@ export function MarkdownEditor({
 						...defaultKeymap.filter((binding) => binding.key !== "Escape"),
 						...historyKeymap,
 					]),
+					config.current.files.of(takesFiles ? filePicker.of(() => picker.current?.click()) : []),
 					livePreview,
 					linkClicks,
+					EditorView.domEventHandlers({
+						paste(event, target) {
+							const files = [...(event.clipboardData?.files ?? [])];
+							if (!files.length || !target.state.facet(filePicker)) return false;
+							event.preventDefault();
+							void attachFiles(target, files);
+							return true;
+						},
+						drop(event, target) {
+							const files = [...(event.dataTransfer?.files ?? [])];
+							if (!files.length || !target.state.facet(filePicker)) return false;
+							event.preventDefault();
+							const at = target.posAtCoords({ x: event.clientX, y: event.clientY });
+							void attachFiles(target, files, at ?? undefined);
+							return true;
+						},
+					}),
 					pasteLinks,
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged) {
@@ -640,6 +744,9 @@ export function MarkdownEditor({
 	useEffect(() => {
 		view.current?.dispatch({
 			effects: [
+				config.current.files.reconfigure(
+					takesFiles ? filePicker.of(() => picker.current?.click()) : [],
+				),
 				config.current.placeholder.reconfigure(placeholder ? placeholderText(placeholder) : []),
 				config.current.editable.reconfigure([
 					EditorView.editable.of(!readOnly),
@@ -647,7 +754,47 @@ export function MarkdownEditor({
 				]),
 			],
 		});
-	}, [placeholder, readOnly]);
+	}, [placeholder, readOnly, takesFiles]);
 
-	return <div ref={host} data-markdown-editor className={className} />;
+	/** Uploads files and puts their markdown in at `at` (default: the cursor), a line each. */
+	async function attachFiles(target: EditorView, files: File[], at?: number) {
+		const upload = latest.current.onFiles;
+		if (!upload) return;
+		const snippets = await upload(files);
+		if (!snippets.length || view.current !== target) return;
+		const { doc } = target.state;
+		const pos = Math.min(at ?? target.state.selection.main.head, doc.length);
+		const line = doc.lineAt(pos);
+		const insert = `${pos > line.from ? "\n" : ""}${snippets.join("\n")}${pos < line.to ? "\n" : ""}`;
+		target.dispatch({
+			changes: { from: pos, insert },
+			selection: { anchor: pos + insert.length },
+			userEvent: "input.paste",
+		});
+	}
+
+	return (
+		<>
+			<div ref={host} data-markdown-editor className={className} />
+			{takesFiles ? (
+				<input
+					ref={picker}
+					type="file"
+					multiple
+					hidden
+					tabIndex={-1}
+					aria-hidden
+					onChange={(event) => {
+						const files = [...(event.target.files ?? [])];
+						event.target.value = "";
+						const target = view.current;
+						if (files.length && target) {
+							target.focus();
+							void attachFiles(target, files);
+						}
+					}}
+				/>
+			) : null}
+		</>
+	);
 }

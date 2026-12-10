@@ -298,6 +298,8 @@
 		}
 	},
 	"panel": {
+		"attaching_one": "Attaching a file…",
+		"attaching_other": "Attaching {{count}} files…",
 		"back": "Back to the tasks",
 		"close": "Close the task",
 		"previous": "Previous task",
