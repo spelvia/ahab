@@ -12,6 +12,7 @@ import {
 	useState,
 } from "react";
 
+import type { Comparison } from "@/modules/projects";
 import { useCycles, useCycleUpdates } from "@/modules/tasks/cycle";
 import { TaskIssueImport } from "@/modules/tasks/integration";
 import {
@@ -129,6 +130,7 @@ export function TasksWindow({
 	linkedNumber,
 	onDismissLink,
 	onShowTask,
+	onOpenReview,
 }: {
 	projectId: string;
 	/** The task number in the address, if any. */
@@ -136,6 +138,8 @@ export function TasksWindow({
 	onDismissLink?: () => void;
 	/** Puts the open task in the address; only for the address's project. */
 	onShowTask?: (number: number, push: boolean) => void;
+	/** Opens a review's comparison in its window (where the workbench can). */
+	onOpenReview?: (comparison: Comparison) => void;
 }) {
 	const { t } = useTranslation("tasks");
 	useTaskUpdates(projectId);
@@ -592,8 +596,10 @@ export function TasksWindow({
 			deletedTasks,
 			checked,
 			check,
+			openReview: onOpenReview,
 		}),
 		[
+			onOpenReview,
 			checked,
 			check,
 			remove,

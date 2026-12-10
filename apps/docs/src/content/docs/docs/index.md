@@ -107,7 +107,7 @@ is markdown, shown as it reads while you type; `/` offers headings, lists,
 to-dos, quotes, code and dividers. Below it are the task's fields:
 **Sub-tasks**, **Branches & worktrees** (the branches the task is worked on,
 each on its checkout: the project's folder, or a worktree or repository
-inside it), **Links** (an issue or page by its address, with GitHub, GitLab
+inside it), **Reviews** (the reviews of those branches), **Links** (an issue or page by its address, with GitHub, GitLab
 and Jira issues and reviews recognised, or a pull request) and **Agent
 sessions** (start an agent on the task or link a running
 session); it lists the task's own agents, then each sub-task's under that
@@ -117,7 +117,12 @@ worktrees lists the task's own
 branches, then each sub-task's under its number and title, with the commits
 linked to each, folded to a count: agents link the branch they work on, and a
 sub-task's share of a branch other tasks use too (`ahab tasks branches` and
-`commits`, in [the command line](/docs/installation/cli/)). Branches & worktrees, Sub-tasks and
+`commits`, in [the command line](/docs/installation/cli/)). Reviews lists the
+reviews linked to the task and its sub-tasks the same way, each as base ← head
+with its comments and those not yet sent; clicking one opens the comparison.
+**Review** starts one of a linked branch against its checkout's default
+branch, links it to the task and opens it; agents use `ahab tasks reviews`.
+Branches & worktrees, Reviews, Sub-tasks and
 Agent sessions always show; Links shows once it has
 something, or once **Add field** adds it. Each sub-task says its status in
 words beside its icon (the icon alone in a narrow panel). **Ask an agent**, at the bottom of the panel, chats with an agent

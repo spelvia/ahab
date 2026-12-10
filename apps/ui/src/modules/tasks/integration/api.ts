@@ -1,10 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { startProjectReview } from "@/modules/projects";
 import { onEvent } from "@/shared/api/events";
+import type { ReviewInput } from "@/shared/api/generated/ahab.schemas";
 import {
 	getTaskBranchesQueryKey,
 	getTaskCommitsQueryKey,
+	getTaskReviewsQueryKey,
+	linkTaskReview,
+	unlinkTaskReview,
+	useTaskReviews as useReviewList,
 	useTaskBranches as useBranchList,
 	useTaskCommits,
 	useTaskReferences,
@@ -63,6 +69,38 @@ export function useTaskBranches(id: string) {
 		commits: useTaskCommits(id),
 		add: useAddTaskReference({ mutation: { onSuccess: refresh } }),
 		remove: useRemoveTaskReference({ mutation: { onSuccess: refresh } }),
+	};
+}
+/**
+ * A task's reviews, with those of the tasks under it, and starting one:
+ * the comparison kept (or found), then linked to the task.
+ */
+export function useTaskReviews(task: { id: string; projectId: string }) {
+	const client = useQueryClient();
+	const { id } = task;
+	useEffect(() => {
+		const refresh = () => void client.invalidateQueries({ queryKey: getTaskReviewsQueryKey(id) });
+		const stops = [
+			onEvent("tasks.references", refresh),
+			// A comment written counts on the review.
+			onEvent("reviews.changed", refresh),
+			onEvent("stream.ready", refresh),
+		];
+		return () => {
+			for (const stop of stops) stop();
+		};
+	}, [id, client]);
+	const refresh = () => void client.invalidateQueries({ queryKey: getTaskReviewsQueryKey(id) });
+	return {
+		list: useReviewList(id),
+		/** Starts (or finds) the comparison's review and links it; answers it. */
+		start: async (input: ReviewInput) => {
+			const review = await startProjectReview(task.projectId, input);
+			await linkTaskReview(id, review.id);
+			refresh();
+			return review;
+		},
+		unlink: (taskId: string, review: string) => unlinkTaskReview(taskId, review).then(refresh),
 	};
 }
 export function useImportIssues(project: string) {

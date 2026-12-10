@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { createContext, useContext, useRef, useState, type DragEvent } from "react";
 
+import type { Comparison } from "@/modules/projects";
 import type { useTaskActions } from "@/modules/tasks/task/api";
 import {
 	descendantsOf,
@@ -63,6 +64,8 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	checked: ReadonlySet<string>;
 	/** Selects a task or lets it go (`toggle`), or the tasks from the last one picked to it (`range`). */
 	check: (id: string, how: "toggle" | "range") => void;
+	/** Opens a review's comparison in its window, where the workbench can. */
+	openReview?: (comparison: Comparison) => void;
 };
 export const TaskActionsContext = createContext<Actions | null>(null);
 export function useActions() {

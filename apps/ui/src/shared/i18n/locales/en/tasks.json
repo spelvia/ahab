@@ -229,6 +229,23 @@
 		"commits_one": "{{formatted}} commit",
 		"commits_other": "{{formatted}} commits"
 	},
+	"reviews": {
+		"heading": "Reviews",
+		"list": "Reviews of #{{number}} and its sub-tasks",
+		"listOn": "Reviews of #{{number}}",
+		"empty": "No review yet. Start one from a linked branch.",
+		"start": "Review",
+		"startLong": "Start a review",
+		"of": "Review a branch",
+		"noBranch": "Link a branch first to review it.",
+		"compare": "{{base}} ← {{head}}",
+		"files": "files as they are",
+		"open": "Open {{name}}",
+		"unlink": "Unlink {{name}}",
+		"comments_one": "{{formatted}} comment",
+		"comments_other": "{{formatted}} comments",
+		"unsent": "{{formatted}} unsent"
+	},
 	"integration": {
 		"import": "Import issues",
 		"provider": "Source",

@@ -50,6 +50,7 @@ import {
 	QuickOpen,
 	SearchView,
 	projectFileDiff,
+	type Comparison,
 	type GitOpeners,
 	type OpenTab,
 	type Tab,
@@ -487,6 +488,15 @@ export function WorkbenchPage({
 			) : null,
 		[project, found, gitInside, repository, tiles, phone],
 	);
+	// A comparison's window, opened from elsewhere (a task's review).
+	const openComparison = useCallback(
+		(comparison: Comparison) => {
+			if (!project) return;
+			tiles?.open(compareTab(project.id, comparison));
+			if (phone) setScreen("work");
+		},
+		[project, tiles, phone],
+	);
 	const context = useMemo(
 		() => ({
 			project,
@@ -504,6 +514,7 @@ export function WorkbenchPage({
 			onOpenCheckoutFile: openCheckoutFile,
 			onOpenCommitDiff: openCommitDiff,
 			onOpenSessionIn: openSessionIn,
+			onOpenComparison: openComparison,
 			phone,
 			terminals: on.terminal,
 		}),
@@ -524,6 +535,7 @@ export function WorkbenchPage({
 			openCheckoutFile,
 			openCommitDiff,
 			openSessionIn,
+			openComparison,
 			openFromWindow,
 			on.terminal,
 		],

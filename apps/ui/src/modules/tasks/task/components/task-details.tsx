@@ -29,7 +29,12 @@ import {
 } from "react";
 
 import { useEditCycles } from "@/modules/tasks/cycle";
-import { TaskBranches, TaskExternalLinks, useReferences } from "@/modules/tasks/integration";
+import {
+	TaskBranches,
+	TaskExternalLinks,
+	TaskReviews,
+	useReferences,
+} from "@/modules/tasks/integration";
 import {
 	AskAgentButton,
 	NEW_WORK,
@@ -733,6 +738,7 @@ function TaskFields({
 	ids: { subtaskEntry: string; link: string; sessions: string; branches: string };
 }) {
 	const { t } = useTranslation("tasks");
+	const { openReview } = useActions();
 	const references = useReferences(task.id).list.data;
 	const [added, setAdded] = useState<FieldKind | null>(null);
 	const [addingLink, setAddingLink] = useState(false);
@@ -762,6 +768,7 @@ function TaskFields({
 				readOnly={frozen}
 				headingId={ids.branches}
 			/>
+			<TaskReviews key={`reviews-${task.id}`} task={task} readOnly={frozen} onOpen={openReview} />
 			<div data-focus-fallback={ids.link} className="contents">
 				<TaskExternalLinks
 					taskId={task.id}

@@ -1,0 +1,290 @@
+import { FolderGit2, GitCompareArrows, MessageSquare, Play, X } from "lucide-react";
+import { useState } from "react";
+
+import { type Comparison, useBranches } from "@/modules/projects";
+import { useTaskBranches, useTaskReviews } from "@/modules/tasks/integration/api";
+import { useTasks } from "@/modules/tasks/task";
+import type { Task, TaskBranch, TaskReview } from "@/shared/api/generated/ahab.schemas";
+import { formatNumber, useTranslation } from "@/shared/i18n";
+import { Button } from "@/shared/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
+import { toastRefusal } from "@/shared/ui/toast";
+
+const EMPTY_TASKS: Task[] = [];
+
+function comparisonOf(review: TaskReview): Comparison {
+	return {
+		repository: review.repository ?? undefined,
+		name: review.name,
+		base: review.base,
+		head: review.head ?? undefined,
+		mode: review.mode === "direct" ? "direct" : "pullRequest",
+	};
+}
+
+/**
+ * A task's reviews: those linked to it and to the tasks under it, grouped by
+ * task. A review is started here from one of the tree's branches (against
+ * its checkout's default branch) and opens in the workbench; agents link
+ * theirs with `ahab tasks reviews link`.
+ */
+export function TaskReviews({
+	task,
+	readOnly = false,
+	onOpen,
+}: {
+	task: Task;
+	/** They show, but none is started or unlinked. */
+	readOnly?: boolean;
+	/** Opens a review's comparison; absent where there is no workbench. */
+	onOpen?: (comparison: Comparison) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const { list, start, unlink } = useTaskReviews(task);
+	const { branches } = useTaskBranches(task.id);
+	const [pending, setPending] = useState(false);
+	const all = useTasks(task.projectId).data?.items ?? EMPTY_TASKS;
+	const linked = list.data?.items ?? [];
+	const order: string[] = [];
+	for (const item of linked) if (!order.includes(item.taskId)) order.push(item.taskId);
+	const groups = [task.id, ...order.filter((id) => id !== task.id)]
+		.map((id) => ({
+			id,
+			task: id === task.id ? task : all.find((item) => item.id === id),
+			reviews: linked.filter((item) => item.taskId === id),
+		}))
+		.filter((group) => group.reviews.length);
+	const startFrom = (branch: TaskBranch, base: string) => {
+		const comparison: Comparison = {
+			repository: branch.repository || undefined,
+			name: branch.branch,
+			base,
+			head: branch.branch,
+			mode: "pullRequest",
+		};
+		setPending(true);
+		start({ ...comparison, repository: comparison.repository ?? null })
+			.then(() => onOpen?.(comparison))
+			.catch(toastRefusal)
+			.finally(() => setPending(false));
+	};
+	const heading = `reviews-${task.id}`;
+	return (
+		<section aria-labelledby={heading} className="grid grid-cols-1 gap-1">
+			<div className="flex min-h-7 items-center gap-2">
+				<h3 id={heading} className="text-heading text-sm font-semibold">
+					{t("reviews.heading")}
+				</h3>
+				{readOnly ? null : (
+					<StartReview
+						projectId={task.projectId}
+						branches={branches.data?.items ?? []}
+						pending={pending}
+						onStart={startFrom}
+					/>
+				)}
+			</div>
+			{list.error ? (
+				<p role="alert" className="text-destructive text-xs">
+					{list.error.message}
+				</p>
+			) : null}
+			{groups.length ? (
+				<div
+					role="group"
+					aria-label={t("reviews.list", { number: task.number })}
+					className="grid grid-cols-1 gap-1"
+				>
+					{groups.map((group) => {
+						const under = group.id === task.id ? undefined : group.task;
+						return (
+							<div key={group.id} className="grid grid-cols-1">
+								{under ? (
+									<h4 className="text-muted-foreground flex min-h-7 min-w-0 items-center gap-1.5 text-xs">
+										<span className="shrink-0 font-mono tabular-nums">#{under.number}</span>
+										<span className="truncate">{under.title}</span>
+									</h4>
+								) : null}
+								<ul
+									aria-label={t("reviews.listOn", { number: under?.number ?? task.number })}
+									className={under ? "-mx-1.5 grid grid-cols-1 pl-5" : "-mx-1.5 grid grid-cols-1"}
+								>
+									{group.reviews.map((review) => (
+										<ReviewRow
+											key={review.reviewId}
+											review={review}
+											onOpen={onOpen ? () => onOpen(comparisonOf(review)) : undefined}
+											onRemove={
+												readOnly
+													? undefined
+													: () => void unlink(review.taskId, review.reviewId).catch(toastRefusal)
+											}
+										/>
+									))}
+								</ul>
+							</div>
+						);
+					})}
+				</div>
+			) : (
+				<p className="text-muted-foreground text-xs">{t("reviews.empty")}</p>
+			)}
+		</section>
+	);
+}
+
+const ROW =
+	"group/link hover:bg-accent/50 focus-within:bg-accent/50 flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm transition-colors pointer-coarse:min-h-10";
+
+/** A review: base ← head on its checkout, with its comments and those unsent. */
+function ReviewRow({
+	review,
+	onOpen,
+	onRemove,
+}: {
+	review: TaskReview;
+	onOpen?: () => void;
+	onRemove?: () => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const checkout = review.repository || t("integration.projectFolder");
+	const head = review.head ?? t("reviews.files");
+	const label = t("reviews.compare", { base: review.base, head });
+	const body = (
+		<>
+			<GitCompareArrows aria-hidden className="text-muted-foreground size-4 shrink-0" />
+			<span className="text-heading min-w-0 truncate font-mono text-xs">{label}</span>
+		</>
+	);
+	return (
+		<li className={ROW}>
+			{onOpen ? (
+				<button
+					type="button"
+					className="flex min-w-0 items-center gap-2 rounded-sm text-left outline-none focus-visible:underline"
+					title={t("reviews.open", { name: label })}
+					onClick={onOpen}
+				>
+					{body}
+				</button>
+			) : (
+				<span className="flex min-w-0 items-center gap-2">{body}</span>
+			)}
+			<span className="text-muted-foreground ml-auto flex min-w-0 shrink items-center gap-3 text-xs">
+				{review.comments ? (
+					<span
+						className="flex shrink-0 items-center gap-1"
+						title={t("reviews.comments", {
+							count: review.comments,
+							formatted: formatNumber(review.comments),
+						})}
+					>
+						<MessageSquare aria-hidden className="size-3.5" />
+						<span className="tabular-nums">{formatNumber(review.comments)}</span>
+						{review.unsent ? (
+							<span className="text-primary tabular-nums">
+								{t("reviews.unsent", { formatted: formatNumber(review.unsent) })}
+							</span>
+						) : null}
+					</span>
+				) : null}
+				<span className="flex min-w-0 items-center gap-1" title={checkout}>
+					<FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+					<span className="truncate">{checkout}</span>
+				</span>
+			</span>
+			{onRemove ? (
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					type="button"
+					aria-label={t("reviews.unlink", { name: label })}
+					title={t("reviews.unlink", { name: label })}
+					className="opacity-0 group-focus-within/link:opacity-100 group-hover/link:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+					onClick={onRemove}
+				>
+					<X />
+				</Button>
+			) : null}
+		</li>
+	);
+}
+
+/** Starting a review of one of the tree's branches. */
+function StartReview({
+	projectId,
+	branches,
+	pending,
+	onStart,
+}: {
+	projectId: string;
+	branches: TaskBranch[];
+	pending: boolean;
+	onStart: (branch: TaskBranch, base: string) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	// The same branch linked to a task and a sub-task is one review.
+	const unique = branches.filter(
+		(branch, index) =>
+			branches.findIndex(
+				(other) => other.branch === branch.branch && other.repository === branch.repository,
+			) === index,
+	);
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={pending}>
+					<Play aria-hidden />
+					<span aria-hidden>{t("reviews.start")}</span>
+					<span className="sr-only">{t("reviews.startLong")}</span>
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="max-h-72 w-64 overflow-y-auto">
+				{unique.length ? (
+					<>
+						<DropdownMenuLabel>{t("reviews.of")}</DropdownMenuLabel>
+						{unique.map((branch) => (
+							<StartItem key={branch.id} projectId={projectId} branch={branch} onStart={onStart} />
+						))}
+					</>
+				) : (
+					<p className="text-muted-foreground px-2 py-1.5 text-xs">{t("reviews.noBranch")}</p>
+				)}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+/** A branch to review, against its checkout's default branch. */
+function StartItem({
+	projectId,
+	branch,
+	onStart,
+}: {
+	projectId: string;
+	branch: TaskBranch;
+	onStart: (branch: TaskBranch, base: string) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const base = useBranches(projectId, branch.repository || undefined).data?.default;
+	const checkout = branch.repository || t("integration.projectFolder");
+	return (
+		<DropdownMenuItem
+			disabled={!base || base === branch.branch}
+			onSelect={() => base && onStart(branch, base)}
+		>
+			<span className="flex min-w-0 flex-col">
+				<span className="truncate font-mono text-xs">
+					{base ? t("reviews.compare", { base, head: branch.branch }) : branch.branch}
+				</span>
+				<span className="text-muted-foreground truncate text-xs">{checkout}</span>
+			</span>
+		</DropdownMenuItem>
+	);
+}

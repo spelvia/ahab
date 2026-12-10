@@ -1,5 +1,6 @@
 export {
 	bringInReview,
+	startProjectReview,
 	useComments,
 	useComparisonReview,
 	useProjectReviews,

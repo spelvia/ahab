@@ -23,6 +23,7 @@ export {
 	useBranches,
 	useProjectRepository,
 } from "@/modules/projects/git";
+export { startProjectReview } from "@/modules/projects/review";
 export {
 	type ClientClass,
 	clientClass,

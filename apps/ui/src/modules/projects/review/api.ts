@@ -78,6 +78,11 @@ export function useComments(reviewId: string | undefined) {
 	};
 }
 
+/** Starts (or finds) a comparison's review, outside any window. */
+export function startProjectReview(projectId: string, input: ReviewInput) {
+	return startReview(projectId, input);
+}
+
 /**
  * Brings a review kept in this browser (before reviews were kept on the
  * server) to the server: its comparison, then its comments in order.

@@ -72,6 +72,8 @@ export interface WorkbenchContext {
 		commit: string,
 	) => void;
 	onOpenFile: (path: string, line?: number) => void;
+	/** Open a comparison's window: a review (a task's). */
+	onOpenComparison?: (comparison: Comparison) => void;
 	/** One window at a time: a session's tabs show one at a time too. */
 	phone?: boolean;
 	/** Whether terminals may be started (the Terminal feature is on). */
@@ -242,7 +244,8 @@ function TasksPanel({ params }: IDockviewPanelProps<{ projectId: string }>) {
  * address's project: a window's, or a phone's Tasks tab.
  */
 export function TasksView({ projectId: wanted }: { projectId?: string }) {
-	const { project, linkedTaskNumber, onDismissTaskLink, onShowTask } = useContext(Workbench);
+	const { project, linkedTaskNumber, onDismissTaskLink, onShowTask, onOpenComparison } =
+		useContext(Workbench);
 	// Not before the features say Tasks is on: off, its requests are refused.
 	const tasksReady = useFeatureFlags()("tasks", false);
 	const projectId = wanted ?? project?.id;
@@ -254,6 +257,7 @@ export function TasksView({ projectId: wanted }: { projectId?: string }) {
 			linkedNumber={routed ? linkedTaskNumber : undefined}
 			onDismissLink={onDismissTaskLink}
 			onShowTask={routed ? onShowTask : undefined}
+			onOpenReview={routed ? onOpenComparison : undefined}
 		/>
 	);
 }
