@@ -14,7 +14,7 @@ const field =
 	"border-input bg-background w-full max-w-none border [&>span]:flex-1 [&>span]:text-left";
 
 /**
- * Starting a review from a chat, in a popover by its button: which
+ * Starting a review (from a chat, or a task), in a popover by its button: which
  * repository or worktree, the two sides and how to compare them. The
  * comparison opens with its comments going to `session`.
  */
@@ -33,7 +33,8 @@ export function ReviewPicker({
 	inside: boolean;
 	/** The checkout the Git panel and status bar are on, to start from. */
 	current?: string;
-	session: ChatTarget;
+	/** The chat its comments go to; absent, it is chosen when they are sent. */
+	session?: ChatTarget;
 	onCompare: (comparison: Comparison) => void;
 }) {
 	const { t } = useTranslation("projects");

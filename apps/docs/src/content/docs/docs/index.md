@@ -122,8 +122,10 @@ sub-task's share of a branch other tasks use too (`ahab tasks branches` and
 `commits`, in [the command line](/docs/installation/cli/)). Reviews lists the
 reviews linked to the task and its sub-tasks the same way, each as base ← head
 with its comments and those not yet sent; clicking one opens the comparison.
-**Review** starts one of a linked branch against its checkout's default
-branch, links it to the task and opens it; agents use `ahab tasks reviews`.
+**Review** offers the linked branches first (each against its checkout's
+default branch), and **Choose branches…** for any other comparison; without a
+linked branch it goes straight to that choice. The review is linked to the
+task and opens; agents use `ahab tasks reviews`.
 Branches & worktrees, Reviews, Sub-tasks and
 Agent sessions always show; Links shows once it has
 something, or once **Add field** adds it. Each sub-task says its status in

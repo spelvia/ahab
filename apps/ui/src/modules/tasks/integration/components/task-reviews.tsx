@@ -1,7 +1,13 @@
 import { FolderGit2, GitCompareArrows, MessageSquare, Play, X } from "lucide-react";
 import { useState } from "react";
 
-import { type Comparison, useBranches } from "@/modules/projects";
+import {
+	type Comparison,
+	ReviewPicker,
+	useBranches,
+	useProject,
+	useRepositories,
+} from "@/modules/projects";
 import { useTaskBranches, useTaskReviews } from "@/modules/tasks/integration/api";
 import { useTasks } from "@/modules/tasks/task";
 import type { Task, TaskBranch, TaskReview } from "@/shared/api/generated/ahab.schemas";
@@ -12,8 +18,10 @@ import {
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuLabel,
+	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
+import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 import { toastRefusal } from "@/shared/ui/toast";
 
 const EMPTY_TASKS: Task[] = [];
@@ -60,16 +68,23 @@ export function TaskReviews({
 			reviews: linked.filter((item) => item.taskId === id),
 		}))
 		.filter((group) => group.reviews.length);
-	const startFrom = (branch: TaskBranch, base: string) => {
-		const comparison: Comparison = {
+	const startFrom = (branch: TaskBranch, base: string) =>
+		startComparison({
 			repository: branch.repository || undefined,
 			name: branch.branch,
 			base,
 			head: branch.branch,
 			mode: "pullRequest",
-		};
+		});
+	const startComparison = (comparison: Comparison) => {
 		setPending(true);
-		start({ ...comparison, repository: comparison.repository ?? null })
+		start({
+			repository: comparison.repository ?? null,
+			name: comparison.name,
+			base: comparison.base,
+			head: comparison.head ?? null,
+			mode: comparison.mode,
+		})
 			.then(() => onOpen?.(comparison))
 			.catch(toastRefusal)
 			.finally(() => setPending(false));
@@ -87,6 +102,7 @@ export function TaskReviews({
 						branches={branches.data?.items ?? []}
 						pending={pending}
 						onStart={startFrom}
+						onCompare={startComparison}
 					/>
 				)}
 			</div>
@@ -216,19 +232,26 @@ function ReviewRow({
 	);
 }
 
-/** Starting a review of one of the tree's branches. */
+/**
+ * Starting a review: of one of the tree's branches (recommended, listed
+ * first), or of any branches, chosen as from a chat. Without linked
+ * branches, the choice opens straight away.
+ */
 function StartReview({
 	projectId,
 	branches,
 	pending,
 	onStart,
+	onCompare,
 }: {
 	projectId: string;
 	branches: TaskBranch[];
 	pending: boolean;
 	onStart: (branch: TaskBranch, base: string) => void;
+	onCompare: (comparison: Comparison) => void;
 }) {
 	const { t } = useTranslation("tasks");
+	const [choosing, setChoosing] = useState(false);
 	// The same branch linked to a task and a sub-task is one review.
 	const unique = branches.filter(
 		(branch, index) =>
@@ -236,28 +259,81 @@ function StartReview({
 				(other) => other.branch === branch.branch && other.repository === branch.repository,
 			) === index,
 	);
+	const button = (
+		<Button
+			type="button"
+			size="sm"
+			variant="ghost"
+			className="ml-auto"
+			disabled={pending}
+			onClick={unique.length ? undefined : () => setChoosing(true)}
+		>
+			<Play aria-hidden />
+			<span aria-hidden>{t("reviews.start")}</span>
+			<span className="sr-only">{t("reviews.startLong")}</span>
+		</Button>
+	);
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={pending}>
-					<Play aria-hidden />
-					<span aria-hidden>{t("reviews.start")}</span>
-					<span className="sr-only">{t("reviews.startLong")}</span>
-				</Button>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="max-h-72 w-64 overflow-y-auto">
+		<Popover open={choosing} onOpenChange={setChoosing}>
+			<PopoverAnchor asChild>
 				{unique.length ? (
-					<>
-						<DropdownMenuLabel>{t("reviews.of")}</DropdownMenuLabel>
-						{unique.map((branch) => (
-							<StartItem key={branch.id} projectId={projectId} branch={branch} onStart={onStart} />
-						))}
-					</>
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+						<DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
+							<DropdownMenuLabel>{t("reviews.of")}</DropdownMenuLabel>
+							{unique.map((branch) => (
+								<StartItem
+									key={branch.id}
+									projectId={projectId}
+									branch={branch}
+									onStart={onStart}
+								/>
+							))}
+							<DropdownMenuSeparator />
+							<DropdownMenuItem onSelect={() => setChoosing(true)}>
+								{t("reviews.choose")}
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				) : (
-					<p className="text-muted-foreground px-2 py-1.5 text-xs">{t("reviews.noBranch")}</p>
+					button
 				)}
-			</DropdownMenuContent>
-		</DropdownMenu>
+			</PopoverAnchor>
+			<PopoverContent align="end" aria-label={t("reviews.startLong")} className="w-80">
+				{choosing ? (
+					<ChooseReview
+						projectId={projectId}
+						onCompare={(comparison) => {
+							setChoosing(false);
+							onCompare(comparison);
+						}}
+					/>
+				) : null}
+			</PopoverContent>
+		</Popover>
+	);
+}
+
+/** Any comparison in the project: its repository, checkout and two sides. */
+function ChooseReview({
+	projectId,
+	onCompare,
+}: {
+	projectId: string;
+	onCompare: (comparison: Comparison) => void;
+}) {
+	const { t } = useTranslation("tasks");
+	const project = useProject(projectId).data;
+	const repositories = useRepositories(projectId);
+	if (!project || !repositories.data)
+		return <p className="text-muted-foreground text-xs">{t("reviews.loading")}</p>;
+	return (
+		<ReviewPicker
+			project={project}
+			repositories={repositories.data.repositories}
+			inside={repositories.data.inside}
+			onCompare={onCompare}
+		/>
 	);
 }
 

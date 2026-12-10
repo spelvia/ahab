@@ -856,6 +856,63 @@ test("a description takes images and files, kept on the server", async ({ page }
 	expect(listed.items.map((item) => item.name)).toEqual(["shot.png"]);
 });
 
+test("a task's review: of a linked branch, or any branches chosen", async ({ page }) => {
+	const project = await openProject(page);
+	// The project's folder, a Git checkout with a feature branch beside main.
+	const { path } = (await (await page.request.get(`/api/v1/projects/${project}`)).json()) as {
+		path: string;
+	};
+	const git = (...args: string[]) =>
+		promisify(execFile)("git", [
+			"-C",
+			path,
+			"-c",
+			"user.name=E2E",
+			"-c",
+			"user.email=e2e@example.test",
+			...args,
+		]);
+	await git("init", "-q", "-b", "main");
+	await git("commit", "-q", "--allow-empty", "-m", "Start");
+	await git("checkout", "-q", "-b", "feature/review");
+	await git("commit", "-q", "--allow-empty", "-m", "Work");
+	await git("checkout", "-q", "main");
+	const title = "Review the work";
+	const created = await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } });
+	const task = (await created.json()) as Task;
+	await openTasks(page);
+	await page.getByRole("button", { name: title, exact: true }).click();
+	const panel = page.getByRole("complementary", { name: "Task #1" });
+	const reviews = panel.getByRole("region", { name: "Reviews" });
+
+	// No branch linked: Review opens the choice straight away.
+	await reviews.getByRole("button", { name: "Start a review" }).click();
+	const choose = page.getByRole("dialog", { name: "Start a review" });
+	await expect(choose).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(choose).toHaveCount(0);
+
+	// A linked branch is offered first; any others stay a choice away.
+	const linked = await page.request.post(`/api/v1/tasks/${task.id}/references`, {
+		data: { kind: "branch", target: "feature/review" },
+	});
+	expect(linked.ok()).toBe(true);
+	await reviews.getByRole("button", { name: "Start a review" }).click();
+	const menu = page.getByRole("menu");
+	await expect(menu.getByRole("menuitem").first()).toContainText("main ← feature/review");
+	await menu.getByRole("menuitem", { name: "Choose branches…" }).click();
+	await expect(choose).toBeVisible();
+	await page.keyboard.press("Escape");
+
+	await reviews.getByRole("button", { name: "Start a review" }).click();
+	await page.getByRole("menuitem").filter({ hasText: "main ← feature/review" }).click();
+	await expect(reviews.getByRole("listitem")).toContainText("main ← feature/review");
+	const listed = (await (await page.request.get(`/api/v1/tasks/${task.id}/reviews`)).json()) as {
+		items: { head: string }[];
+	};
+	expect(listed.items.map((item) => item.head)).toEqual(["feature/review"]);
+});
+
 test("live edits preserve a draft and identify conflicting changes", async ({ page }) => {
 	const project = await openProject(page);
 	const title = "Review task changes";
