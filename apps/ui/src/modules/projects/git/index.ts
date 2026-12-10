@@ -4,7 +4,12 @@ export type { GitOpeners } from "@/modules/projects/git/components/git-view";
 export { GitPanel } from "@/modules/projects/git/components/git-panel";
 export { ReviewPicker } from "@/modules/projects/git/components/review-picker";
 export { CompareView } from "@/modules/projects/git/components/compare-view";
-export { type Comparison, comparisonKey } from "@/modules/projects/git/model";
+export {
+	type Comparison,
+	comparisonKey,
+	repositoryCards,
+	withOwn,
+} from "@/modules/projects/git/model";
 export { useUnsentCount } from "@/modules/projects/git/hooks";
 export { useProjectRepository } from "@/modules/projects/git/hooks";
 export {

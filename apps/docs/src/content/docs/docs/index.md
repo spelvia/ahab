@@ -107,15 +107,14 @@ is markdown, shown as it reads while you type; `/` offers headings, lists,
 to-dos, quotes, code and dividers, and **Image or file**. Pasting or dropping
 files attaches them too: they are kept on the server with the task, an image
 shows in place and another file is a link to it. Below it are the task's fields:
-**Sub-tasks**, **Branches & worktrees** (the branches the task is worked on,
-each on its checkout: the project's folder, or a worktree or repository
-inside it), **Reviews** (the reviews of those branches), **Links** (an issue or page by its address, with GitHub, GitLab
+**Sub-tasks**, **Git** (the branches and worktrees the task is worked on:
+**Link** picks one of the project's repositories, then one of its branches; a
+branch checked out in a worktree is linked on that worktree), **Reviews** (the reviews of those branches), **Links** (an issue or page by its address, with GitHub, GitLab
 and Jira issues and reviews recognised, or a pull request) and **Agent
 sessions** (start an agent on the task or link a running
 session); it lists each agent on the task or its sub-tasks once, with the
 sub-tasks it works on under it. An agent working on a task links its session
-to each sub-task it takes on, so that sub-task shows the work too. Branches &
-worktrees lists the task's own
+to each sub-task it takes on, so that sub-task shows the work too. Git lists the task's own
 branches, then each sub-task's under its number and title, with the commits
 linked to each, folded to a count: agents link the branch they work on, and a
 sub-task's share of a branch other tasks use too (`ahab tasks branches` and
@@ -126,7 +125,7 @@ with its comments and those not yet sent; clicking one opens the comparison.
 default branch), and **Choose branches…** for any other comparison; without a
 linked branch it goes straight to that choice. The review is linked to the
 task and opens; agents use `ahab tasks reviews`.
-Branches & worktrees, Reviews, Sub-tasks and
+Git, Reviews, Sub-tasks and
 Agent sessions always show; Links shows once it has
 something, or once **Add field** adds it. Each sub-task says its status in
 words beside its icon (the icon alone in a narrow panel). **Ask an agent**, at the bottom of the panel, chats with an agent

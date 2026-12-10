@@ -18,6 +18,8 @@ export {
 	type GitOpeners,
 	GitPanel,
 	ReviewPicker,
+	repositoryCards,
+	withOwn,
 	useUnsentCount,
 	useRepositories,
 	useBranches,

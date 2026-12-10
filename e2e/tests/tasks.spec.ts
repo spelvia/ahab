@@ -672,13 +672,6 @@ for (const fixture of issueExports) {
 				"href",
 				"https://github.com/example/app/issues/9",
 			);
-			// A branch, in Branches & worktrees: on the project's folder.
-			const branches = panel.getByRole("region", { name: "Branches & worktrees" });
-			await branches.getByRole("button", { name: "Link a branch" }).click();
-			await branches.getByRole("combobox", { name: "Branch name" }).fill("feature/legacy-labels");
-			await branches.getByRole("button", { name: "Link a branch" }).click();
-			await expect(branches.getByText("feature/legacy-labels", { exact: true })).toBeVisible();
-			await expect(branches.getByText("Project folder", { exact: true })).toBeVisible();
 			const addLink = panel.getByRole("button", { name: "Add a link", exact: true });
 			const add = panel.getByRole("button", { name: "Add link", exact: true });
 			await addLink.click();
@@ -862,7 +855,7 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 	const { path } = (await (await page.request.get(`/api/v1/projects/${project}`)).json()) as {
 		path: string;
 	};
-	const git = (...args: string[]) =>
+	const run = (...args: string[]) =>
 		promisify(execFile)("git", [
 			"-C",
 			path,
@@ -872,11 +865,11 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 			"user.email=e2e@example.test",
 			...args,
 		]);
-	await git("init", "-q", "-b", "main");
-	await git("commit", "-q", "--allow-empty", "-m", "Start");
-	await git("checkout", "-q", "-b", "feature/review");
-	await git("commit", "-q", "--allow-empty", "-m", "Work");
-	await git("checkout", "-q", "main");
+	await run("init", "-q", "-b", "main");
+	await run("commit", "-q", "--allow-empty", "-m", "Start");
+	await run("checkout", "-q", "-b", "feature/review");
+	await run("commit", "-q", "--allow-empty", "-m", "Work");
+	await run("checkout", "-q", "main");
 	const title = "Review the work";
 	const created = await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } });
 	const task = (await created.json()) as Task;
@@ -892,11 +885,16 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 	await page.keyboard.press("Escape");
 	await expect(choose).toHaveCount(0);
 
+	// Linked by hand in Git: the repository, then one of its branches.
+	const git = panel.getByRole("region", { name: "Git" });
+	await git.getByRole("button", { name: "Link a branch or worktree" }).click();
+	const form = git.getByRole("form", { name: "Link a branch or worktree" });
+	await form.getByRole("button", { name: "Branch" }).click();
+	await page.getByRole("menuitem", { name: /feature\/review/ }).click();
+	await form.getByRole("button", { name: "Link", exact: true }).click();
+	await expect(git.getByText("feature/review", { exact: true })).toBeVisible();
+
 	// A linked branch is offered first; any others stay a choice away.
-	const linked = await page.request.post(`/api/v1/tasks/${task.id}/references`, {
-		data: { kind: "branch", target: "feature/review" },
-	});
-	expect(linked.ok()).toBe(true);
 	await reviews.getByRole("button", { name: "Start a review" }).click();
 	const menu = page.getByRole("menu");
 	await expect(menu.getByRole("menuitem").first()).toContainText("main ← feature/review");

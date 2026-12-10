@@ -1,13 +1,21 @@
-import { ChevronRight, FolderGit2, GitBranch, GitCommitHorizontal, Plus, X } from "lucide-react";
+import {
+	ChevronRight,
+	FolderGit2,
+	GitBranch,
+	GitCommitHorizontal,
+	Layers,
+	Link2,
+	X,
+} from "lucide-react";
 import { useId, useState } from "react";
 
-import { useBranches, useRepositories } from "@/modules/projects";
+import { repositoryCards, useBranches, useRepositories, withOwn } from "@/modules/projects";
 import { useTaskBranches } from "@/modules/tasks/integration/api";
 import { useTasks } from "@/modules/tasks/task";
 import type { Task, TaskBranch, TaskCommit } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
-import { Picker } from "@/shared/ui/picker";
+import { Picker, type PickerOption } from "@/shared/ui/picker";
 import { toastRefusal } from "@/shared/ui/toast";
 
 const EMPTY_TASKS: Task[] = [];
@@ -67,7 +75,7 @@ export function TaskBranches({
 						data-field-focus="branches"
 						onClick={() => setAdding(true)}
 					>
-						<Plus aria-hidden />
+						<Link2 aria-hidden />
 						<span aria-hidden>{t("branches.link")}</span>
 						<span className="sr-only">{t("branches.linkLong")}</span>
 					</Button>
@@ -238,7 +246,18 @@ function Commits({ commits, indent }: { commits: TaskCommit[]; indent: boolean }
 	);
 }
 
-/** Linking a branch: a checkout (with what it has checked out), then the branch. */
+const FIELD =
+	"border-input bg-background w-full max-w-none border [&>span]:flex-1 [&>span]:text-left";
+
+/** Where a branch is linked: inside the project's folder, by its path there. */
+function within(path: string | null | undefined) {
+	return path != null && !path.startsWith("../") && !path.startsWith("/");
+}
+
+/**
+ * Linking a branch: the project's repository first, then one of its
+ * branches; one checked out in a worktree is linked on that worktree.
+ */
 function BranchForm({
 	projectId,
 	add,
@@ -254,23 +273,43 @@ function BranchForm({
 }) {
 	const { t } = useTranslation("tasks");
 	const repositories = useRepositories(projectId);
-	const [repository, setRepository] = useState("");
-	const checkouts = (repositories.data?.repositories ?? []).filter(
-		(repo) => repo.path && repo.path !== ".",
+	const cards = repositoryCards(
+		withOwn(repositories.data?.repositories ?? [], Boolean(repositories.data?.inside), {
+			path: "",
+			branch: null,
+			repository: "",
+		}),
 	);
-	const current = (path: string) =>
-		path
-			? checkouts.find((repo) => repo.path === path)?.branch
-			: repositories.data?.repositories.find((repo) => !repo.path || repo.path === ".")?.branch;
-	const [target, setTarget] = useState<string | undefined>(undefined);
-	// Until typed, the branch checked out on the chosen checkout.
-	const branch = target ?? current(repository) ?? "";
-	const options = useId();
-	const branches = useBranches(projectId, repository || undefined);
+	const [chosen, setChosen] = useState<string>();
+	const repository = chosen ?? cards[0]?.repository;
+	const branches = useBranches(projectId, repository || undefined, repository !== undefined);
+	const local = branches.data?.local ?? [];
+	const [picked, setPicked] = useState<string>();
+	// Until picked, the branch its own checkout is on.
+	const branch =
+		picked ?? cards.find((card) => card.repository === repository)?.branch ?? local[0]?.name;
+	const options: PickerOption[] = local.map((item) => ({
+		value: item.name,
+		label: item.name,
+		note:
+			within(item.worktree) && item.worktree !== repository
+				? item.worktree || undefined
+				: undefined,
+		icon:
+			within(item.worktree) && item.worktree !== repository ? (
+				<Layers className="size-3.5" />
+			) : (
+				<GitBranch className="size-3.5" />
+			),
+	}));
+	const checkout = (name: string) => {
+		const worktree = local.find((item) => item.name === name)?.worktree;
+		return within(worktree) ? (worktree ?? "") : (repository ?? "");
+	};
 	return (
 		<form
 			aria-label={t("branches.linkLong")}
-			className="bg-muted/40 grid gap-2 rounded-lg border p-3"
+			className="bg-muted/30 border-border flex flex-col gap-2 rounded-lg border p-2.5 text-xs"
 			onKeyDown={(e) => {
 				if (e.key !== "Escape") return;
 				// Esc closes the form, not the panel around it.
@@ -280,57 +319,53 @@ function BranchForm({
 			}}
 			onSubmit={(e) => {
 				e.preventDefault();
-				if (branch.trim()) add(branch.trim(), repository);
+				if (branch) add(branch, checkout(branch));
 			}}
 		>
-			{checkouts.length ? (
+			<div className="grid grid-cols-[5.5rem_1fr] items-center gap-x-2 gap-y-1.5">
+				<span className="text-muted-foreground">{t("branches.repository")}</span>
+				{cards.length ? (
+					<Picker
+						label={t("branches.repository")}
+						value={repository}
+						options={cards.map((card) => ({
+							value: card.repository,
+							label: card.name || t("integration.projectFolder"),
+							note: card.repository !== card.name ? card.repository || undefined : undefined,
+							icon: <FolderGit2 className="size-3.5" />,
+						}))}
+						onChange={(next) => {
+							setChosen(next);
+							setPicked(undefined);
+						}}
+						className={FIELD}
+					/>
+				) : (
+					<span className="text-muted-foreground">
+						{repositories.isPending ? t("branches.loading") : t("branches.noRepository")}
+					</span>
+				)}
+				<span className="text-muted-foreground">{t("branches.branch")}</span>
 				<Picker
-					label={t("branches.checkout")}
-					value={repository}
-					className="w-fit"
-					options={[
-						{ value: "", label: t("integration.projectFolder") },
-						...checkouts.map((repo) => ({
-							value: repo.path,
-							label:
-								repo.kind === "worktree" ? t("branches.worktree", { path: repo.path }) : repo.path,
-						})),
-					]}
-					onChange={(value) => {
-						setRepository(value);
-						setTarget(undefined);
-					}}
-				/>
-			) : null}
-			<label className="grid gap-1 text-xs">
-				{t("integration.branchName")}
-				<input
-					required
-					// oxlint-disable-next-line jsx-a11y/no-autofocus -- opened to type the branch
-					autoFocus
-					className="border-input bg-background min-w-0 rounded-md border px-2 py-1.5 font-mono text-sm"
-					list={options}
+					label={t("branches.branch")}
 					value={branch}
-					onChange={(e) => setTarget(e.target.value)}
+					options={options}
+					disabled={!options.length}
+					onChange={setPicked}
+					className={FIELD}
 				/>
-			</label>
-			<datalist id={options}>
-				{branches.data?.local.map((item) => (
-					<option key={item.name} value={item.name} />
-				))}
-			</datalist>
+			</div>
 			{error ? (
-				<p role="alert" className="text-destructive text-sm">
+				<p role="alert" className="text-destructive">
 					{error}
 				</p>
 			) : null}
-			<div className="flex gap-2">
-				<Button size="sm" disabled={pending || !branch.trim()}>
-					<GitBranch />
-					{t("branches.linkLong")}
-				</Button>
-				<Button type="button" size="sm" variant="ghost" onClick={close}>
+			<div className="flex justify-end gap-1">
+				<Button type="button" size="xs" variant="ghost" onClick={close}>
 					{t("organization.cancel")}
+				</Button>
+				<Button size="xs" disabled={pending || !branch}>
+					{t("branches.linkGo")}
 				</Button>
 			</div>
 		</form>
