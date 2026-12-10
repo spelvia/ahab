@@ -5,12 +5,14 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::server::state::AppState;
 
+pub mod attachment;
 pub mod cycle;
 pub mod integration;
 pub use integration::service::ReferenceService;
 pub mod organization;
 pub mod session;
 pub mod task;
+pub use attachment::service::TaskAttachmentService;
 pub use cycle::service::CycleService;
 pub use organization::service::OrganizationService;
 pub use session::service::TaskLinks;
@@ -26,4 +28,5 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .merge(session::http::routes())
         .merge(organization::http::routes())
         .merge(integration::http::routes())
+        .merge(attachment::http::routes())
 }

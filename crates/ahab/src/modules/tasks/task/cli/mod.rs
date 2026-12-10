@@ -3,6 +3,7 @@ use super::api::{TaskDto, TaskListDto};
 use super::model::TITLE_MAX;
 use crate::cli::client::{Client, urlencode};
 use crate::cli::{exit::Exit, output};
+use crate::modules::tasks::attachment::cli::{self as attachments, AttachmentCommand};
 use crate::modules::tasks::cycle::cli::{self as cycles, CycleCommand, resolve_cycle};
 use crate::modules::tasks::integration::cli::{
     self as integration, BranchCommand, CommitCommand, ReviewCommand,
@@ -194,6 +195,14 @@ enum TaskCommand {
     Reviews {
         #[command(subcommand)]
         command: ReviewCommand,
+    },
+    /// The files kept with a task, which its description shows: list, add
+    /// (prints the markdown to put in the description), get (saves one to
+    /// open it).
+    #[serde(skip)]
+    Attachments {
+        #[command(subcommand)]
+        command: AttachmentCommand,
     },
     /// Run several operations in one go, in order: a JSON list of steps,
     /// each an op and its arguments, `[{"op": "create", "title": "…"},
@@ -431,6 +440,10 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
         TaskCommand::Reviews { command } => {
             let answer = integration::reviews(client, &project, command).await?;
             return integration::print_reviews(client, &answer);
+        }
+        TaskCommand::Attachments { command } => {
+            let answer = attachments::execute(client, &project, command).await?;
+            return attachments::print(client, &answer);
         }
         other => other,
     };
@@ -712,6 +725,9 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
         }
         TaskCommand::Commits { command } => integration::commits(client, project, command).await?,
         TaskCommand::Reviews { command } => integration::reviews(client, project, command).await?,
+        TaskCommand::Attachments { command } => {
+            attachments::execute(client, project, command).await?
+        }
     };
     Ok(answer)
 }

@@ -622,15 +622,15 @@ async fn task_caller(
             }
         }
         ("GET" | "PATCH", ["tasks", id])
-        | ("GET", ["tasks", id, "branches" | "reviews"])
-        | ("GET" | "POST", ["tasks", id, "references" | "commits"])
+        | ("GET" | "POST", ["tasks", id, "references" | "commits" | "attachments"])
+        | ("GET", ["tasks", id, "branches" | "reviews"] | ["tasks", id, "attachments", _, _])
         | ("PUT", ["tasks", id, "sessions" | "labels" | "reviews", _])
         | (
             "DELETE",
             [
                 "tasks",
                 id,
-                "sessions" | "references" | "commits" | "reviews",
+                "sessions" | "references" | "commits" | "reviews" | "attachments",
                 _,
             ],
         ) => {

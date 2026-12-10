@@ -52,6 +52,7 @@ pub struct AppState {
     pub tasks: Arc<TaskService>,
     pub task_cycles: Arc<CycleService>,
     pub task_references: Arc<ReferenceService>,
+    pub task_attachments: Arc<crate::modules::tasks::TaskAttachmentService>,
     pub session_origin: Arc<dyn crate::modules::sessions::SessionStartOrigin>,
     pub task_links: Arc<crate::modules::tasks::TaskLinks>,
     pub task_organization: Arc<OrganizationService>,

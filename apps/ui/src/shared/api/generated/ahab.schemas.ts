@@ -4835,6 +4835,29 @@ export interface TaskAssignment {
 }
 
 /**
+ * A file attached to a task.
+ */
+export interface TaskAttachment {
+  addedBy: TaskActor;
+  contentType: string;
+  createdAt: string;
+  id: string;
+  /** What shows it in the description: an image, or a link. */
+  markdown: string;
+  name: string;
+  /** In bytes. */
+  size: number;
+  taskId: string;
+  /** Where its bytes are served. */
+  url: string;
+}
+
+export interface TaskAttachments {
+  /** Oldest first. */
+  items: TaskAttachment[];
+}
+
+/**
  * A branch linked to a task or a task under it: on a checkout of the
  * project (its own folder, or a worktree or repository inside it).
  */
@@ -5942,6 +5965,11 @@ export type ChangeSettingsParams = {
 };
 
 export type ChangeSettingsBody = { [key: string]: unknown };
+
+export type AddTaskAttachmentParams = {
+  /** The file's name, such as `screenshot.png`. */
+  name: string;
+};
 
 export type ListTerminalsParams = {
   /** Only those this plugin started. */

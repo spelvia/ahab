@@ -443,7 +443,8 @@ ahab tasks --project app move 12 --cycle backlog
 ahab tasks --project app delete 12 --with-subtasks  # and all its sub-tasks
 ```
 
-Cycles, labels, and a task's sessions, branches, commits and reviews each
+Cycles, labels, and a task's sessions, branches, commits, reviews and
+attachments each
 have their own group of commands:
 
 ```sh
@@ -469,6 +470,9 @@ ahab tasks --project app reviews start 31          # the branch here against the
 ahab tasks --project app reviews start 31 --base main --head feature/x --checkout wt-x
 ahab tasks --project app reviews link 31 <review-id>   # unlink: the review is kept
 ahab tasks --project app reviews show <review-id>  # its comments: file, lines, what was said
+ahab tasks --project app attachments list 12
+ahab tasks --project app attachments add 12 shot.png spec.pdf  # prints the markdown for each
+ahab tasks --project app attachments get 12 <id|name|address> [--output file]
 ```
 
 A branch is linked on one of the project's checkouts: its own folder (`.`),
@@ -487,6 +491,12 @@ each comment notes the commit it was written on. `reviews start` keeps (or
 finds) the review of the branch checked out here against the default branch
 and links it to the task; `reviews show` prints its comments for an agent to
 work through.
+
+Attachments are files kept with a task on the server (in its data folder,
+`task-attachments/`), at most 25 MiB each. A task's description shows them:
+an image in place, another file as a link to it. `attachments add` prints the
+markdown to put in the description; `attachments get` saves one to disk,
+found by its ID, its name or the address the description links.
 
 Use a task number such as `12` or its UUID. Status values are `todo`,
 `inProgress`, `inReview` and `done`. A project's tasks share one order,

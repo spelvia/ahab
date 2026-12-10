@@ -2277,3 +2277,53 @@ async fn chat_cli_links_branches_and_commits_read_from_git() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn chat_cli_attaches_files_and_saves_them_back() {
+    let setup = Setup::new().await;
+    setup.start().await;
+    let launch = setup.daemon.asked_for("chats.start").pop().unwrap();
+    let token = launch["taskToken"].as_str().unwrap();
+    setup
+        .post("/projects/app/tasks", json!({"title":"Screens"}))
+        .await;
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("shot.png"), b"\x89PNG fake").unwrap();
+    let cli = |args: &[&str]| {
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .current_dir(folder.path())
+            .env("AHAB_TOKEN", token)
+            .env("AHAB_PROJECT", &setup.project)
+            .args(["--server", &setup.server.url, "--json", "tasks"])
+            .args(args);
+        async move {
+            let output = command.output().await.unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            serde_json::from_slice::<Value>(&output.stdout).unwrap()
+        }
+    };
+    let added = cli(&["attachments", "add", "1", "shot.png"]).await;
+    let attachment = &added["added"][0];
+    assert_eq!(attachment["name"], "shot.png");
+    assert_eq!(attachment["addedBy"]["kind"], "session");
+    let markdown = attachment["markdown"].as_str().unwrap();
+    assert!(
+        markdown.starts_with("![shot.png](/api/v1/tasks/"),
+        "{markdown}"
+    );
+    let listed = cli(&["attachments", "list", "1"]).await;
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+    // Saved back by the address the description links.
+    let url = attachment["url"].as_str().unwrap();
+    let saved = cli(&["attachments", "get", "1", url, "--output", "copy.png"]).await;
+    assert!(saved["saved"].as_str().unwrap().ends_with("copy.png"));
+    assert_eq!(
+        std::fs::read(folder.path().join("copy.png")).unwrap(),
+        b"\x89PNG fake"
+    );
+}

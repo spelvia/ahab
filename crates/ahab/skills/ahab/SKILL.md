@@ -92,11 +92,17 @@ ahab tasks commits unlink 31 abc123
 ahab tasks reviews list 12                         # reviews of #12's work and its sub-tasks'
 ahab tasks reviews start 31                        # review the branch here; links it to #31
 ahab tasks reviews show <review-id>                # the comments to work through
+ahab tasks attachments list 12                     # files kept with #12 (screenshots, specs)
+ahab tasks attachments get 12 <id|name|address>    # saves one here, to open it
+ahab tasks attachments add 12 shot.png             # prints the markdown that shows it
 ```
 
 Branches and commits read Git in the current folder: run them in the
 checkout you work in (the project's folder or a worktree inside it). Nothing
 is written into commit messages.
+
+A description's images and files link `/api/v1/tasks/…/attachments/…`:
+`attachments get` with that address saves the file so you can read it.
 
 ## Errors
 

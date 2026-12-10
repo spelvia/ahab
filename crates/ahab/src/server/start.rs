@@ -331,6 +331,13 @@ pub fn build_state_with(
             Arc::clone(&clock),
         )),
         reviews,
+        task_attachments: Arc::new(crate::modules::tasks::TaskAttachmentService::new(
+            Arc::new(crate::modules::tasks::attachment::store::DbAttachments(
+                db.clone(),
+            )),
+            Arc::clone(&tasks),
+            Arc::clone(&clock),
+        )),
         tasks,
         task_cycles,
         session_origin: task_links.clone(),
@@ -469,6 +476,9 @@ pub async fn start(settings: &Settings) -> Result<Started, StartupError> {
         }
     }
     state.installs.configure(settings.paths.data_dir.clone());
+    state
+        .task_attachments
+        .configure(settings.paths.data_dir.join("task-attachments"));
     if settings.update.enabled {
         state
             .installs

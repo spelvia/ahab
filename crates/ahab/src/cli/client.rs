@@ -162,6 +162,40 @@ impl Client {
         self.read(response).await
     }
 
+    /// A call whose body is a file's bytes.
+    pub async fn send_bytes(
+        &self,
+        method: Method,
+        path: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Value, Exit> {
+        let request = self
+            .request(method, path)
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .body(bytes);
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(error) => return Err(self.unreachable(&error)),
+        };
+        self.read(response).await
+    }
+
+    /// A GET whose answer is a file's bytes.
+    pub async fn get_bytes(&self, path: &str) -> Result<Vec<u8>, Exit> {
+        let response = match self.request(Method::GET, path).send().await {
+            Ok(response) => response,
+            Err(error) => return Err(self.unreachable(&error)),
+        };
+        if !response.status().is_success() {
+            self.read(response).await?;
+            return Err(Exit::Other);
+        }
+        match response.bytes().await {
+            Ok(bytes) => Ok(bytes.to_vec()),
+            Err(error) => Err(self.unreachable(&error)),
+        }
+    }
+
     /// A link that opens `path` (such as `/p/ahab`) in a browser, paired:
     /// the API makes a one-time pairing link with this command line's
     /// credential. A browser that is paired already just opens `path`.

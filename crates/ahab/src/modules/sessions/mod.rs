@@ -12,6 +12,9 @@ pub mod reference;
 pub mod session;
 pub mod terminal;
 
+pub use attachment::model::{
+    content_type as attachment_content_type, safe_name as safe_attachment_name,
+};
 pub use attachment::service::AttachmentService;
 pub use chat::model::{Chat, ChatState, ChatStatus, Transition, edited_files};
 pub use chat::service::{ChatService, ChatTransition};

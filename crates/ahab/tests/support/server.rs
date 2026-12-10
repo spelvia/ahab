@@ -47,6 +47,9 @@ impl TestServer {
                 node: None,
             },
         );
+        state
+            .task_attachments
+            .configure(plugin_dir.path().join("task-attachments"));
         let credential_file = plugin_dir.path().join("credential");
         state.clients.ensure_local(&credential_file).await.unwrap();
         let credential = std::fs::read_to_string(&credential_file)
@@ -85,6 +88,9 @@ impl TestServer {
                 node: None,
             },
         );
+        state
+            .task_attachments
+            .configure(self.plugin_dir.path().join("task-attachments"));
         let started = listen(state.clone(), "127.0.0.1:0".parse().unwrap(), &WebApp::Off)
             .await
             .unwrap();

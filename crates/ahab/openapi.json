@@ -13545,6 +13545,251 @@
         }
       }
     },
+    "/api/v1/tasks/{id}/attachments": {
+      "get": {
+        "tags": [
+          "tasks.attachment"
+        ],
+        "summary": "A task's attachments, oldest first.",
+        "operationId": "task_attachments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The task's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its attachments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskAttachments"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`task_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tasks.attachment"
+        ],
+        "summary": "Keeps a file with a task, on the server. The body is the file's bytes (at\nmost 25 MiB); the answer has the markdown that shows it in the\ndescription.",
+        "operationId": "add_task_attachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The task's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The file's name, such as `screenshot.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskAttachment"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`task_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than 25 MiB"
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/attachments/{attachment}": {
+      "delete": {
+        "tags": [
+          "tasks.attachment"
+        ],
+        "summary": "Removes an attachment and its file.",
+        "operationId": "delete_task_attachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The task's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attachment",
+            "in": "path",
+            "description": "The attachment's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "description": "`task_attachment_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`task_cycle_completed`: the task's cycle is completed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/attachments/{attachment}/{name}": {
+      "get": {
+        "tags": [
+          "tasks.attachment"
+        ],
+        "summary": "An attachment's bytes. The name in the path is for people; the ID finds it.",
+        "operationId": "task_attachment_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The task's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attachment",
+            "in": "path",
+            "description": "The attachment's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Its file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "404": {
+            "description": "`task_attachment_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{id}/branches": {
       "get": {
         "tags": [
@@ -23796,6 +24041,74 @@
           "taskId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "TaskAttachment": {
+        "type": "object",
+        "description": "A file attached to a task.",
+        "required": [
+          "id",
+          "taskId",
+          "name",
+          "contentType",
+          "size",
+          "url",
+          "markdown",
+          "addedBy",
+          "createdAt"
+        ],
+        "properties": {
+          "addedBy": {
+            "$ref": "#/components/schemas/TaskActor"
+          },
+          "contentType": {
+            "type": "string",
+            "example": "image/png"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "What shows it in the description: an image, or a link."
+          },
+          "name": {
+            "type": "string",
+            "example": "screenshot.png"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes."
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where its bytes are served."
+          }
+        }
+      },
+      "TaskAttachments": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskAttachment"
+            },
+            "description": "Oldest first."
           }
         }
       },
