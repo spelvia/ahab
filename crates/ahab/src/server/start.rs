@@ -290,6 +290,13 @@ pub fn build_state_with(
         Arc::clone(&presence),
         Arc::clone(&clock),
     ));
+    let reviews = Arc::new(crate::modules::projects::ReviewService::new(
+        Arc::new(crate::modules::projects::review::store::DbReviews(
+            db.clone(),
+        )),
+        Arc::clone(&projects),
+        Arc::clone(&clock),
+    ));
     AppState {
         tool_settings,
         tools,
@@ -320,8 +327,10 @@ pub fn build_state_with(
             )),
             Arc::clone(&tasks),
             Arc::clone(&projects),
+            Arc::clone(&reviews),
             Arc::clone(&clock),
         )),
+        reviews,
         tasks,
         task_cycles,
         session_origin: task_links.clone(),

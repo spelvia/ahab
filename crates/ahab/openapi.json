@@ -10554,6 +10554,84 @@
         }
       }
     },
+    "/api/v1/projects/{project}/reviews": {
+      "get": {
+        "tags": [
+          "projects.review"
+        ],
+        "operationId": "list_reviews",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The project's reviews, the latest changed first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects.review"
+        ],
+        "operationId": "start_review",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The comparison's review: kept from before, or started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid comparison",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project}/session-folders": {
       "get": {
         "tags": [
@@ -11851,6 +11929,261 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReleaseNotesList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/review-comments/{id}": {
+      "delete": {
+        "tags": [
+          "projects.review"
+        ],
+        "operationId": "delete_review_comment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "projects.review"
+        ],
+        "operationId": "patch_review_comment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCommentPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewCommentDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_comment_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews/{id}": {
+      "get": {
+        "tags": [
+          "projects.review"
+        ],
+        "operationId": "get_review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "projects.review"
+        ],
+        "operationId": "delete_review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted, with its comments"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "projects.review"
+        ],
+        "operationId": "patch_review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews/{id}/comments": {
+      "get": {
+        "tags": [
+          "projects.review"
+        ],
+        "operationId": "review_comments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review's comments, in the order written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewCommentList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects.review"
+        ],
+        "operationId": "add_review_comment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCommentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewCommentDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -13654,6 +13987,111 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/reviews": {
+      "get": {
+        "tags": [
+          "tasks.integration"
+        ],
+        "operationId": "task_reviews",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reviews linked to the task and the tasks under it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskReviews"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/reviews/{review}": {
+      "put": {
+        "tags": [
+          "tasks.integration"
+        ],
+        "operationId": "link_task_review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "review",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Linked"
+          },
+          "409": {
+            "description": "`review_in_another_project` or `task_cycle_completed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tasks.integration"
+        ],
+        "operationId": "unlink_task_review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "review",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked; the review is kept"
           }
         }
       }
@@ -21658,6 +22096,318 @@
           }
         }
       },
+      "ReviewCommentDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "reviewId",
+          "path",
+          "side",
+          "startLine",
+          "endLine",
+          "diff",
+          "body",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "diff": {
+            "type": "string"
+          },
+          "endLine": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "headCommit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sentTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "side": {
+            "type": "string"
+          },
+          "startLine": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReviewCommentInput": {
+        "type": "object",
+        "required": [
+          "path",
+          "side",
+          "startLine",
+          "endLine",
+          "diff",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "diff": {
+            "type": "string",
+            "description": "The lines chosen, as unified diff text."
+          },
+          "endLine": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "headCommit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The head's commit it was written on, when known."
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative to the checkout."
+          },
+          "sentTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat it was sent to already (bringing older comments in)."
+          },
+          "side": {
+            "type": "string",
+            "description": "`new` (the head's lines) or `old` (the base's)."
+          },
+          "startLine": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReviewCommentList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewCommentDto"
+            },
+            "description": "In the order they were written."
+          }
+        }
+      },
+      "ReviewCommentPatch": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sentTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat it was sent to."
+          }
+        }
+      },
+      "ReviewDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "base",
+          "mode",
+          "comments",
+          "unsent",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "comments": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many comments it has, and how many are not sent to a chat yet."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewSession"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unsent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReviewInput": {
+        "type": "object",
+        "description": "A comparison to review; one that is kept already is answered instead.",
+        "required": [
+          "name",
+          "base",
+          "mode"
+        ],
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A branch (the review follows it), tag or commit; absent for the files as they are."
+          },
+          "mode": {
+            "type": "string",
+            "description": "`pullRequest` (the head's changes since it left the base) or `direct`."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name, as windows show it."
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checkout's path within the project; empty or absent for the project's own."
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The chat its comments go to, by default."
+          },
+          "sessionTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReviewList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewDto"
+            },
+            "description": "The most recently changed first."
+          }
+        }
+      },
+      "ReviewPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReviewSession": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "title"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "RunChecksDto": {
         "type": "object",
         "description": "`POST /projects/{id}/checks`.",
@@ -23800,6 +24550,82 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "TaskReview": {
+        "type": "object",
+        "description": "A review linked to a task or a task under it: what it compares, and its\ncomments (`GET /reviews/{reviewId}/comments`).",
+        "required": [
+          "taskId",
+          "reviewId",
+          "name",
+          "base",
+          "mode",
+          "comments",
+          "unsent",
+          "updatedAt"
+        ],
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "comments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for the files as they are."
+          },
+          "mode": {
+            "type": "string",
+            "description": "`pullRequest` or `direct`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checkout's path within the project; absent for the project's own."
+          },
+          "reviewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unsent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Comments not sent to a chat yet."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskReviews": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskReview"
+            },
+            "description": "The task's own first, then each task under it, in the tree's order;\neach task's in the order they were linked."
           }
         }
       },

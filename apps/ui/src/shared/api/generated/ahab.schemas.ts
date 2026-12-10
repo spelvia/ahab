@@ -3992,6 +3992,121 @@ export interface RepositoryActivityListDto {
   items: RepositoryActivityDto[];
 }
 
+export interface ReviewCommentDto {
+  body: string;
+  createdAt: string;
+  diff: string;
+  endLine: number;
+  /** @nullable */
+  headCommit?: string | null;
+  id: string;
+  path: string;
+  reviewId: string;
+  /** @nullable */
+  sentTo?: string | null;
+  side: string;
+  startLine: number;
+  updatedAt: string;
+}
+
+export interface ReviewCommentInput {
+  body: string;
+  /** The lines chosen, as unified diff text. */
+  diff: string;
+  endLine: number;
+  /**
+     * The head's commit it was written on, when known.
+     * @nullable
+     */
+  headCommit?: string | null;
+  /** Relative to the checkout. */
+  path: string;
+  /**
+     * The chat it was sent to already (bringing older comments in).
+     * @nullable
+     */
+  sentTo?: string | null;
+  /** `new` (the head's lines) or `old` (the base's). */
+  side: string;
+  startLine: number;
+}
+
+export interface ReviewCommentList {
+  /** In the order they were written. */
+  items: ReviewCommentDto[];
+}
+
+export interface ReviewCommentPatch {
+  /** @nullable */
+  body?: string | null;
+  /**
+     * The chat it was sent to.
+     * @nullable
+     */
+  sentTo?: string | null;
+}
+
+export interface ReviewSession {
+  sessionId: string;
+  title: string;
+}
+
+export interface ReviewDto {
+  base: string;
+  /** How many comments it has, and how many are not sent to a chat yet. */
+  comments: number;
+  createdAt: string;
+  /** @nullable */
+  head?: string | null;
+  id: string;
+  mode: string;
+  name: string;
+  projectId: string;
+  /** @nullable */
+  repository?: string | null;
+  session?: ReviewSession | null;
+  unsent: number;
+  updatedAt: string;
+}
+
+/**
+ * A comparison to review; one that is kept already is answered instead.
+ */
+export interface ReviewInput {
+  base: string;
+  /**
+     * A branch (the review follows it), tag or commit; absent for the files as they are.
+     * @nullable
+     */
+  head?: string | null;
+  /** `pullRequest` (the head's changes since it left the base) or `direct`. */
+  mode: string;
+  /** Its name, as windows show it. */
+  name: string;
+  /**
+     * The checkout's path within the project; empty or absent for the project's own.
+     * @nullable
+     */
+  repository?: string | null;
+  /**
+     * The chat its comments go to, by default.
+     * @nullable
+     */
+  sessionId?: string | null;
+  /** @nullable */
+  sessionTitle?: string | null;
+}
+
+export interface ReviewList {
+  /** The most recently changed first. */
+  items: ReviewDto[];
+}
+
+export interface ReviewPatch {
+  /** @nullable */
+  name?: string | null;
+}
+
 /**
  * `POST /projects/{id}/checks`.
  */
@@ -5012,6 +5127,41 @@ export interface TaskPatch {
 export interface TaskReferences {
   links: TaskExternalLink[];
   source?: TaskIssueSource | null;
+}
+
+/**
+ * A review linked to a task or a task under it: what it compares, and its
+ * comments (`GET /reviews/{reviewId}/comments`).
+ */
+export interface TaskReview {
+  base: string;
+  comments: number;
+  /**
+     * Absent for the files as they are.
+     * @nullable
+     */
+  head?: string | null;
+  /** `pullRequest` or `direct`. */
+  mode: string;
+  name: string;
+  /**
+     * The checkout's path within the project; absent for the project's own.
+     * @nullable
+     */
+  repository?: string | null;
+  reviewId: string;
+  taskId: string;
+  /** Comments not sent to a chat yet. */
+  unsent: number;
+  updatedAt: string;
+}
+
+export interface TaskReviews {
+  /**
+     * The task's own first, then each task under it, in the tree's order;
+     * each task's in the order they were linked.
+     */
+  items: TaskReview[];
 }
 
 /**

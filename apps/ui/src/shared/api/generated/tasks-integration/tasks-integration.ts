@@ -32,7 +32,8 @@ import type {
   TaskExternalLinkInput,
   TaskImportResult,
   TaskIssueImport,
-  TaskReferences
+  TaskReferences,
+  TaskReviews
 } from '../ahab.schemas.ts';
 
 import { apiFetch } from '../../fetch.ts';
@@ -698,4 +699,235 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRemoveTaskReferenceMutationOptions(options), queryClient);
+    }
+    export const getTaskReviewsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${id}/reviews`
+}
+
+export const taskReviews = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskReviews> => {
+
+  return apiFetch<TaskReviews>(getTaskReviewsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getTaskReviewsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/tasks/${id}/reviews`
+    ] as const;
+    }
+
+
+export const getTaskReviewsQueryOptions = <TData = Awaited<ReturnType<typeof taskReviews>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTaskReviewsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof taskReviews>>> = ({ signal }) => taskReviews(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof taskReviews>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TaskReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof taskReviews>>>
+export type TaskReviewsQueryError = ErrorType<unknown>
+
+
+export function useTaskReviews<TData = Awaited<ReturnType<typeof taskReviews>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskReviews>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof taskReviews>>,
+          TError,
+          Awaited<ReturnType<typeof taskReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTaskReviews<TData = Awaited<ReturnType<typeof taskReviews>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskReviews>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof taskReviews>>,
+          TError,
+          Awaited<ReturnType<typeof taskReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTaskReviews<TData = Awaited<ReturnType<typeof taskReviews>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTaskReviews<TData = Awaited<ReturnType<typeof taskReviews>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof taskReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTaskReviewsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getLinkTaskReviewUrl = (id: string,
+    review: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${id}/reviews/${review}`
+}
+
+export const linkTaskReview = async (id: string,
+    review: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getLinkTaskReviewUrl(id,review),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getLinkTaskReviewMutationKey = () => ['linkTaskReview'] as const;
+
+export const getLinkTaskReviewMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkTaskReview>>, TError,LinkTaskReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof linkTaskReview>>, TError,LinkTaskReviewMutationVariables, TContext> => {
+
+const mutationKey = getLinkTaskReviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkTaskReview>>, LinkTaskReviewMutationVariables> = (props) => {
+          const {id,review} = props ?? {};
+
+          return  linkTaskReview(id,review,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LinkTaskReviewMutationResult = NonNullable<Awaited<ReturnType<typeof linkTaskReview>>>
+
+    export type LinkTaskReviewMutationError = ErrorType<Problem>
+    export type LinkTaskReviewMutationVariables = {id: string;review: string}
+
+    export const useLinkTaskReview = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkTaskReview>>, TError,LinkTaskReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof linkTaskReview>>,
+        TError,
+        LinkTaskReviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getLinkTaskReviewMutationOptions(options), queryClient);
+    }
+    export const getUnlinkTaskReviewUrl = (id: string,
+    review: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${id}/reviews/${review}`
+}
+
+export const unlinkTaskReview = async (id: string,
+    review: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getUnlinkTaskReviewUrl(id,review),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getUnlinkTaskReviewMutationKey = () => ['unlinkTaskReview'] as const;
+
+export const getUnlinkTaskReviewMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkTaskReview>>, TError,UnlinkTaskReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unlinkTaskReview>>, TError,UnlinkTaskReviewMutationVariables, TContext> => {
+
+const mutationKey = getUnlinkTaskReviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unlinkTaskReview>>, UnlinkTaskReviewMutationVariables> = (props) => {
+          const {id,review} = props ?? {};
+
+          return  unlinkTaskReview(id,review,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnlinkTaskReviewMutationResult = NonNullable<Awaited<ReturnType<typeof unlinkTaskReview>>>
+
+    export type UnlinkTaskReviewMutationError = ErrorType<unknown>
+    export type UnlinkTaskReviewMutationVariables = {id: string;review: string}
+
+    export const useUnlinkTaskReview = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkTaskReview>>, TError,UnlinkTaskReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unlinkTaskReview>>,
+        TError,
+        UnlinkTaskReviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnlinkTaskReviewMutationOptions(options), queryClient);
     }

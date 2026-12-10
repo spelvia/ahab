@@ -89,6 +89,9 @@ ahab tasks branches unlink 12
 ahab tasks commits list 12
 ahab tasks commits link 31 abc123..HEAD            # read from Git here; unlinks rebased-away ones
 ahab tasks commits unlink 31 abc123
+ahab tasks reviews list 12                         # reviews of #12's work and its sub-tasks'
+ahab tasks reviews start 31                        # review the branch here; links it to #31
+ahab tasks reviews show <review-id>                # the comments to work through
 ```
 
 Branches and commits read Git in the current folder: run them in the

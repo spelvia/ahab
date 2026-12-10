@@ -1,6 +1,6 @@
 use super::api::{
     TaskBranches, TaskCommits, TaskCommitsInput, TaskExternalLinkInput, TaskImportResult,
-    TaskIssueImport, TaskReferences,
+    TaskIssueImport, TaskReferences, TaskReviews,
 };
 use crate::modules::tasks::task::http::actor;
 use crate::server::{
@@ -166,6 +166,52 @@ pub async fn unlink_task_commit(
     state.task_references.unlink_commit(id, &sha).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+#[utoipa::path(
+    get,
+    path = "/api/v1/tasks/{id}/reviews",
+    tag = "tasks.integration",
+    params(("id" = Uuid,Path)),
+    responses(
+        (status = 200, description = "The reviews linked to the task and the tasks under it", body = TaskReviews),
+    )
+)]
+pub async fn task_reviews(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<TaskReviews>, ApiError> {
+    Ok(Json(state.task_references.reviews(id).await?))
+}
+#[utoipa::path(
+    put,
+    path = "/api/v1/tasks/{id}/reviews/{review}",
+    tag = "tasks.integration",
+    params(("id" = Uuid,Path),("review" = Uuid,Path)),
+    responses(
+        (status = 204, description = "Linked"),
+        (status = 409, description = "`review_in_another_project` or `task_cycle_completed`", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn link_task_review(
+    State(state): State<AppState>,
+    PathParams((id, review)): PathParams<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    state.task_references.link_review(id, review).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+#[utoipa::path(
+    delete,
+    path = "/api/v1/tasks/{id}/reviews/{review}",
+    tag = "tasks.integration",
+    params(("id" = Uuid,Path),("review" = Uuid,Path)),
+    responses((status = 204, description = "Unlinked; the review is kept"))
+)]
+pub async fn unlink_task_review(
+    State(state): State<AppState>,
+    PathParams((id, review)): PathParams<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    state.task_references.unlink_review(id, review).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(task_references, add_task_reference))
@@ -173,5 +219,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(task_branches))
         .routes(routes!(task_commits, link_task_commits))
         .routes(routes!(unlink_task_commit))
+        .routes(routes!(task_reviews))
+        .routes(routes!(link_task_review, unlink_task_review))
         .routes(routes!(import_task_issues))
 }

@@ -65,6 +65,17 @@ pub trait ReferenceRepository: Send + Sync {
     ) -> Result<usize, RepoError>;
     /// Unlinks a commit from `task`; whether it was linked.
     async fn remove_commit(&self, task: Uuid, sha: &str) -> Result<bool, RepoError>;
+    /// The reviews linked to `tasks`, in their order: (task, review) each.
+    async fn reviews(&self, tasks: &[Uuid]) -> Result<Vec<(Uuid, Uuid)>, RepoError>;
+    /// Links a review to `task`; whether it was not linked yet.
+    async fn link_review(
+        &self,
+        task: Uuid,
+        review: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<bool, RepoError>;
+    /// Unlinks a review from `task`; whether it was linked.
+    async fn unlink_review(&self, task: Uuid, review: Uuid) -> Result<bool, RepoError>;
 }
 pub struct DbReferences(pub Db);
 #[async_trait]
@@ -371,6 +382,50 @@ impl ReferenceRepository for DbReferences {
         }
         tx.commit().await?;
         Ok(usize::try_from(added).unwrap_or(usize::MAX))
+    }
+    async fn reviews(&self, tasks: &[Uuid]) -> Result<Vec<(Uuid, Uuid)>, RepoError> {
+        let mut found = Vec::new();
+        for task in tasks {
+            for row in sqlx::query(
+                "SELECT review_id FROM task_reviews WHERE task_id=$1 ORDER BY created_at, review_id",
+            )
+            .bind(task.to_string())
+            .fetch_all(&self.0)
+            .await?
+            {
+                found.push((*task, row.uuid("review_id")?));
+            }
+        }
+        Ok(found)
+    }
+    async fn link_review(
+        &self,
+        task: Uuid,
+        review: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<bool, RepoError> {
+        Ok(sqlx::query(
+            "INSERT INTO task_reviews (task_id, review_id, created_at) VALUES ($1, $2, $3)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(task.to_string())
+        .bind(review.to_string())
+        .bind(to_unix_micros(now))
+        .execute(&self.0)
+        .await?
+        .rows_affected()
+            > 0)
+    }
+    async fn unlink_review(&self, task: Uuid, review: Uuid) -> Result<bool, RepoError> {
+        Ok(
+            sqlx::query("DELETE FROM task_reviews WHERE task_id=$1 AND review_id=$2")
+                .bind(task.to_string())
+                .bind(review.to_string())
+                .execute(&self.0)
+                .await?
+                .rows_affected()
+                > 0,
+        )
     }
     async fn remove_commit(&self, task: Uuid, sha: &str) -> Result<bool, RepoError> {
         Ok(

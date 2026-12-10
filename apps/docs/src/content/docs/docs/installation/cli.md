@@ -443,8 +443,8 @@ ahab tasks --project app move 12 --cycle backlog
 ahab tasks --project app delete 12 --with-subtasks  # and all its sub-tasks
 ```
 
-Cycles, labels, and a task's sessions, branches and commits each have their
-own group of commands:
+Cycles, labels, and a task's sessions, branches, commits and reviews each
+have their own group of commands:
 
 ```sh
 ahab tasks --project app cycles list               # `ahab tasks cycles` alone lists them too
@@ -464,6 +464,11 @@ ahab tasks --project app branches unlink 12
 ahab tasks --project app commits list 12           # #12's commits and its sub-tasks'
 ahab tasks --project app commits link 31 abc123..HEAD  # read from Git here, oldest first
 ahab tasks --project app commits unlink 31 abc123
+ahab tasks --project app reviews list 12           # #12's reviews and its sub-tasks'
+ahab tasks --project app reviews start 31          # the branch here against the default branch
+ahab tasks --project app reviews start 31 --base main --head feature/x --checkout wt-x
+ahab tasks --project app reviews link 31 <review-id>   # unlink: the review is kept
+ahab tasks --project app reviews show <review-id>  # its comments: file, lines, what was said
 ```
 
 A branch is linked on one of the project's checkouts: its own folder (`.`),
@@ -475,6 +480,13 @@ others work on too. `commits link` reads them from Git in the current folder
 checkout that no local branch holds any more (after a rebase); nothing is
 written into the commits themselves. A task lists its sub-tasks' branches and
 commits with its own.
+
+A review is a comparison kept on the server with its comments, the same in
+every browser. Its head is a branch: the review follows it as it moves, and
+each comment notes the commit it was written on. `reviews start` keeps (or
+finds) the review of the branch checked out here against the default branch
+and links it to the task; `reviews show` prints its comments for an agent to
+work through.
 
 Use a task number such as `12` or its UUID. Status values are `todo`,
 `inProgress`, `inReview` and `done`. A project's tasks share one order,

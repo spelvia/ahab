@@ -26,7 +26,8 @@ import type {
   TaskImportResult,
   TaskIssueImport,
   TaskIssueSource,
-  TaskReferences
+  TaskReferences,
+  TaskReviews
 } from '../ahab.schemas';
 
 
@@ -39,6 +40,8 @@ export const getTaskCommitsResponseMock = (overrideResponse: Partial<Extract<Tas
 export const getTaskReferencesResponseTaskIssueSourceMock = (overrideResponse: Partial<TaskIssueSource> = {}): TaskIssueSource => ({...{provider: faker.string.alpha({length: {min: 10, max: 20}}), url: faker.string.alpha({length: {min: 10, max: 20}})}, ...overrideResponse});
 
 export const getTaskReferencesResponseMock = (overrideResponse: Partial<Extract<TaskReferences, object>> = {}): TaskReferences => ({links: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), kind: faker.string.alpha({length: {min: 10, max: 20}}), repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), target: faker.string.alpha({length: {min: 10, max: 20}})})), source: faker.helpers.arrayElement([{...getTaskReferencesResponseTaskIssueSourceMock()},null,]), ...overrideResponse})
+
+export const getTaskReviewsResponseMock = (overrideResponse: Partial<Extract<TaskReviews, object>> = {}): TaskReviews => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({base: faker.string.alpha({length: {min: 10, max: 20}}), comments: faker.number.int(), head: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), mode: faker.string.alpha({length: {min: 10, max: 20}}), name: faker.string.alpha({length: {min: 10, max: 20}}), repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), reviewId: faker.string.uuid(), taskId: faker.string.uuid(), unsent: faker.number.int(), updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z'})), ...overrideResponse})
 
 
 export const getImportTaskIssuesMockHandler = (overrideResponse?: TaskImportResult | ((info: Parameters<HttpResponseResolver<{ project: string }, TaskIssueImport>>[0]) => Promise<TaskImportResult> | TaskImportResult), options?: RequestHandlerOptions) => {
@@ -128,6 +131,38 @@ export const getRemoveTaskReferenceMockHandler = (overrideResponse?: void | ((in
       })
   }, options)
 }
+
+export const getTaskReviewsMockHandler = (overrideResponse?: TaskReviews | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<TaskReviews> | TaskReviews), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/tasks/:id/reviews', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getTaskReviewsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getLinkTaskReviewMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ id: string; review: string }>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.put<{ id: string; review: string }>('*/api/v1/tasks/:id/reviews/:review', async (info: Parameters<HttpResponseResolver<{ id: string; review: string }>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
+export const getUnlinkTaskReviewMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ id: string; review: string }>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.delete<{ id: string; review: string }>('*/api/v1/tasks/:id/reviews/:review', async (info: Parameters<HttpResponseResolver<{ id: string; review: string }>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
 export const getTasksIntegrationMock = () => [
   getImportTaskIssuesMockHandler(),
   getTaskBranchesMockHandler(),
@@ -136,5 +171,8 @@ export const getTasksIntegrationMock = () => [
   getUnlinkTaskCommitMockHandler(),
   getTaskReferencesMockHandler(),
   getAddTaskReferenceMockHandler(),
-  getRemoveTaskReferenceMockHandler()
+  getRemoveTaskReferenceMockHandler(),
+  getTaskReviewsMockHandler(),
+  getLinkTaskReviewMockHandler(),
+  getUnlinkTaskReviewMockHandler()
 ]

@@ -89,3 +89,46 @@ pub struct TaskCommits {
     /// each task's in the order they were linked.
     pub items: Vec<TaskCommit>,
 }
+/// A review linked to a task or a task under it: what it compares, and its
+/// comments (`GET /reviews/{reviewId}/comments`).
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskReview {
+    pub task_id: Uuid,
+    pub review_id: Uuid,
+    pub name: String,
+    /// The checkout's path within the project; absent for the project's own.
+    pub repository: Option<String>,
+    pub base: String,
+    /// Absent for the files as they are.
+    pub head: Option<String>,
+    /// `pullRequest` or `direct`.
+    pub mode: String,
+    pub comments: i64,
+    /// Comments not sent to a chat yet.
+    pub unsent: i64,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub updated_at: time::OffsetDateTime,
+}
+impl TaskReview {
+    pub fn new(task_id: Uuid, review: crate::modules::projects::Review) -> Self {
+        Self {
+            task_id,
+            review_id: review.id,
+            name: review.name,
+            repository: (!review.repository.is_empty()).then_some(review.repository),
+            base: review.base,
+            head: (!review.head.is_empty()).then_some(review.head),
+            mode: review.mode.as_str().into(),
+            comments: review.comments,
+            unsent: review.unsent,
+            updated_at: review.updated_at,
+        }
+    }
+}
+#[derive(Serialize, ToSchema)]
+pub struct TaskReviews {
+    /// The task's own first, then each task under it, in the tree's order;
+    /// each task's in the order they were linked.
+    pub items: Vec<TaskReview>,
+}

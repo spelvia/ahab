@@ -10,6 +10,7 @@ pub mod files;
 pub mod git;
 pub mod layout;
 pub mod project;
+pub mod review;
 pub mod search;
 
 pub use files::service::FileService;
@@ -18,6 +19,8 @@ pub use git::service::GitService;
 pub use layout::service::LayoutService;
 pub use project::model::{Availability, Project, ProjectMode, ProjectName, ProjectState};
 pub use project::service::ProjectService;
+pub use review::model::Review;
+pub use review::service::ReviewService;
 pub use search::service::SearchService;
 
 /// Every route of this module, merged.
@@ -28,6 +31,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .merge(layout::http::routes())
         .merge(search::http::routes())
         .merge(git::http::routes())
+        .merge(review::http::routes())
 }
 
 /// This module's streams, outside the `OpenAPI` document.

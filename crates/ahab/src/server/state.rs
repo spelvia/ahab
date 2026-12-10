@@ -8,7 +8,7 @@ use crate::modules::notifications::{NotificationService, PluginNotifications, Pu
 use crate::modules::platform::{CoreSettingService, FeatureService};
 use crate::modules::plugins::{CommandService, PluginHostService, PluginService, SettingService};
 use crate::modules::projects::{
-    FileService, GitService, LayoutService, ProjectService, SearchService,
+    FileService, GitService, LayoutService, ProjectService, ReviewService, SearchService,
 };
 use crate::modules::sessions::{
     AttachmentService, ChatService, ImportService, SessionService, TerminalService,
@@ -44,6 +44,8 @@ pub struct AppState {
     pub search: Arc<SearchService>,
     pub git: Arc<GitService>,
     pub layouts: Arc<LayoutService>,
+    /// Comparisons kept with their comments.
+    pub reviews: Arc<ReviewService>,
     pub sessions: Arc<SessionService>,
     pub chats: Arc<ChatService>,
     /// Tasks: each project's work, in cycles and the Backlog.

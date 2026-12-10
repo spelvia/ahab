@@ -544,3 +544,209 @@ pub fn print_commits(client: &Client, answer: &Value) -> Result<(), Exit> {
     });
     Ok(())
 }
+
+#[derive(Debug, Subcommand)]
+pub enum ReviewCommand {
+    /// List the reviews linked to a task and to the tasks under it.
+    List { task: String },
+    /// Start a review of a task's work and link it: the branch checked out
+    /// here against the default branch, unless told otherwise. A review
+    /// started before for the same comparison is linked again.
+    Start {
+        task: String,
+        /// What it is compared with; default: the default branch.
+        #[arg(long)]
+        base: Option<String>,
+        /// The branch to review; default: the one checked out here.
+        #[arg(long)]
+        head: Option<String>,
+        /// The checkout's path within the project (`.` for its own folder);
+        /// default: this folder's.
+        #[arg(long)]
+        checkout: Option<String>,
+    },
+    /// Link a review to a task.
+    Link { task: String, review: Uuid },
+    /// Unlink a review from a task; the review is kept.
+    Unlink { task: String, review: Uuid },
+    /// A review's comments: the file, the lines, what was said.
+    Show { review: Uuid },
+}
+
+/// The branch a review compares with by default: the remote's default, else
+/// `main` or `master`, whichever is here.
+async fn default_base(folder: &Path) -> Option<String> {
+    if let Some(remote) = git(folder, &["rev-parse", "--abbrev-ref", "origin/HEAD"]).await
+        && let Some(branch) = remote.strip_prefix("origin/")
+    {
+        return Some(branch.to_owned());
+    }
+    for name in ["main", "master"] {
+        let reference = format!("refs/heads/{name}");
+        if git(folder, &["show-ref", "--verify", "--quiet", &reference])
+            .await
+            .is_some()
+        {
+            return Some(name.to_owned());
+        }
+    }
+    None
+}
+
+pub async fn reviews(
+    client: &Client,
+    project: &str,
+    command: ReviewCommand,
+) -> Result<Value, Exit> {
+    let linked = matches!(command, ReviewCommand::Link { .. });
+    match command {
+        ReviewCommand::List { task } => {
+            let task = resolve_task(client, project, &task).await?;
+            let answer = client
+                .get(&format!("/api/v1/tasks/{}/reviews", task.id))
+                .await?;
+            numbered(client, project, &task, answer).await
+        }
+        ReviewCommand::Start {
+            task,
+            base,
+            head,
+            checkout,
+        } => {
+            let task = resolve_task(client, project, &task).await?;
+            let folder = here(client.json())?;
+            let head = which_branch(client, head).await?;
+            let base = match base {
+                Some(base) => base,
+                None => default_base(&folder).await.ok_or_else(|| {
+                    output::failure(
+                        client.json(),
+                        Exit::Usage,
+                        "No default branch",
+                        "Pass --base: the branch to compare with.",
+                    )
+                })?,
+            };
+            let checkout = which_checkout(client, project, checkout.as_deref()).await?;
+            let review = client
+                .send(
+                    Method::POST,
+                    &format!("/api/v1/projects/{}/reviews", urlencode(project)),
+                    Some(json!({
+                        "repository": checkout, "name": head, "base": base,
+                        "head": head, "mode": "pullRequest",
+                    })),
+                )
+                .await?;
+            let id = review["id"].as_str().unwrap_or_default();
+            client
+                .send(
+                    Method::PUT,
+                    &format!("/api/v1/tasks/{}/reviews/{id}", task.id),
+                    None,
+                )
+                .await?;
+            Ok(json!({"taskId": task.id, "number": task.number, "review": review, "linked": true}))
+        }
+        ReviewCommand::Link { task, review } | ReviewCommand::Unlink { task, review } => {
+            let task = resolve_task(client, project, &task).await?;
+            client
+                .send(
+                    if linked { Method::PUT } else { Method::DELETE },
+                    &format!("/api/v1/tasks/{}/reviews/{review}", task.id),
+                    None,
+                )
+                .await?;
+            let review = client.get(&format!("/api/v1/reviews/{review}")).await?;
+            Ok(
+                json!({"taskId": task.id, "number": task.number, "review": review, "linked": linked}),
+            )
+        }
+        ReviewCommand::Show { review } => {
+            let found = client.get(&format!("/api/v1/reviews/{review}")).await?;
+            let comments = client
+                .get(&format!("/api/v1/reviews/{review}/comments"))
+                .await?;
+            Ok(json!({"review": found, "comments": comments["items"]}))
+        }
+    }
+}
+
+/// A review in one line: what it compares, where, and its comments.
+fn review_line(review: &Value) -> String {
+    let head = review["head"].as_str().unwrap_or("the files as they are");
+    format!(
+        "{}  {} ← {} ({})  {} comments, {} not sent",
+        review["id"]
+            .as_str()
+            .or_else(|| review["reviewId"].as_str())
+            .unwrap_or_default(),
+        review["base"].as_str().unwrap_or_default(),
+        head,
+        shown_checkout(&review["repository"]),
+        review["comments"],
+        review["unsent"],
+    )
+}
+
+pub fn print_reviews(client: &Client, answer: &Value) -> Result<(), Exit> {
+    output::print(client.json(), answer, || {
+        if let Some(items) = answer["items"].as_array() {
+            if items.is_empty() {
+                return format!("No reviews linked to #{}.", answer["number"]);
+            }
+            return items
+                .iter()
+                .map(|item| format!("{}{}", review_line(item), under(answer, item)))
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
+        if let Some(comments) = answer["comments"].as_array() {
+            let mut lines = vec![review_line(&answer["review"])];
+            for comment in comments {
+                let (start, end) = (&comment["startLine"], &comment["endLine"]);
+                let at = if start == end {
+                    format!("{start}")
+                } else {
+                    format!("{start}-{end}")
+                };
+                lines.push(String::new());
+                lines.push(format!(
+                    "{}:{at}{}",
+                    comment["path"].as_str().unwrap_or_default(),
+                    if comment["sentTo"].is_null() {
+                        ""
+                    } else {
+                        "  (sent)"
+                    }
+                ));
+                lines.push(
+                    comment["diff"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .trim_end()
+                        .to_owned(),
+                );
+                lines.push(format!(
+                    "> {}",
+                    comment["body"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .replace('\n', "\n> ")
+                ));
+            }
+            return lines.join("\n");
+        }
+        format!(
+            "{} #{}: {}",
+            if answer["linked"] == true {
+                "Linked to"
+            } else {
+                "Unlinked from"
+            },
+            answer["number"],
+            review_line(&answer["review"])
+        )
+    });
+    Ok(())
+}

@@ -1,0 +1,153 @@
+use super::model::{Comment, Review};
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+/// A comparison to review; one that is kept already is answered instead.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewInput {
+    /// The checkout's path within the project; empty or absent for the project's own.
+    pub repository: Option<String>,
+    /// Its name, as windows show it.
+    pub name: String,
+    pub base: String,
+    /// A branch (the review follows it), tag or commit; absent for the files as they are.
+    pub head: Option<String>,
+    /// `pullRequest` (the head's changes since it left the base) or `direct`.
+    pub mode: String,
+    /// The chat its comments go to, by default.
+    pub session_id: Option<Uuid>,
+    pub session_title: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSession {
+    pub session_id: Uuid,
+    pub title: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewDto {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub repository: Option<String>,
+    pub name: String,
+    pub base: String,
+    pub head: Option<String>,
+    pub mode: String,
+    pub session: Option<ReviewSession>,
+    /// How many comments it has, and how many are not sent to a chat yet.
+    pub comments: i64,
+    pub unsent: i64,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub updated_at: OffsetDateTime,
+}
+
+impl From<Review> for ReviewDto {
+    fn from(review: Review) -> Self {
+        Self {
+            id: review.id,
+            project_id: review.project_id,
+            repository: (!review.repository.is_empty()).then_some(review.repository),
+            name: review.name,
+            base: review.base,
+            head: (!review.head.is_empty()).then_some(review.head),
+            mode: review.mode.as_str().into(),
+            session: review
+                .session
+                .map(|(session_id, title)| ReviewSession { session_id, title }),
+            comments: review.comments,
+            unsent: review.unsent,
+            created_at: review.created_at,
+            updated_at: review.updated_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ReviewList {
+    /// The most recently changed first.
+    pub items: Vec<ReviewDto>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewPatch {
+    pub name: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewCommentInput {
+    /// Relative to the checkout.
+    pub path: String,
+    /// `new` (the head's lines) or `old` (the base's).
+    pub side: String,
+    pub start_line: i64,
+    pub end_line: i64,
+    /// The lines chosen, as unified diff text.
+    pub diff: String,
+    pub body: String,
+    /// The head's commit it was written on, when known.
+    pub head_commit: Option<String>,
+    /// The chat it was sent to already (bringing older comments in).
+    pub sent_to: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewCommentPatch {
+    pub body: Option<String>,
+    /// The chat it was sent to.
+    pub sent_to: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewCommentDto {
+    pub id: Uuid,
+    pub review_id: Uuid,
+    pub path: String,
+    pub side: String,
+    pub start_line: i64,
+    pub end_line: i64,
+    pub diff: String,
+    pub body: String,
+    pub head_commit: Option<String>,
+    pub sent_to: Option<String>,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub updated_at: OffsetDateTime,
+}
+
+impl From<Comment> for ReviewCommentDto {
+    fn from(comment: Comment) -> Self {
+        Self {
+            id: comment.id,
+            review_id: comment.review_id,
+            path: comment.path,
+            side: comment.side.as_str().into(),
+            start_line: comment.start_line,
+            end_line: comment.end_line,
+            diff: comment.diff,
+            body: comment.body,
+            head_commit: comment.head_commit,
+            sent_to: comment.sent_to,
+            created_at: comment.created_at,
+            updated_at: comment.updated_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ReviewCommentList {
+    /// In the order they were written.
+    pub items: Vec<ReviewCommentDto>,
+}

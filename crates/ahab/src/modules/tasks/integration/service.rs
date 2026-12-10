@@ -1,13 +1,13 @@
 use super::{
     api::{
         TaskBranches, TaskCommits, TaskCommitsInput, TaskExternalLink, TaskExternalLinkInput,
-        TaskImportResult, TaskIssueImport, TaskReferences,
+        TaskImportResult, TaskIssueImport, TaskReferences, TaskReview, TaskReviews,
     },
     model::{commit_sha, parse, validated_commits, validated_link},
     store::{ChangeResult, LinkChange, ReferenceRepository},
 };
 use crate::modules::{
-    projects::ProjectService,
+    projects::{ProjectService, ReviewService},
     tasks::{Actor, Task, TaskService},
 };
 use crate::shared::{error::ServiceError, time::Clock};
@@ -18,6 +18,7 @@ pub struct ReferenceService {
     repo: Arc<dyn ReferenceRepository>,
     tasks: Arc<TaskService>,
     projects: Arc<ProjectService>,
+    reviews: Arc<ReviewService>,
     clock: Arc<dyn Clock>,
 }
 impl ReferenceService {
@@ -25,12 +26,14 @@ impl ReferenceService {
         repo: Arc<dyn ReferenceRepository>,
         tasks: Arc<TaskService>,
         projects: Arc<ProjectService>,
+        reviews: Arc<ReviewService>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             repo,
             tasks,
             projects,
+            reviews,
             clock,
         }
     }
@@ -174,6 +177,40 @@ impl ReferenceService {
         let task = self.task(id).await?;
         self.tasks.ensure_editable(&task).await?;
         if self.repo.remove_commit(id, &commit_sha(sha)?).await? {
+            self.announce(&task);
+        }
+        Ok(())
+    }
+    /// The reviews linked to a task and to the tasks under it.
+    pub async fn reviews(&self, id: Uuid) -> Result<TaskReviews, ServiceError> {
+        let tree = self.tree(id).await?;
+        let mut items = Vec::new();
+        for (task, review) in self.repo.reviews(&tree).await? {
+            items.push(TaskReview::new(task, self.reviews.get(review).await?));
+        }
+        Ok(TaskReviews { items })
+    }
+    /// Links a review of the task's project to it.
+    pub async fn link_review(&self, id: Uuid, review: Uuid) -> Result<(), ServiceError> {
+        let task = self.task(id).await?;
+        self.tasks.ensure_editable(&task).await?;
+        let found = self.reviews.get(review).await?;
+        if found.project_id != task.project_id {
+            return Err(ServiceError::Conflict {
+                code: "review_in_another_project",
+                message: "That review is of another project.".into(),
+            });
+        }
+        if self.repo.link_review(id, review, self.clock.now()).await? {
+            self.announce(&task);
+        }
+        Ok(())
+    }
+    /// Unlinks a review from a task (the review is kept).
+    pub async fn unlink_review(&self, id: Uuid, review: Uuid) -> Result<(), ServiceError> {
+        let task = self.task(id).await?;
+        self.tasks.ensure_editable(&task).await?;
+        if self.repo.unlink_review(id, review).await? {
             self.announce(&task);
         }
         Ok(())

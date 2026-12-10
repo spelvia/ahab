@@ -4,7 +4,9 @@ use super::model::TITLE_MAX;
 use crate::cli::client::{Client, urlencode};
 use crate::cli::{exit::Exit, output};
 use crate::modules::tasks::cycle::cli::{self as cycles, CycleCommand, resolve_cycle};
-use crate::modules::tasks::integration::cli::{self as integration, BranchCommand, CommitCommand};
+use crate::modules::tasks::integration::cli::{
+    self as integration, BranchCommand, CommitCommand, ReviewCommand,
+};
 use crate::modules::tasks::organization::cli::{self as labels, LabelCommand};
 use crate::modules::tasks::session::cli::{self as sessions, SessionCommand};
 use clap::{Args, Subcommand};
@@ -185,6 +187,13 @@ enum TaskCommand {
     Commits {
         #[command(subcommand)]
         command: CommitCommand,
+    },
+    /// The reviews of a task's work: list, start (the branch here against
+    /// the default branch), link, unlink, and show one's comments.
+    #[serde(skip)]
+    Reviews {
+        #[command(subcommand)]
+        command: ReviewCommand,
     },
     /// Run several operations in one go, in order: a JSON list of steps,
     /// each an op and its arguments, `[{"op": "create", "title": "…"},
@@ -418,6 +427,10 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
         TaskCommand::Commits { command } => {
             let answer = integration::commits(client, &project, command).await?;
             return integration::print_commits(client, &answer);
+        }
+        TaskCommand::Reviews { command } => {
+            let answer = integration::reviews(client, &project, command).await?;
+            return integration::print_reviews(client, &answer);
         }
         other => other,
     };
@@ -698,6 +711,7 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
             integration::branches(client, project, command).await?
         }
         TaskCommand::Commits { command } => integration::commits(client, project, command).await?,
+        TaskCommand::Reviews { command } => integration::reviews(client, project, command).await?,
     };
     Ok(answer)
 }

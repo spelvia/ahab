@@ -2253,6 +2253,22 @@ async fn chat_cli_links_branches_and_commits_read_from_git() {
             .unwrap()
             .is_empty()
     );
+    // A review of the sub-task's branch, started and linked; its comments read back.
+    let started = cli(&["reviews", "start", "2", "--base", "main", "--checkout", "."]).await;
+    let review = started["review"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(started["review"]["head"], "feature/part");
+    setup
+        .post(
+            &format!("/reviews/{review}/comments"),
+            json!({"path":"a.rs","side":"new","startLine":1,"endLine":1,"diff":"+x","body":"Why?"}),
+        )
+        .await;
+    let listed = cli(&["reviews", "list", "1"]).await;
+    assert_eq!(listed["items"][0]["reviewId"], review.as_str());
+    assert_eq!(listed["items"][0]["number"], 2);
+    let shown = cli(&["reviews", "show", &review]).await;
+    assert_eq!(shown["comments"][0]["body"], "Why?");
+    cli(&["reviews", "unlink", "2", &review]).await;
     cli(&["branches", "unlink", "2", "--checkout", "."]).await;
     assert!(
         cli(&["branches", "list", "2"]).await["items"]
