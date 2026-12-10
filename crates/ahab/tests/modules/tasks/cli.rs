@@ -89,7 +89,11 @@ async fn the_cli_and_stdio_tools_share_state_and_honour_the_feature_switch() {
     write(&mut input,json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get","arguments":{"task":"#1"}}})).await;
     let got = reply(&mut output, 2).await;
     let record: Value = serde_json::from_str(got["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(record["id"], task["id"]);
+    // Over MCP a task is what an agent needs of it: no IDs or sort keys.
+    assert_eq!(record["number"], task["number"]);
+    assert_eq!(record["title"], "Review import");
+    assert_eq!(record["revision"], task["revision"]);
+    assert!(record.get("id").is_none() && record.get("sortKey").is_none());
     let criterion = command()
         .args([
             "--json",

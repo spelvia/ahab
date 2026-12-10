@@ -1,6 +1,6 @@
 //! The same task operations exposed over an MCP stdio connection. Its
 //! project and credential are chosen by the launcher, never by tool input.
-use super::{Client, Exit, TITLE_MAX, TaskCommand, execute, output, urlencode};
+use super::{Client, Exit, TITLE_MAX, TaskCommand, cycle_names, execute, output, urlencode};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ListToolsResult,
     PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
@@ -24,6 +24,12 @@ fn task_tool(
     let mut properties = Map::new();
     for field in required.iter().chain(optional) {
         let schema = match *field {
+            "status" if name == "list" => {
+                json!({"type":"string","enum":["todo","inProgress","inReview","done"],"description":"Only tasks in this status"})
+            }
+            "cycle" if name == "list" => {
+                json!({"type":"string","minLength":1,"description":"Only tasks in this cycle (name or UUID), or backlog"})
+            }
             "action" => {
                 json!({"type":"string","enum":["add","edit","check","uncheck","remove"],"description":"Only add still works (it creates a sub-task); the others fail"})
             }
@@ -55,6 +61,12 @@ fn task_tool(
             "revision" => json!({"type":"integer","minimum":1}),
             "status" => json!({"type":"string","enum":["todo","inProgress","inReview","done"]}),
             "priority" => json!({"type":"string","enum":["none","low","medium","high","urgent"]}),
+            "parent" if name == "list" => {
+                json!({"type":"string","minLength":1,"description":"Only the sub-tasks of this task (number or UUID), or none for top-level tasks"})
+            }
+            "search" => {
+                json!({"type":"string","minLength":1,"description":"Only tasks whose title holds this text (any case)"})
+            }
             "parent" if name == "edit" => {
                 json!({"type":"string","minLength":1,"description":"The new parent: a project task number or UUID, or none to make it top-level. Not the task itself or one of its sub-tasks"})
             }
@@ -82,10 +94,15 @@ fn task_tool(
 
 fn task_tools(has_session: bool) -> Vec<Tool> {
     vec![
-        task_tool("list", "List project tasks.", &[], &[]),
+        task_tool(
+            "list",
+            "List project tasks, each as its number, title, status, revision, priority (when set), parent's number and cycle; the options narrow it.",
+            &[],
+            &["status", "cycle", "parent", "search"],
+        ),
         task_tool(
             "get",
-            "Read one task and its current revision.",
+            "Read one task: its fields, description, current revision and sub-tasks.",
             &["task"],
             &[],
         ),
@@ -338,7 +355,12 @@ pub(super) async fn batch(
         };
         match outcome {
             Ok(answer) => {
-                results.push(json!({"step": at, "tool": tool, "result": answer}));
+                let shown = if answer.get("number").is_some() && answer.get("revision").is_some() {
+                    brief(&answer)
+                } else {
+                    answer.clone()
+                };
+                results.push(json!({"step": at, "tool": tool, "result": shown}));
                 answers.push(answer);
             }
             Err(error) => {
@@ -355,6 +377,115 @@ pub(super) async fn batch(
         "failed": failed,
         "notRun": total - completed - usize::from(!failed.is_null()),
     }))
+}
+
+/// What an agent needs of a task: its number, title, status and revision
+/// (for guarded edits), and its priority when set. The API's whole task
+/// (IDs, sort keys, who made it and when) costs several times the tokens.
+fn brief(task: &Value) -> Value {
+    let mut out = Map::new();
+    for field in ["number", "title", "status", "revision"] {
+        if let Some(value) = task.get(field) {
+            out.insert(field.into(), value.clone());
+        }
+    }
+    if let Some(priority) = task.get("priority").filter(|priority| *priority != "none") {
+        out.insert("priority".into(), priority.clone());
+    }
+    Value::Object(out)
+}
+
+/// Each task's number, by ID.
+fn numbers(tasks: &[Value]) -> std::collections::HashMap<&str, &Value> {
+    tasks
+        .iter()
+        .filter_map(|task| Some((task["id"].as_str()?, task.get("number")?)))
+        .collect()
+}
+
+/// An answer as an agent needs it: tasks [`brief`], a list's with their
+/// parent's number and cycle, a task read with its description and
+/// sub-tasks; cycles as their name, state and counts. Others as they are.
+async fn compact(client: &Client, project: &str, tool: &str, answer: Value) -> Value {
+    let collection = format!("/api/v1/projects/{}/tasks", urlencode(project));
+    match tool {
+        "list" => {
+            let tasks = answer["items"].as_array().cloned().unwrap_or_default();
+            // The parents of tasks a filter left out are numbered too.
+            let all = client
+                .get(&collection)
+                .await
+                .ok()
+                .and_then(|list| list["items"].as_array().cloned())
+                .unwrap_or_default();
+            let numbers = numbers(&all);
+            let cycles = cycle_names(client, project).await.unwrap_or_default();
+            let tasks: Vec<Value> = tasks
+                .iter()
+                .map(|task| {
+                    let mut out = brief(task);
+                    if let Some(parent) = task["parentId"].as_str().and_then(|id| numbers.get(id)) {
+                        out["parent"] = (*parent).clone();
+                    }
+                    out["cycle"] = json!(
+                        task["cycleId"]
+                            .as_str()
+                            .and_then(|id| id.parse().ok())
+                            .and_then(|id| cycles.get(&id))
+                            .map_or("backlog", String::as_str)
+                    );
+                    out
+                })
+                .collect();
+            json!({ "tasks": tasks })
+        }
+        "get" => {
+            let mut out = brief(&answer);
+            if let Some(description) = answer["description"]
+                .as_str()
+                .filter(|text| !text.is_empty())
+            {
+                out["description"] = json!(description);
+            }
+            let all = client
+                .get(&collection)
+                .await
+                .ok()
+                .and_then(|list| list["items"].as_array().cloned())
+                .unwrap_or_default();
+            if let Some(parent) = answer["parentId"]
+                .as_str()
+                .and_then(|id| numbers(&all).get(id).copied())
+            {
+                out["parent"] = parent.clone();
+            }
+            let subtasks: Vec<Value> = all
+                .iter()
+                .filter(|task| task["parentId"] == answer["id"] && !answer["id"].is_null())
+                .map(brief)
+                .collect();
+            if !subtasks.is_empty() {
+                out["subtasks"] = json!(subtasks);
+            }
+            out
+        }
+        "cycles" => json!({
+            "cycles": answer["items"].as_array().into_iter().flatten().map(|cycle| json!({
+                "name": cycle["name"],
+                "state": cycle["state"],
+                "done": cycle["doneCount"],
+                "total": cycle["taskCount"],
+            })).collect::<Vec<_>>()
+        }),
+        _ if answer.get("number").is_some() && answer.get("revision").is_some() => brief(&answer),
+        _ => answer,
+    }
+}
+
+/// An answer as one line of JSON text. Not also as structured content:
+/// that sends it twice, and agents read the text.
+fn as_text(answer: &Value) -> ContentBlock {
+    ContentBlock::text(answer.to_string())
 }
 
 fn request_error(status: Exit) -> &'static str {
@@ -467,9 +598,9 @@ impl ServerHandler for TasksServer {
                 .await
                 .map_err(|error| ErrorData::invalid_params(error, None))?;
             let result = if answer["failed"].is_null() {
-                CallToolResult::structured(answer)
+                CallToolResult::success(vec![as_text(&answer)])
             } else {
-                CallToolResult::structured_error(answer)
+                CallToolResult::error(vec![as_text(&answer)])
             };
             return Ok(result.into());
         }
@@ -479,7 +610,9 @@ impl ServerHandler for TasksServer {
             self.session.as_deref(),
         )?;
         let result = match execute(&self.client, &self.project, command).await {
-            Ok(answer) => CallToolResult::structured(answer),
+            Ok(answer) => CallToolResult::success(vec![as_text(
+                &compact(&self.client, &self.project, &request.name, answer).await,
+            )]),
             Err(status) => CallToolResult::error(vec![ContentBlock::text(request_error(status))]),
         };
         Ok(result.into())

@@ -55,8 +55,25 @@ impl ChecklistAction {
 #[derive(Debug, Subcommand, serde::Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 enum TaskCommand {
-    /// List this project's tasks, including the Backlog.
-    List,
+    /// List this project's tasks, including the Backlog; the options narrow it.
+    List {
+        /// Only tasks in this status: todo, inProgress, inReview or done.
+        #[arg(long)]
+        #[serde(default)]
+        status: Option<String>,
+        /// Only tasks in this cycle (its name or ID), or `backlog`.
+        #[arg(long)]
+        #[serde(default)]
+        cycle: Option<String>,
+        /// Only the sub-tasks of this task (number or ID), or `none` for top-level tasks.
+        #[arg(long)]
+        #[serde(default)]
+        parent: Option<String>,
+        /// Only tasks whose title holds this text (any case).
+        #[arg(long)]
+        #[serde(default)]
+        search: Option<String>,
+    },
     /// Read a task by project number or UUID.
     Get { task: String },
     /// Capture work, in the Backlog unless --cycle names an open cycle. A
@@ -224,6 +241,10 @@ impl TaskCommand {
                 Err("Unknown priority. Choose none, low, medium, high or urgent.")
             }
             Self::Move {
+                status: Some(status),
+                ..
+            }
+            | Self::List {
                 status: Some(status),
                 ..
             } if !super::model::TaskStatus::ALL
@@ -451,7 +472,12 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
             "Use --project or set AHAB_PROJECT.",
         )
     })?;
-    let command = args.command.unwrap_or(TaskCommand::List);
+    let command = args.command.unwrap_or(TaskCommand::List {
+        status: None,
+        cycle: None,
+        parent: None,
+        search: None,
+    });
     if let TaskCommand::Batch { file } = &command {
         return run_batch(client, &project, file).await;
     }
@@ -459,7 +485,7 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
         output::failure(client.json(), Exit::Usage, "Invalid task command", detail)
     })?;
     let cycles = matches!(command, TaskCommand::Cycles);
-    let listing = matches!(command, TaskCommand::List);
+    let listing = matches!(command, TaskCommand::List { .. });
     let checklist = matches!(command, TaskCommand::Checklist { .. });
     let getting = matches!(command, TaskCommand::Get { .. });
     let answer = execute(client, &project, command).await?;
@@ -596,7 +622,54 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
 async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result<Value, Exit> {
     let collection = format!("/api/v1/projects/{}/tasks", urlencode(project));
     let answer = match command {
-        TaskCommand::List => client.get(&collection).await?,
+        TaskCommand::List {
+            status,
+            cycle,
+            parent,
+            search,
+        } => {
+            let mut list = client.get(&collection).await?;
+            // Each filter as the ID (or status) a task must have; `Some(None)`: none.
+            let cycle = match cycle {
+                Some(reference) => Some(
+                    resolve_cycle(client, project, &reference)
+                        .await?
+                        .map(|cycle| cycle.id.to_string()),
+                ),
+                None => None,
+            };
+            let parent = match parent {
+                Some(reference) if reference.trim().eq_ignore_ascii_case(NONE) => Some(None),
+                Some(reference) => Some(Some(
+                    resolve(client, &collection, &reference)
+                        .await?
+                        .id
+                        .to_string(),
+                )),
+                None => None,
+            };
+            let search = search.map(|text| text.to_lowercase());
+            let id = |task: &Value, field: &str| task[field].as_str().map(str::to_owned);
+            if let Some(Value::Array(items)) = list.get_mut("items") {
+                items.retain(|task| {
+                    status
+                        .as_deref()
+                        .is_none_or(|status| task["status"] == status)
+                        && cycle
+                            .as_ref()
+                            .is_none_or(|cycle| id(task, "cycleId") == *cycle)
+                        && parent
+                            .as_ref()
+                            .is_none_or(|parent| id(task, "parentId") == *parent)
+                        && search.as_deref().is_none_or(|search| {
+                            task["title"]
+                                .as_str()
+                                .is_some_and(|title| title.to_lowercase().contains(search))
+                        })
+                });
+            }
+            list
+        }
         TaskCommand::Labels => client.get("/api/v1/task-label-catalog").await?,
         TaskCommand::Label {
             task,
