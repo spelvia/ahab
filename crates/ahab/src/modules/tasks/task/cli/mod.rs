@@ -1,5 +1,6 @@
 //! Scriptable project task operations. The project defaults to a chat's environment.
 use super::api::{TaskDto, TaskListDto};
+use super::model::TITLE_MAX;
 use crate::cli::client::{Client, urlencode};
 use crate::cli::{exit::Exit, output};
 use crate::modules::tasks::cycle::api::{CycleDto, CycleListDto, CycleStateDto};
@@ -167,7 +168,22 @@ enum TaskCommand {
         #[arg(long, env = "AHAB_SESSION")]
         session: Uuid,
     },
+    /// Run several operations in one go, in order, as the MCP `batch` tool
+    /// does: a JSON list of steps, `[{"tool": "create", "arguments":
+    /// {"title": "…"}}, {"tool": "move", "arguments": {"task": "$1",
+    /// "status": "inReview"}}]`, where `$N` in task, parent or before is
+    /// what step N made. Every step is checked first; they stop at the
+    /// first that fails.
+    #[serde(skip)]
+    Batch {
+        /// The steps' JSON file, or `-` for standard input.
+        file: std::path::PathBuf,
+    },
 }
+
+/// What a title too long or empty is told.
+const TITLE_RANGE: &str = "Use a title between 1 and 500 characters.";
+const _: () = assert!(TITLE_MAX == 500, "TITLE_RANGE names the limit");
 
 impl TaskCommand {
     /// Validate the same command invariants for the shell and MCP entry points.
@@ -176,9 +192,7 @@ impl TaskCommand {
             Self::Create { title, .. }
             | Self::Edit {
                 title: Some(title), ..
-            } if title.trim().is_empty() || title.chars().count() > 200 => {
-                Err("Use a title between 1 and 200 characters.")
-            }
+            } if title.trim().is_empty() || title.chars().count() > TITLE_MAX => Err(TITLE_RANGE),
             Self::Edit {
                 title: None,
                 description: None,
@@ -374,6 +388,60 @@ async fn patch(
         .await
 }
 
+/// `ahab tasks batch`: the steps from `file` (`-`: standard input), each
+/// that ran on a line, and the one that failed.
+async fn run_batch(client: &Client, project: &str, file: &std::path::Path) -> Result<(), Exit> {
+    let usage = |detail: &str| output::failure(client.json(), Exit::Usage, "Invalid batch", detail);
+    let text = if file.as_os_str() == "-" {
+        std::io::read_to_string(std::io::stdin()).map_err(|error| usage(&error.to_string()))?
+    } else {
+        std::fs::read_to_string(file).map_err(|error| usage(&error.to_string()))?
+    };
+    let steps: Vec<Value> = serde_json::from_str(&text)
+        .map_err(|error| usage(&format!("The steps are a JSON list: {error}")))?;
+    let session = std::env::var("AHAB_SESSION").ok();
+    let answer = mcp::batch(client, project, session.as_deref(), &steps)
+        .await
+        .map_err(|error| usage(&error))?;
+    output::print(client.json(), &answer, || {
+        let mut lines: Vec<String> = answer["results"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|done| {
+                let result = &done["result"];
+                let what = match (result.get("number"), result.get("title")) {
+                    (Some(number), Some(Value::String(title))) => format!("#{number}  {title}"),
+                    _ => result
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                };
+                format!(
+                    "{}. {}  {what}",
+                    done["step"],
+                    done["tool"].as_str().unwrap_or_default()
+                )
+            })
+            .collect();
+        if let Some(error) = answer["failed"]["error"].as_str() {
+            lines.push(format!(
+                "{}. {} failed: {error} ({} not run)",
+                answer["failed"]["step"],
+                answer["failed"]["tool"].as_str().unwrap_or_default(),
+                answer["notRun"]
+            ));
+        }
+        lines.join("\n")
+    });
+    if answer["failed"].is_null() {
+        Ok(())
+    } else {
+        Err(Exit::Rejected)
+    }
+}
+
 pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
     let project = args.project.ok_or_else(|| {
         output::failure(
@@ -384,6 +452,9 @@ pub async fn run(client: &Client, args: TasksArgs) -> Result<(), Exit> {
         )
     })?;
     let command = args.command.unwrap_or(TaskCommand::List);
+    if let TaskCommand::Batch { file } = &command {
+        return run_batch(client, &project, file).await;
+    }
     command.validate().map_err(|detail| {
         output::failure(client.json(), Exit::Usage, "Invalid task command", detail)
     })?;
@@ -724,6 +795,8 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
             }
             patch(client, &task, revision, changes).await?
         }
+        // Run by `run_batch`, never here.
+        TaskCommand::Batch { .. } => return Err(Exit::Usage),
         TaskCommand::Link { task, session } => {
             let task = resolve(client, &collection, &task).await?;
             client

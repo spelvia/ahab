@@ -1,6 +1,6 @@
 //! The same task operations exposed over an MCP stdio connection. Its
 //! project and credential are chosen by the launcher, never by tool input.
-use super::{Client, Exit, TaskCommand, execute, output, urlencode};
+use super::{Client, Exit, TITLE_MAX, TaskCommand, execute, output, urlencode};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ListToolsResult,
     PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
@@ -41,7 +41,7 @@ fn task_tool(
                 json!({"type":"string","minLength":1,"description":"Existing label name from labels"})
             }
             "session" => json!({"type":"string","format":"uuid","description":"Ahab session UUID"}),
-            "title" => json!({"type":"string","minLength":1,"maxLength":200}),
+            "title" => json!({"type":"string","minLength":1,"maxLength":TITLE_MAX}),
             "description" => json!({"type":"string","maxLength":100_000}),
             "on_board" => {
                 json!({"type":"boolean","description":"Deprecated: use cycle. True puts the task in the open cycle used most recently"})
@@ -171,6 +171,192 @@ fn task_tools(has_session: bool) -> Vec<Tool> {
     ]
 }
 
+/// The most steps one batch runs.
+const BATCH_MAX: usize = 200;
+/// Arguments naming a task, and those naming a cycle: in a batch, `$N` in
+/// them stands for what step `N` (from 1) created or changed.
+const TASK_REFERENCES: &[&str] = &["task", "parent", "before"];
+const CYCLE_REFERENCES: &[&str] = &["cycle", "to"];
+/// What a batch cannot run: what only reads, and itself.
+const NOT_IN_BATCH: &[&str] = &["list", "cycles", "labels", "batch"];
+
+/// The tool that runs several others in one call.
+fn batch_tool(has_session: bool) -> Tool {
+    let tools: Vec<String> = task_tools(has_session)
+        .iter()
+        .map(|tool| tool.name.to_string())
+        .filter(|name| !NOT_IN_BATCH.contains(&name.as_str()))
+        .collect();
+    let schema = json!({
+        "type": "object",
+        "properties": {
+            "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": BATCH_MAX,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "tool": {"type": "string", "enum": tools},
+                        "arguments": {"type": "object", "description": "What that tool takes"}
+                    },
+                    "required": ["tool"],
+                    "additionalProperties": false
+                }
+            }
+        },
+        "required": ["steps"],
+        "additionalProperties": false
+    });
+    let schema = match schema {
+        Value::Object(schema) => schema,
+        _ => Map::new(),
+    };
+    Tool::new(
+        "batch",
+        "Run several task operations in one call, in order: create, edit, move, label, delete, \
+         link, get and the cycle ones, each as {tool, arguments} with what that tool takes. In \
+         task, parent or before, \"$N\" stands for the task step N (from 1) created or changed; \
+         in cycle or to, the cycle it made. Every step is checked before any runs; they stop at \
+         the first that fails, and the answer says which ran.",
+        schema,
+    )
+}
+
+/// A batch's step: a tool's name and its arguments.
+type Step = (String, Map<String, Value>);
+
+/// Each step's tool and arguments, every one checked (its `$N` references
+/// pointing at an earlier step) before any runs.
+fn batch_steps(steps: &[Value], session: Option<&str>) -> Result<Vec<Step>, String> {
+    if steps.is_empty() || steps.len() > BATCH_MAX {
+        return Err(format!("Give between 1 and {BATCH_MAX} steps."));
+    }
+    let mut checked = Vec::with_capacity(steps.len());
+    for (at, step) in (1..).zip(steps) {
+        let Some(fields) = step.as_object() else {
+            return Err(format!("Step {at}: give {{\"tool\", \"arguments\"}}."));
+        };
+        if let Some(field) = fields
+            .keys()
+            .find(|key| *key != "tool" && *key != "arguments")
+        {
+            return Err(format!("Step {at}: unknown field {field}."));
+        }
+        let Some(tool) = fields.get("tool").and_then(Value::as_str) else {
+            return Err(format!("Step {at}: name its tool."));
+        };
+        if NOT_IN_BATCH.contains(&tool) {
+            return Err(format!("Step {at}: {tool} cannot run in a batch."));
+        }
+        let arguments = match fields.get("arguments") {
+            None => Map::new(),
+            Some(Value::Object(arguments)) => arguments.clone(),
+            Some(_) => return Err(format!("Step {at}: its arguments are an object.")),
+        };
+        // Checked with stand-ins for what earlier steps will give.
+        let mut trial = arguments.clone();
+        substitute(&mut trial, at, |_, task| {
+            Some(if task { "1" } else { "backlog" }.to_owned())
+        })?;
+        parse_command(tool, trial, session)
+            .map_err(|error| format!("Step {at} ({tool}): {}", error.message))?;
+        checked.push((tool.to_owned(), arguments));
+    }
+    Ok(checked)
+}
+
+/// Replaces each `$N` in step `at`'s references with what `earlier` gives
+/// for step `N` (whether it names a task).
+fn substitute(
+    arguments: &mut Map<String, Value>,
+    at: usize,
+    earlier: impl Fn(usize, bool) -> Option<String>,
+) -> Result<(), String> {
+    for (field, value) in arguments.iter_mut() {
+        let task = TASK_REFERENCES.contains(&field.as_str());
+        if !task && !CYCLE_REFERENCES.contains(&field.as_str()) {
+            continue;
+        }
+        let Some(text) = value.as_str() else {
+            continue;
+        };
+        let Some(step) = text.strip_prefix('$').and_then(|n| n.parse::<usize>().ok()) else {
+            continue;
+        };
+        if step == 0 || step >= at {
+            return Err(format!(
+                "Step {at}: {field} {text} names a step that does not run before it."
+            ));
+        }
+        let Some(found) = earlier(step, task) else {
+            return Err(format!(
+                "Step {at}: step {step} gave no {} for {field}.",
+                if task { "task" } else { "cycle" }
+            ));
+        };
+        *value = Value::String(found);
+    }
+    Ok(())
+}
+
+/// Runs a batch's steps in order, stopping at the first that fails: what
+/// each that ran answered, and which failed. `Err`: the steps are not
+/// valid, and none ran.
+pub(super) async fn batch(
+    client: &Client,
+    project: &str,
+    session: Option<&str>,
+    steps: &[Value],
+) -> Result<Value, String> {
+    let steps = batch_steps(steps, session)?;
+    let total = steps.len();
+    let mut answers: Vec<Value> = Vec::with_capacity(total);
+    let mut results = Vec::with_capacity(total);
+    let mut failed = Value::Null;
+    for (at, (tool, mut arguments)) in (1..).zip(steps) {
+        let found = substitute(&mut arguments, at, |step, task| {
+            let answer = answers.get(step - 1)?;
+            let value = if task {
+                answer.get("number").or_else(|| answer.get("id"))
+            } else {
+                answer.get("id")
+            }?;
+            Some(match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            })
+        });
+        let outcome = match found {
+            Err(error) => Err(error),
+            Ok(()) => match parse_command(&tool, arguments, session) {
+                Err(error) => Err(error.message.to_string()),
+                Ok(command) => execute(client, project, command)
+                    .await
+                    .map_err(|status| request_error(status).to_owned()),
+            },
+        };
+        match outcome {
+            Ok(answer) => {
+                results.push(json!({"step": at, "tool": tool, "result": answer}));
+                answers.push(answer);
+            }
+            Err(error) => {
+                failed = json!({"step": at, "tool": tool, "error": error});
+                break;
+            }
+        }
+    }
+    let completed = results.len();
+    Ok(json!({
+        "steps": total,
+        "completed": completed,
+        "results": results,
+        "failed": failed,
+        "notRun": total - completed - usize::from(!failed.is_null()),
+    }))
+}
+
 fn request_error(status: Exit) -> &'static str {
     match status {
         Exit::Rejected => {
@@ -248,7 +434,11 @@ impl ServerHandler for TasksServer {
             ))
             .await
         {
-            Ok(_) => task_tools(self.session.is_some()),
+            Ok(_) => {
+                let mut tools = task_tools(self.session.is_some());
+                tools.push(batch_tool(self.session.is_some()));
+                tools
+            }
             Err(Exit::NotAllowed) => Vec::new(),
             Err(status) => return Err(ErrorData::internal_error(request_error(status), None)),
         };
@@ -262,6 +452,27 @@ impl ServerHandler for TasksServer {
         request: CallToolRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        if request.name == "batch" {
+            let mut arguments = request.arguments.unwrap_or_default();
+            if let Some(field) = arguments.keys().find(|key| *key != "steps") {
+                return Err(ErrorData::invalid_params(
+                    format!("Unknown argument {field}."),
+                    None,
+                ));
+            }
+            let Some(Value::Array(steps)) = arguments.remove("steps") else {
+                return Err(ErrorData::invalid_params("Give the steps as a list.", None));
+            };
+            let answer = batch(&self.client, &self.project, self.session.as_deref(), &steps)
+                .await
+                .map_err(|error| ErrorData::invalid_params(error, None))?;
+            let result = if answer["failed"].is_null() {
+                CallToolResult::structured(answer)
+            } else {
+                CallToolResult::structured_error(answer)
+            };
+            return Ok(result.into());
+        }
         let command = parse_command(
             &request.name,
             request.arguments.unwrap_or_default(),
@@ -335,6 +546,41 @@ mod tests {
             .is_ok()
         );
     }
+    #[test]
+    fn batch_steps_are_all_checked_before_any_runs() {
+        let steps = |value: Value| value.as_array().cloned().unwrap_or_default();
+        let made = batch_steps(
+            &steps(json!([
+                {"tool": "create", "arguments": {"title": "Parent"}},
+                {"tool": "create", "arguments": {"title": "Child", "parent": "$1"}},
+                {"tool": "move", "arguments": {"task": "$2", "status": "inReview"}},
+                {"tool": "edit", "arguments": {"task": "7", "cycle": "0.1.0rc3"}},
+            ])),
+            None,
+        );
+        assert_eq!(made.map(|steps| steps.len()), Ok(4));
+        // A reference to itself, or to a later step.
+        assert!(
+            batch_steps(
+                &steps(json!([{"tool": "move", "arguments": {"task": "$1", "status": "done"}}])),
+                None
+            )
+            .is_err()
+        );
+        // One bad step stops them all, naming it.
+        let refused = batch_steps(
+            &steps(json!([
+                {"tool": "create", "arguments": {"title": "Fine"}},
+                {"tool": "move", "arguments": {"task": "1", "status": "nowhere"}},
+            ])),
+            None,
+        );
+        assert!(refused.is_err_and(|error| error.starts_with("Step 2 (move)")));
+        assert!(batch_steps(&steps(json!([{"tool": "list"}])), None).is_err());
+        assert!(batch_steps(&steps(json!([{"tool": "batch"}])), None).is_err());
+        assert!(batch_steps(&[], None).is_err());
+    }
+
     #[test]
     fn link_defaults_to_launcher_session_only_when_available() {
         let id = "0190f5a2-1111-7000-8000-000000000000";

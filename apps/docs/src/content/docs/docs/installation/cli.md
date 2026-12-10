@@ -480,6 +480,25 @@ fail with a message pointing at their replacements: `move` for the sub-task's
 status, `edit --title` for its title, `delete` to remove it. The API's
 `criteria` field is always empty.
 
+`ahab tasks batch steps.json` (or `-` for standard input) runs several
+operations in one go, in order. The file is a JSON list of steps, each a
+tool of the MCP server below and its arguments; `$N` in `task`, `parent` or
+`before` stands for the task step N (from 1) created or changed, and in
+`cycle` for the cycle it made:
+
+```json
+[
+	{ "tool": "create", "arguments": { "title": "Compare review", "cycle": "0.1.0rc3" } },
+	{ "tool": "edit", "arguments": { "task": "20", "parent": "$1" } },
+	{ "tool": "move", "arguments": { "task": "21", "status": "inReview" } }
+]
+```
+
+Every step is checked before any runs, and they stop at the first that
+fails: the output lists those that ran and the one that failed. The MCP
+server's `batch` tool takes the same steps as `{"steps": [...]}`, so an
+agent makes many changes in one call.
+
 An Ahab chat with task access receives its project and session IDs, the
 server address and a chat-scoped credential. In its shell, `ahab tasks`
 lists the project's tasks, and `ahab tasks link 12` links the chat's own
