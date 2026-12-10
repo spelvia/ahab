@@ -112,9 +112,9 @@ each on its checkout: the project's folder, or a worktree or repository
 inside it), **Reviews** (the reviews of those branches), **Links** (an issue or page by its address, with GitHub, GitLab
 and Jira issues and reviews recognised, or a pull request) and **Agent
 sessions** (start an agent on the task or link a running
-session); it lists the task's own agents, then each sub-task's under that
-sub-task's number and title. An agent working on a task links its session to
-each sub-task it takes on, so that sub-task shows the work too. Branches &
+session); it lists each agent on the task or its sub-tasks once, with the
+sub-tasks it works on under it. An agent working on a task links its session
+to each sub-task it takes on, so that sub-task shows the work too. Branches &
 worktrees lists the task's own
 branches, then each sub-task's under its number and title, with the commits
 linked to each, folded to a count: agents link the branch they work on, and a
