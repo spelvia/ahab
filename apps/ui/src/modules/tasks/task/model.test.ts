@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	closePane,
+	dropView,
+	focusedView,
+	freeView,
+	onePane,
+	paneList,
+	resizePanes,
+	showView,
+	splitView,
 	boardCycle,
 	columns,
 	childrenOf,
@@ -570,5 +579,61 @@ describe("sub-task trees", () => {
 		const b = task(6, "todo", "f", { parentId: "id-5" });
 		expect(ancestorsOf(a, [a, b]).map((item) => item.number)).toEqual([6]);
 		expect(descendantsOf(a, [a, b]).map((item) => item.number)).toEqual([6]);
+	});
+});
+
+const views = (panes: ReturnType<typeof onePane>) => paneList(panes).map((leaf) => leaf.view);
+
+describe("panes", () => {
+	it("splits right and down, each pane showing its own tab", () => {
+		let panes = onePane("chat");
+		panes = splitView(panes, "main", "right", "overview", "b", undefined);
+		expect(views(panes)).toEqual(["chat", "overview"]);
+		expect(panes.focused).toBe("b");
+		panes = splitView(panes, "b", "right", "commit", "c", undefined);
+		// The same way: a third side by side, sharing the half it came from.
+		expect(panes.root).toMatchObject({ direction: "row", sizes: [0.5, 0.25, 0.25] });
+		panes = splitView(panes, "c", "down", "review", "d", undefined);
+		expect(views(panes)).toEqual(["chat", "overview", "commit", "review"]);
+		expect(focusedView(panes)).toBe("review");
+	});
+	it("shows a tab in one pane only", () => {
+		let panes = splitView(onePane("chat"), "main", "right", "overview", "b", undefined);
+		// Asked for in another pane, the one that shows it takes the focus.
+		panes = showView(panes, "b", "chat");
+		expect(views(panes)).toEqual(["chat", "overview"]);
+		expect(panes.focused).toBe("main");
+		// Split out of its pane, that pane shows another; without one, nothing changes.
+		expect(splitView(onePane("chat"), "main", "down", "chat", "b", undefined)).toEqual(
+			onePane("chat"),
+		);
+		panes = splitView(onePane("chat"), "main", "down", "chat", "b", "overview");
+		expect(views(panes)).toEqual(["overview", "chat"]);
+		expect(panes.root).toMatchObject({ direction: "column" });
+		expect(freeView(panes, ["overview", "chat", "commit"])).toBe("commit");
+	});
+	it("closes panes, and a pane whose tab closes", () => {
+		let panes = splitView(onePane("chat"), "main", "right", "overview", "b", undefined);
+		panes = splitView(panes, "b", "down", "commit", "c", undefined);
+		panes = dropView(panes, "commit", undefined);
+		expect(views(panes)).toEqual(["chat", "overview"]);
+		expect(panes.root).toMatchObject({ direction: "row", sizes: [0.5, 0.5] });
+		panes = dropView(panes, "chat", "commit");
+		expect(views(panes)).toEqual(["commit", "overview"]);
+		panes = closePane(panes, "b");
+		expect(panes).toEqual({ root: { pane: "main", view: "commit" }, focused: "main" });
+		// The last pane stays.
+		expect(closePane(panes, "main")).toBe(panes);
+		expect(dropView(panes, "commit", "overview")).toEqual(onePane("overview"));
+	});
+	it("resizes within bounds", () => {
+		const panes = splitView(onePane("chat"), "main", "right", "overview", "b", undefined);
+		const split = (panes.root as { split: string }).split;
+		const sizes = (delta: number) =>
+			(resizePanes(panes, split, 0, delta).root as { sizes: number[] }).sizes.map(
+				(size) => Math.round(size * 100) / 100,
+			);
+		expect(sizes(0.2)).toEqual([0.7, 0.3]);
+		expect(sizes(-0.9)).toEqual([0.15, 0.85]);
 	});
 });

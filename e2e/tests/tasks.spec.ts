@@ -954,6 +954,33 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 	// The commit itself: its message, then each file's diff.
 	await expect(panel.getByRole("heading", { name: "Work" })).toBeVisible();
 	await expect(panel.getByRole("region", { name: "notes.md" })).toContainText("three");
+
+	// Split: the Overview beside the commit, each pane with its tabs.
+	await views.getByRole("button", { name: "Split right" }).click();
+	const left = panel.getByRole("group", { name: "Pane 1" });
+	const right = panel.getByRole("group", { name: "Pane 2" });
+	await expect(left.getByRole("tab", { name: /Work$/ })).toHaveAttribute("aria-selected", "true");
+	await expect(right.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await expect(panel.getByRole("region", { name: "notes.md" })).toBeVisible();
+	await expect(git).toBeVisible();
+	// Its divider moves from the keyboard.
+	const divider = panel.getByRole("separator", { name: "Resize the panes" });
+	await expect(divider).toHaveAttribute("aria-valuenow", "50");
+	await divider.focus();
+	await page.keyboard.press("ArrowRight");
+	await expect(divider).toHaveAttribute("aria-valuenow", "55");
+	// A tab shown in the other pane: a click goes there.
+	await left.getByRole("tab", { name: "Overview" }).click();
+	await expect(right).toHaveAttribute("aria-current", "true");
+	// Kept as it was left, then closed back to one.
+	await page.reload();
+	await expect(panel.getByRole("group", { name: "Pane 2" })).toBeVisible();
+	await right.getByRole("button", { name: "Close this pane" }).click();
+	await expect(panel.getByRole("group", { name: "Pane 2" })).toHaveCount(0);
+	await expect(panel.getByRole("separator", { name: "Resize the panes" })).toHaveCount(0);
 	await views.getByRole("tab", { name: "Overview" }).click();
 
 	// A branch checked out nowhere opens its page in the Git panel.

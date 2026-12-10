@@ -565,6 +565,14 @@
 		"overview": "Overview",
 		"new": "New agent",
 		"discard": "Close the new agent",
-		"close": "Close the tab of {{title}} (the session goes on)"
+		"close": "Close the tab of {{title}} (the session goes on)",
+		"elsewhere": "Shown in another pane",
+		"splitRight": "Open to the right",
+		"splitDown": "Open below",
+		"split": "Split right",
+		"splitBelow": "Split down",
+		"closePane": "Close this pane",
+		"pane": "Pane {{number}}",
+		"resize": "Resize the panes"
 	}
 }

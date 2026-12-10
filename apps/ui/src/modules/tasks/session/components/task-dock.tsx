@@ -67,6 +67,7 @@ export function TaskDock({
 	top,
 	away = false,
 	onReturn,
+	fill = false,
 	children,
 }: {
 	task: Task;
@@ -78,6 +79,8 @@ export function TaskDock({
 	/** A work tab shows in the details' place (`children`); `onReturn` goes back to them. */
 	away?: boolean;
 	onReturn?: () => void;
+	/** `children` fill their place and scroll themselves (the panel split into panes). */
+	fill?: boolean;
 	children: ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
@@ -321,7 +324,9 @@ export function TaskDock({
 		return (
 			<>
 				{top}
-				<div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+				<div className={fill ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-y-auto"}>
+					{children}
+				</div>
 			</>
 		);
 	if (sheet)
@@ -329,7 +334,9 @@ export function TaskDock({
 			<TaskDockContext.Provider value={context}>
 				{top}
 				<div className="relative flex min-h-0 flex-1 flex-col">
-					<div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+					<div className={fill ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-y-auto"}>
+						{children}
+					</div>
 					{open ? (
 						<section
 							ref={dock}
@@ -352,7 +359,9 @@ export function TaskDock({
 				ref={measured}
 				className={cn("flex min-h-0 flex-1 flex-col", open && "@[900px]:flex-row")}
 			>
-				<div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+				<div className={fill ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-y-auto"}>
+					{children}
+				</div>
 				{open ? (
 					<>
 						{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a splitter is moved from the keyboard */}

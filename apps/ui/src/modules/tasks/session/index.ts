@@ -13,6 +13,8 @@ export {
 	TaskWork,
 	TaskWorkContext,
 	TaskWorkTabs,
+	type SplitSide,
+	useWorkTabIds,
 	OVERVIEW,
 	NEW_WORK,
 	useSessionIndex,

@@ -4,6 +4,7 @@ import type {
 	TaskPriority,
 	TaskStatus,
 } from "@/shared/api/generated/ahab.schemas";
+import type { TaskPanes, TaskPaneTree } from "@/shared/preferences/store";
 
 /** The board's columns, in order. */
 /** The most characters a task's title has (the server's limit). */
@@ -817,4 +818,185 @@ export function descendantsOf(task: Task, all: readonly Task[]): Task[] {
 	};
 	visit(task.id);
 	return found;
+}
+
+/** A pane of a task's panel and the tab it shows. */
+export interface PaneLeaf {
+	pane: string;
+	view: string;
+}
+
+/** Where a new pane goes: beside one (`right`) or under it (`down`). */
+export type PaneSide = "right" | "down";
+
+/** The smallest share of its split a pane keeps when resized. */
+export const MIN_PANE = 0.15;
+
+/** One pane, showing `view`. */
+export function onePane(view: string): TaskPanes {
+	return { root: { pane: "main", view }, focused: "main" };
+}
+
+/** The panes, in order (left to right, top to bottom). */
+export function paneList(panes: TaskPanes): PaneLeaf[] {
+	const found: PaneLeaf[] = [];
+	const visit = (tree: TaskPaneTree) => {
+		if ("pane" in tree) found.push(tree);
+		else for (const child of tree.children) visit(child);
+	};
+	visit(panes.root);
+	return found;
+}
+
+/** The tab the focused pane shows. */
+export function focusedView(panes: TaskPanes): string {
+	const list = paneList(panes);
+	return (list.find((leaf) => leaf.pane === panes.focused) ?? list[0])?.view ?? "";
+}
+
+/** The first of `candidates` no pane shows. */
+export function freeView(panes: TaskPanes, candidates: readonly string[]): string | undefined {
+	const shown = new Set(paneList(panes).map((leaf) => leaf.view));
+	return candidates.find((view) => !shown.has(view));
+}
+
+function mapLeaves(tree: TaskPaneTree, change: (leaf: PaneLeaf) => PaneLeaf): TaskPaneTree {
+	if ("pane" in tree) return change(tree);
+	return { ...tree, children: tree.children.map((child) => mapLeaves(child, change)) };
+}
+
+/**
+ * Shows `view` in pane `at`, which takes the focus; a tab shows in one pane
+ * only, so when another pane shows it, that pane takes the focus instead.
+ */
+export function showView(panes: TaskPanes, at: string, view: string): TaskPanes {
+	const holder = paneList(panes).find((leaf) => leaf.view === view);
+	if (holder) return { ...panes, focused: holder.pane };
+	return {
+		root: mapLeaves(panes.root, (leaf) => (leaf.pane === at ? { ...leaf, view } : leaf)),
+		focused: at,
+	};
+}
+
+function insertBeside(
+	tree: TaskPaneTree,
+	at: string,
+	added: PaneLeaf,
+	direction: "row" | "column",
+): TaskPaneTree {
+	if ("pane" in tree)
+		return tree.pane === at
+			? { split: `${added.pane}:split`, direction, children: [tree, added], sizes: [0.5, 0.5] }
+			: tree;
+	const index = tree.children.findIndex((child) => "pane" in child && child.pane === at);
+	if (index >= 0 && tree.direction === direction) {
+		const half = (tree.sizes[index] ?? 0) / 2;
+		return {
+			...tree,
+			children: tree.children.toSpliced(index + 1, 0, added),
+			sizes: tree.sizes.toSpliced(index, 1, half, half),
+		};
+	}
+	return {
+		...tree,
+		children: tree.children.map((child) => insertBeside(child, at, added, direction)),
+	};
+}
+
+function removeLeaf(tree: TaskPaneTree, at: string): TaskPaneTree | undefined {
+	if ("pane" in tree) return tree.pane === at ? undefined : tree;
+	const kept: { child: TaskPaneTree; size: number }[] = [];
+	tree.children.forEach((child, index) => {
+		const next = removeLeaf(child, at);
+		if (next) kept.push({ child: next, size: tree.sizes[index] ?? 0 });
+	});
+	if (kept.length === 0) return undefined;
+	if (kept.length === 1) return kept[0]?.child;
+	const total = kept.reduce((sum, item) => sum + item.size, 0) || 1;
+	return {
+		...tree,
+		children: kept.map((item) => item.child),
+		sizes: kept.map((item) => item.size / total),
+	};
+}
+
+/** Closes pane `at`; the last one stays. */
+export function closePane(panes: TaskPanes, at: string): TaskPanes {
+	const list = paneList(panes);
+	if (list.length < 2) return panes;
+	const root = removeLeaf(panes.root, at);
+	if (!root) return panes;
+	const left = paneList({ root, focused: panes.focused });
+	return {
+		root,
+		focused: panes.focused === at ? (left[0]?.pane ?? "") : panes.focused,
+	};
+}
+
+/**
+ * Opens `view` in a new pane (`id`) on `side` of pane `at`, which takes the
+ * focus. A pane that showed it shows `instead`, or closes without one; when
+ * that is `at` itself, nothing changes.
+ */
+export function splitView(
+	panes: TaskPanes,
+	at: string,
+	side: PaneSide,
+	view: string,
+	id: string,
+	instead: string | undefined,
+): TaskPanes {
+	let next = panes;
+	const holder = paneList(panes).find((leaf) => leaf.view === view);
+	if (holder) {
+		if (instead !== undefined)
+			next = {
+				...next,
+				root: mapLeaves(next.root, (leaf) =>
+					leaf.pane === holder.pane ? { ...leaf, view: instead } : leaf,
+				),
+			};
+		else if (holder.pane === at) return panes;
+		else next = closePane(next, holder.pane);
+	}
+	return {
+		root: insertBeside(next.root, at, { pane: id, view }, side === "right" ? "row" : "column"),
+		focused: id,
+	};
+}
+
+/**
+ * A tab closed: the pane showing it shows `instead`; without one it closes,
+ * unless it is the last.
+ */
+export function dropView(panes: TaskPanes, view: string, instead: string | undefined): TaskPanes {
+	const holder = paneList(panes).find((leaf) => leaf.view === view);
+	if (!holder) return panes;
+	if (instead === undefined && paneList(panes).length > 1) return closePane(panes, holder.pane);
+	return {
+		...panes,
+		root: mapLeaves(panes.root, (leaf) =>
+			leaf.pane === holder.pane ? { ...leaf, view: instead ?? leaf.view } : leaf,
+		),
+	};
+}
+
+/**
+ * Moves the divider after child `index` of split `id` by `delta` (a share of
+ * the split), each side keeping at least `MIN_PANE`.
+ */
+export function resizePanes(panes: TaskPanes, id: string, index: number, delta: number): TaskPanes {
+	const visit = (tree: TaskPaneTree): TaskPaneTree => {
+		if ("pane" in tree) return tree;
+		if (tree.split !== id) return { ...tree, children: tree.children.map(visit) };
+		const before = tree.sizes[index];
+		const after = tree.sizes[index + 1];
+		if (before === undefined || after === undefined) return tree;
+		const moved = Math.max(MIN_PANE - before, Math.min(after - MIN_PANE, delta));
+		return {
+			...tree,
+			sizes: tree.sizes.toSpliced(index, 2, before + moved, after - moved),
+		};
+	};
+	return { ...panes, root: visit(panes.root) };
 }

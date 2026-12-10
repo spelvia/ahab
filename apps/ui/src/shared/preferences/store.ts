@@ -503,6 +503,19 @@ export interface TaskWorkPreference {
 	closed?: string[];
 	/** Commits and reviews opened in the task's panel, in their order. */
 	git?: TaskGitTab[];
+	/** The panel split into panes, each showing one of its tabs; absent: one pane (`view`). */
+	panes?: TaskPanes;
+}
+
+/** A task panel's panes: split side by side (`row`) or stacked (`column`). */
+export type TaskPaneTree =
+	| { pane: string; view: string }
+	| { split: string; direction: "row" | "column"; children: TaskPaneTree[]; sizes: number[] };
+
+export interface TaskPanes {
+	root: TaskPaneTree;
+	/** The pane the tabs opened from elsewhere go to. */
+	focused: string;
 }
 
 /** A commit's diff or a review, in a tab of a task's panel. */

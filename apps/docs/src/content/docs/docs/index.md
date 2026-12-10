@@ -102,7 +102,14 @@ dropping it on an empty column only changes its status. Click a task's title to 
 panel beside the tasks (over them in a narrow window, the whole screen on a
 phone); drag its left edge to make it wider or narrower (double-click it to
 fit the window again). Opening an agent's chat or tab keeps the panel's
-width, so the tasks stay in view; **⤢** widens it by hand. New tasks start at Medium priority. The description
+width, so the tasks stay in view; **⤢** widens it by hand. Once the panel
+has tabs, split it into panes, side by side or stacked, as many as fit:
+**Split right** and **Split down** at the end of the tabs open another tab
+beside the one shown, and right-clicking a tab opens that one to the right or
+below. Each pane has the tabs and shows one of them (a tab shows in one pane at
+a time; clicking it in another goes to that pane); drag a divider, or focus it
+and use the arrow keys, to resize them. The panes stay as you left them, per
+task; on a phone the panel shows one. New tasks start at Medium priority. The description
 is markdown, shown as it reads while you type; `/` offers headings, lists,
 to-dos, quotes, code and dividers, and **Image or file**. Pasting or dropping
 files attaches them too: they are kept on the server with the task, an image

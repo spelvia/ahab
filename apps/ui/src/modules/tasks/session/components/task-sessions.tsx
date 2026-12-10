@@ -2,12 +2,14 @@ import { cn } from "cn";
 import {
 	AppWindow,
 	ChevronRight,
+	Columns2,
 	GitCommitHorizontal,
 	GitCompareArrows,
 	Link2,
 	MessagesSquare,
 	Play,
 	Plus,
+	Rows2,
 	SquareTerminal,
 	Unlink,
 	X,
@@ -69,6 +71,12 @@ import { ago, agoInWords } from "@/shared/format";
 import { i18n, useTranslation } from "@/shared/i18n";
 import type { TaskGitTab } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
+import {
+	ContextMenu,
+	ContextMenuContent,
+	ContextMenuItem,
+	ContextMenuTrigger,
+} from "@/shared/ui/context-menu";
 import {
 	Dialog,
 	DialogContent,
@@ -446,9 +454,49 @@ const tab = (selected: boolean) =>
 const NONE_CLOSED: readonly string[] = [];
 const NONE_GIT: readonly TaskGitTab[] = [];
 
+/** Where a tab opens in a pane of its own: beside the one it is in, or under it. */
+export type SplitSide = "right" | "down";
+
+/**
+ * The agents with a tab in a task's panel: its own (unless closed here), any
+ * opened from under it, and any a pane shows; in the order they started.
+ */
+function useAgentTabs(
+	task: Task,
+	shown: readonly string[],
+	opened: readonly string[],
+	closed: readonly string[],
+) {
+	const { rollups } = useSessionIndex();
+	const all = rollups.get(task.id)?.agents ?? EMPTY_AGENTS;
+	return all
+		.filter(
+			(agent) =>
+				usable(agent) &&
+				(shown.includes(agent.session.id) ||
+					((agent.taskId === task.id || opened.includes(agent.session.id)) &&
+						!closed.includes(agent.session.id))),
+		)
+		.toSorted((a, b) => a.session.createdAt.localeCompare(b.session.createdAt));
+}
+
+/** The tabs of a task's panel, in order: Overview, its agents, then commits and reviews. */
+export function useWorkTabIds(
+	task: Task,
+	shown: readonly string[],
+	opened: readonly string[],
+	closed: readonly string[],
+	gitTabs: readonly TaskGitTab[],
+): string[] {
+	const agents = useAgentTabs(task, shown, opened, closed);
+	return [OVERVIEW, ...agents.map((agent) => agent.session.id), ...gitTabs.map((item) => item.id)];
+}
+
 /**
  * The task panel's tabs, once an agent works on the task: Overview, each of
  * its agents (and any opened from under it), and a new one being started.
+ * Split into panes, each pane has them: `view` is the one it shows, and
+ * those `elsewhere` show in another pane.
  */
 export function TaskWorkTabs({
 	task,
@@ -460,6 +508,10 @@ export function TaskWorkTabs({
 	onDiscard,
 	gitTabs = NONE_GIT,
 	onCloseGit,
+	elsewhere = NONE_CLOSED,
+	always = false,
+	onSplit,
+	actions,
 }: {
 	task: Task;
 	/** Commits and reviews opened here, after the agents. */
@@ -476,140 +528,140 @@ export function TaskWorkTabs({
 	onClose?: (sessionId: string) => void;
 	/** Closes the new agent's tab, unstarted. */
 	onDiscard: () => void;
+	/** The tabs other panes show. */
+	elsewhere?: readonly string[];
+	/** Shown even with Overview alone (a pane among others). */
+	always?: boolean;
+	/** Opens a tab in a new pane beside this one, or under it. */
+	onSplit?: (view: string, side: SplitSide) => void;
+	/** Buttons at the end, such as Split. */
+	actions?: ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
-	const { rollups } = useSessionIndex();
-	const all = rollups.get(task.id)?.agents ?? EMPTY_AGENTS;
-	const tabs = all.filter(
-		(agent) =>
-			usable(agent) &&
-			(agent.session.id === view ||
-				((agent.taskId === task.id || opened.includes(agent.session.id)) &&
-					!closed.includes(agent.session.id))),
-	);
-	tabs.sort((a, b) => a.session.createdAt.localeCompare(b.session.createdAt));
-	if (!tabs.length && !gitTabs.length && view !== NEW_WORK) return null;
+	const tabs = useAgentTabs(task, [view, ...elsewhere], opened, closed);
+	if (!always && !tabs.length && !gitTabs.length && view !== NEW_WORK) return null;
+	const chip = ({
+		id,
+		title,
+		label,
+		icon,
+		close,
+	}: {
+		id: string;
+		title?: string;
+		label: ReactNode;
+		icon?: ReactNode;
+		close?: { label: string; run: () => void };
+	}) => {
+		const selected = view === id;
+		const there = elsewhere.includes(id);
+		const element = (
+			<span
+				key={id}
+				className={cn(
+					tab(selected),
+					"group/tab has-[[role=tab]:focus-visible]:ring-ring has-[[role=tab]:focus-visible]:ring-2",
+					close && "pr-0.5",
+					// Shown in another pane: underlined, a click goes there.
+					there && "decoration-muted-foreground/60 underline underline-offset-4",
+				)}
+				// A middle click closes the tab, as in a browser.
+				onAuxClick={(event) => {
+					if (event.button !== 1 || !close) return;
+					event.preventDefault();
+					close.run();
+				}}
+				onMouseDown={(event) => {
+					// No autoscroll on a middle click.
+					if (event.button === 1) event.preventDefault();
+				}}
+			>
+				<button
+					type="button"
+					role="tab"
+					aria-selected={selected}
+					aria-description={there ? t("work.elsewhere") : undefined}
+					title={title}
+					className="flex min-w-0 items-center gap-1.5 outline-none"
+					onClick={() => onView(id)}
+					onKeyDown={(event) => {
+						if (close && (event.key === "Delete" || event.key === "Backspace")) {
+							event.preventDefault();
+							close.run();
+						}
+					}}
+				>
+					{icon}
+					{label}
+				</button>
+				{close ? (
+					<IconButton
+						label={close.label}
+						className={cn(
+							"size-5 opacity-0 group-focus-within/tab:opacity-100 group-hover/tab:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5",
+							selected && "opacity-100",
+						)}
+						onClick={close.run}
+					>
+						<X />
+					</IconButton>
+				) : null}
+			</span>
+		);
+		if (!onSplit) return element;
+		return (
+			<ContextMenu key={id}>
+				<ContextMenuTrigger asChild>{element}</ContextMenuTrigger>
+				<ContextMenuContent>
+					<ContextMenuItem onSelect={() => onSplit(id, "right")}>
+						<Columns2 aria-hidden />
+						{t("work.splitRight")}
+					</ContextMenuItem>
+					<ContextMenuItem onSelect={() => onSplit(id, "down")}>
+						<Rows2 aria-hidden />
+						{t("work.splitDown")}
+					</ContextMenuItem>
+				</ContextMenuContent>
+			</ContextMenu>
+		);
+	};
 	return (
 		<div
 			role="tablist"
 			aria-label={t("work.tabs")}
 			className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b px-2"
 		>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={view === OVERVIEW}
-				className={tab(view === OVERVIEW)}
-				onClick={() => onView(OVERVIEW)}
-			>
-				{t("work.overview")}
-			</button>
+			{chip({ id: OVERVIEW, label: t("work.overview") })}
 			{tabs.map((agent) => {
 				const look = agentLook(agent);
 				const id = agent.session.id;
-				const selected = view === id;
-				return (
-					<span
-						key={id}
-						className={cn(
-							tab(selected),
-							"group/tab has-[[role=tab]:focus-visible]:ring-ring pr-0.5 has-[[role=tab]:focus-visible]:ring-2",
-						)}
-						// A middle click closes the tab, as in a browser.
-						onAuxClick={(event) => {
-							if (event.button !== 1 || !onClose) return;
-							event.preventDefault();
-							onClose(id);
-						}}
-						onMouseDown={(event) => {
-							// No autoscroll on a middle click.
-							if (event.button === 1) event.preventDefault();
-						}}
-					>
-						<button
-							type="button"
-							role="tab"
-							aria-selected={selected}
-							title={`${agent.session.title} · ${look.label}`}
-							className="flex min-w-0 items-center gap-1.5 outline-none"
-							onClick={() => onView(id)}
-							onKeyDown={(event) => {
-								if (onClose && (event.key === "Delete" || event.key === "Backspace")) {
-									event.preventDefault();
-									onClose(id);
-								}
-							}}
-						>
-							<AgentIcon agent={agent.session.chats[0]?.agent ?? ""} />
+				return chip({
+					id,
+					title: `${agent.session.title} · ${look.label}`,
+					icon: <AgentIcon agent={agent.session.chats[0]?.agent ?? ""} />,
+					label: (
+						<>
 							<span className="truncate">{agent.session.title}</span>
 							<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
 							<span className="sr-only">{look.label}</span>
-						</button>
-						{onClose ? (
-							<IconButton
-								label={t("work.close", { title: agent.session.title })}
-								className={cn(
-									"size-5 opacity-0 group-focus-within/tab:opacity-100 group-hover/tab:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5",
-									selected && "opacity-100",
-								)}
-								onClick={() => onClose(id)}
-							>
-								<X />
-							</IconButton>
-						) : null}
-					</span>
-				);
+						</>
+					),
+					close: onClose
+						? { label: t("work.close", { title: agent.session.title }), run: () => onClose(id) }
+						: undefined,
+				});
 			})}
 			{gitTabs.map((item) => {
-				const selected = view === item.id;
 				const Icon = item.kind === "commit" ? GitCommitHorizontal : GitCompareArrows;
-				return (
-					<span
-						key={item.id}
-						className={cn(
-							tab(selected),
-							"group/tab has-[[role=tab]:focus-visible]:ring-ring pr-0.5 has-[[role=tab]:focus-visible]:ring-2",
-						)}
-						onAuxClick={(event) => {
-							if (event.button !== 1 || !onCloseGit) return;
-							event.preventDefault();
-							onCloseGit(item.id);
-						}}
-						onMouseDown={(event) => {
-							if (event.button === 1) event.preventDefault();
-						}}
-					>
-						<button
-							type="button"
-							role="tab"
-							aria-selected={selected}
-							title={item.title}
-							className="flex min-w-0 items-center gap-1.5 outline-none"
-							onClick={() => onView(item.id)}
-							onKeyDown={(event) => {
-								if (onCloseGit && (event.key === "Delete" || event.key === "Backspace")) {
-									event.preventDefault();
-									onCloseGit(item.id);
-								}
-							}}
-						>
-							<Icon aria-hidden className="size-3.5 shrink-0" />
-							<span className="truncate">{item.title}</span>
-						</button>
-						{onCloseGit ? (
-							<IconButton
-								label={t("work.close", { title: item.title })}
-								className={cn(
-									"size-5 opacity-0 group-focus-within/tab:opacity-100 group-hover/tab:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5",
-									selected && "opacity-100",
-								)}
-								onClick={() => onCloseGit(item.id)}
-							>
-								<X />
-							</IconButton>
-						) : null}
-					</span>
-				);
+				return chip({
+					id: item.id,
+					title: item.title,
+					icon: <Icon aria-hidden className="size-3.5 shrink-0" />,
+					label: <span className="truncate">{item.title}</span>,
+					close: onCloseGit
+						? { label: t("work.close", { title: item.title }), run: () => onCloseGit(item.id) }
+						: undefined,
+				});
 			})}
 			{view === NEW_WORK ? (
 				<span className={cn(tab(true), "pr-0.5")}>
@@ -626,6 +678,11 @@ export function TaskWorkTabs({
 						<X />
 					</IconButton>
 				</span>
+			) : null}
+			{actions ? (
+				<div className="bg-background sticky right-0 ml-auto flex shrink-0 items-center gap-0.5 pl-1">
+					{actions}
+				</div>
 			) : null}
 		</div>
 	);

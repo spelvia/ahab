@@ -6,6 +6,7 @@ import {
 	ChevronDown,
 	ChevronUp,
 	CircleCheck,
+	Columns2,
 	CornerDownRight,
 	CornerLeftUp,
 	Ellipsis,
@@ -13,6 +14,7 @@ import {
 	Maximize2,
 	Minimize2,
 	Plus,
+	Rows2,
 	Trash2,
 	Undo2,
 	User,
@@ -46,12 +48,15 @@ import {
 	TaskWork,
 	TaskWorkContext,
 	TaskWorkTabs,
+	type SplitSide,
 	useSessionIndex,
+	useWorkTabIds,
 } from "@/modules/tasks/session";
 import { useRefreshTasks, useTaskHistory } from "@/modules/tasks/task/api";
 import { PriorityIcon } from "@/modules/tasks/task/components/priority-icon";
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { CycleMoves, useActions } from "@/modules/tasks/task/components/task-actions";
+import { TaskPanes } from "@/modules/tasks/task/components/task-panes";
 import {
 	CycleChip,
 	OrganizationChips,
@@ -65,11 +70,19 @@ import {
 	type PanelLayout,
 	type TaskDraft,
 	ancestorsOf,
+	closePane,
 	draftConflicts,
+	dropView,
 	editDraft,
+	focusedView,
+	freeView,
+	onePane,
 	panelBounds,
+	paneList,
 	PRIORITIES,
 	pruneDraft,
+	showView,
+	splitView,
 	STATUSES,
 	TITLE_MAX,
 	titleLength,
@@ -85,7 +98,12 @@ import type {
 import { MarkdownEditor } from "@/shared/editor/markdown-editor";
 import { agoInWords } from "@/shared/format";
 import { formatDate, formatList, useTranslation } from "@/shared/i18n";
-import { rememberTaskWork, type TaskGitTab, taskWork } from "@/shared/preferences/store";
+import {
+	rememberTaskWork,
+	type TaskGitTab,
+	type TaskPanes as Panes,
+	taskWork,
+} from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
 import { CopyButton } from "@/shared/ui/copy-button";
 import {
@@ -148,35 +166,63 @@ export function TaskDetails({
 
 	// Its views: the Overview (details, and the chat refining them) or an agent working on it.
 	// Kept per task on this client: coming back, its tabs are as they were left.
-	const [view, setView] = useState(() => storedView(task.id));
+	// The panel splits into panes, each showing one of them.
+	const [panes, setPanes] = useState<Panes>(() => storedPanes(task.id));
 	const [opened, setOpened] = useState<string[]>(() => taskWork(task.id).opened ?? []);
 	const [closed, setClosed] = useState<string[]>(() => taskWork(task.id).closed ?? []);
 	const [gitTabs, setGitTabs] = useState<TaskGitTab[]>(() => taskWork(task.id).git ?? []);
 	const [viewsOf, setViewsOf] = useState(task.id);
 	if (viewsOf !== task.id) {
 		setViewsOf(task.id);
-		setView(storedView(task.id));
+		setPanes(storedPanes(task.id));
 		setOpened(taskWork(task.id).opened ?? []);
 		setClosed(taskWork(task.id).closed ?? []);
 		setGitTabs(taskWork(task.id).git ?? []);
 	}
 	useEffect(() => {
 		if (viewsOf !== task.id) return;
+		// An agent being started is not kept.
+		const kept = dropView(panes, NEW_WORK, freeView(panes, [OVERVIEW]));
 		rememberTaskWork(task.id, {
-			view: view === NEW_WORK ? OVERVIEW : view,
+			view: focusedView(kept),
+			panes: kept,
 			opened,
 			closed,
 			git: gitTabs,
 		});
-	}, [task.id, viewsOf, view, opened, closed, gitTabs]);
+	}, [task.id, viewsOf, panes, opened, closed, gitTabs]);
+	const leaves = paneList(panes);
+	const shown = leaves.map((leaf) => leaf.view);
+	const view = focusedView(panes);
+	// The tabs there are, for a pane that needs another: the latest, for the handlers below.
+	const tabIds = useWorkTabIds(task, shown, opened, closed, gitTabs);
+	const latestIds = useRef(tabIds);
+	useEffect(() => {
+		latestIds.current = tabIds;
+	}, [tabIds]);
 	// An agent's tab keeps the panel's width: widening it (⤢) is the person's
 	// choice, so that the tasks beside it stay in view.
 	const work = useMemo(() => {
-		const go = (to: string) => {
-			setView(to);
-		};
+		/** A tab no pane shows, other than `but`. */
+		const other = (from: Panes, but: string) =>
+			freeView(
+				from,
+				latestIds.current.filter((id) => id !== but),
+			);
+		/** The tab `gone` goes away: its pane shows another, or closes. */
+		const drop = (gone: string) => setPanes((from) => dropView(from, gone, other(from, gone)));
+		const go = (to: string) => setPanes((from) => showView(from, from.focused, to));
 		return {
 			go,
+			/** Shows `to` in pane `at`. */
+			show: (at: string, to: string) => setPanes((from) => showView(from, at, to)),
+			/** Opens `to` in a new pane beside pane `at`, or under it. */
+			split: (at: string, to: string, side: SplitSide) =>
+				setPanes((from) =>
+					splitView(from, at, side, to, crypto.randomUUID().slice(0, 8), other(from, to)),
+				),
+			closePane: (at: string) => setPanes((from) => closePane(from, at)),
+			drop,
 			open: (sessionId: string) => {
 				setOpened((ids) => (ids.includes(sessionId) ? ids : [...ids, sessionId]));
 				setClosed((ids) => ids.filter((id) => id !== sessionId));
@@ -184,6 +230,7 @@ export function TaskDetails({
 			},
 			/** Takes an agent's tab away (the session goes on). */
 			close: (sessionId: string) => {
+				drop(sessionId);
 				setOpened((ids) => ids.filter((id) => id !== sessionId));
 				setClosed((ids) => (ids.includes(sessionId) ? ids : [...ids, sessionId]));
 			},
@@ -192,11 +239,83 @@ export function TaskDetails({
 				setGitTabs((tabs) => (tabs.some((item) => item.id === tab.id) ? tabs : [...tabs, tab]));
 				go(tab.id);
 			},
-			closeGit: (id: string) => setGitTabs((tabs) => tabs.filter((item) => item.id !== id)),
+			closeGit: (id: string) => {
+				drop(id);
+				setGitTabs((tabs) => tabs.filter((item) => item.id !== id));
+			},
 		};
 	}, []);
-	const away = view !== OVERVIEW;
-	const gitView = gitTabs.find((item) => item.id === view);
+	// On a phone the panel covers the window: one pane, the focused one.
+	const split = leaves.length > 1 && !full;
+	const away = split ? !shown.includes(OVERVIEW) : view !== OVERVIEW;
+	const tabsOf = (at: string, showing: string, alone: boolean) => {
+		const free = freeView(
+			panes,
+			tabIds.filter((id) => id !== showing),
+		);
+		return (
+			<TaskWorkTabs
+				task={task}
+				view={showing}
+				opened={opened}
+				closed={closed}
+				onView={(to) => work.show(at, to)}
+				onClose={work.close}
+				onDiscard={() => work.drop(NEW_WORK)}
+				gitTabs={gitTabs}
+				onCloseGit={work.closeGit}
+				elsewhere={shown.filter((item) => item !== showing)}
+				always={!alone}
+				onSplit={full ? undefined : (to, side) => work.split(at, to, side)}
+				actions={
+					full ? null : (
+						<>
+							<IconButton
+								label={t("work.split")}
+								className="size-6 [&_svg]:size-3.5"
+								disabled={free === undefined}
+								onClick={() => free !== undefined && work.split(at, free, "right")}
+							>
+								<Columns2 />
+							</IconButton>
+							<IconButton
+								label={t("work.splitBelow")}
+								className="size-6 [&_svg]:size-3.5"
+								disabled={free === undefined}
+								onClick={() => free !== undefined && work.split(at, free, "down")}
+							>
+								<Rows2 />
+							</IconButton>
+							{alone ? null : (
+								<IconButton
+									label={t("work.closePane")}
+									className="size-6 [&_svg]:size-3.5"
+									onClick={() => work.closePane(at)}
+								>
+									<X />
+								</IconButton>
+							)}
+						</>
+					)
+				}
+			/>
+		);
+	};
+	const content = (showing: string, scroll: boolean) => {
+		const gitView = gitTabs.find((item) => item.id === showing);
+		if (gitView) return <TaskGitView projectId={task.projectId} tab={gitView} />;
+		if (showing !== OVERVIEW)
+			return (
+				<TaskWork
+					task={task}
+					sessionId={showing === NEW_WORK ? undefined : showing}
+					onStarted={work.open}
+				/>
+			);
+		const body = <TaskBody key={task.id} task={task} drafts={drafts} />;
+		return scroll ? <div className="min-h-0 flex-1 overflow-y-auto">{body}</div> : body;
+	};
+	const focusedLeaf = leaves.find((leaf) => leaf.pane === panes.focused) ?? leaves[0];
 
 	return (
 		<aside
@@ -291,36 +410,36 @@ export function TaskDetails({
 									)}
 								</div>
 							</header>
-							<TaskWorkTabs
-								task={task}
-								view={view}
-								opened={opened}
-								closed={closed}
-								onView={work.go}
-								onClose={(sessionId) => {
-									if (view === sessionId) work.go(OVERVIEW);
-									work.close(sessionId);
-								}}
-								onDiscard={() => work.go(OVERVIEW)}
-								gitTabs={gitTabs}
-								onCloseGit={(id) => {
-									if (view === id) work.go(OVERVIEW);
-									work.closeGit(id);
-								}}
-							/>
+							{split || !focusedLeaf ? null : tabsOf(focusedLeaf.pane, view, true)}
 						</>
 					}
+					fill={split}
 				>
-					{gitView ? (
-						<TaskGitView projectId={task.projectId} tab={gitView} />
-					) : away ? (
-						<TaskWork
-							task={task}
-							sessionId={view === NEW_WORK ? undefined : view}
-							onStarted={work.open}
+					{split ? (
+						<TaskPanes
+							panes={panes}
+							onChange={setPanes}
+							renderPane={(leaf, focused) => (
+								<>
+									<div
+										aria-label={t("work.pane", {
+											number: leaves.findIndex((each) => each.pane === leaf.pane) + 1,
+										})}
+										role="group"
+										aria-current={focused || undefined}
+										className={cn(
+											"border-t-2",
+											focused ? "border-primary/70" : "border-transparent",
+										)}
+									>
+										{tabsOf(leaf.pane, leaf.view, false)}
+									</div>
+									{content(leaf.view, true)}
+								</>
+							)}
 						/>
 					) : (
-						<TaskBody key={task.id} task={task} drafts={drafts} />
+						content(view, false)
 					)}
 				</TaskDock>
 			</TaskWorkContext.Provider>
@@ -328,9 +447,10 @@ export function TaskDetails({
 	);
 }
 
-/** The tab a task's panel last showed here (an agent being started is not kept). */
-function storedView(task: string) {
-	return taskWork(task).view ?? OVERVIEW;
+/** The panes a task's panel last showed here. */
+function storedPanes(task: string): Panes {
+	const kept = taskWork(task);
+	return kept.panes ?? onePane(kept.view ?? OVERVIEW);
 }
 
 /**
