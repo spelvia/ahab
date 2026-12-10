@@ -1227,9 +1227,6 @@ test("a task permalink opens its task, in its section, in the right project", as
 	await expect(detail.getByRole("button", { name: "Cycle: Backlog" })).toBeVisible();
 	// A narrow window: the panel covers the tasks, with a way back to them.
 	await expect(detail.getByRole("button", { name: "Back to the tasks" })).toBeVisible();
-	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-	await detail.getByRole("button", { name: "Copy task link" }).click();
-	await expect.poll(() => fresh.evaluate(() => navigator.clipboard.readText())).toBe(url);
 	await fresh.goto(`${baseURL}/p/${other}/t/1`);
 	await expect(
 		fresh
@@ -1927,11 +1924,13 @@ test("refining in the chat dock, working in tabs: its own keys, Start work, a sh
 		/Work on task #/,
 	);
 	await expect(dock).toHaveCount(0);
-	// Ask an agent goes back to the Overview, the chat beside it; with no agent of its
-	// own working on it, the task has no tabs.
-	await ask.click();
+	// The task's own actions, Ask an agent and ⋯, are on its Overview only.
+	await expect(ask).toHaveCount(0);
+	await expect(details.getByRole("button", { name: `Actions for ${top.title}` })).toHaveCount(0);
+	// Back on the Overview, the chat is beside it again, as it was left.
+	await views.getByRole("tab", { name: "Overview" }).click();
 	await expect(dock).toBeVisible();
-	await expect(views).toHaveCount(0);
+	await expect(ask).toHaveAttribute("aria-pressed", "true");
 
 	// Agents' Open shows the sub-task's agent in a tab of its own.
 	await agents.getByRole("button", { name: "Wire the keys", exact: true }).click();

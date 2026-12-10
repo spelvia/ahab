@@ -654,7 +654,11 @@ export function TaskWorkTabs({
 			aria-label={t("work.tabs")}
 			className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b px-2 pointer-coarse:h-12"
 		>
-			{lead}
+			{lead ? (
+				<div className="bg-background sticky left-0 z-10 flex shrink-0 items-center gap-0.5 pr-1">
+					{lead}
+				</div>
+			) : null}
 			{chip({ id: OVERVIEW, label: t("work.overview") })}
 			{tabs.map((agent) => {
 				const look = agentLook(agent);
@@ -704,7 +708,7 @@ export function TaskWorkTabs({
 				</span>
 			) : null}
 			{actions ? (
-				<div className="bg-background sticky right-0 ml-auto flex shrink-0 items-center gap-0.5 pl-1">
+				<div className="bg-background sticky right-0 z-10 ml-auto flex shrink-0 items-center gap-0.5 pl-1">
 					{actions}
 				</div>
 			) : null}

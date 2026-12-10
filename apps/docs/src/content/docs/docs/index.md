@@ -114,9 +114,11 @@ Each pane has the tabs and shows one of them (a tab shows in one pane at
 a time; clicking it in another goes to that pane); drag a divider, or focus it
 and use the arrow keys, to resize them. The panes stay as you left them, per
 task; on a phone the panel shows one. Once the task has tabs, the panel's
-header is the row of tabs, on every tab (the task's number, **Ask an agent**,
-**⤢**, **⋯** and close at its ends), so switching tabs moves nothing and an
-agent's chat, shown compact, has the room. New tasks start at Medium priority. The description
+header is the row of tabs, on every tab: the back arrow (narrow windows) and
+the task's number stay at its start, **⤢** and close at its end, however far
+the tabs scroll, so switching tabs moves nothing and an agent's chat, shown
+compact, has the room. **Ask an agent** and **⋯** (the task's cycle, Move
+under, Delete) are the task's own: they show on its Overview only. New tasks start at Medium priority. The description
 is markdown, shown as it reads while you type; `/` offers headings, lists,
 to-dos, quotes, code and dividers, and **Image or file**. Pasting or dropping
 files attaches them too: they are kept on the server with the task, an image

@@ -105,7 +105,6 @@ import {
 	taskWork,
 } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
-import { CopyButton } from "@/shared/ui/copy-button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -306,6 +305,9 @@ export function TaskDetails({
 	const focusedLeaf = leaves.find((leaf) => leaf.pane === panes.focused) ?? leaves[0];
 	// With tabs, the header is their row, on every tab alike: its controls at
 	// the end, the panel's height for what the tab shows the same throughout.
+	// Ask an agent and ⋯ (cycle, Move under, Delete) are the task's own: on its
+	// Overview only, so the other tabs' row stays light.
+	const taskActions = !away;
 	const tabbed = !split && (tabIds.length > 1 || view === NEW_WORK);
 	const back = full ? (
 		<IconButton label={t("panel.back")} onClick={close} className={COARSE}>
@@ -324,16 +326,9 @@ export function TaskDetails({
 			</IconButton>
 		);
 	const number = (
-		<>
-			<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
-				#{task.number}
-			</h2>
-			<CopyButton
-				text={new URL(`/p/${task.projectId}/t/${task.number}`, window.location.origin).href}
-				label={t("task.linkLabel")}
-				className={COARSE}
-			/>
-		</>
+		<h2 className="text-muted-foreground px-1 font-mono text-xs font-normal tracking-normal">
+			#{task.number}
+		</h2>
 	);
 	const browse = (
 		<>
@@ -414,10 +409,10 @@ export function TaskDetails({
 								),
 								end: (
 									<>
-										<AskAgentButton iconOnly className={COARSE} />
+										{taskActions ? <AskAgentButton iconOnly className={COARSE} /> : null}
 										{browse}
 										{widen}
-										<PanelMenu task={task} close={close} />
+										{taskActions ? <PanelMenu task={task} close={close} /> : null}
 										{closeButton}
 									</>
 								),
@@ -427,10 +422,10 @@ export function TaskDetails({
 								{back}
 								{number}
 								<div className="ml-auto flex items-center gap-0.5">
-									<AskAgentButton className="mr-1" />
+									{taskActions ? <AskAgentButton className="mr-1" /> : null}
 									{browse}
 									{widen}
-									<PanelMenu task={task} close={close} />
+									{taskActions ? <PanelMenu task={task} close={close} /> : null}
 									{closeButton}
 								</div>
 							</header>

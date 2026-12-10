@@ -88,7 +88,6 @@
 		"restore": "Restore",
 		"keepDraft": "Keep my draft",
 		"linkMissing": "This task is unavailable in this project.",
-		"linkLabel": "task link",
 		"linkDismiss": "Dismiss",
 		"open": "Open",
 		"statusCount": "{{count}} {{status}}"
