@@ -1196,6 +1196,55 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 	expect(top.number).toBe(1);
 });
 
+test("Collapse all folds every task's sub-tasks; on the Board they stack under their card", async ({
+	page,
+}) => {
+	const project = await openProject(page);
+	const make = async (title: string, parentId?: string) =>
+		(await (
+			await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title, parentId } })
+		).json()) as Task & { number: number };
+	const top = await make("Ship the release");
+	const part = await make("Write the notes", top.id);
+	await make("Check the links", part.id);
+	const other = await make("Tidy the docs");
+	await make("Fix a typo", other.id);
+	await openTasks(page);
+	const shown = (title: string) => page.getByRole("button", { name: title, exact: true });
+	await expect(shown("Check the links")).toBeVisible();
+
+	// One button folds them all, and unfolds them again; one still folds on its own.
+	await page.getByRole("button", { name: "Collapse all sub-tasks" }).click();
+	await expect(shown("Write the notes")).toHaveCount(0);
+	await expect(shown("Fix a typo")).toHaveCount(0);
+	await expect(shown("Ship the release")).toBeVisible();
+	await page.getByRole("button", { name: "Expand all sub-tasks" }).click();
+	await expect(shown("Check the links")).toBeVisible();
+	await page.getByRole("button", { name: `Hide the sub-tasks of #${other.number}` }).click();
+	await expect(shown("Fix a typo")).toHaveCount(0);
+	await expect(shown("Check the links")).toBeVisible();
+
+	// On the Board, the same: a sub-task in its parent's column stacks under its card.
+	await page.getByRole("radio", { name: "Board" }).click();
+	const card = (title: string) => page.getByRole("article", { name: new RegExp(`${title}$`) });
+	await expect(card("Fix a typo")).toHaveCount(0);
+	const stack = page
+		.getByRole("listitem")
+		.filter({ has: card("Ship the release") })
+		.first();
+	await expect(stack.getByRole("article")).toHaveCount(3);
+	await expect(card("Write the notes")).toHaveAttribute("data-nested", "true");
+	await expect(card("Ship the release")).not.toHaveAttribute("data-nested");
+	await card("Ship the release")
+		.getByRole("button", { name: `Hide the sub-tasks of #${top.number}` })
+		.click();
+	await expect(card("Write the notes")).toHaveCount(0);
+	await page.getByRole("button", { name: "Collapse all sub-tasks" }).click();
+	await page.getByRole("button", { name: "Expand all sub-tasks" }).click();
+	await expect(card("Check the links")).toBeVisible();
+	await expect(card("Fix a typo")).toBeVisible();
+});
+
 test("a task permalink opens its task, in its section, in the right project", async ({
 	page,
 	context,

@@ -383,6 +383,8 @@
 		"boardSubtasks": "Show sub-tasks on the board"
 	},
 	"toolbar": {
+		"collapseAll": "Collapse all sub-tasks",
+		"expandAll": "Expand all sub-tasks",
 		"searchKey": "{{name}} (/)",
 		"clearSearch": "Clear the search",
 		"more": "More actions",

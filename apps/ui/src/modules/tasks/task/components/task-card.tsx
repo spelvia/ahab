@@ -1,4 +1,5 @@
-import { CornerDownRight } from "lucide-react";
+import { cn } from "cn";
+import { ChevronRight, CornerDownRight } from "lucide-react";
 
 import { TaskTypeIcon } from "@/modules/tasks/organization";
 import { TaskSessionNeedsYou, TaskSessionStates } from "@/modules/tasks/session";
@@ -23,15 +24,28 @@ import { useTranslation } from "@/shared/i18n";
  * A task on the board: its type and number (and "Needs you" while a linked
  * session waits), the title in up to three lines, then its chips.
  */
-export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
+export function TaskCard({
+	task,
+	peers,
+	nested = false,
+	fold,
+}: {
+	task: Task;
+	peers: Task[];
+	/** Stacked under its parent's card: the parent is plain to see, and it is a layer down. */
+	nested?: boolean;
+	/** Its sub-tasks stacked under it: how many, and whether they are folded away. */
+	fold?: { count: number; folded: boolean; onToggle: () => void };
+}) {
 	const { t } = useTranslation("tasks");
 	const { open, selected, items, deletedTasks, checked } = useActions();
 	const selectClick = useSelectClick();
 	const { properties } = useTaskDisplay();
-	const parent = task.parentId
-		? (items.find((item) => item.id === task.parentId) ??
-			deletedTasks.find((item) => item.id === task.parentId))
-		: undefined;
+	const parent =
+		task.parentId && !nested
+			? (items.find((item) => item.id === task.parentId) ??
+				deletedTasks.find((item) => item.id === task.parentId))
+			: undefined;
 	const drop = useDrop(task.status, task);
 	return (
 		<article
@@ -42,11 +56,33 @@ export function TaskCard({ task, peers }: { task: Task; peers: Task[] }) {
 			draggable
 			onDragStart={(e) => startDrag(e, task)}
 			aria-label={t("card.label", { number: task.number, title: task.title })}
-			className="group/card data-[drop-active]:ring-primary bg-background hover:border-input data-[selected]:border-heading data-[selected]:bg-accent/70 data-[checked]:border-primary data-[checked]:bg-primary/10 data-[moved]:bg-accent data-[drop-nest]:bg-primary/5 data-[drop-nest]:ring-primary relative rounded-md border p-2.5 transition-colors duration-150 data-[drop-active]:ring-1 data-[drop-active]:ring-inset data-[drop-nest]:ring-2 data-[drop-nest]:ring-inset"
+			data-nested={nested || undefined}
+			className="group/card data-[drop-active]:ring-primary bg-background data-[nested]:bg-muted/40 hover:border-input data-[selected]:border-heading data-[selected]:bg-accent/70 data-[checked]:border-primary data-[checked]:bg-primary/10 data-[moved]:bg-accent data-[drop-nest]:bg-primary/5 data-[drop-nest]:ring-primary relative rounded-md border p-2.5 transition-colors duration-150 data-[drop-active]:ring-1 data-[drop-active]:ring-inset data-[drop-nest]:ring-2 data-[drop-nest]:ring-inset data-[nested]:p-2"
 		>
 			<div className="text-muted-foreground flex h-5 min-w-0 items-center gap-1.5 pr-7 text-xs">
 				{/* While choosing, every card has its box (Ctrl or ⌘-click starts it). */}
 				{checked.size ? <TaskCheck task={task} /> : null}
+				{fold ? (
+					<button
+						type="button"
+						aria-expanded={!fold.folded}
+						aria-label={t(fold.folded ? "list.expand" : "list.collapse", {
+							number: task.number,
+							count: fold.count,
+						})}
+						title={t(fold.folded ? "list.expand" : "list.collapse", {
+							number: task.number,
+							count: fold.count,
+						})}
+						onClick={fold.onToggle}
+						className="hover:text-foreground hover:bg-accent focus-visible:ring-ring -ml-1 grid size-5 shrink-0 place-items-center rounded outline-none focus-visible:ring-2 pointer-coarse:size-8"
+					>
+						<ChevronRight
+							aria-hidden
+							className={cn("size-3.5 transition-transform", !fold.folded && "rotate-90")}
+						/>
+					</button>
+				) : null}
 				{properties.type ? <TaskTypeIcon taskId={task.id} /> : null}
 				<span className="shrink-0 font-mono tabular-nums">#{task.number}</span>
 				{parent ? (

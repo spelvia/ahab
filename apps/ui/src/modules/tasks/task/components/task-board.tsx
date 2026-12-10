@@ -3,11 +3,18 @@ import { ChevronsLeftRight, ChevronsRightLeft, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
-import { useDrop } from "@/modules/tasks/task/components/task-actions";
+import { useActions, useDrop } from "@/modules/tasks/task/components/task-actions";
 import { TaskCard } from "@/modules/tasks/task/components/task-card";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
 import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
-import { STATUSES } from "@/modules/tasks/task/model";
+import { useTaskFold } from "@/modules/tasks/task/components/task-fold";
+import {
+	foldedOf,
+	nestTasks,
+	rowTree,
+	STATUSES,
+	type TaskRowNode,
+} from "@/modules/tasks/task/model";
 import type { Task, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
 
@@ -148,6 +155,8 @@ function Column({
 	onCollapse: () => void;
 }) {
 	const { t } = useTranslation("tasks");
+	const { items, deletedTasks } = useActions();
+	const { fold } = useTaskFold();
 	const drop = useDrop(status, undefined, tasks.at(-1));
 	const { size } = useTaskDisplay();
 	const paged = size !== "regular";
@@ -219,11 +228,11 @@ function Column({
 			>
 				{tasks.length ? (
 					<ol className="space-y-1.5">
-						{tasks.map((task) => (
-							<li key={task.id}>
-								<TaskCard task={task} peers={tasks} />
-							</li>
-						))}
+						{rowTree(nestTasks(tasks, [...items, ...deletedTasks], foldedOf(fold, tasks))).map(
+							(node) => (
+								<CardStack key={node.row.task.id} node={node} peers={tasks} />
+							),
+						)}
 					</ol>
 				) : composing ? null : (
 					<p className="text-muted-foreground px-1 py-1.5 text-xs">{t("column.empty")}</p>
@@ -290,5 +299,34 @@ function FoldedColumn({
 				{formatNumber(count)}
 			</span>
 		</section>
+	);
+}
+
+/**
+ * A card with its sub-tasks in the same column stacked under it, on a rail:
+ * layered as the tree is, folding with the card's toggle.
+ */
+function CardStack({ node, peers }: { node: TaskRowNode; peers: Task[] }) {
+	const { folded, toggle } = useTaskFold();
+	const { task, depth, children } = node.row;
+	const shut = folded(task.id);
+	return (
+		<li>
+			<TaskCard
+				task={task}
+				peers={peers}
+				nested={depth > 0}
+				fold={
+					children ? { count: children, folded: shut, onToggle: () => toggle(task.id) } : undefined
+				}
+			/>
+			{node.below.length ? (
+				<ol className="border-border mt-1 ml-3 space-y-1 border-l-2 pl-2">
+					{node.below.map((child) => (
+						<CardStack key={child.row.task.id} node={child} peers={peers} />
+					))}
+				</ol>
+			) : null}
+		</li>
 	);
 }

@@ -15,7 +15,7 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
-import { type Ref, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 import { BACKLOG, type DisplayChoices, TASK_PROPERTIES } from "@/modules/tasks/task/model";
 import type { TaskCycle } from "@/shared/api/generated/ahab.schemas";
@@ -407,7 +407,10 @@ export function MoreMenu({
 	onCompletedChange,
 	onShortcuts,
 	triggerRef,
+	lead,
 }: {
+	/** Items first in the menu: a toolbar button with no room left in the bar. */
+	lead?: ReactNode;
 	/** Plan with an agent; absent where it means nothing (Recently deleted). */
 	onPlan?: () => void;
 	onImport: () => void;
@@ -439,6 +442,7 @@ export function MoreMenu({
 					setLeaving(false);
 				}}
 			>
+				{lead}
 				{onPlan ? (
 					<>
 						<DropdownMenuItem onSelect={onPlan}>

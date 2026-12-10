@@ -120,6 +120,34 @@ export function pruneDraft(draft: TaskDraft, task: Pick<Task, DraftField>): Task
 }
 
 /**
+ * Which tasks show their sub-tasks folded: all of them or none (`all`), but
+ * for those toggled since (`except`). Tasks made later follow `all`.
+ */
+export interface TaskFold {
+	all: boolean;
+	except: ReadonlySet<string>;
+}
+
+export const UNFOLDED: TaskFold = { all: false, except: new Set() };
+
+export function isFolded(state: TaskFold, id: string): boolean {
+	return state.all !== state.except.has(id);
+}
+
+/** `id` folded or unfolded, the rest as they were. */
+export function toggleFold(state: TaskFold, id: string, folded = !isFolded(state, id)): TaskFold {
+	if (isFolded(state, id) === folded) return state;
+	const except = new Set(state.except);
+	if (!except.delete(id)) except.add(id);
+	return { ...state, except };
+}
+
+/** Of `tasks`, those folded: what `nestTasks` takes. */
+export function foldedOf(state: TaskFold, tasks: readonly Task[]): ReadonlySet<string> {
+	return new Set(tasks.filter((task) => isFolded(state, task.id)).map((task) => task.id));
+}
+
+/**
  * The options whose label holds every word of `query`, those starting with
  * it first; case and accents do not matter.
  */
@@ -589,6 +617,25 @@ export function nestTasks(
 	// Anything left sits in a cycle: shown flat rather than lost.
 	for (const task of tasks) if (!seen.has(task.id)) visit(task, 0);
 	return rows;
+}
+
+/** A row with the rows under it, as `nestTasks` placed them: a board's stacked cards. */
+export interface TaskRowNode {
+	row: TaskRowEntry;
+	below: TaskRowNode[];
+}
+
+/** `nestTasks`' rows as a tree, by their depths. */
+export function rowTree(rows: readonly TaskRowEntry[]): TaskRowNode[] {
+	const roots: TaskRowNode[] = [];
+	const path: TaskRowNode[] = [];
+	for (const row of rows) {
+		const node = { row, below: [] };
+		path.length = Math.min(path.length, row.depth);
+		(path.at(-1)?.below ?? roots).push(node);
+		path.push(node);
+	}
+	return roots;
 }
 
 /**

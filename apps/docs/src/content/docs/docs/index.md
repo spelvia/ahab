@@ -70,8 +70,8 @@ The bundled tools are designed to cover everyday work:
 ## Plan work with Tasks
 
 Open **Tasks** from the project's activity bar. It is one page: the
-project's open **cycles** in order, each a section you can fold, then the
-**Backlog**. A cycle is a named group of tasks for when you'll do them, such
+project's open **cycles** in order, each a section you can fold (its header
+a shaded band, set apart from the next), then the **Backlog**. A cycle is a named group of tasks for when you'll do them, such
 as a release or a sprint; a task is in at most one cycle, and a task in none
 is in the Backlog. Drag a task between sections, or use its **Move to cycle**
 menu, to plan. Tasks are in the order you give them, not sorted by status:
@@ -98,7 +98,12 @@ Backlog.
 Switch from **List** to **Board** for the status columns of one cycle,
 picked at the start of the toolbar. The Board keeps the List's order, by
 status: dropping a card on another card puts it before that card, and
-dropping it on an empty column only changes its status. Add a task with
+dropping it on an empty column only changes its status. A sub-task in the
+same column as its parent stacks under the parent's card, a level in on a
+rail, and folds away with the card's arrow; elsewhere it says whose it is
+(↳ #4). **Collapse all sub-tasks** in the toolbar folds every task's
+sub-tasks, in the List and on the Board, and **Expand all sub-tasks** shows
+them again (in a narrow window it is in **⋯**). Add a task with
 **Create task** in a section or column (or **New task** at the foot, on a
 phone). The toolbar and filters belong to the List and Board only. Click a
 task's title to open it in a panel beside the tasks, the window's whole

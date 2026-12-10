@@ -12,6 +12,7 @@ import {
 	useSectionDrop,
 } from "@/modules/tasks/task/components/task-actions";
 import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
+import { useTaskFold } from "@/modules/tasks/task/components/task-fold";
 import {
 	LabelsChip,
 	ModuleChip,
@@ -22,7 +23,13 @@ import {
 import { ReadOnlyChips } from "@/modules/tasks/task/components/task-property-chip";
 import { TaskCheck, useSelectClick } from "@/modules/tasks/task/components/task-selection";
 import { SubtaskEntry } from "@/modules/tasks/task/components/task-subtasks";
-import { LABELS, nestTasks, PRIORITIES, type TaskRowEntry } from "@/modules/tasks/task/model";
+import {
+	foldedOf,
+	LABELS,
+	nestTasks,
+	PRIORITIES,
+	type TaskRowEntry,
+} from "@/modules/tasks/task/model";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { useCoarsePointer } from "@/shared/media";
@@ -48,25 +55,16 @@ export function TaskList({
 	drag: boolean;
 }) {
 	const { items: all, deletedTasks } = useActions();
-	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+	const { fold, folded, toggle: foldTask } = useTaskFold();
+	const collapsed = foldedOf(fold, items);
 	// The task whose row to add sub-tasks is open, under its own.
 	const [adding, setAdding] = useState<string | null>(null);
 	const entryId = useId();
 	const rows = nestTasks(items, [...all, ...deletedTasks], collapsed);
-	const toggle = (id: string) =>
-		setCollapsed((current) => {
-			const next = new Set(current);
-			if (!next.delete(id)) next.add(id);
-			return next;
-		});
+	const toggle = (id: string) => foldTask(id);
 	const startAdding = (id: string) => {
 		// Unfolded, so what it adds shows above the row.
-		setCollapsed((current) => {
-			if (!current.has(id)) return current;
-			const next = new Set(current);
-			next.delete(id);
-			return next;
-		});
+		if (folded(id)) foldTask(id, false);
 		setAdding(id);
 	};
 	if (!rows.length) return null;

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	rowTree,
+	type TaskFold,
+	toggleFold,
+	isFolded,
+	UNFOLDED,
 	closePane,
 	dropView,
 	focusedView,
@@ -212,6 +217,49 @@ describe("drafts", () => {
 		expect(pruneDraft(draft, { title: "New", description: "" })).toEqual({
 			description: { base: "", value: "More" },
 		});
+	});
+});
+
+/** A row of task `id`, `depth` levels down. */
+function rowAt(id: string, depth: number) {
+	return { task: { id } as Task, depth, children: 0 };
+}
+
+describe("rowTree", () => {
+	it("hangs each row under the one above it a level up", () => {
+		const tree = rowTree([
+			rowAt("a", 0),
+			rowAt("b", 1),
+			rowAt("c", 2),
+			rowAt("d", 1),
+			rowAt("e", 0),
+		]);
+		const shape = (nodes: ReturnType<typeof rowTree>): unknown =>
+			nodes.map((node) => [node.row.task.id, shape(node.below)]);
+		expect(shape(tree)).toEqual([
+			[
+				"a",
+				[
+					["b", [["c", []]]],
+					["d", []],
+				],
+			],
+			["e", []],
+		]);
+	});
+});
+
+describe("task folds", () => {
+	it("folds one, all, and all but one", () => {
+		const one = toggleFold(UNFOLDED, "a");
+		expect(isFolded(one, "a")).toBe(true);
+		expect(isFolded(one, "b")).toBe(false);
+		expect(toggleFold(one, "a", true)).toBe(one);
+		const all: TaskFold = { all: true, except: new Set() };
+		expect(isFolded(all, "new")).toBe(true);
+		const open = toggleFold(all, "b");
+		expect(isFolded(open, "b")).toBe(false);
+		expect(isFolded(toggleFold(open, "b"), "b")).toBe(true);
 	});
 });
 

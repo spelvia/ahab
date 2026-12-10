@@ -5,6 +5,8 @@ import {
 	CircleCheck,
 	ChevronRight,
 	Ellipsis,
+	Inbox,
+	IterationCw,
 	Pencil,
 	Plus,
 	RotateCcw,
@@ -284,7 +286,8 @@ function Section({
 			data-section={section.key}
 			data-completed={completed || undefined}
 			aria-labelledby={heading}
-			className="data-[drop-active]:bg-accent/50"
+			// Apart from the one above: each cycle a block of its own.
+			className="data-[drop-active]:bg-accent/50 [section+&]:mt-4"
 		>
 			<SectionHeader
 				projectId={projectId}
@@ -428,7 +431,7 @@ function SectionHeader({
 	// What completing it moves on: whole trees with anything unfinished.
 	const unfinished = unfinishedTrees(all).length;
 	return (
-		<header className="bg-background sticky top-0 z-10 flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 border-b py-1 pr-1 pl-3 @[560px]:flex-nowrap">
+		<header className="bg-muted sticky top-0 z-10 flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-b py-1 pr-1 pl-3 @[560px]:flex-nowrap">
 			<div className="flex min-w-0 flex-1 items-center gap-2 @[560px]:flex-none">
 				<button
 					type="button"
@@ -443,6 +446,16 @@ function SectionHeader({
 						className={cn("size-3.5 transition-transform", !folded && "rotate-90")}
 					/>
 				</button>
+				{/* What it is at a glance: a cycle, done, or the Backlog. */}
+				{cycle ? (
+					completed ? (
+						<CircleCheck aria-hidden className="text-muted-foreground size-4 shrink-0" />
+					) : (
+						<IterationCw aria-hidden className="text-primary size-4 shrink-0" />
+					)
+				) : (
+					<Inbox aria-hidden className="text-muted-foreground size-4 shrink-0" />
+				)}
 				{renaming && cycle ? (
 					<input
 						ref={nameField}
