@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { CalendarRange, Inbox, Layers, Tag } from "lucide-react";
 import { useContext } from "react";
 
@@ -90,7 +91,16 @@ function ProgressRing({ share }: { share: number }) {
 }
 
 /** `compact`: the status icon alone (rows in the narrowest windows). */
-export function StatusChip({ task, compact = false }: { task: Task; compact?: boolean }) {
+export function StatusChip({
+	task,
+	compact = false,
+	labelClassName,
+}: {
+	task: Task;
+	compact?: boolean;
+	/** For the status's name: where it gives way to the icon alone. */
+	labelClassName?: string;
+}) {
 	const { t } = useTranslation("tasks");
 	const { update, pending } = useActions();
 	const name = t(`status.${task.status}`);
@@ -111,7 +121,7 @@ export function StatusChip({ task, compact = false }: { task: Task; compact?: bo
 			}}
 		>
 			<StatusIcon status={task.status} />
-			{compact ? null : <span className="truncate">{name}</span>}
+			{compact ? null : <span className={cn("truncate", labelClassName)}>{name}</span>}
 		</TaskPropertyChip>
 	);
 }

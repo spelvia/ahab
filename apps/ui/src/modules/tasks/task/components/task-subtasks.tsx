@@ -51,20 +51,17 @@ export function TaskSubtasks({
 	task,
 	frozen,
 	entryId,
-	optional = false,
 }: {
 	task: Task;
 	/** A completed cycle's task: the tree shows, nothing changes. */
 	frozen: boolean;
 	entryId: string;
-	/** A field not added yet: nothing shows while there are no sub-tasks. */
-	optional?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
 	const { childrenByParent } = useActions();
 	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
 	const direct = childrenByParent.get(task.id) ?? [];
-	if (!direct.length && (frozen || optional)) return null;
+	if (!direct.length && frozen) return null;
 	const rows: Row[] = [];
 	const seen = new Set([task.id]);
 	const visit = (parent: string, depth: number) => {
@@ -181,8 +178,9 @@ function SubtaskRow({
 					L{depth + 1}
 				</span>
 			) : null}
-			<span className="-mx-1 shrink-0">
-				<StatusChip task={task} compact />
+			{/* The status in words, as the List says it; a narrow panel keeps the icon. */}
+			<span className="-mx-1 flex w-26 shrink-0 @max-[380px]:w-auto">
+				<StatusChip task={task} labelClassName="@max-[380px]:hidden" />
 			</span>
 			<button
 				type="button"

@@ -151,10 +151,8 @@ test("the Tasks page plans work in cycles and the Backlog", async ({ page }) => 
 	const details = page.getByRole("complementary", { name: "Task #3" });
 	await expect(page).toHaveURL(/\/t\/3$/);
 	await expect(details.getByRole("button", { name: "Cycle: Sprint 1" })).toBeVisible();
-	// Sub-tasks are a field, added from the Fields menu; the add row takes the focus.
-	await addField(page, details, "Sub-tasks");
+	// Sub-tasks are always there, with a row to add the first one.
 	const subtask = details.getByRole("textbox", { name: "Add a sub-task" });
-	await expect(subtask).toBeFocused();
 	await subtask.fill("Run it on SQLite");
 	await subtask.press("Enter");
 	await expect(details.getByRole("button", { name: "Task 5: Run it on SQLite" })).toBeVisible();
@@ -709,12 +707,6 @@ for (const fixture of issueExports) {
 	});
 }
 
-/** Adds a field to the task panel from its Fields menu. */
-async function addField(page: Page, panel: Locator, field: string) {
-	await panel.getByRole("button", { name: "Add field" }).click();
-	await page.getByRole("menuitem", { name: field }).click();
-}
-
 /** A markdown editor's text, without its placeholder. */
 function editorText(editor: Locator) {
 	return editor.evaluate((element) =>
@@ -875,9 +867,9 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 	await expect(details.getByText("Done when")).toHaveCount(0);
 
 	// Enter adds one and stays for the next; several lines pasted add one each.
-	await expect(details.getByRole("textbox", { name: "Add a sub-task" })).toHaveCount(0);
-	await addField(page, details, "Sub-tasks");
+	// No sub-tasks yet, and still the row to add one.
 	const entry = details.getByRole("textbox", { name: "Add a sub-task" });
+	await expect(entry).toBeVisible();
 	await entry.fill("Confirm the backup");
 	await entry.press("Enter");
 	await expect(entry).toHaveValue("");

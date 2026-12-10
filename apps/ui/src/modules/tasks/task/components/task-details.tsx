@@ -10,7 +10,6 @@ import {
 	CornerLeftUp,
 	Ellipsis,
 	Link2,
-	ListTree,
 	Maximize2,
 	Minimize2,
 	Plus,
@@ -730,12 +729,12 @@ function TaskBody({ task, drafts }: { task: Task; drafts: TaskDrafts }) {
 	);
 }
 
-type FieldKind = "subtasks" | "links";
+type FieldKind = "links";
 
 /**
- * A task's fields below its description. Agent sessions always show; sub-tasks
- * and links show with something in them, or once added from "Add field" (until
- * the task changes). Plugins' fields will join the same menu.
+ * A task's fields below its description. Sub-tasks (with their add row) and
+ * agent sessions always show; links show with something in them, or once
+ * added from "Add field". Plugins' fields will join the same menu.
  */
 function TaskFields({
 	task,
@@ -747,18 +746,16 @@ function TaskFields({
 	ids: { subtaskEntry: string; link: string; sessions: string };
 }) {
 	const { t } = useTranslation("tasks");
-	const { childrenByParent } = useActions();
 	const references = useReferences(task.id).list.data;
 	const [added, setAdded] = useState<FieldKind | null>(null);
 	const [addingLink, setAddingLink] = useState(false);
 	const has: Record<FieldKind, boolean> = {
-		subtasks: (childrenByParent.get(task.id)?.length ?? 0) > 0,
 		links: Boolean(references?.source || references?.links.length),
 	};
 	const shown = (kind: FieldKind) =>
 		has[kind] || added === kind || (kind === "links" && addingLink);
-	// Agent sessions are always there: every task can be worked on by agents.
-	const missing = (["subtasks", "links"] as const).filter((kind) => !shown(kind));
+	// Sub-tasks and agent sessions are always there: any task can be split, or worked on.
+	const missing = (["links"] as const).filter((kind) => !shown(kind));
 	const focusNext = useRef<FieldKind | null>(null);
 	const add = (kind: FieldKind) => {
 		focusNext.current = kind;
@@ -768,12 +765,7 @@ function TaskFields({
 	return (
 		<div role="group" aria-label={t("fields.label")} className="grid grid-cols-1 gap-6">
 			<div data-focus-fallback={ids.subtaskEntry} className="contents">
-				<TaskSubtasks
-					task={task}
-					frozen={frozen}
-					entryId={ids.subtaskEntry}
-					optional={added !== "subtasks"}
-				/>
+				<TaskSubtasks task={task} frozen={frozen} entryId={ids.subtaskEntry} />
 			</div>
 			<div data-focus-fallback={ids.link} className="contents">
 				<TaskExternalLinks
@@ -840,7 +832,7 @@ function TaskFields({
 	);
 }
 
-const FIELD_ICONS = { subtasks: ListTree, links: Link2 } as const;
+const FIELD_ICONS = { links: Link2 } as const;
 
 /** The completed cycle a task stays in, if it is in one: then it only reads. */
 function completedCycle(cycles: TaskCycle[], task: Task) {

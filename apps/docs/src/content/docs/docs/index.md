@@ -107,8 +107,9 @@ to-dos, quotes, code and dividers. Below it are the task's fields:
 **Sub-tasks**, **Links** (an issue or page by its address, with GitHub,
 GitLab and Jira issues and reviews recognised, a branch, or a pull request)
 and **Agent sessions** (start an agent on the task or link a running
-session). A field shows once it has something; **Add field** adds an empty
-one. **Ask an agent**, at the bottom of the panel, chats with an agent
+session). Sub-tasks and Agent sessions always show; Links shows once it has
+something, or once **Add field** adds it. Each sub-task says its status in
+words beside its icon (the icon alone in a narrow panel). **Ask an agent**, at the bottom of the panel, chats with an agent
 about the task to refine it or split it into sub-tasks. **Activity** lists
 who changed what, the latest first, with **Undo latest change**.
 In its **Sub-tasks**, Enter adds one and leaves the row open for the next,

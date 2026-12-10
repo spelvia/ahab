@@ -474,7 +474,7 @@
 		"subtasks": "Sub-tasks",
 		"links": "Links",
 		"sessions": "Agent sessions",
-		"hint": "Add sub-tasks or links"
+		"hint": "Add links"
 	},
 	"activity": {
 		"showAll_one": "Show {{count}} more",
