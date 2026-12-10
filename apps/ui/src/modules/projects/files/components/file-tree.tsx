@@ -985,7 +985,16 @@ function FolderNode(props: NodeProps) {
  * all of them (add to a chat, cut, copy, copy paths, duplicate, delete);
  * what only fits one (open, new, find, rename) shows for one alone.
  */
-function EntryMenu({
+function EntryMenu(props: NodeProps) {
+	// Its items, built only as it opens: a closed menu on every row costs.
+	return (
+		<ContextMenuContent onClick={(event) => event.stopPropagation()}>
+			<EntryMenuItems {...props} />
+		</ContextMenuContent>
+	);
+}
+
+function EntryMenuItems({
 	entry,
 	projectId,
 	readOnly,
@@ -1130,9 +1139,7 @@ function EntryMenu({
 		if (items.length) items.push(<ContextMenuSeparator key={`after-${items.length}`} />);
 		items.push(...shown);
 	}
-	return (
-		<ContextMenuContent onClick={(event) => event.stopPropagation()}>{items}</ContextMenuContent>
-	);
+	return items;
 }
 
 function Row({

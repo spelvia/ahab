@@ -71,17 +71,7 @@ function summary(project: Project, shared: Set<string>): string {
 	return shared.has(project.id) ? projectPlace(project) : project.machineName;
 }
 
-/** The current project in the title bar; opens the list of projects. */
-export function ProjectSwitcher({
-	projects,
-	current,
-	onSwitch,
-	onOpenFolder,
-	onManage,
-	onOpenInNewWindow,
-	shortcut,
-	waiting = NONE_WAITING,
-}: {
+interface ProjectSwitcherProps {
 	projects: Project[];
 	current?: Project;
 	/** Sessions that need you, per project ID. */
@@ -93,20 +83,12 @@ export function ProjectSwitcher({
 	onOpenInNewWindow?: () => void;
 	/** The key that switches to the project at this place (0 is the first), if any. */
 	shortcut?: (index: number) => string | undefined;
-}) {
+}
+
+/** The current project in the title bar; opens the list of projects. */
+export function ProjectSwitcher(props: ProjectSwitcherProps) {
+	const { projects, current, waiting = NONE_WAITING } = props;
 	const { t } = useTranslation("projects");
-	const shared = sharedNames(projects);
-	const order = useSetProjectOrder();
-	const [dragging, setDragging] = useState<string>();
-	const [over, setOver] = useState<string>();
-	const place = new Map(inListOrder(projects).map((project, index) => [project.id, index]));
-	const move = (id: string, target: string | -1 | 1) => {
-		const ids = reordered(projects, id, target);
-		if (ids) order.mutate({ data: { ids } });
-	};
-	const keys = projects.length
-		? [shortcut?.(0), shortcut?.(Math.min(projects.length, 9) - 1)].filter(Boolean)
-		: [];
 	const elsewhere = projects.some(
 		(project) => project.id !== current?.id && (waiting[project.id] ?? 0) > 0,
 	);
@@ -129,102 +111,132 @@ export function ProjectSwitcher({
 				) : null}
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start" className="w-80">
-				{groupProjects(projects).map(({ group, projects: members }, index) => (
-					<Fragment key={group ?? ""}>
-						{group !== null || index > 0 ? (
-							<p className="text-muted-foreground px-2 pt-2 pb-1 text-xs font-medium">
-								{group ?? t("projectSwitcher.ungrouped")}
-							</p>
-						) : null}
-						{members.map((project) => (
-							<DropdownMenuItem
-								key={project.id}
-								onSelect={() => onSwitch(project)}
-								draggable={projects.length > 1}
-								onDragStart={(event) => {
-									event.dataTransfer.effectAllowed = "move";
-									event.dataTransfer.setData("text/plain", project.id);
-									setDragging(project.id);
-								}}
-								onDragEnd={() => {
-									setDragging(undefined);
-									setOver(undefined);
-								}}
-								onDragOver={(event) => {
-									if (!dragging || !reordered(projects, dragging, project.id)) return;
-									event.preventDefault();
-									setOver(project.id);
-								}}
-								onDragLeave={() => setOver((now) => (now === project.id ? undefined : now))}
-								onDrop={(event) => {
-									event.preventDefault();
-									if (dragging) move(dragging, project.id);
-									setDragging(undefined);
-									setOver(undefined);
-								}}
-								onKeyDown={(event) => {
-									if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown"))
-										return;
-									event.preventDefault();
-									event.stopPropagation();
-									move(project.id, event.key === "ArrowUp" ? -1 : 1);
-								}}
-								aria-keyshortcuts={shortcut?.(place.get(project.id) ?? 9)}
-								className={cn(
-									"group/project gap-2 py-2 pl-1",
-									dragging === project.id && "opacity-50",
-									over === project.id && "ring-primary/60 ring-1 ring-inset",
-								)}
-							>
-								<GripVertical
-									aria-hidden
-									className="text-muted-foreground/50 group-hover/project:text-muted-foreground -mr-1 size-3.5 shrink-0 cursor-grab"
-								/>
-								<ProjectMark name={project.name} icon={project.icon} />
-								<span className="min-w-0 flex-1">
-									<span className="text-heading block truncate font-medium">{project.name}</span>
-									<span className="text-muted-foreground block truncate text-xs">
-										{summary(project, shared)}
-									</span>
-								</span>
-								{(waiting[project.id] ?? 0) > 0 ? (
-									<span className="text-warning shrink-0 text-xs">
-										{t("projectSwitcher.waiting", { count: waiting[project.id] })}
-									</span>
-								) : null}
-								{project.id === current?.id ? <Check /> : null}
-								{shortcut?.(place.get(project.id) ?? 9) ? (
-									<kbd className="text-muted-foreground shrink-0 font-sans text-xs tabular-nums">
-										{shortcut(place.get(project.id) ?? 9)}
-									</kbd>
-								) : null}
-							</DropdownMenuItem>
-						))}
-					</Fragment>
-				))}
-				{projects.length > 1 ? (
-					<p className="text-muted-foreground px-2 pt-1 pb-1.5 text-xs">
-						{keys.length === 2
-							? t("projectSwitcher.hint", { first: keys[0], last: keys[1] })
-							: t("projectSwitcher.hintReorder")}
-					</p>
-				) : null}
-				<DropdownMenuSeparator />
-				<DropdownMenuItem onSelect={onOpenFolder}>
-					<FolderOpen />
-					{t("projectSwitcher.openFolder")}
-				</DropdownMenuItem>
-				{onOpenInNewWindow ? (
-					<DropdownMenuItem onSelect={onOpenInNewWindow}>
-						<AppWindow />
-						{t("projectSwitcher.openInNewWindow")}
-					</DropdownMenuItem>
-				) : null}
-				<DropdownMenuItem onSelect={onManage}>
-					<Settings2 />
-					{t("projectSwitcher.manage")}
-				</DropdownMenuItem>
+				<ProjectMenuItems {...props} />
 			</DropdownMenuContent>
 		</DropdownMenu>
+	);
+}
+
+/** The list of projects and what else the menu does; drawn only while it is open. */
+function ProjectMenuItems({
+	projects,
+	current,
+	onSwitch,
+	onOpenFolder,
+	onManage,
+	onOpenInNewWindow,
+	shortcut,
+	waiting = NONE_WAITING,
+}: ProjectSwitcherProps) {
+	const { t } = useTranslation("projects");
+	const shared = sharedNames(projects);
+	const order = useSetProjectOrder();
+	const [dragging, setDragging] = useState<string>();
+	const [over, setOver] = useState<string>();
+	const place = new Map(inListOrder(projects).map((project, index) => [project.id, index]));
+	const move = (id: string, target: string | -1 | 1) => {
+		const ids = reordered(projects, id, target);
+		if (ids) order.mutate({ data: { ids } });
+	};
+	const keys = projects.length
+		? [shortcut?.(0), shortcut?.(Math.min(projects.length, 9) - 1)].filter(Boolean)
+		: [];
+	return (
+		<>
+			{groupProjects(projects).map(({ group, projects: members }, index) => (
+				<Fragment key={group ?? ""}>
+					{group !== null || index > 0 ? (
+						<p className="text-muted-foreground px-2 pt-2 pb-1 text-xs font-medium">
+							{group ?? t("projectSwitcher.ungrouped")}
+						</p>
+					) : null}
+					{members.map((project) => (
+						<DropdownMenuItem
+							key={project.id}
+							onSelect={() => onSwitch(project)}
+							draggable={projects.length > 1}
+							onDragStart={(event) => {
+								event.dataTransfer.effectAllowed = "move";
+								event.dataTransfer.setData("text/plain", project.id);
+								setDragging(project.id);
+							}}
+							onDragEnd={() => {
+								setDragging(undefined);
+								setOver(undefined);
+							}}
+							onDragOver={(event) => {
+								if (!dragging || !reordered(projects, dragging, project.id)) return;
+								event.preventDefault();
+								setOver(project.id);
+							}}
+							onDragLeave={() => setOver((now) => (now === project.id ? undefined : now))}
+							onDrop={(event) => {
+								event.preventDefault();
+								if (dragging) move(dragging, project.id);
+								setDragging(undefined);
+								setOver(undefined);
+							}}
+							onKeyDown={(event) => {
+								if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+								event.preventDefault();
+								event.stopPropagation();
+								move(project.id, event.key === "ArrowUp" ? -1 : 1);
+							}}
+							aria-keyshortcuts={shortcut?.(place.get(project.id) ?? 9)}
+							className={cn(
+								"group/project gap-2 py-2 pl-1",
+								dragging === project.id && "opacity-50",
+								over === project.id && "ring-primary/60 ring-1 ring-inset",
+							)}
+						>
+							<GripVertical
+								aria-hidden
+								className="text-muted-foreground/50 group-hover/project:text-muted-foreground -mr-1 size-3.5 shrink-0 cursor-grab"
+							/>
+							<ProjectMark name={project.name} icon={project.icon} />
+							<span className="min-w-0 flex-1">
+								<span className="text-heading block truncate font-medium">{project.name}</span>
+								<span className="text-muted-foreground block truncate text-xs">
+									{summary(project, shared)}
+								</span>
+							</span>
+							{(waiting[project.id] ?? 0) > 0 ? (
+								<span className="text-warning shrink-0 text-xs">
+									{t("projectSwitcher.waiting", { count: waiting[project.id] })}
+								</span>
+							) : null}
+							{project.id === current?.id ? <Check /> : null}
+							{shortcut?.(place.get(project.id) ?? 9) ? (
+								<kbd className="text-muted-foreground shrink-0 font-sans text-xs tabular-nums">
+									{shortcut(place.get(project.id) ?? 9)}
+								</kbd>
+							) : null}
+						</DropdownMenuItem>
+					))}
+				</Fragment>
+			))}
+			{projects.length > 1 ? (
+				<p className="text-muted-foreground px-2 pt-1 pb-1.5 text-xs">
+					{keys.length === 2
+						? t("projectSwitcher.hint", { first: keys[0], last: keys[1] })
+						: t("projectSwitcher.hintReorder")}
+				</p>
+			) : null}
+			<DropdownMenuSeparator />
+			<DropdownMenuItem onSelect={onOpenFolder}>
+				<FolderOpen />
+				{t("projectSwitcher.openFolder")}
+			</DropdownMenuItem>
+			{onOpenInNewWindow ? (
+				<DropdownMenuItem onSelect={onOpenInNewWindow}>
+					<AppWindow />
+					{t("projectSwitcher.openInNewWindow")}
+				</DropdownMenuItem>
+			) : null}
+			<DropdownMenuItem onSelect={onManage}>
+				<Settings2 />
+				{t("projectSwitcher.manage")}
+			</DropdownMenuItem>
+		</>
 	);
 }

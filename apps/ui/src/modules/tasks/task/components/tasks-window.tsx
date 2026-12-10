@@ -107,6 +107,8 @@ import {
 	rememberTaskPanelWidth,
 	taskFilters,
 	taskPanelWidth,
+	tasksWidth,
+	rememberTasksWidth,
 	type TaskView,
 	taskView,
 } from "@/shared/preferences/store";
@@ -1312,14 +1314,34 @@ function isTextField(target: EventTarget) {
 }
 
 /** An element's width, kept current as it resizes. */
+/**
+ * The width the Tasks window had last, in this tab: a window drawn ahead,
+ * before it shows, takes it, so that it is drawn as it will show.
+ */
+let lastWidth = tasksWidth() ?? Number.POSITIVE_INFINITY;
+let saving: number | undefined;
+
+/** The width the Tasks window had last, if it ever showed. */
+export function lastTasksWidth() {
+	return Number.isFinite(lastWidth) ? lastWidth : undefined;
+}
+
 function useWidth(element: RefObject<HTMLElement | null>) {
-	const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
+	const [width, setWidth] = useState(lastWidth);
 	useEffect(() => {
 		const target = element.current;
 		if (!target) return;
 		// It reports the first width as it starts observing.
 		const observer = new ResizeObserver(([entry]) => {
-			if (entry) setWidth(entry.contentRect.width);
+			// None while hidden, or taken out to be moved: what it shows stays.
+			if (!entry || entry.contentRect.width <= 0) return;
+			const next = Math.round(entry.contentRect.width);
+			setWidth(next);
+			// Drawn ahead, it is laid out at the width it had: that one is not news.
+			if (next === Math.round(lastWidth) || target.closest("[inert]")) return;
+			lastWidth = next;
+			window.clearTimeout(saving);
+			saving = window.setTimeout(() => rememberTasksWidth(next), 500);
 		});
 		observer.observe(target);
 		return () => observer.disconnect();

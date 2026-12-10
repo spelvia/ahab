@@ -24,6 +24,7 @@ import {
 	newSessionTab,
 	sessionTab,
 	tasksTab,
+	TasksDrawnAhead,
 	TasksView,
 	Workbench,
 	ProjectTiles,
@@ -1198,16 +1199,21 @@ export function WorkbenchPage({
 							>
 								<div className={cn("min-h-0 flex-1", panelShown && panelFull && "hidden")}>
 									{project ? (
-										<ProjectTiles
+										// A phone draws its Tasks tab ahead itself.
+										<TasksDrawnAhead
 											key={project.id}
-											ref={setTiles}
-											project={project}
-											kind={kind}
-											onActive={windowActive}
-											onTabs={setTabs}
-											hideTabs={phone}
-											onProblemsRetired={openProblems}
-										/>
+											projectId={!phone && tasksReady ? project.id : undefined}
+										>
+											<ProjectTiles
+												ref={setTiles}
+												project={project}
+												kind={kind}
+												onActive={windowActive}
+												onTabs={setTabs}
+												hideTabs={phone}
+												onProblemsRetired={openProblems}
+											/>
+										</TasksDrawnAhead>
 									) : null}
 								</div>
 								{panelShown && project ? (

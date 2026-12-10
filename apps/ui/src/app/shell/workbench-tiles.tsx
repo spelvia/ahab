@@ -1,6 +1,17 @@
 import { type IDockviewHeaderActionsProps, type IDockviewPanelProps } from "dockview-react";
 import { Bot, Import, Plus, SquareTerminal } from "lucide-react";
-import { createContext, forwardRef, useContext, useEffect, useMemo } from "react";
+import {
+	createContext,
+	forwardRef,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { createPortal } from "react-dom";
 
 import { WindowTab } from "@/app/shell/window-tabs";
 import { AgentsHome } from "@/modules/machines";
@@ -30,7 +41,7 @@ import {
 	touchChatTarget,
 	useSession,
 } from "@/modules/sessions";
-import { SessionTaskPicker, TasksWindow } from "@/modules/tasks";
+import { lastTasksWidth, SessionTaskPicker, TasksWindow } from "@/modules/tasks";
 import type { Session, SessionFolder, Project } from "@/shared/api/generated/ahab.schemas";
 import { i18n, useTranslation } from "@/shared/i18n";
 import {
@@ -235,9 +246,92 @@ export function tasksTab(projectId: string): Tab {
 	};
 }
 
-/** The Tasks window of the project it was opened in. */
+/**
+ * The project's Tasks, drawn ahead of time: into an element of its own while
+ * the browser is idle, hidden, then moved into its window once that opens,
+ * already drawn. A long list takes a moment to draw; this way, not on opening.
+ */
+interface TasksAhead {
+	projectId: string;
+	element: HTMLDivElement;
+	/** Its window shows it (or no longer does). */
+	show: (shown: boolean) => void;
+}
+
+const TasksAheadContext = createContext<TasksAhead | null>(null);
+
+export function TasksDrawnAhead({
+	projectId,
+	children,
+}: {
+	/** The project whose Tasks to draw; none: nothing drawn ahead. */
+	projectId?: string;
+	children: ReactNode;
+}) {
+	const [element] = useState(() => document.createElement("div"));
+	const [shown, setShown] = useState(false);
+	const [idle, setIdle] = useState(false);
+	useEffect(() => {
+		if (!projectId) return;
+		// Once what the page needs first is drawn.
+		const id = window.requestIdleCallback
+			? window.requestIdleCallback(() => setIdle(true), { timeout: 3000 })
+			: window.setTimeout(() => setIdle(true), 1000);
+		return () =>
+			window.cancelIdleCallback ? window.cancelIdleCallback(id) : window.clearTimeout(id);
+	}, [projectId]);
+	// Out of sight, they are laid out as they will show, off the screen, so
+	// that rows are measured before, not as the window opens.
+	useLayoutEffect(() => {
+		if (shown) {
+			element.setAttribute("class", "flex h-full min-h-0 flex-col");
+			element.removeAttribute("style");
+			element.removeAttribute("inert");
+			return;
+		}
+		const width = lastTasksWidth() ?? Math.round(window.innerWidth * 0.6);
+		element.setAttribute("class", "flex min-h-0 flex-col");
+		element.setAttribute(
+			"style",
+			`position:fixed;top:0;left:-200vw;width:${width}px;height:100vh;visibility:hidden;contain:strict`,
+		);
+		element.setAttribute("inert", "");
+		document.body.append(element);
+		// Moved into its window by then, it stays there.
+		return () => {
+			if (element.parentElement === document.body) element.remove();
+		};
+	}, [shown, element]);
+	const ahead = useMemo(
+		() => (projectId ? { projectId, element, show: setShown } : null),
+		[projectId, element],
+	);
+	return (
+		<TasksAheadContext.Provider value={ahead}>
+			{children}
+			{projectId && (idle || shown)
+				? createPortal(<TasksView projectId={projectId} />, element)
+				: null}
+		</TasksAheadContext.Provider>
+	);
+}
+
+/** The Tasks window of the project it was opened in: the one drawn ahead, when it is that project's. */
 function TasksPanel({ params }: IDockviewPanelProps<{ projectId: string }>) {
+	const ahead = useContext(TasksAheadContext);
+	if (ahead?.projectId === params.projectId) return <TasksMovedIn ahead={ahead} />;
 	return <TasksView projectId={params.projectId} />;
+}
+
+/** Where the Tasks drawn ahead go while their window shows. */
+function TasksMovedIn({ ahead }: { ahead: TasksAhead }) {
+	const place = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		place.current?.append(ahead.element);
+		ahead.show(true);
+		return () => ahead.show(false);
+	}, [ahead]);
+	return <div ref={place} className="flex h-full min-h-0 flex-col" />;
 }
 
 /**
