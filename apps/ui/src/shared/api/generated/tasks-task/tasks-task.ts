@@ -179,8 +179,7 @@ export const getListTasksUrl = (project: string,) => {
 }
 
 /**
- * @summary A project's tasks that are not deleted, by status and in each status's
-order.
+ * @summary A project's tasks that are not deleted, in their one order.
  */
 export const listTasks = async (project: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskList> => {
 
@@ -226,10 +225,7 @@ export type ListTasksQueryResult = NonNullable<Awaited<ReturnType<typeof listTas
 export type ListTasksQueryError = ErrorType<Problem>
 
 
-/**
- * @summary A project's tasks that are not deleted, by status and in each status's
-order.
- */
+/** @summary A project's tasks that are not deleted, in their one order. */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<Problem>>(
  project: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -240,10 +236,7 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A project's tasks that are not deleted, by status and in each status's
-order.
- */
+/** @summary A project's tasks that are not deleted, in their one order. */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -254,18 +247,12 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A project's tasks that are not deleted, by status and in each status's
-order.
- */
+/** @summary A project's tasks that are not deleted, in their one order. */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary A project's tasks that are not deleted, by status and in each status's
-order.
- */
+/** @summary A project's tasks that are not deleted, in their one order. */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<Problem>>(
  project: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -292,7 +279,7 @@ export const getCreateTaskUrl = (project: string,) => {
 }
 
 /**
- * @summary Adds a task to a project, at the end of its status.
+ * @summary Adds a task to a project, at the end of its order.
  */
 export const createTask = async (project: string,
     createTaskBody: CreateTask, options?: Parameters<typeof apiFetch>[1]): Promise<Task> => {
@@ -344,7 +331,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTaskMutationError = ErrorType<Problem>
     export type CreateTaskMutationVariables = {project: string;data: CreateTask}
 
-    /** @summary Adds a task to a project, at the end of its status. */
+    /** @summary Adds a task to a project, at the end of its order. */
 export const useCreateTask = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTask>>, TError,CreateTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

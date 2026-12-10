@@ -199,6 +199,20 @@ async fn the_cli_moves_tasks_under_others_and_deletes_subtrees() {
     let elsewhere = run(&["create", "Elsewhere", "--parent", "1", "--cycle", "backlog"]).await;
     assert!(elsewhere["cycleId"].is_null());
     let other = run(&["create", "Other"]).await;
+    let order = || async {
+        let (_, list) = server.get("/projects/app/tasks").await;
+        list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|task| task["number"].as_i64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    // A status change keeps a task's place; --before alone reorders.
+    run(&["move", "1", "done"]).await;
+    assert_eq!(order().await, [1, 2, 3, 4]);
+    run(&["move", "4", "--before", "1"]).await;
+    assert_eq!(order().await, [4, 1, 2, 3]);
 
     let moved = run(&["edit", "1", "--parent", "4"]).await;
     assert_eq!(moved["parentId"], other["id"]);

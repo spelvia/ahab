@@ -24,7 +24,7 @@ const EVENT_FORMAT: i32 = 1;
 pub trait TaskRepository: Send + Sync {
     async fn get(&self, id: Uuid) -> Result<Option<Task>, RepoError>;
     async fn by_number(&self, project: Uuid, number: i64) -> Result<Option<Task>, RepoError>;
-    /// A project's tasks that are not deleted, in status and sort order.
+    /// A project's tasks that are not deleted, in their one order.
     async fn list_for_project(&self, project: Uuid) -> Result<Vec<Task>, RepoError>;
     async fn insert(
         &self,
@@ -140,20 +140,20 @@ pub enum Placement {
     Restore,
 }
 
-/// With the project counter locked, allocate the key from the actual neighbours.
+/// With the project counter locked, allocate the key from the actual neighbours:
+/// a project's tasks share one order, whatever their status or cycle.
 /// Rows created concurrently by older releases can have equal keys. Re-space
-/// such columns (and long fractional keys) without changing their visible order.
+/// such orders (and long fractional keys) without changing their visible order.
 async fn placement_key(
     tx: &mut sqlx::Transaction<'_, sqlx::Any>,
     task: &Task,
     before: Option<Uuid>,
 ) -> Result<Option<String>, RepoError> {
     let rows = sqlx::query(
-        "SELECT id,sort_key,number FROM tasks WHERE project_id=$1 AND status=$2 AND id<>$3 AND \
+        "SELECT id,sort_key,number FROM tasks WHERE project_id=$1 AND id<>$2 AND \
              deleted_at IS NULL",
     )
     .bind(task.project_id.to_string())
-    .bind(task.status.as_str())
     .bind(task.id.to_string())
     .fetch_all(&mut **tx)
     .await?;
@@ -195,7 +195,7 @@ async fn placement_key(
 }
 
 /// A task as it will be, the event that records the change, and where it
-/// goes in its status.
+/// goes in its project's order.
 #[derive(Debug, Clone)]
 pub struct Change {
     pub task: Task,
@@ -229,18 +229,13 @@ impl DbTaskRepository {
     }
 }
 
-/// Tasks by status (the board's order), then by key compared as bytes:
-/// never by the database's collation, which differs between backends.
+/// Tasks in their one order, by key compared as bytes: never by the
+/// database's collation, which differs between backends.
 fn in_order(tasks: &mut [Task]) {
     tasks.sort_by(|a, b| {
-        let column = |task: &Task| {
-            TaskStatus::ALL
-                .iter()
-                .position(|status| *status == task.status)
-        };
-        column(a)
-            .cmp(&column(b))
-            .then_with(|| a.sort_key.as_bytes().cmp(b.sort_key.as_bytes()))
+        a.sort_key
+            .as_bytes()
+            .cmp(b.sort_key.as_bytes())
             .then_with(|| a.number.cmp(&b.number))
     });
 }
@@ -664,4 +659,70 @@ pub async fn convert_criteria(db: &Db, now: OffsetDateTime) -> Result<usize, Rep
     .execute(db)
     .await?;
     Ok(made)
+}
+
+/// The marker of the conversion to one order per project.
+const ONE_ORDER_CONVERSION: &str = "one_task_order";
+
+/// Gives each project's tasks one order, once: keys used to order each status
+/// on its own, so they are re-spaced in the order the List showed (by status,
+/// then each status's order), which it keeps showing. Deleted tasks keep their
+/// keys; a restored one finds its place among the others. A row in
+/// `task_conversions` marks it as done. Returns how many tasks it re-keyed.
+pub async fn convert_to_one_order(db: &Db, now: OffsetDateTime) -> Result<usize, RepoError> {
+    let done = sqlx::query("SELECT name FROM task_conversions WHERE name = $1")
+        .bind(ONE_ORDER_CONVERSION)
+        .fetch_optional(db)
+        .await?;
+    if done.is_some() {
+        return Ok(0);
+    }
+    let rows = sqlx::query(
+        "SELECT id, project_id, status, sort_key, number FROM tasks WHERE deleted_at IS NULL",
+    )
+    .fetch_all(db)
+    .await?;
+    let mut projects: std::collections::BTreeMap<Uuid, Vec<(usize, String, i64, Uuid)>> =
+        std::collections::BTreeMap::new();
+    for row in &rows {
+        let status = TaskStatus::parse(&row.value::<String>("status")?);
+        let column = TaskStatus::ALL
+            .iter()
+            .position(|known| *known == status)
+            .unwrap_or(0);
+        projects.entry(row.uuid("project_id")?).or_default().push((
+            column,
+            row.value("sort_key")?,
+            row.value("number")?,
+            row.uuid("id")?,
+        ));
+    }
+    let mut keyed = 0;
+    let mut tx = db.begin().await?;
+    for tasks in projects.values_mut() {
+        // Keys compared as bytes, as everywhere else.
+        tasks.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.as_bytes().cmp(b.1.as_bytes()))
+                .then_with(|| a.2.cmp(&b.2))
+        });
+        for ((_, _, _, id), key) in tasks.iter().zip(spread_keys(tasks.len())) {
+            sqlx::query("UPDATE tasks SET sort_key = $1 WHERE id = $2")
+                .bind(key)
+                .bind(id.to_string())
+                .execute(&mut *tx)
+                .await?;
+            keyed += 1;
+        }
+    }
+    sqlx::query(
+        "INSERT INTO task_conversions (name, done_at) VALUES ($1, $2) \
+         ON CONFLICT (name) DO NOTHING",
+    )
+    .bind(ONE_ORDER_CONVERSION)
+    .bind(to_unix_micros(now))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(keyed)
 }

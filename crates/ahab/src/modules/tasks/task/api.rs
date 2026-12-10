@@ -151,7 +151,8 @@ pub struct TaskDto {
     #[schema(example = "task")]
     pub type_id: String,
     pub priority: PriorityDto,
-    /// Its place within its status: tasks sort by this key as text.
+    /// Its place in its project's one order, whatever its status or cycle:
+    /// tasks sort by this key as text.
     pub sort_key: String,
     /// Raised on every change.
     pub revision: i64,
@@ -194,7 +195,7 @@ impl From<&Task> for TaskDto {
 #[serde(rename_all = "camelCase")]
 #[schema(as = TaskList)]
 pub struct TaskListDto {
-    /// By status, then in each status's order.
+    /// In their one order (by `sortKey`).
     pub items: Vec<TaskDto>,
 }
 
@@ -290,7 +291,10 @@ pub struct TaskPatchDto {
     /// without `deleted`.
     #[serde(default)]
     pub with_subtasks: Option<bool>,
+    /// Put it just before this task in the project's order. A status change
+    /// alone keeps its place.
     pub before_id: Option<Uuid>,
+    /// Put it at the end of the project's order.
     pub at_end: Option<bool>,
 }
 

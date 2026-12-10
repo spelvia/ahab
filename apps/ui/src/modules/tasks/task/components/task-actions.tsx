@@ -12,7 +12,12 @@ import {
 import { createContext, useContext, useRef, useState, type DragEvent } from "react";
 
 import type { useTaskActions } from "@/modules/tasks/task/api";
-import { descendantsOf, sectionKey, type TaskFilters } from "@/modules/tasks/task/model";
+import {
+	descendantsOf,
+	placeAfter,
+	sectionKey,
+	type TaskFilters,
+} from "@/modules/tasks/task/model";
 import type { Task, TaskCycle, TaskPatch, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import {
@@ -86,7 +91,12 @@ function nests(event: DragEvent, moved: Task | null | undefined, target: Task, i
 	return !descendantsOf(moved, items).some((task) => task.id === target.id);
 }
 
-export function useDrop(status: TaskStatus, before?: Task) {
+/**
+ * A Board drop: on a card's upper half, before it (whatever its status); on
+ * its lower half, under it; on a column, after the column's `last` card, or
+ * (an empty or folded column) only the status, the task keeping its place.
+ */
+export function useDrop(status: TaskStatus, before?: Task, last?: Task) {
 	const { items, update, dropTarget, setDropTarget } = useActions();
 	const key = before?.id ?? status;
 	return {
@@ -110,16 +120,19 @@ export function useDrop(status: TaskStatus, before?: Task) {
 			const item = items.find((task) => task.id === id);
 			if (!item || id === before?.id) return;
 			if (before && nests(event, item, before, items)) update(item, { parentId: before.id });
-			else update(item, { status, beforeId: before?.id, atEnd: !before });
+			else if (before) update(item, { status, beforeId: before.id });
+			else if (last && last.id !== item.id)
+				update(item, { status, ...placeAfter(last, item, items) });
+			else if (item.status !== status) update(item, { status });
 		},
 	};
 }
 
 /**
  * A List section's drops: a task dropped on the section goes into its cycle
- * (or the Backlog); dropped on a row's upper half, it also goes before that
- * row when both have the same status (a section lists each status in its
- * own order); on its lower half, it becomes that row's sub-task.
+ * (or the Backlog), keeping its place; dropped on a row's upper half, it also
+ * goes before that row, whatever their statuses (tasks share one order); on
+ * its lower half, it becomes that row's sub-task.
  */
 export function useSectionDrop(cycleId: string | null, before?: Task) {
 	const { items, update, dropTarget, setDropTarget } = useActions();
@@ -132,14 +145,12 @@ export function useSectionDrop(cycleId: string | null, before?: Task) {
 				event.preventDefault();
 				event.stopPropagation();
 				// Over a row's lower half, the row lights up: the task goes under
-				// it. Over a row of its status, a line marks where it goes;
-				// otherwise it only changes cycle, and the section lights up.
+				// it. Over its upper half, a line marks where it goes; over the
+				// section, it only changes cycle, and the section lights up.
 				setDropTarget(
 					before && nests(event, dragging, before, items)
 						? nestKey(before)
-						: before && dragging?.status === before.status
-							? before.id
-							: sectionKey(cycleId),
+						: (before?.id ?? sectionKey(cycleId)),
 				);
 				event.dataTransfer.dropEffect = "move";
 			}
@@ -159,7 +170,7 @@ export function useSectionDrop(cycleId: string | null, before?: Task) {
 			}
 			const patch: Omit<TaskPatch, "revision"> = {};
 			if ((item.cycleId ?? null) !== cycleId) patch.cycleId = cycleId;
-			if (before && before.status === item.status) patch.beforeId = before.id;
+			if (before) patch.beforeId = before.id;
 			if (Object.keys(patch).length) update(item, patch);
 		},
 	};

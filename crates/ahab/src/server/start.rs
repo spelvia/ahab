@@ -405,6 +405,17 @@ pub async fn start(settings: &Settings) -> Result<Started, StartupError> {
         Ok(made) => tracing::info!(made, "converted done-when items into sub-tasks"),
         Err(error) => tracing::error!(%error, "cannot convert done-when items into sub-tasks"),
     }
+    // Each status had its own order; now a project's tasks share one. Once.
+    match crate::modules::tasks::task::store::convert_to_one_order(
+        &db,
+        time::OffsetDateTime::now_utc(),
+    )
+    .await
+    {
+        Ok(0) => {}
+        Ok(keyed) => tracing::info!(keyed, "gave each project's tasks one order"),
+        Err(error) => tracing::error!(%error, "cannot give each project's tasks one order"),
+    }
     let server_key = identity::load_or_create(&settings.paths.data_dir.join("server.key"))
         .map_err(StartupError::Key)?;
     tracing::info!(fingerprint = %server_key.public_key().fingerprint(), "server key");

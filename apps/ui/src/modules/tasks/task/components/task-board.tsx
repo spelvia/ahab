@@ -148,7 +148,7 @@ function Column({
 	onCollapse: () => void;
 }) {
 	const { t } = useTranslation("tasks");
-	const drop = useDrop(status);
+	const drop = useDrop(status, undefined, tasks.at(-1));
 	const { size } = useTaskDisplay();
 	const paged = size !== "regular";
 	const name = t(`status.${status}`);

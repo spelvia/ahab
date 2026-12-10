@@ -24,8 +24,7 @@ pub(crate) fn actor(caller: &Caller) -> Actor {
         .map_or_else(|| Actor::Person(caller.client_id()), Actor::Session)
 }
 
-/// A project's tasks that are not deleted, by status and in each status's
-/// order.
+/// A project's tasks that are not deleted, in their one order.
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project}/tasks",
@@ -47,7 +46,7 @@ pub async fn list_tasks(
     }))
 }
 
-/// Adds a task to a project, at the end of its status.
+/// Adds a task to a project, at the end of its order.
 #[utoipa::path(
     post,
     path = "/api/v1/projects/{project}/tasks",

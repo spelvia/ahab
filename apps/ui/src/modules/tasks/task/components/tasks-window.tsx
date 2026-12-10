@@ -59,6 +59,7 @@ import {
 	BACKLOG,
 	boardCycle,
 	columns,
+	inOrder,
 	type DisplayChoices,
 	showsUnder,
 	neighbour,
@@ -375,7 +376,7 @@ export function TasksWindow({
 	const { update: save } = actions;
 	const update = useCallback(
 		(task: Task, patch: Omit<TaskPatch, "revision">, after?: (saved: Task) => void) => {
-			const move = taskMove(task, patch, columns(latest.current)[task.status]);
+			const move = taskMove(task, patch, inOrder(latest.current));
 			// Deleted with it, and back with Undo.
 			const subtasks =
 				move?.kind === "delete" && move.subtasks ? descendantsOf(task, latest.current).length : 0;
@@ -396,11 +397,7 @@ export function TasksWindow({
 								// Back as it was, on its latest revision.
 								const current = latest.current.find((item) => item.id === saved.id) ?? saved;
 								// No toast follows an undo: the live region says where it went back to.
-								const reverse = taskMove(
-									current,
-									move.undo,
-									columns(latest.current)[current.status],
-								);
+								const reverse = taskMove(current, move.undo, inOrder(latest.current));
 								expect(current, (moved) => {
 									if (!moved) return undefined;
 									if (reverse) return moveMessage(t, moved, reverse, cycleName, numberOf);

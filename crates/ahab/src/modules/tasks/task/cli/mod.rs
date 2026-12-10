@@ -114,10 +114,12 @@ enum TaskCommand {
         #[arg(long)]
         parent: Option<String>,
     },
-    /// Move to todo, inProgress, inReview or done, and/or to a cycle.
+    /// Move to todo, inProgress, inReview or done, to a cycle, and/or before
+    /// another task. A status change alone keeps its place in the order.
     Move {
         task: String,
         status: Option<String>,
+        /// Put it just before this task (number or ID) in the project's order.
         #[arg(long)]
         before: Option<String>,
         /// An open cycle's name or ID, or `backlog`.
@@ -221,13 +223,9 @@ impl TaskCommand {
             Self::Move {
                 status: None,
                 cycle: None,
+                before: None,
                 ..
-            } => Err("Choose a status, a cycle, or both."),
-            Self::Move {
-                status: None,
-                before: Some(_),
-                ..
-            } => Err("Moving before another task needs a status."),
+            } => Err("Choose a status, a cycle, a task to go before, or several."),
             Self::CycleCreate { name, .. } | Self::CycleRename { name, .. }
                 if name.trim().is_empty() || name.trim().chars().count() > 100 =>
             {
@@ -771,9 +769,8 @@ async fn execute(client: &Client, project: &str, command: TaskCommand) -> Result
                 None => None,
             };
             let mut changes = json!({"status":status});
-            if status.is_some() {
+            if let Some(before) = before {
                 changes["beforeId"] = json!(before);
-                changes["atEnd"] = json!(before.is_none());
             }
             if let Some(reference) = cycle {
                 changes["cycleId"] = json!(

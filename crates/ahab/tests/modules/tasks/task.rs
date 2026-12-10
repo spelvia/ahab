@@ -1,5 +1,5 @@
-//! A project's tasks: created at the end of their status, numbered
-//! per project, listed in order, and found again.
+//! A project's tasks: created at the end of their project's one order,
+//! numbered per project, listed in order, and found again.
 
 use reqwest::StatusCode;
 use serde_json::{Value, json};
@@ -13,7 +13,7 @@ async fn create(server: &TestServer, body: Value) -> Value {
 }
 
 #[tokio::test]
-async fn tasks_are_numbered_and_listed_in_their_status_order() {
+async fn tasks_are_numbered_and_listed_in_one_order() {
     let server = TestServer::start().await;
     server.stored_project("app").await;
 
@@ -46,8 +46,8 @@ async fn tasks_are_numbered_and_listed_in_their_status_order() {
         .iter()
         .map(|task| task["title"].as_str().unwrap())
         .collect();
-    // The board's order: To Do first; within a status, keys compared as bytes
-    // ("V" before "l"), whatever the database's collation says.
+    // One order, whatever the status: keys compared as bytes ("V" before
+    // "l"), whatever the database's collation says.
     assert_eq!(titles, ["Fix the flaky test", "Second", "Check it"]);
 
     let id = second["id"].as_str().unwrap();
@@ -166,23 +166,87 @@ async fn the_deprecated_on_board_flag_maps_to_cycles_and_changes_are_reversible(
     assert_eq!(restored["status"], "inProgress");
 }
 
+fn titles(list: &Value) -> Vec<&str> {
+    list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|task| task["title"].as_str().unwrap())
+        .collect()
+}
+
 #[tokio::test]
-async fn moves_require_a_sibling_in_the_destination_status() {
+async fn tasks_share_one_order_and_a_status_change_keeps_a_place() {
     let server = TestServer::start().await;
     server.stored_project("app").await;
     let first = create(&server, json!({"title":"First"})).await;
     let second = create(&server, json!({"title":"Second"})).await;
+    let third = create(&server, json!({"title":"Third"})).await;
     let path = format!("/tasks/{}", second["id"].as_str().unwrap());
-    let (status, _) = server
+
+    // Done, and still between the others.
+    let (status, done) = server
+        .patch(&path, json!({"revision":1,"status":"done"}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["sortKey"], second["sortKey"]);
+    let (_, list) = server.get("/projects/app/tasks").await;
+    assert_eq!(titles(&list), ["First", "Second", "Third"]);
+
+    // Before a task of another status, and to another status at once.
+    let (status, moved) = server
         .patch(
             &path,
-            json!({"revision":1,"status":"done","beforeId":first["id"]}),
+            json!({"revision":2,"status":"inReview","beforeId":first["id"]}),
         )
         .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    let (status, moved) = server
-        .patch(&path, json!({"revision":1,"beforeId":first["id"]}))
-        .await;
     assert_eq!(status, StatusCode::OK, "{moved}");
-    assert!(moved["sortKey"].as_str().unwrap() < first["sortKey"].as_str().unwrap());
+    let (_, list) = server.get("/projects/app/tasks").await;
+    assert_eq!(titles(&list), ["Second", "First", "Third"]);
+
+    // At the end.
+    let (status, _) = server
+        .patch(&path, json!({"revision":3,"atEnd":true}))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, list) = server.get("/projects/app/tasks").await;
+    assert_eq!(titles(&list), ["First", "Third", "Second"]);
+    assert!(third["sortKey"].as_str() < list["items"][2]["sortKey"].as_str());
+}
+
+#[tokio::test]
+async fn each_status_s_order_becomes_one_order_once() {
+    use ahab::modules::tasks::task::store::convert_to_one_order;
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let db = server.db();
+    let done = create(&server, json!({"title":"Done","status":"done"})).await;
+    let todo = create(&server, json!({"title":"To do"})).await;
+    let review = create(&server, json!({"title":"Review","status":"inReview"})).await;
+    let later = create(&server, json!({"title":"Later"})).await;
+    // As each status ordered itself: keys that interleave across statuses.
+    for (task, key) in [
+        (&done, "a0"),
+        (&review, "a1"),
+        (&todo, "a2"),
+        (&later, "a3"),
+    ] {
+        sqlx::query("UPDATE tasks SET sort_key = $1 WHERE id = $2")
+            .bind(key)
+            .bind(task["id"].as_str().unwrap())
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    sqlx::query("DELETE FROM task_conversions")
+        .execute(&db)
+        .await
+        .unwrap();
+
+    let now = time::macros::datetime!(2026-12-10 9:00 UTC);
+    assert_eq!(convert_to_one_order(&db, now).await.unwrap(), 4);
+    // The List's old order (by status, then each status's) is kept.
+    let (_, list) = server.get("/projects/app/tasks").await;
+    assert_eq!(titles(&list), ["To do", "Later", "Review", "Done"]);
+    assert_eq!(convert_to_one_order(&db, now).await.unwrap(), 0);
 }

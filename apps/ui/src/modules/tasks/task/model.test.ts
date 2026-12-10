@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
 	boardCycle,
 	columns,
+	childrenOf,
+	inOrder,
+	placeAfter,
 	filterDefaults,
 	showsUnder,
 	sectionKey,
@@ -77,6 +80,36 @@ describe("columns", () => {
 	it("puts a status it does not know in To Do", () => {
 		const grouped = columns([task(1, "archived" as Task["status"], "V")]);
 		expect(grouped.todo.map((item) => item.number)).toEqual([1]);
+	});
+});
+
+describe("one order", () => {
+	const todo = task(1, "todo", "b");
+	const done = task(2, "done", "a");
+	const review = task(3, "inReview", "c");
+	const gone = task(4, "todo", "0", { deletedAt: "2026-12-03T10:00:00Z" });
+	const all = [todo, done, review, gone];
+
+	it("orders tasks by key whatever their status, leaving out deleted ones", () => {
+		expect(inOrder(all).map((item) => item.number)).toEqual([2, 1, 3]);
+	});
+
+	it("lands a task after another: before the next one, or at the end", () => {
+		expect(placeAfter(done, review, all)).toEqual({ beforeId: todo.id });
+		expect(placeAfter(todo, review, all)).toEqual({ atEnd: true });
+		// Never before the moved task itself.
+		expect(placeAfter(done, todo, all)).toEqual({ beforeId: review.id });
+	});
+
+	it("orders sub-tasks by hand, not by number", () => {
+		const parent = task(5, "todo", "d");
+		const first = task(7, "done", "e", { parentId: parent.id });
+		const second = task(6, "todo", "f", { parentId: parent.id });
+		expect(
+			childrenOf([parent, second, first])
+				.get(parent.id)
+				?.map((item) => item.number),
+		).toEqual([7, 6]);
 	});
 });
 
@@ -301,6 +334,11 @@ describe("taskSections", () => {
 			["cycle:c2", [1, 5]],
 			["backlog", [3, 4]],
 		]);
+	});
+
+	it("lists a section in the one order, whatever the status", () => {
+		const mixed = [task(1, "done", "a"), task(2, "todo", "c"), task(3, "inProgress", "b")];
+		expect(taskSections(mixed, [], false)[0]?.tasks.map((item) => item.number)).toEqual([1, 3, 2]);
 	});
 
 	it("adds the completed cycles after the Backlog when asked", () => {

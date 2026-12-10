@@ -4661,7 +4661,10 @@ export interface Task {
   projectId: string;
   /** Raised on every change. */
   revision: number;
-  /** Its place within its status: tasks sort by this key as text. */
+  /**
+     * Its place in its project's one order, whatever its status or cycle:
+     * tasks sort by this key as text.
+     */
   sortKey: string;
   status: TaskStatus;
   title: string;
@@ -4840,7 +4843,7 @@ export interface TaskLabelInput {
 }
 
 export interface TaskList {
-  /** By status, then in each status's order. */
+  /** In their one order (by `sortKey`). */
   items: Task[];
 }
 
@@ -4885,9 +4888,16 @@ export interface TaskOutput {
 }
 
 export interface TaskPatch {
-  /** @nullable */
+  /**
+     * Put it at the end of the project's order.
+     * @nullable
+     */
   atEnd?: boolean | null;
-  /** @nullable */
+  /**
+     * Put it just before this task in the project's order. A status change
+     * alone keeps its place.
+     * @nullable
+     */
   beforeId?: string | null;
   criterion?: CriterionChange | null;
   /**

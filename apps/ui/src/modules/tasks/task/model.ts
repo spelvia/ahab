@@ -39,7 +39,29 @@ function byPlace(a: Task, b: Task): number {
 	return a.number - b.number;
 }
 
-/** Tasks by status, with each status in its board order. */
+/**
+ * A project's tasks in their one order, the List's and the Board's: a status
+ * change keeps a task's place, and the Board shows the same order by status.
+ */
+export function inOrder(tasks: readonly Task[]): Task[] {
+	return tasks.filter((task) => !task.deletedAt).toSorted(byPlace);
+}
+
+/**
+ * Where a task goes to land just after `last` in the one order (skipping
+ * `moved` itself): before the task that follows, or at the end.
+ */
+export function placeAfter(
+	last: Task,
+	moved: Task,
+	all: readonly Task[],
+): { beforeId: string } | { atEnd: true } {
+	const order = inOrder(all).filter((task) => task.id !== moved.id);
+	const next = order[order.findIndex((task) => task.id === last.id) + 1];
+	return next ? { beforeId: next.id } : { atEnd: true };
+}
+
+/** Tasks by status, each status in the one order. */
 export function columns(tasks: readonly Task[]): Record<TaskStatus, Task[]> {
 	const grouped: Record<TaskStatus, Task[]> = { todo: [], inProgress: [], inReview: [], done: [] };
 	for (const task of tasks) {
@@ -380,7 +402,7 @@ export function readFilters(stored: unknown): TaskFilters {
 export interface TaskSection {
 	key: string;
 	cycle: TaskCycle | null;
-	/** In board order: by status, then each status's order. */
+	/** In the one order, whatever their status. */
 	tasks: Task[];
 }
 
@@ -401,13 +423,12 @@ export function taskSections(
 ): TaskSection[] {
 	const byCycle = new Map<string | null, Task[]>();
 	const known = new Set(cycles.map((cycle) => cycle.id));
-	for (const status of Object.values(columns(tasks)))
-		for (const task of status) {
-			const cycle = task.cycleId && known.has(task.cycleId) ? task.cycleId : null;
-			const list = byCycle.get(cycle);
-			if (list) list.push(task);
-			else byCycle.set(cycle, [task]);
-		}
+	for (const task of inOrder(tasks)) {
+		const cycle = task.cycleId && known.has(task.cycleId) ? task.cycleId : null;
+		const list = byCycle.get(cycle);
+		if (list) list.push(task);
+		else byCycle.set(cycle, [task]);
+	}
 	const section = (cycle: TaskCycle | null): TaskSection => ({
 		key: sectionKey(cycle?.id),
 		cycle,
@@ -541,8 +562,8 @@ export type TaskMove =
 
 /**
  * What a change to `task` moves, if anything, and the change that puts it
- * back: its status (back before the task it was before, among `peers`, its
- * status's tasks), its cycle, its parent, or deletion (with its sub-tasks:
+ * back: its status (back before the task it was before, among `peers`, the
+ * project's tasks in their one order), its cycle, its parent, or deletion (with its sub-tasks:
  * Undo brings them all back).
  */
 export function taskMove(
@@ -658,7 +679,7 @@ export function stepTask(
 	return undefined;
 }
 
-/** Each task's direct sub-tasks, in the order they were made (by number): a status change keeps their place. */
+/** Each task's direct sub-tasks, in the one order: a status change keeps their place. */
 export function childrenOf(all: readonly Task[]): Map<string, Task[]> {
 	const children = new Map<string, Task[]>();
 	for (const task of all) {
@@ -667,7 +688,7 @@ export function childrenOf(all: readonly Task[]): Map<string, Task[]> {
 		if (siblings) siblings.push(task);
 		else children.set(task.parentId, [task]);
 	}
-	for (const siblings of children.values()) siblings.sort((a, b) => a.number - b.number);
+	for (const siblings of children.values()) siblings.sort(byPlace);
 	return children;
 }
 

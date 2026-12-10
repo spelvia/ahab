@@ -27,7 +27,7 @@ pub struct Task {
     /// A built-in type's key or a custom type's ID.
     pub type_id: String,
     pub priority: Priority,
-    /// Its place within its status ([`key_between`]).
+    /// Its place in its project's one order ([`key_between`]).
     pub sort_key: String,
     /// Raised on every change.
     pub revision: i64,

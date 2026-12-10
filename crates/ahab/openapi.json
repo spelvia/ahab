@@ -11557,7 +11557,7 @@
         "tags": [
           "tasks.task"
         ],
-        "summary": "A project's tasks that are not deleted, by status and in each status's\norder.",
+        "summary": "A project's tasks that are not deleted, in their one order.",
         "operationId": "list_tasks",
         "parameters": [
           {
@@ -11597,7 +11597,7 @@
         "tags": [
           "tasks.task"
         ],
-        "summary": "Adds a task to a project, at the end of its status.",
+        "summary": "Adds a task to a project, at the end of its order.",
         "operationId": "create_task",
         "parameters": [
           {
@@ -22716,7 +22716,7 @@
           },
           "sortKey": {
             "type": "string",
-            "description": "Its place within its status: tasks sort by this key as text."
+            "description": "Its place in its project's one order, whatever its status or cycle:\ntasks sort by this key as text."
           },
           "status": {
             "$ref": "#/components/schemas/TaskStatus"
@@ -23236,7 +23236,7 @@
             "items": {
               "$ref": "#/components/schemas/Task"
             },
-            "description": "By status, then in each status's order."
+            "description": "In their one order (by `sortKey`)."
           }
         }
       },
@@ -23354,14 +23354,16 @@
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "Put it at the end of the project's order."
           },
           "beforeId": {
             "type": [
               "string",
               "null"
             ],
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Put it just before this task in the project's order. A status change\nalone keeps its place."
           },
           "criterion": {
             "oneOf": [

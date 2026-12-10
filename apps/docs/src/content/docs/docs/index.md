@@ -74,7 +74,9 @@ project's open **cycles** in order, each a section you can fold, then the
 **Backlog**. A cycle is a named group of tasks for when you'll do them, such
 as a release or a sprint; a task is in at most one cycle, and a task in none
 is in the Backlog. Drag a task between sections, or use its **Move to cycle**
-menu, to plan. Each section counts its tasks by status and ends with
+menu, to plan. Tasks are in the order you give them, not sorted by status:
+drag a task above another, whatever their statuses, and changing a task's
+status keeps its place. Each section counts its tasks by status and ends with
 **Create task**; click a cycle's name to rename it, and use **Create cycle**
 on the Backlog to add one.
 
@@ -87,7 +89,9 @@ where, with **Undo** to reopen it and move them back. Deleting a cycle moves all
 Backlog.
 
 Switch from **List** to **Board** for the status columns of one cycle,
-picked at the start of the toolbar. Click a task's title to open it in a
+picked at the start of the toolbar. The Board keeps the List's order, by
+status: dropping a card on another card puts it before that card, and
+dropping it on an empty column only changes its status. Click a task's title to open it in a
 panel beside the tasks (over them in a narrow window, the whole screen on a
 phone); drag its left edge to make it wider or narrower (double-click it to
 fit the window again). New tasks start at Medium priority. The description

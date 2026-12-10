@@ -306,7 +306,7 @@ impl TaskService {
             .ok_or_else(not_found)
     }
 
-    /// A project's tasks that are not deleted, in each status's order.
+    /// A project's tasks that are not deleted, in their one order.
     pub async fn list(&self, project: Uuid) -> Result<Vec<Task>, ServiceError> {
         Ok(self.repo.list_for_project(project).await?)
     }
@@ -318,7 +318,7 @@ impl TaskService {
         );
     }
 
-    /// A new task at the end of its status.
+    /// A new task at the end of its project's order.
     pub async fn create(
         &self,
         project: Uuid,
@@ -801,7 +801,8 @@ impl TaskService {
         }
         let place = if let Some(id) = patch.before_id {
             Placement::Before(id)
-        } else if patch.at_end || task.status != old.status {
+        } else if patch.at_end {
+            // A status change keeps the task's place in the one order.
             Placement::End
         } else {
             Placement::Keep
