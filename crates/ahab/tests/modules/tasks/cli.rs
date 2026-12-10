@@ -194,10 +194,23 @@ async fn the_cli_moves_tasks_under_others_and_deletes_subtrees() {
     let parent = run(&["create", "Parent", "--cycle", "Sprint"]).await;
     let child = run(&["create", "Child", "--parent", "#1"]).await;
     assert_eq!(child["parentId"], parent["id"]);
-    // A sub-task takes its parent's cycle; --cycle still wins.
+    // A sub-task is in its parent's cycle; another --cycle is refused.
     assert_eq!(child["cycleId"], sprint["id"]);
-    let elsewhere = run(&["create", "Elsewhere", "--parent", "1", "--cycle", "backlog"]).await;
-    assert!(elsewhere["cycleId"].is_null());
+    let refused = command(&[
+        "create",
+        "Elsewhere",
+        "--parent",
+        "1",
+        "--cycle",
+        "backlog",
+        "--json",
+    ])
+    .output()
+    .await
+    .unwrap();
+    assert!(!refused.status.success());
+    let elsewhere = run(&["create", "Elsewhere", "--parent", "1"]).await;
+    assert_eq!(elsewhere["cycleId"], sprint["id"]);
     let other = run(&["create", "Other"]).await;
     let order = || async {
         let (_, list) = server.get("/projects/app/tasks").await;

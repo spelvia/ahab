@@ -7,6 +7,8 @@ import {
 	inOrder,
 	placeAfter,
 	splitDone,
+	topsOf,
+	unfinishedTrees,
 	filterDefaults,
 	showsUnder,
 	sectionKey,
@@ -156,6 +158,21 @@ describe("splitDone", () => {
 		const child = task(5, "done", "a", { parentId: "id-9" });
 		const parent = task(9, "todo", "b", { cycleId: "other" });
 		expect(numbers(splitDone([child], [child, parent]).done)).toEqual([5]);
+	});
+});
+
+describe("unfinishedTrees", () => {
+	it("moves a tree with anything unfinished whole, and leaves a tree all done", () => {
+		const open = task(1, "todo", "a");
+		const doneChild = task(2, "done", "b", { parentId: open.id });
+		const doneParent = task(3, "done", "c");
+		const pending = task(4, "inReview", "d", { parentId: doneParent.id });
+		const shipped = task(5, "done", "e");
+		const shippedChild = task(6, "done", "f", { parentId: shipped.id });
+		const moved = unfinishedTrees([open, doneChild, doneParent, pending, shipped, shippedChild]);
+		expect(numbers(moved)).toEqual([1, 2, 3, 4]);
+		// Undo moves the tops; their sub-tasks follow.
+		expect(numbers(topsOf(moved))).toEqual([1, 3]);
 	});
 });
 

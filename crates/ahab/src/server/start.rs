@@ -416,6 +416,17 @@ pub async fn start(settings: &Settings) -> Result<Started, StartupError> {
         Ok(keyed) => tracing::info!(keyed, "gave each project's tasks one order"),
         Err(error) => tracing::error!(%error, "cannot give each project's tasks one order"),
     }
+    // Sub-tasks share their parent's cycle now; those that didn't are moved. Once.
+    match crate::modules::tasks::task::store::convert_tree_cycles(
+        &db,
+        time::OffsetDateTime::now_utc(),
+    )
+    .await
+    {
+        Ok(0) => {}
+        Ok(moved) => tracing::info!(moved, "put sub-tasks in their parent's cycle"),
+        Err(error) => tracing::error!(%error, "cannot put sub-tasks in their parent's cycle"),
+    }
     let server_key = identity::load_or_create(&settings.paths.data_dir.join("server.key"))
         .map_err(StartupError::Key)?;
     tracing::info!(fingerprint = %server_key.public_key().fingerprint(), "server key");

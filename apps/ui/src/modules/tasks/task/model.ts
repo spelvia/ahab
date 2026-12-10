@@ -484,6 +484,38 @@ export function splitDone(
 	return { open, done };
 }
 
+/**
+ * What completing a cycle moves on, as the server decides it: every task of
+ * a tree (a top-level task and the sub-tasks that share its cycle) with
+ * anything unfinished in it, done ones included. A tree all done stays.
+ */
+export function unfinishedTrees(tasks: readonly Task[]): Task[] {
+	const byId = new Map(tasks.map((task) => [task.id, task]));
+	const rootOf = (task: Task) => {
+		const seen = new Set<string>();
+		let current = task;
+		for (
+			let parent = current.parentId ? byId.get(current.parentId) : undefined;
+			parent && !seen.has(current.id);
+			parent = current.parentId ? byId.get(current.parentId) : undefined
+		) {
+			seen.add(current.id);
+			current = parent;
+		}
+		return current.id;
+	};
+	const unfinished = new Set(
+		tasks.filter((task) => !task.deletedAt && task.status !== "done").map(rootOf),
+	);
+	return tasks.filter((task) => unfinished.has(rootOf(task)));
+}
+
+/** The tasks of `tasks` not under another of them: moving these moves the rest. */
+export function topsOf(tasks: readonly Task[]): Task[] {
+	const here = new Set(tasks.map((task) => task.id));
+	return tasks.filter((task) => !task.parentId || !here.has(task.parentId));
+}
+
 /** A section's tasks by state: to do, under way (in progress or in review), done. */
 export function statusCounts(tasks: readonly Task[]) {
 	let todo = 0;

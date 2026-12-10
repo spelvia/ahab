@@ -321,6 +321,13 @@ pub struct ActivityDto {
     /// and after (`inProgress`, `high`). Absent for other fields.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<ActivityChangeDto>,
+    /// How many of its sub-tasks moved to its cycle with it; absent when none.
+    #[serde(
+        default,
+        rename = "movedSubtasks",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub moved_subtasks: Option<i64>,
 }
 
 /// A field's value before and after a change.

@@ -377,9 +377,11 @@ export function TasksWindow({
 	const update = useCallback(
 		(task: Task, patch: Omit<TaskPatch, "revision">, after?: (saved: Task) => void) => {
 			const move = taskMove(task, patch, inOrder(latest.current));
-			// Deleted with it, and back with Undo.
+			// Deleted with it, or moved to its cycle with it, and back with Undo.
 			const subtasks =
-				move?.kind === "delete" && move.subtasks ? descendantsOf(task, latest.current).length : 0;
+				(move?.kind === "delete" && move.subtasks) || move?.kind === "cycle"
+					? descendantsOf(task, latest.current).length
+					: 0;
 			// The undo toast says where it went; the live region stays quiet.
 			if (move || (patch.priority && patch.priority !== task.priority)) expect(task);
 			const result = save(task, patch, after);
@@ -1161,6 +1163,14 @@ function moveMessage(
 		case "status":
 			return t("undo.status", { number: task.number, status: t(`status.${move.to}`) });
 		case "cycle":
+			if (subtasks)
+				return move.to
+					? t("undo.cycleTree", {
+							number: task.number,
+							place: cycleName(move.to),
+							count: subtasks,
+						})
+					: t("undo.backlogTree", { number: task.number, count: subtasks });
 			return move.to
 				? t("undo.cycle", { number: task.number, place: cycleName(move.to) })
 				: t("undo.backlog", { number: task.number });

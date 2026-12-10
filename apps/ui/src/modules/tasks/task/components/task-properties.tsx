@@ -160,16 +160,18 @@ export function PriorityChip({
 /** A task's cycle, or the Backlog: the panel's Cycle chip. Completed cycles take no tasks. */
 export function CycleChip({ task }: { task: Task }) {
 	const { t } = useTranslation("tasks");
-	const { update, pending, cycles } = useActions();
+	const { update, pending, cycles, items } = useActions();
+	// A sub-task is always in its parent's cycle: moving the parent moves it.
+	const parent = task.parentId ? items.find((item) => item.id === task.parentId) : undefined;
 	const current = cycles.find((cycle) => cycle.id === task.cycleId);
 	const choices = cycles.filter((cycle) => cycle.state !== "completed" || cycle.id === current?.id);
 	const name = current?.name ?? t("cycle.backlog");
 	return (
 		<TaskPropertyChip
-			property={t("cycle.property")}
+			property={parent ? t("cycle.followsParent", { number: parent.number }) : t("cycle.property")}
 			kind="cycle"
 			valueLabel={name}
-			disabled={pending}
+			disabled={pending || Boolean(parent)}
 			selected={[current?.id ?? NONE]}
 			options={[
 				...choices.map((cycle) => ({

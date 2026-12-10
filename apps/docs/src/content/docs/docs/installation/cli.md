@@ -424,8 +424,11 @@ With Tasks enabled under **Settings → Features → Tasks**, use a project name
 or ID to work with the same tasks as the web app. A new task starts in To Do,
 in the Backlog unless `--cycle` names an open cycle. Cycles group tasks for
 when they'll be done; `--cycle backlog` takes a task out of its cycle. A
-sub-task (`--parent`) goes in its parent's cycle unless `--cycle` says
-otherwise. Sub-tasks can have sub-tasks of their own, with no limit on depth.
+sub-task (`--parent`) is always in its parent's cycle: moving a task to
+another cycle moves its sub-tasks too, `--cycle` on a sub-task is refused
+(`task_subtask_cycle`) unless it names the parent's cycle, and `edit --parent`
+puts a task (and its own sub-tasks) in the new parent's cycle. Sub-tasks can
+have sub-tasks of their own, with no limit on depth.
 
 ```sh
 ahab tasks --project app
@@ -468,7 +471,8 @@ cycle (`Backlog` when it is in none) and title. Name a cycle by its name or
 UUID. `cycles complete` moves the cycle's unfinished tasks to `--to` (another
 open cycle, or `backlog`); without `--to`, they go where the web app suggests:
 the next open cycle after it, else the first other open cycle, else the
-Backlog. Done tasks stay with it. A completed cycle's tasks are read-only:
+Backlog. A task and its sub-tasks move together when anything among them is
+unfinished; a tree all done stays with the cycle. A completed cycle's tasks are read-only:
 changing one reports a conflict until the cycle is reopened, except moving it
 to an open cycle or the Backlog with `move --cycle` (an edit that leaves every
 value as it is changes nothing, and is not refused). The older

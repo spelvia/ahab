@@ -726,3 +726,68 @@ pub async fn convert_to_one_order(db: &Db, now: OffsetDateTime) -> Result<usize,
     tx.commit().await?;
     Ok(keyed)
 }
+
+/// The marker of the conversion that puts sub-tasks in their parent's cycle.
+const TREE_CYCLE_CONVERSION: &str = "subtasks_in_parent_cycle";
+
+/// Puts every sub-task in its top-level task's cycle, once: sub-tasks used to
+/// be able to sit in another cycle than their parent, and no longer can.
+/// Deleted tasks too, so a restored one comes back with its tree. Each moved
+/// sub-task's revision is raised, so an edit from a stale page is refused
+/// rather than moving it back. A row in `task_conversions` marks it as done.
+/// Returns how many sub-tasks it moved.
+pub async fn convert_tree_cycles(db: &Db, now: OffsetDateTime) -> Result<usize, RepoError> {
+    let done = sqlx::query("SELECT name FROM task_conversions WHERE name = $1")
+        .bind(TREE_CYCLE_CONVERSION)
+        .fetch_optional(db)
+        .await?;
+    if done.is_some() {
+        return Ok(0);
+    }
+    let rows = sqlx::query(assembled(format!(
+        "SELECT {COLUMNS}, {CYCLE_FIELD} FROM tasks"
+    )))
+    .fetch_all(db)
+    .await?;
+    let tasks = rows.iter().map(to_task).collect::<Result<Vec<_>, _>>()?;
+    let by_id: std::collections::HashMap<Uuid, &Task> =
+        tasks.iter().map(|task| (task.id, task)).collect();
+    let top = |task: &Task| {
+        let mut seen = std::collections::HashSet::new();
+        let mut current = task;
+        while let Some(parent) = current.parent_id.and_then(|id| by_id.get(&id)) {
+            if !seen.insert(current.id) {
+                break;
+            }
+            current = parent;
+        }
+        current.cycle_id
+    };
+    let mut moved = 0;
+    let mut tx = db.begin().await?;
+    for task in tasks.iter().filter(|task| task.parent_id.is_some()) {
+        let cycle = top(task);
+        if cycle == task.cycle_id {
+            continue;
+        }
+        let mut changed = task.clone();
+        changed.cycle_id = cycle;
+        changed.updated_at = now;
+        sqlx::query("UPDATE tasks SET revision = revision + 1 WHERE id = $1")
+            .bind(task.id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        assign_cycle(&mut tx, &changed, false).await?;
+        moved += 1;
+    }
+    sqlx::query(
+        "INSERT INTO task_conversions (name, done_at) VALUES ($1, $2) \
+         ON CONFLICT (name) DO NOTHING",
+    )
+    .bind(TREE_CYCLE_CONVERSION)
+    .bind(to_unix_micros(now))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(moved)
+}

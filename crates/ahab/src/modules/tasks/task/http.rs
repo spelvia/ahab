@@ -217,6 +217,10 @@ pub async fn task_history(
                         .get("cycle")
                         .and_then(|v| serde_json::from_value(v.clone()).ok()),
                     changes,
+                    moved_subtasks: event
+                        .data
+                        .get("movedSubtasks")
+                        .and_then(serde_json::Value::as_i64),
                 }
             })
             .collect(),

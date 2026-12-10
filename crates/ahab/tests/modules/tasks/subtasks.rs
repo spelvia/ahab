@@ -130,11 +130,15 @@ async fn a_task_in_a_completed_cycle_keeps_its_parent() {
     let server = TestServer::start().await;
     server.stored_project("app").await;
     let sprint = cycle(&server, "Sprint").await;
-    let parent = create(&server, json!({ "title": "Parent" })).await;
+    let parent = create(
+        &server,
+        json!({ "title": "Parent", "status": "done", "cycleId": sprint["id"] }),
+    )
+    .await;
     let other = create(&server, json!({ "title": "Other" })).await;
     let child = create(
         &server,
-        json!({ "title": "Child", "status": "done", "parentId": parent["id"], "cycleId": sprint["id"] }),
+        json!({ "title": "Child", "status": "done", "parentId": parent["id"] }),
     )
     .await;
     complete(&server, &sprint).await;
@@ -170,26 +174,29 @@ async fn a_new_sub_task_takes_its_parents_cycle() {
     )
     .await;
     assert_eq!(grandchild["cycleId"], sprint["id"]);
-    // Given values still win: null is the Backlog.
-    let backlog = create(
+    // Its parent's cycle may be named; any other is refused.
+    let named = create(
         &server,
-        json!({ "title": "Backlog", "parentId": parent["id"], "cycleId": null }),
+        json!({ "title": "Named", "parentId": parent["id"], "cycleId": sprint["id"] }),
     )
     .await;
-    assert!(backlog["cycleId"].is_null());
-    let elsewhere = create(
-        &server,
-        json!({ "title": "Later", "parentId": parent["id"], "cycleId": later["id"] }),
-    )
-    .await;
-    assert_eq!(elsewhere["cycleId"], later["id"]);
+    assert_eq!(named["cycleId"], sprint["id"]);
+    for elsewhere in [json!(null), later["id"].clone()] {
+        let (status, refused) = server
+            .post(
+                "/projects/app/tasks",
+                json!({ "title": "Elsewhere", "parentId": parent["id"], "cycleId": elsewhere }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert_eq!(refused["code"], "task_subtask_cycle");
+    }
     // A top-level task still goes to the Backlog.
     let top = create(&server, json!({ "title": "Top" })).await;
     assert!(top["cycleId"].is_null());
 
-    // A completed cycle takes no new sub-task, unless told where else.
-    ok(&server, &parent, json!({ "status": "done" })).await;
-    for task in [&child, &grandchild] {
+    // A completed cycle takes no new sub-task.
+    for task in [&parent, &child, &grandchild, &named] {
         ok(&server, task, json!({ "status": "done" })).await;
     }
     complete(&server, &sprint).await;
@@ -201,11 +208,6 @@ async fn a_new_sub_task_takes_its_parents_cycle() {
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["code"], "task_cycle_completed");
-    create(
-        &server,
-        json!({ "title": "Late", "parentId": parent["id"], "cycleId": null }),
-    )
-    .await;
 }
 
 #[tokio::test]
@@ -278,14 +280,18 @@ async fn deleting_a_subtree_and_restoring_it_together() {
 }
 
 #[tokio::test]
-async fn a_subtree_reaching_a_completed_cycle_is_refused() {
+async fn a_tree_in_a_completed_cycle_only_moves_out_together() {
     let server = TestServer::start().await;
     server.stored_project("app").await;
     let sprint = cycle(&server, "Sprint").await;
-    let root = create(&server, json!({ "title": "Root" })).await;
-    create(
+    let root = create(
         &server,
-        json!({ "title": "Shipped", "status": "done", "parentId": root["id"], "cycleId": sprint["id"] }),
+        json!({ "title": "Root", "status": "done", "cycleId": sprint["id"] }),
+    )
+    .await;
+    let child = create(
+        &server,
+        json!({ "title": "Shipped", "status": "done", "parentId": root["id"] }),
     )
     .await;
     complete(&server, &sprint).await;
@@ -297,8 +303,162 @@ async fn a_subtree_reaching_a_completed_cycle_is_refused() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["code"], "task_cycle_completed");
-    assert!(read(&server, &root).await["deletedAt"].is_null());
-    ok(&server, &root, json!({ "deleted": true })).await;
+    // Out of it, to the Backlog, the sub-task with it.
+    ok(&server, &root, json!({ "cycleId": null })).await;
+    assert!(read(&server, &child).await["cycleId"].is_null());
+}
+
+#[tokio::test]
+async fn sub_tasks_follow_their_parent_s_cycle() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let sprint = cycle(&server, "Sprint").await;
+    let later = cycle(&server, "Later").await;
+    let root = create(&server, json!({ "title": "Root" })).await;
+    let child = create(&server, json!({ "title": "Child", "parentId": root["id"] })).await;
+    let deeper = create(
+        &server,
+        json!({ "title": "Deeper", "parentId": child["id"] }),
+    )
+    .await;
+    let gone = create(&server, json!({ "title": "Gone", "parentId": root["id"] })).await;
+    ok(&server, &gone, json!({ "deleted": true })).await;
+    let cycle_of = |task: &Value| {
+        let task = task.clone();
+        let server = &server;
+        async move { read(server, &task).await["cycleId"].clone() }
+    };
+
+    // Moving the top-level task moves the whole tree, deleted ones too.
+    let moved = ok(&server, &root, json!({ "cycleId": sprint["id"] })).await;
+    assert_eq!(moved["cycleId"], sprint["id"]);
+    for task in [&child, &deeper] {
+        assert_eq!(cycle_of(task).await, sprint["id"]);
+    }
+    let (_, trash) = server.get("/projects/app/deleted-tasks").await;
+    assert_eq!(trash["items"][0]["cycleId"], sprint["id"]);
+    let (_, history) = server.get(&format!("{}/history", path(&root))).await;
+    assert_eq!(history[0]["movedSubtasks"], 3, "{history}");
+
+    // A sub-task's cycle doesn't change on its own.
+    let (status, refused) = patch(&server, &child, json!({ "cycleId": later["id"] })).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["code"], "task_subtask_cycle");
+    assert!(refused["detail"].as_str().unwrap().contains("Move #1"));
+
+    // One Undo brings the tree back.
+    undo(&server, &root).await;
+    for task in [&root, &child, &deeper] {
+        assert!(cycle_of(task).await.is_null(), "{task}");
+    }
+
+    // Under a task in another cycle, a task (and what is under it) joins it.
+    let planned = create(
+        &server,
+        json!({ "title": "Planned", "cycleId": later["id"] }),
+    )
+    .await;
+    let under = ok(&server, &child, json!({ "parentId": planned["id"] })).await;
+    assert_eq!(under["cycleId"], later["id"]);
+    assert_eq!(cycle_of(&deeper).await, later["id"]);
+    // Asking for another cycle with the new parent is refused.
+    let (status, refused) = patch(
+        &server,
+        &child,
+        json!({ "parentId": root["id"], "cycleId": sprint["id"] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["code"], "task_subtask_cycle");
+    // Undo puts it back under its parent, in its parent's cycle.
+    undo(&server, &child).await;
+    assert!(cycle_of(&child).await.is_null());
+    assert!(cycle_of(&deeper).await.is_null());
+
+    // Made top-level, it keeps its cycle and moves on its own.
+    ok(&server, &child, json!({ "parentId": planned["id"] })).await;
+    let top = ok(&server, &child, json!({ "parentId": null })).await;
+    assert_eq!(top["cycleId"], later["id"]);
+    ok(&server, &child, json!({ "cycleId": sprint["id"] })).await;
+    assert_eq!(cycle_of(&deeper).await, sprint["id"]);
+}
+
+#[tokio::test]
+async fn completing_a_cycle_moves_a_tree_with_anything_unfinished() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let sprint = cycle(&server, "Sprint").await;
+    let open = create(&server, json!({ "title": "Open", "cycleId": sprint["id"] })).await;
+    let finished_child = create(
+        &server,
+        json!({ "title": "Finished child", "status": "done", "parentId": open["id"] }),
+    )
+    .await;
+    let done_parent = create(
+        &server,
+        json!({ "title": "Done parent", "status": "done", "cycleId": sprint["id"] }),
+    )
+    .await;
+    let pending = create(
+        &server,
+        json!({ "title": "Pending", "parentId": done_parent["id"] }),
+    )
+    .await;
+    let shipped = create(
+        &server,
+        json!({ "title": "Shipped", "status": "done", "cycleId": sprint["id"] }),
+    )
+    .await;
+    let shipped_child = create(
+        &server,
+        json!({ "title": "Shipped child", "status": "done", "parentId": shipped["id"] }),
+    )
+    .await;
+    complete(&server, &sprint).await;
+    // Unfinished trees go to the Backlog whole, done members included.
+    for task in [&open, &finished_child, &done_parent, &pending] {
+        assert!(read(&server, task).await["cycleId"].is_null(), "{task}");
+    }
+    // A tree all done stays as the cycle's record.
+    for task in [&shipped, &shipped_child] {
+        assert_eq!(read(&server, task).await["cycleId"], sprint["id"]);
+    }
+}
+
+#[tokio::test]
+async fn sub_tasks_join_their_parent_s_cycle_once() {
+    use ahab::modules::tasks::task::store::convert_tree_cycles;
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let db = server.db();
+    let sprint = cycle(&server, "Sprint").await;
+    let root = create(&server, json!({ "title": "Root", "cycleId": sprint["id"] })).await;
+    let child = create(&server, json!({ "title": "Child", "parentId": root["id"] })).await;
+    let deeper = create(
+        &server,
+        json!({ "title": "Deeper", "parentId": child["id"] }),
+    )
+    .await;
+    // As before: sub-tasks in another cycle (here, the Backlog).
+    for task in [&child, &deeper] {
+        sqlx::query("DELETE FROM task_cycle_assignments WHERE task_id = $1")
+            .bind(task["id"].as_str().unwrap())
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    sqlx::query("DELETE FROM task_conversions WHERE name = 'subtasks_in_parent_cycle'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let revision = read(&server, &child).await["revision"].as_i64().unwrap();
+    let now = datetime!(2026-12-10 9:00 UTC);
+    assert_eq!(convert_tree_cycles(&db, now).await.unwrap(), 2);
+    for task in [&child, &deeper] {
+        assert_eq!(read(&server, task).await["cycleId"], sprint["id"]);
+    }
+    assert_eq!(read(&server, &child).await["revision"], revision + 1);
+    assert_eq!(convert_tree_cycles(&db, now).await.unwrap(), 0);
 }
 
 #[tokio::test]

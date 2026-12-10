@@ -147,11 +147,14 @@ export function useSectionDrop(cycleId: string | null, before?: Task) {
 				// Over a row's lower half, the row lights up: the task goes under
 				// it. Over its upper half, a line marks where it goes; over the
 				// section, it only changes cycle, and the section lights up.
-				setDropTarget(
-					before && nests(event, dragging, before, items)
-						? nestKey(before)
-						: (before?.id ?? sectionKey(cycleId)),
-				);
+				const nesting = before && nests(event, dragging, before, items);
+				// A sub-task only leaves its parent's cycle by going under another task.
+				if (!nesting && dragging && leavesParentCycle(dragging, cycleId)) {
+					setDropTarget(null);
+					event.dataTransfer.dropEffect = "none";
+					return;
+				}
+				setDropTarget(nesting ? nestKey(before) : (before?.id ?? sectionKey(cycleId)));
 				event.dataTransfer.dropEffect = "move";
 			}
 		},
@@ -168,6 +171,7 @@ export function useSectionDrop(cycleId: string | null, before?: Task) {
 				update(item, { parentId: before.id });
 				return;
 			}
+			if (leavesParentCycle(item, cycleId)) return;
 			const patch: Omit<TaskPatch, "revision"> = {};
 			if ((item.cycleId ?? null) !== cycleId) patch.cycleId = cycleId;
 			if (before) patch.beforeId = before.id;
@@ -176,7 +180,15 @@ export function useSectionDrop(cycleId: string | null, before?: Task) {
 	};
 }
 
-/** "Move to cycle ▸" (the open cycles it is not in) and "Move to Backlog", for a task's menus. */
+/** Whether dropping `task` in the section of `cycleId` would take a sub-task out of its parent's cycle. */
+function leavesParentCycle(task: Task, cycleId: string | null) {
+	return Boolean(task.parentId) && (task.cycleId ?? null) !== cycleId;
+}
+
+/**
+ * "Move to cycle ▸" (the open cycles it is not in) and "Move to Backlog", for
+ * a task's menus; for a sub-task, a line saying it follows its parent.
+ */
 export function CycleMoves({
 	task,
 	onMoved,
@@ -186,11 +198,20 @@ export function CycleMoves({
 	onMoved?: (section: string) => void;
 }) {
 	const { t } = useTranslation("tasks");
-	const { update, cycles } = useActions();
+	const { update, cycles, items } = useActions();
 	const move = (cycleId: string | null) => {
 		update(task, { cycleId });
 		onMoved?.(sectionKey(cycleId));
 	};
+	// A sub-task goes where its parent goes.
+	const parent = task.parentId ? items.find((item) => item.id === task.parentId) : undefined;
+	if (parent)
+		return (
+			<DropdownMenuItem disabled>
+				<CalendarRange />
+				{t("cycle.followsParent", { number: parent.number })}
+			</DropdownMenuItem>
+		);
 	const open = cycles.filter((cycle) => cycle.state !== "completed" && cycle.id !== task.cycleId);
 	return (
 		<>

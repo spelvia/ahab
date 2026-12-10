@@ -86,7 +86,9 @@ cycle, the record of what got done, always does. Each section counts its tasks b
 on the Backlog to add one.
 
 **Complete cycle** moves the cycle's unfinished tasks to another open cycle
-or the Backlog; done tasks stay with the completed cycle as its record.
+or the Backlog; done tasks stay with the completed cycle as its record. A task
+and its sub-tasks move together: if anything in the tree is unfinished, all
+of it moves on, done sub-tasks included.
 Completed cycles are hidden until you choose **Show completed cycles** in the
 toolbar's **⋯** menu; each then has **Reopen**. A completed cycle's tasks are
 read-only until it is reopened. Completing a cycle says how many tasks moved
@@ -111,8 +113,11 @@ about the task to refine it or split it into sub-tasks. **Activity** lists
 who changed what, the latest first, with **Undo latest change**.
 In its **Sub-tasks**, Enter adds one and leaves the row open for the next,
 and pasting several lines adds one sub-task per line; a ring shows how many
-are done. Sub-tasks nest to any depth and a new one goes in its parent's
-cycle; **Move under…** (in a task's **⋯**) puts a task under another one, or
+are done. Sub-tasks nest to any depth and are always in their parent's
+cycle: moving a task to another cycle (or dropping it in another section)
+moves its sub-tasks too, and one **Undo** brings them all back. A sub-task's
+own Cycle says "Follows #N's cycle"; to plan it apart, make it top-level
+first. A task put under another joins that task's cycle. **Move under…** (in a task's **⋯**) puts a task under another one, or
 **Make top-level** takes it out again. Dropping a task on the lower half of
 another task's row or card also makes it that task's sub-task (the upper half
 places it before). Deleting a task with sub-tasks asks

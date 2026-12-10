@@ -103,6 +103,25 @@ fn parent_cycle_completed() -> ServiceError {
     }
 }
 
+/// A sub-task's cycle changed apart from its parent's: sub-tasks are always
+/// in their parent's cycle.
+fn subtask_cycle(number: i64, parent: i64) -> ServiceError {
+    ServiceError::Conflict {
+        code: "task_subtask_cycle",
+        message: format!(
+            "#{number} is a sub-task of #{parent}, so it is in #{parent}'s cycle. Move #{parent} \
+             (its sub-tasks go with it), or make #{number} top-level first."
+        ),
+    }
+}
+
+fn cycle_with_deletion() -> ServiceError {
+    ServiceError::Invalid(vec![FieldError::new(
+        "cycleId",
+        "Move the task to another cycle apart from deleting or restoring it.",
+    )])
+}
+
 /// Sub-tasks to delete or restore with a task that are in a completed cycle.
 fn subtasks_in_completed_cycle(count: usize) -> ServiceError {
     ServiceError::Conflict {
@@ -344,15 +363,27 @@ impl TaskService {
             None => None,
         };
         let status = new.status.unwrap_or(TaskStatus::Todo);
-        // A sub-task goes in its parent's cycle unless told otherwise.
+        // A sub-task is always in its parent's cycle.
         let cycle_id = match (new.cycle.unwrap_or_default(), &parent) {
-            (CycleChoice::Keep, Some(parent)) => {
+            (choice, Some(parent)) => {
                 if self.is_completed(parent.cycle_id).await? {
                     return Err(parent_cycle_completed());
                 }
+                if let CycleChoice::Cycle(asked) = choice
+                    && asked != parent.cycle_id
+                {
+                    return Err(ServiceError::Conflict {
+                        code: "task_subtask_cycle",
+                        message: format!(
+                            "A sub-task of #{} is in its cycle. Leave the cycle out, or create a \
+                             top-level task.",
+                            parent.number
+                        ),
+                    });
+                }
                 parent.cycle_id
             }
-            (choice, _) => self.place(project.id, None, choice).await?,
+            (choice, None) => self.place(project.id, None, choice).await?,
         };
         let now = self.clock.now();
         let mut task = Task {
@@ -613,6 +644,88 @@ impl TaskService {
             .is_none_or(|found| found.deleted_at.is_some()))
     }
 
+    /// Keeps `task` in its parent's cycle: a new parent brings its cycle along,
+    /// and a sub-task's cycle doesn't change on its own. `strict` refuses a
+    /// write that asks for another cycle; Undo is not strict, and follows the
+    /// parent as it is now.
+    async fn follow_parent(
+        &self,
+        old: &Task,
+        task: &mut Task,
+        strict: bool,
+    ) -> Result<(), ServiceError> {
+        let Some(parent_id) = task.parent_id else {
+            return Ok(());
+        };
+        let parent = self.get(parent_id).await?;
+        if task.parent_id != old.parent_id {
+            if strict && task.cycle_id != old.cycle_id && task.cycle_id != parent.cycle_id {
+                return Err(subtask_cycle(task.number, parent.number));
+            }
+            if parent.cycle_id != old.cycle_id && self.is_completed(parent.cycle_id).await? {
+                return Err(parent_cycle_completed());
+            }
+            task.cycle_id = parent.cycle_id;
+        } else if task.cycle_id != old.cycle_id {
+            if strict {
+                return Err(subtask_cycle(task.number, parent.number));
+            }
+            task.cycle_id = parent.cycle_id;
+        }
+        Ok(())
+    }
+
+    /// When `task` changes cycle, its sub-tasks at every depth (deleted ones
+    /// too, for when they come back) go with it, as one batch.
+    async fn cycle_subtree(
+        &self,
+        old: &Task,
+        task: &Task,
+        actor: Actor,
+    ) -> Result<Vec<Change>, ServiceError> {
+        if task.cycle_id == old.cycle_id {
+            return Ok(Vec::new());
+        }
+        let batch = Uuid::now_v7();
+        let mut changes = Vec::new();
+        for below in self.descendants(old).await? {
+            if below.cycle_id == task.cycle_id {
+                continue;
+            }
+            let mut moved = below.clone();
+            moved.cycle_id = task.cycle_id;
+            let extra = json!({ "batch": batch, "with": task.id });
+            if let Some(change) = self
+                .prepare(&below, moved, "edited", actor, Placement::Keep, extra)
+                .await?
+            {
+                changes.push(change);
+            }
+        }
+        Ok(changes)
+    }
+
+    /// Saves `task`'s change with its sub-tasks', when its cycle moved them.
+    async fn save_tree(
+        &self,
+        old: &Task,
+        task: Task,
+        kind: &'static str,
+        actor: Actor,
+        place: Placement,
+    ) -> Result<Task, ServiceError> {
+        let others = self.cycle_subtree(old, &task, actor).await?;
+        if others.is_empty() {
+            return self.save_change(old, task, kind, actor, place).await;
+        }
+        let extra = json!({ "movedSubtasks": others.len() });
+        let root = self
+            .prepare(old, task.clone(), kind, actor, place, extra)
+            .await?;
+        self.commit(root.into_iter().chain(others).collect(), task)
+            .await
+    }
+
     /// Every task under `root`, at any depth, deleted or not, nearest first.
     async fn descendants(&self, root: &Task) -> Result<Vec<Task>, ServiceError> {
         let mut all = self.repo.list_for_project(root.project_id).await?;
@@ -770,6 +883,7 @@ impl TaskService {
         task.cycle_id = self
             .place(old.project_id, old.cycle_id, patch.cycle)
             .await?;
+        self.follow_parent(&old, &mut task, true).await?;
         if let Some(deleted) = patch.deleted {
             task.deleted_at = deleted.then(|| self.clock.now());
         }
@@ -813,6 +927,9 @@ impl TaskService {
             None => "edited",
         };
         let subtree = patch.with_subtasks && (deleting || restoring);
+        if (deleting || restoring) && task.cycle_id != old.cycle_id {
+            return Err(cycle_with_deletion());
+        }
         let saved = if subtree {
             let (batch, others) = if deleting {
                 let batch = Uuid::now_v7();
@@ -830,7 +947,7 @@ impl TaskService {
             self.commit(root.into_iter().chain(others).collect(), task)
                 .await?
         } else {
-            self.save_change(&old, task, kind, actor, place).await?
+            self.save_tree(&old, task, kind, actor, place).await?
         };
         if let Some((title, description)) = new_subtask {
             self.create_subtask(&saved, &title, &description, actor)
@@ -929,6 +1046,7 @@ impl TaskService {
                 None => None,
             };
         }
+        self.follow_parent(&old, &mut task, false).await?;
         task.deleted_at = prior.deleted.then(|| self.clock.now());
         let restoring = old.deleted_at.is_some() && task.deleted_at.is_none();
         let deleting = old.deleted_at.is_none() && task.deleted_at.is_some();
@@ -957,7 +1075,10 @@ impl TaskService {
                 .commit(root.into_iter().chain(others).collect(), task)
                 .await;
         }
-        self.save_change(&old, task, "undone", actor, place).await
+        if (restoring || deleting) && task.cycle_id != old.cycle_id {
+            return Err(cycle_with_deletion());
+        }
+        self.save_tree(&old, task, "undone", actor, place).await
     }
 }
 

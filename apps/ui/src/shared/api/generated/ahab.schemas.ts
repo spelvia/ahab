@@ -4704,6 +4704,11 @@ export interface TaskActivity {
   cycle?: TaskActivityCycle | null;
   fields: string[];
   kind: string;
+  /**
+     * How many of its sub-tasks moved to its cycle with it; absent when none.
+     * @nullable
+     */
+  movedSubtasks?: number | null;
   revision: number;
 }
 

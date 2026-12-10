@@ -27,7 +27,14 @@ import { StatusIcon } from "@/modules/tasks/task/components/status-icon";
 import { useActions, useSectionDrop } from "@/modules/tasks/task/components/task-actions";
 import { TaskComposer } from "@/modules/tasks/task/components/task-composer";
 import { TaskList } from "@/modules/tasks/task/components/task-list";
-import { sectionKey, splitDone, statusCounts, type TaskSection } from "@/modules/tasks/task/model";
+import {
+	sectionKey,
+	splitDone,
+	statusCounts,
+	topsOf,
+	unfinishedTrees,
+	type TaskSection,
+} from "@/modules/tasks/task/model";
 import type { Task, TaskCycle } from "@/shared/api/generated/ahab.schemas";
 import { formatNumber, useTranslation } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
@@ -102,12 +109,13 @@ export function TaskSections({
 				native: false,
 				action: {
 					label: t("undo.action"),
-					// Reopened, and its tasks back in it, each on its latest revision.
+					// Reopened, and its tasks back in it, each on its latest revision:
+					// each tree's top task, its sub-tasks following it.
 					run: () =>
 						void edit
 							.mutateAsync({ kind: "reopen", id })
 							.then(() =>
-								moved.reduce<Promise<unknown>>(
+								topsOf(moved).reduce<Promise<unknown>>(
 									(previous, task) =>
 										previous.then(() => {
 											const current = latest.current.find((item) => item.id === task.id) ?? task;
@@ -417,7 +425,8 @@ function SectionHeader({
 	};
 	// All its tasks, not only those the filters show.
 	const all = cycle ? items.filter((task) => task.cycleId === cycle.id && !task.deletedAt) : [];
-	const unfinished = all.filter((task) => task.status !== "done").length;
+	// What completing it moves on: whole trees with anything unfinished.
+	const unfinished = unfinishedTrees(all).length;
 	return (
 		<header className="bg-background sticky top-0 z-10 flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 border-b py-1 pr-1 pl-3 @[560px]:flex-nowrap">
 			<div className="flex min-w-0 flex-1 items-center gap-2 @[560px]:flex-none">
@@ -623,9 +632,7 @@ function SectionHeader({
 							finishing.current = true;
 							if (after) onFocusSection(after, "toggle", section.key);
 							// What moves out with it: its unfinished tasks, filtered or not.
-							const moved = items.filter(
-								(item) => item.cycleId === cycle.id && item.status !== "done",
-							);
+							const moved = unfinishedTrees(items.filter((item) => item.cycleId === cycle.id));
 							edit.mutate(
 								{ kind: "complete", id: cycle.id, destinationId },
 								{

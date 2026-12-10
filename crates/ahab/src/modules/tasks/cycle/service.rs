@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::modules::projects::ProjectService;
 use crate::modules::tasks::cycle::model::{self, Cycle, CycleState, CycleSummary};
 use crate::modules::tasks::cycle::store::{CycleRepository, Finish};
-use crate::modules::tasks::task::model::{Actor, TaskStatus, key_between};
+use crate::modules::tasks::task::model::{Actor, Task, TaskStatus, key_between};
 use crate::modules::tasks::task::service::TaskService;
 use crate::shared::error::ServiceError;
 use crate::shared::time::Clock;
@@ -233,12 +233,9 @@ impl CycleService {
             }
             None => None,
         };
-        let moves: Vec<_> = self
-            .tasks
-            .in_cycle(cycle.id)
-            .await?
-            .iter()
-            .filter(|task| task.status != TaskStatus::Done)
+        let tasks = self.tasks.in_cycle(cycle.id).await?;
+        let moves: Vec<_> = unfinished_trees(&tasks)
+            .into_iter()
             .map(|task| self.tasks.cycle_move(task, to.as_ref(), actor))
             .collect();
         let now = self.clock.now();
@@ -283,4 +280,33 @@ impl CycleService {
         self.tasks.announce_project(cycle.project_id);
         Ok(())
     }
+}
+
+/// What completing a cycle moves on: every task of a tree (a top-level task
+/// and its sub-tasks, which share its cycle) that has anything unfinished in
+/// it, done ones included, so a tree stays together. A tree all done stays.
+/// Deleted tasks go with their tree but don't keep it here or send it on.
+pub(crate) fn unfinished_trees(tasks: &[Task]) -> Vec<&Task> {
+    use std::collections::{HashMap, HashSet};
+    let by_id: HashMap<Uuid, &Task> = tasks.iter().map(|task| (task.id, task)).collect();
+    let root = |task: &Task| {
+        let mut seen = HashSet::new();
+        let mut current = task;
+        while let Some(parent) = current.parent_id.and_then(|id| by_id.get(&id)) {
+            if !seen.insert(current.id) {
+                break;
+            }
+            current = parent;
+        }
+        current.id
+    };
+    let unfinished: HashSet<Uuid> = tasks
+        .iter()
+        .filter(|task| task.deleted_at.is_none() && task.status != TaskStatus::Done)
+        .map(root)
+        .collect();
+    tasks
+        .iter()
+        .filter(|task| unfinished.contains(&root(task)))
+        .collect()
 }
