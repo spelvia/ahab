@@ -9,7 +9,7 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
-import { createContext, Fragment, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, Fragment, memo, useContext, useEffect, useMemo, useState } from "react";
 
 import { useDiff, useGitActions } from "@/modules/projects/git/api";
 import type { ReviewNote } from "@/modules/projects/git/hooks";
@@ -320,6 +320,19 @@ export function DiffView({
 		return { new: now, old: before };
 	}, [rows]);
 	const position = useMemo(() => new Map(rows.map((row, index) => [row, index])), [rows]);
+	// Each row's comments (those ending on its line), looked up once rather than per row.
+	const reviewNotes = review?.notes;
+	const notesAt = useMemo(() => {
+		const map = new Map<number, ReviewNote[]>();
+		for (const note of reviewNotes ?? []) {
+			const at = rowOf[note.side].get(note.endLine);
+			if (at === undefined) continue;
+			const here = map.get(at);
+			if (here) here.push(note);
+			else map.set(at, [note]);
+		}
+		return map;
+	}, [reviewNotes, rowOf]);
 	const firstOf = useMemo(() => new Map(hunks(rows).map((hunk) => [hunk.at, hunk])), [rows]);
 	const linesOf = (indices: Iterable<number>): Taken => {
 		const removed = new Set<number>();
@@ -457,14 +470,12 @@ export function DiffView({
 								const index = position.get(row) ?? -1;
 								// In a review, comments come from chosen lines: no bar on each hunk.
 								const hunk = partial || (chat && !review) ? firstOf.get(index) : undefined;
-								const said = (review?.notes ?? []).filter(
-									(note) => rowOf[note.side].get(note.endLine) === index,
-								);
+								const said = notesAt.get(index) ?? NO_NOTES;
 								const chosenHere =
 									selection !== undefined && index >= selection.from && index <= selection.to;
 								// In a review every line's number is chosen with the pointer (see `startChoosing`).
 								const onPick = review
-									? () => undefined
+									? PICKED_BY_POINTER
 									: pick && row.kind !== "same"
 										? (range: boolean) => pick(index, range)
 										: undefined;
@@ -499,7 +510,14 @@ export function DiffView({
 												review
 													? () => {
 															if (dragging && selection)
-																setSelection(span(selection.anchor, index));
+																setSelection((current) => {
+																	if (!current) return current;
+																	const next = span(current.anchor, index);
+																	// The same lines: no new render.
+																	return next.from === current.from && next.to === current.to
+																		? current
+																		: next;
+																});
 														}
 													: undefined
 											}
@@ -540,6 +558,10 @@ export function DiffView({
 		</div>
 	);
 }
+
+const NO_NOTES: readonly ReviewNote[] = [];
+/** A review's rows are chosen by the pointer on the whole line: one handler for all, so rows can skip re-rendering. */
+const PICKED_BY_POINTER: OnPick = () => undefined;
 
 function key(row: Exclude<Row, { kind: "fold" }>): string {
 	const left = "left" in row ? row.left.line : "";
@@ -673,8 +695,12 @@ interface RowProps {
 	onPick?: OnPick;
 }
 
-/** A row as one column, removed lines above added ones, as GitLab shows changes. */
-function UnifiedRow({ row, chosen, onPick }: RowProps) {
+/**
+ * A row as one column, removed lines above added ones, as GitLab shows
+ * changes. Drawn again only when it changes, so choosing lines in a long
+ * diff (each line passed over re-renders the diff) stays quick.
+ */
+const UnifiedRow = memo(function UnifiedRow({ row, chosen, onPick }: RowProps) {
 	if (row.kind === "same")
 		return (
 			<Line
@@ -711,7 +737,7 @@ function UnifiedRow({ row, chosen, onPick }: RowProps) {
 			) : null}
 		</>
 	);
-}
+});
 
 /** Above each hunk: stage (or unstage) it at once; add it to a chat. */
 function HunkBar({

@@ -185,16 +185,28 @@ pub const EDITOR: Section = Section {
 pub const GIT: Section = Section {
     id: "git",
     name: "Git",
-    fields: &[Field {
-        name: "worktreeLevels",
-        description: "How many folders above the project's a worktree of its repositories may be to be listed and used (0: only inside the project's folder).",
-        kind: Kind::Integer {
-            default: 2,
-            min: 0,
-            max: 5,
+    fields: &[
+        Field {
+            name: "worktreeLevels",
+            description: "How many folders above the project's a worktree of its repositories may be to be listed and used (0: only inside the project's folder).",
+            kind: Kind::Integer {
+                default: 2,
+                min: 0,
+                max: 5,
+            },
+            per_project: true,
         },
-        per_project: true,
-    }],
+        Field {
+            name: "largeDiffLines",
+            description: "In a comparison, a file changing more lines than this starts folded until asked for, as drawing its diff is slow (0: never folded).",
+            kind: Kind::Integer {
+                default: 1500,
+                min: 0,
+                max: 1_000_000,
+            },
+            per_project: true,
+        },
+    ],
 };
 
 pub const TASKS: Section = Section {

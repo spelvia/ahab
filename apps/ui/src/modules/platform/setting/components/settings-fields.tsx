@@ -19,6 +19,7 @@ const LABELS = [
 	"chatWhileWorking",
 	"chatVim",
 	"worktreeLevels",
+	"largeDiffLines",
 	"startInProgress",
 	"suggestReview",
 ] as const;

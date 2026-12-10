@@ -142,30 +142,19 @@ export function RepositoryHeaderBar({
 }
 
 /** Choosing two sides and how to compare them, then opening the comparison. */
-export function CompareForm({
-	project,
-	checkout,
-	checkoutName,
-	initialHead,
-	onCompare,
-	bare = false,
-}: {
-	project: Project;
-	/** Without its own frame, inside a popover. */
-	bare?: boolean;
-	/** The checkout whose files can be one side. */
-	checkout?: string;
-	checkoutName: string;
-	/** The side to compare, when a row asked ("" for the checkout's files). */
-	initialHead?: string;
-	onCompare: (comparison: Comparison) => void;
-}) {
+/**
+ * What either side of a comparison can be, as a picker's options: a
+ * checkout's branches, local then remote; and, for the compared side, its
+ * files as they are.
+ */
+export function useRefOptions(
+	projectId: string,
+	checkout: string | undefined,
+	checkoutName: string,
+) {
 	const { t } = useTranslation("projects");
-	const branches = useBranches(project.id, checkout);
+	const branches = useBranches(projectId, checkout);
 	const data = branches.data;
-	const [base, setBase] = useState<string>();
-	const [head, setHead] = useState<string>(initialHead ?? "");
-	const shownBase = base ?? (data ? defaultBase(data) : undefined);
 	const option = (branch: Branch, remote: boolean) => ({
 		value: branch.name,
 		label: branch.name,
@@ -187,6 +176,32 @@ export function CompareForm({
 		description: t("gitPanel.filesAsTheyAreHint"),
 		icon: <FolderOpen className="size-3.5" />,
 	};
+	return { data, refs, files };
+}
+
+export function CompareForm({
+	project,
+	checkout,
+	checkoutName,
+	initialHead,
+	onCompare,
+	bare = false,
+}: {
+	project: Project;
+	/** Without its own frame, inside a popover. */
+	bare?: boolean;
+	/** The checkout whose files can be one side. */
+	checkout?: string;
+	checkoutName: string;
+	/** The side to compare, when a row asked ("" for the checkout's files). */
+	initialHead?: string;
+	onCompare: (comparison: Comparison) => void;
+}) {
+	const { t } = useTranslation("projects");
+	const { data, refs, files } = useRefOptions(project.id, checkout, checkoutName);
+	const [base, setBase] = useState<string>();
+	const [head, setHead] = useState<string>(initialHead ?? "");
+	const shownBase = base ?? (data ? defaultBase(data) : undefined);
 	return (
 		<div
 			className={cn(

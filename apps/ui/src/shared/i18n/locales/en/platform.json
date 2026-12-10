@@ -64,6 +64,7 @@
 			"chatWhileWorking": "Messages sent while the agent works",
 			"chatVim": "Vim key bindings in the chat composer",
 			"worktreeLevels": "Worktrees above the project",
+			"largeDiffLines": "Fold diffs changing more lines than",
 			"startInProgress": "Move started tasks to In Progress",
 			"suggestReview": "Suggest In Review"
 		},

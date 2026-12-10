@@ -99,14 +99,16 @@ request would hold if you committed now.
 A comparison shows what _compare_ adds since it split from _base_
 (`base...compare`), as GitHub's and GitLab's _Files changed_ do.
 
-The comparison opens as a page of its own: _base ← compare_ (swap them with one click), the number of commits and files and the lines added and removed,
+The comparison opens as a page of its own: _base ← compare_ (swap them with one click, or pick another branch for either side there), the number of commits and files and the lines added and removed,
 and two tabs:
 
 - **Files changed**: the changed files as a tree, and each file's diff
   below the other, folded or open, in one column: each line's old and new number, removed
   lines above the ones that replace them. A file can be
   ticked **Viewed**, as in a review; this browser remembers it for that
-  comparison.
+  comparison. A file changing more lines than `largeDiffLines` (see
+  [Settings](#settings)) starts folded, with **Show the diff**, as drawing it
+  is slow.
 - **Commits**: the commits in _compare_ that are not in _base_; each opens
   its own changes.
 
@@ -141,6 +143,7 @@ Where the comments go:
 In **Settings → Features → Git**, for the server or for one
 project:
 
-| Setting          | Default | What it does                                                                                               |
-| ---------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
-| `worktreeLevels` | `2`     | How many folders above the project's a worktree may be to be listed (0: only inside the project's folder). |
+| Setting          | Default | What it does                                                                                                      |
+| ---------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `worktreeLevels` | `2`     | How many folders above the project's a worktree may be to be listed (0: only inside the project's folder).        |
+| `largeDiffLines` | `1500`  | In a comparison, a file changing more lines than this starts folded until you ask for its diff (0: never folded). |

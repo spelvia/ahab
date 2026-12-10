@@ -8,10 +8,12 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useSettings } from "@/modules/platform";
 import { useCommitDetail, useCompare } from "@/modules/projects/git/api";
 import { Counts } from "@/modules/projects/git/components/changes";
 import { CompareFiles } from "@/modules/projects/git/components/compare-files";
 import { DiffView } from "@/modules/projects/git/components/diff-view";
+import { useRefOptions } from "@/modules/projects/git/components/repository-detail";
 import { ReviewBar } from "@/modules/projects/git/components/review-bar";
 import { type ReviewNote, useReviewNotes } from "@/modules/projects/git/hooks";
 import { type Comparison, comparisonKey, statusLetter } from "@/modules/projects/git/model";
@@ -22,6 +24,7 @@ import { useTranslation } from "@/shared/i18n";
 import { gitViewed, rememberGitViewed } from "@/shared/preferences/store";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { FileIcon } from "@/shared/ui/file-icon";
+import { Picker, type PickerOption } from "@/shared/ui/picker";
 
 /** Whether the screen is too narrow for two columns or the file list beside the diffs. */
 function narrow(): boolean {
@@ -45,6 +48,60 @@ function useSeen<E extends Element>() {
 		return () => observer.disconnect();
 	}, [seen]);
 	return { ref, seen };
+}
+
+/**
+ * Lines changed beyond which a file's diff starts folded, as drawing it is
+ * slow: the Git setting `largeDiffLines` (0: never), this until it loads.
+ */
+const LARGE_DIFF = 1500;
+
+function largeDiffLines(values: Record<string, unknown> | undefined): number {
+	const value = values?.largeDiffLines;
+	return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : LARGE_DIFF;
+}
+
+/** About how tall a file's diff will be before it loads (20px a line, and its folds). */
+function estimatedHeight(file: GitChange): number {
+	const lines = (file.added ?? 0) + (file.removed ?? 0);
+	return Math.min(96 + lines * 22, 40_000);
+}
+
+/**
+ * Brings `element` to the top (or the middle) of `scroller` and keeps it
+ * there while the diffs around it load and change height (each loads as it
+ * comes near the screen, so a jump moves what is above it), until the
+ * person scrolls or a second and a half passes. Returns what stops it.
+ */
+function pin(
+	scroller: HTMLElement,
+	element: HTMLElement,
+	align: "start" | "center" = "start",
+): () => void {
+	const place = () => {
+		if (!element.isConnected) return;
+		const view = scroller.getBoundingClientRect();
+		const box = element.getBoundingClientRect();
+		const delta =
+			align === "start"
+				? box.top - view.top - 12
+				: box.top + box.height / 2 - (view.top + view.height / 2);
+		if (Math.abs(delta) > 1) scroller.scrollTop += delta;
+	};
+	place();
+	const observer = new ResizeObserver(place);
+	for (const child of scroller.children) observer.observe(child);
+	const events = ["wheel", "touchstart", "pointerdown"] as const;
+	const stop = () => {
+		observer.disconnect();
+		clearTimeout(timer);
+		for (const name of events) scroller.removeEventListener(name, stop);
+		window.removeEventListener("keydown", stop, true);
+	};
+	const timer = setTimeout(stop, 1500);
+	for (const name of events) scroller.addEventListener(name, stop, { passive: true });
+	window.addEventListener("keydown", stop, true);
+	return stop;
 }
 
 const STATUS_TONE: Record<string, string> = {
@@ -85,19 +142,30 @@ export function CompareView({
 	const viewed: ReadonlySet<string> = ticked.key === key ? ticked.set : new Set(gitViewed(key));
 	const setViewed = (set: Set<string>) => setTicked({ key, set });
 	const notes = useReviewNotes(key, projectId, comparison);
+	const gitSettings = useSettings("git", projectId);
+	const largeDiff = largeDiffLines(gitSettings.data?.values as Record<string, unknown> | undefined);
 	// The comment jumped to last (the bar's previous and next, `p` and `n`).
 	const [focused, setFocused] = useState<string>();
+	// The diffs' scrolling area, and what keeps the last jump's target in place.
+	const scroller = useRef<HTMLDivElement>(null);
+	const pinned = useRef<() => void>(undefined);
+	useEffect(() => () => pinned.current?.(), []);
+	const pinTo = (element: HTMLElement | null, align: "start" | "center" = "start") => {
+		pinned.current?.();
+		pinned.current =
+			element && scroller.current ? pin(scroller.current, element, align) : undefined;
+	};
 	const jump = (id: string) => {
 		const note = notes.list.find((item) => item.id === id);
 		if (!note) return;
 		setFocused(id);
 		setTab("files");
 		// The file first, so its diff loads; then the comment within it.
-		document.getElementById(`compare-${key}-${note.path}`)?.scrollIntoView({ block: "start" });
+		pinTo(document.getElementById(`compare-${key}-${note.path}`));
 		let tries = 0;
 		const find = () => {
 			const element = document.getElementById(`review-note-${id}`);
-			if (element) element.scrollIntoView({ behavior: "smooth", block: "center" });
+			if (element) pinTo(element, "center");
 			else if (tries++ < 20) setTimeout(find, 100);
 		};
 		setTimeout(find, 50);
@@ -128,11 +196,11 @@ export function CompareView({
 		setViewed(next);
 	};
 	const files = data?.files ?? [];
-	const scrollTo = (path: string) =>
-		document
-			.getElementById(`compare-${key}-${path}`)
-			?.scrollIntoView({ behavior: "smooth", block: "start" });
+	const scrollTo = (path: string) => pinTo(document.getElementById(`compare-${key}-${path}`));
 	const headName = head ?? t("compareView.filesAsTheyAre", { name: comparison.name });
+	// Each side can be changed here, to any of the checkout's branches (the
+	// compared one also to its files as they are).
+	const { refs, files: asTheyAre } = useRefOptions(projectId, repository, comparison.name);
 	return (
 		<div
 			tabIndex={-1}
@@ -152,7 +220,19 @@ export function CompareView({
 					/>
 				) : null}
 				<div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-					<Side label={t("compareView.base")} name={base} />
+					<Side
+						label={t("compareView.base")}
+						value={base}
+						options={withCurrent(refs, base)}
+						onChange={(next) =>
+							// The compared side chosen as the base: the two swap.
+							setComparison(
+								next === head
+									? { ...comparison, base: next, head: base }
+									: { ...comparison, base: next },
+							)
+						}
+					/>
 					<button
 						type="button"
 						disabled={!head}
@@ -163,7 +243,19 @@ export function CompareView({
 					>
 						<ArrowLeftRight className="size-4" />
 					</button>
-					<Side label={t("compareView.compare")} name={headName} />
+					<Side
+						label={t("compareView.compare")}
+						value={head ?? ""}
+						options={withCurrent([asTheyAre, ...refs], head ?? "")}
+						onChange={(next) => {
+							if (next === base) {
+								// The base chosen as the compared side: the two swap, when they can.
+								if (head) setComparison({ ...comparison, base: head, head: base });
+								return;
+							}
+							setComparison({ ...comparison, head: next || undefined });
+						}}
+					/>
 				</div>
 				{data ? (
 					<p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -252,7 +344,7 @@ export function CompareView({
 							/>
 						</nav>
 					) : null}
-					<div className="min-h-0 min-w-0 flex-1 overflow-auto">
+					<div ref={scroller} className="min-h-0 min-w-0 flex-1 overflow-auto">
 						<div className="flex flex-col gap-3 p-3">
 							{files.map((file) => (
 								<FileDiff
@@ -267,6 +359,7 @@ export function CompareView({
 									focused={focused}
 									review={notes}
 									viewed={viewed.has(file.path)}
+									largeDiff={largeDiff}
 									onViewed={() => toggleViewed(file.path)}
 									onOpenFile={
 										!head && onOpenFile && file.status !== "deleted"
@@ -323,16 +416,35 @@ function Behind({
 	);
 }
 
-function Side({ label, name }: { label: string; name: string }) {
+/** `options` with `value` among them: a side may be a tag or commit no list has. */
+function withCurrent(options: PickerOption[], value: string): PickerOption[] {
+	return options.some((option) => option.value === value)
+		? options
+		: [{ value, label: value, icon: <GitCommitHorizontal className="size-3.5" /> }, ...options];
+}
+
+/** One side of the comparison, as a picker that changes it. */
+function Side({
+	label,
+	value,
+	options,
+	onChange,
+}: {
+	label: string;
+	value: string;
+	options: PickerOption[];
+	onChange: (value: string) => void;
+}) {
 	return (
 		<span className="flex min-w-0 items-center gap-1.5">
 			<span className="text-muted-foreground text-xs">{label}</span>
-			<span
-				className="bg-muted text-foreground max-w-72 truncate rounded-md px-2 py-0.5 font-mono text-xs"
-				title={name}
-			>
-				{name}
-			</span>
+			<Picker
+				label={label}
+				value={value}
+				options={options}
+				onChange={onChange}
+				className="bg-muted text-foreground max-w-72 font-mono text-xs [&>span]:truncate"
+			/>
 		</span>
 	);
 }
@@ -383,6 +495,7 @@ function FileDiff({
 	from,
 	head,
 	viewed,
+	largeDiff,
 	onViewed,
 	onOpenFile,
 	notes,
@@ -396,6 +509,8 @@ function FileDiff({
 	from: string;
 	head?: string;
 	viewed: boolean;
+	/** Lines changed beyond which its diff starts folded (0: never). */
+	largeDiff: number;
 	onViewed: () => void;
 	onOpenFile?: () => void;
 	notes: readonly ReviewNote[];
@@ -407,7 +522,10 @@ function FileDiff({
 	const [open, setOpen] = useState<boolean>();
 	const mine = notes.filter((note) => note.path === file.path);
 	const holdsFocused = mine.some((note) => note.id === focused);
-	const shown = (open ?? !viewed) || holdsFocused;
+	const changedLines = (file.added ?? 0) + (file.removed ?? 0);
+	// A very large diff waits to be asked for.
+	const large = largeDiff > 0 && changedLines > largeDiff;
+	const shown = (open ?? (!viewed && !large)) || holdsFocused;
 	const { ref, seen } = useSeen<HTMLElement>();
 	return (
 		<section
@@ -484,8 +602,20 @@ function FileDiff({
 						}}
 					/>
 				) : (
-					<div className="h-24" />
+					// About its height, so what is below it stays where it is when it loads.
+					<div style={{ height: estimatedHeight(file) }} />
 				)
+			) : large && open === undefined && !viewed ? (
+				<div className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-3 gap-y-1 p-4 text-xs">
+					<span>{t("compareView.largeFolded", { count: changedLines })}</span>
+					<button
+						type="button"
+						onClick={() => setOpen(true)}
+						className="text-foreground hover:bg-accent rounded-md border px-2 py-1 font-medium"
+					>
+						{t("compareView.showDiff")}
+					</button>
+				</div>
 			) : null}
 		</section>
 	);
