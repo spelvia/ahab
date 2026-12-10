@@ -290,6 +290,7 @@ impl ChatHost {
                     effort,
                     fast_mode: fast,
                     additional_directories: readable,
+                    append_system_prompt: super::model::ahab_prompt(variables),
                     ..settings_for(harness, &cwd, read_only, mode.as_deref())
                 },
                 cwd,
@@ -562,6 +563,7 @@ impl ChatHost {
             effort: effort.clone(),
             fast_mode: fast,
             additional_directories: readable.clone(),
+            append_system_prompt: super::model::ahab_prompt(variables),
             ..settings_for(harness, &cwd, read_only, mode.as_deref())
         };
         let (session, harness, provider): (_, _, Arc<dyn Provider>) =

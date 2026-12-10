@@ -60,3 +60,8 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 strip = true
+
+# Stubb's unreleased `Settings::append_system_prompt` (its release branch,
+# after 0.1.1-rc.3). Remove once the next Stubb release is published.
+[patch.crates-io]
+stubb = { path = "../../stubb/crates/stubb" }

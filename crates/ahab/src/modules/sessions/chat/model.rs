@@ -717,6 +717,25 @@ pub fn permissions(
     }
 }
 
+/// What an agent with Ahab access is told about Ahab, after its own system
+/// prompt: that it runs in an Ahab session, and the CLI for the project's
+/// tasks. `variables` is the chat's environment; without `AHAB_SESSION`
+/// (no access) it is told nothing. The Ahab skill holds the details.
+pub fn ahab_prompt(variables: &[(String, String)]) -> Option<String> {
+    let session = variables
+        .iter()
+        .find(|(name, _)| name == "AHAB_SESSION")
+        .map(|(_, value)| value)?;
+    Some(format!(
+        "You are running inside Ahab, in its session {session}. Ahab tracks this project's \
+         work as numbered tasks. The `ahab` CLI in your shell is already set up for them: \
+         `ahab tasks list`, `ahab tasks get <n>`, `ahab tasks --help`. When you work on a \
+         task, link this session to it (`ahab tasks link <n>`), record follow-ups as \
+         sub-tasks, and move it to inReview when the work is ready; move it to done only \
+         when the user says so. The Ahab skill, when installed, has the details."
+    ))
+}
+
 pub fn settings(harness: Harness, cwd: &Path, read_only: bool, mode: Option<&str>) -> Settings {
     Settings {
         // Pi asks nothing.
@@ -955,6 +974,18 @@ fn answers(questions: &Value, answer: &AnswerDto) -> Result<Vec<stubb::request::
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_chat_with_ahab_access_is_told_about_ahab() {
+        assert_eq!(super::ahab_prompt(&[]), None);
+        let variables = [
+            ("AHAB_PROJECT".to_owned(), "p".to_owned()),
+            ("AHAB_SESSION".to_owned(), "s-1".to_owned()),
+        ];
+        let prompt = super::ahab_prompt(&variables).unwrap_or_default();
+        assert!(prompt.contains("session s-1"), "{prompt}");
+        assert!(prompt.contains("ahab tasks link <n>"), "{prompt}");
+    }
+
     #[test]
     fn an_edited_queued_message_keeps_its_context() {
         let context = "<file path=\"a.rs\">x</file>";

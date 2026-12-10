@@ -3634,8 +3634,6 @@ dependencies = [
 [[package]]
 name = "stubb"
 version = "0.1.1-rc.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7363e4fccf62eda51bba9237f5740e0413ca662fcc6af115248c85b78c58a35a"
 dependencies = [
  "agent-client-protocol",
  "base64 0.23.1",

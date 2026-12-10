@@ -509,7 +509,9 @@ server address and a chat-scoped credential. In its shell, `ahab tasks`
 lists the project's tasks, and `ahab tasks link 12` links the chat's own
 session. The task's activity records changes made by the session. Agents
 work with Ahab through this CLI; install the [Ahab skill](#agent-skills)
-so they know its commands. Codex's sandbox allows network access in its
+so they know its commands. Ahab also adds a few lines to the agent's system
+prompt (Claude Code, Codex and Pi; not added ACP agents): that it runs in an
+Ahab session, and how to read, link and update the project's tasks. Codex's sandbox allows network access in its
 **Ask** and **Workspace** modes so its commands reach the server.
 
 ### Agent skills
