@@ -44,10 +44,13 @@ import {
 	type TaskAgent,
 	agentState,
 	agentsTogether,
+	groupAgents,
 	rollUpAgents,
 } from "@/modules/tasks/session/model";
 import {
+	descendantsOf,
 	getTask,
+	StatusIcon,
 	TaskPropertyChip,
 	subtaskOutline,
 	useTasks,
@@ -700,7 +703,7 @@ export function TaskAgents({
 	optional?: boolean;
 }) {
 	const { t } = useTranslation("tasks");
-	const { rollups, numbers, byTask, error } = useSessionIndex();
+	const { rollups, byTask, error } = useSessionIndex();
 	const agents = rollups.get(task.id)?.agents ?? EMPTY_AGENTS;
 	const own = byTask.get(task.id) ?? EMPTY_SESSIONS;
 	const change = useLinkAction(projectId);
@@ -713,10 +716,14 @@ export function TaskAgents({
 	// What was seen as it opened: what was new then still says so here.
 	const seenNow = useSessionsSeen();
 	const [opened] = useState(seenNow);
-	const shown = agents.map((agent) => ({
-		...agent,
-		state: stateIn(agent.session, opened),
-	}));
+	// Grouped by the task each is linked to: this one's, then each sub-task's.
+	const all = useTasks(projectId).data?.items ?? EMPTY_TASKS;
+	const tasksById = useMemo(() => new Map(all.map((item) => [item.id, item])), [all]);
+	const groups = useMemo(
+		() =>
+			groupAgents(task.id, descendantsOf(task, all), byTask, (session) => stateIn(session, opened)),
+		[task, all, byTask, opened],
+	);
 	// Seen here: as it opens, and as they change while it shows.
 	useEffect(() => {
 		if (agents.length) markSessionsSeen(agents.map((agent) => agent.session));
@@ -732,6 +739,88 @@ export function TaskAgents({
 				!session.waiting &&
 				!session.terminals.some((term) => term.state === "running"),
 		);
+	// One agent's row: open it, its state, since when, and unlink it.
+	const row = (agent: TaskAgent) => {
+		const { session } = agent;
+		const look = agentLook(agent);
+		return (
+			<li
+				key={session.id}
+				data-agent-state={agent.state}
+				className="-ml-2.5 flex min-h-8 min-w-0 items-center gap-2"
+			>
+				{work && session.kind === "chat" && session.chats[0] ? (
+					// Open: in a tab of the task panel.
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						className="max-w-full min-w-0 shrink"
+						onClick={() => work.open(session.id)}
+					>
+						<AgentIcon agent={session.chats[0].agent} />
+						<span className="truncate">{session.title}</span>
+					</Button>
+				) : (
+					<SessionDialog
+						projectId={projectId}
+						label={session.title}
+						sessionId={session.id}
+						mode="open"
+						icon={
+							session.kind === "chat" && session.chats[0] ? (
+								<AgentIcon agent={session.chats[0].agent} />
+							) : (
+								<SquareTerminal aria-hidden />
+							)
+						}
+					/>
+				)}
+				<span
+					className={`flex shrink-0 items-center gap-1.5 text-xs ${agent.state === "needsYou" ? "text-warning font-medium" : agent.state === "finished" ? "text-heading font-medium" : "text-muted-foreground"}`}
+				>
+					<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
+					{look.label}
+				</span>
+				<time
+					dateTime={lastActive(session)}
+					title={t("agents.since", { when: agoInWords(lastActive(session), now) })}
+					className="text-muted-foreground shrink-0 text-xs tabular-nums"
+				>
+					{ago(lastActive(session), now)}
+				</time>
+				<span className="ml-auto flex shrink-0 items-center">
+					{chat ? (
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-xs"
+							aria-label={t("agents.openWindow", { name: session.title })}
+							title={t("agents.openWindow", { name: session.title })}
+							onClick={() => chat.show({ sessionId: session.id, title: session.title }, true)}
+						>
+							<AppWindow />
+						</Button>
+					) : null}
+					{readOnly ? null : (
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-xs"
+							aria-label={t("sessions.unlink", { name: session.title })}
+							title={t("sessions.unlink", { name: session.title })}
+							disabled={change.isPending}
+							onClick={() =>
+								change.mutate({ task: agent.taskId, session: session.id, link: false })
+							}
+						>
+							<Unlink />
+						</Button>
+					)}
+				</span>
+			</li>
+		);
+	};
 	if ((readOnly || optional) && !agents.length && !error) return null;
 	return (
 		<section aria-labelledby={headingId} className="grid grid-cols-1 gap-1">
@@ -761,98 +850,34 @@ export function TaskAgents({
 					</span>
 				)}
 			</div>
-			{shown.length ? (
-				<ul aria-label={t("agents.list", { number: task.number })} className="grid grid-cols-1">
-					{shown.map((agent) => {
-						const { session } = agent;
-						const look = agentLook(agent);
-						const number = agent.taskId === task.id ? undefined : numbers.get(agent.taskId);
+			{groups.length ? (
+				<div
+					role="group"
+					aria-label={t("agents.list", { number: task.number })}
+					className="grid grid-cols-1 gap-1"
+				>
+					{groups.map((group) => {
+						// A sub-task's agents under its number, status and title.
+						const on = group.taskId === task.id ? undefined : tasksById.get(group.taskId);
 						return (
-							<li
-								key={session.id}
-								data-agent-state={agent.state}
-								className="-ml-2.5 flex min-h-8 min-w-0 items-center gap-2"
-							>
-								{work && session.kind === "chat" && session.chats[0] ? (
-									// Open: in a tab of the task panel.
-									<Button
-										type="button"
-										size="sm"
-										variant="ghost"
-										className="max-w-full min-w-0 shrink"
-										onClick={() => work.open(session.id)}
-									>
-										<AgentIcon agent={session.chats[0].agent} />
-										<span className="truncate">{session.title}</span>
-									</Button>
-								) : (
-									<SessionDialog
-										projectId={projectId}
-										label={session.title}
-										sessionId={session.id}
-										mode="open"
-										icon={
-											session.kind === "chat" && session.chats[0] ? (
-												<AgentIcon agent={session.chats[0].agent} />
-											) : (
-												<SquareTerminal aria-hidden />
-											)
-										}
-									/>
-								)}
-								<span
-									className={`flex shrink-0 items-center gap-1.5 text-xs ${agent.state === "needsYou" ? "text-warning font-medium" : agent.state === "finished" ? "text-heading font-medium" : "text-muted-foreground"}`}
+							<div key={group.taskId} className="grid grid-cols-1">
+								{on ? (
+									<h4 className="text-muted-foreground flex min-h-7 min-w-0 items-center gap-1.5 text-xs">
+										<StatusIcon status={on.status} className="size-3.5" />
+										<span className="shrink-0 font-mono tabular-nums">#{on.number}</span>
+										<span className="truncate">{on.title}</span>
+									</h4>
+								) : null}
+								<ul
+									aria-label={t("agents.listOn", { number: on?.number ?? task.number })}
+									className={cn("grid grid-cols-1", on && "pl-5")}
 								>
-									<i aria-hidden className={`size-2 shrink-0 rounded-full ${look.dot}`} />
-									{look.label}
-								</span>
-								<time
-									dateTime={lastActive(session)}
-									title={t("agents.since", { when: agoInWords(lastActive(session), now) })}
-									className="text-muted-foreground shrink-0 text-xs tabular-nums"
-								>
-									{ago(lastActive(session), now)}
-								</time>
-								{number === undefined ? null : (
-									<span className="text-muted-foreground shrink-0 font-mono text-xs">
-										{t("agents.on", { number })}
-									</span>
-								)}
-								<span className="ml-auto flex shrink-0 items-center">
-									{chat ? (
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon-xs"
-											aria-label={t("agents.openWindow", { name: session.title })}
-											title={t("agents.openWindow", { name: session.title })}
-											onClick={() =>
-												chat.show({ sessionId: session.id, title: session.title }, true)
-											}
-										>
-											<AppWindow />
-										</Button>
-									) : null}
-									{readOnly ? null : (
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon-xs"
-											aria-label={t("sessions.unlink", { name: session.title })}
-											title={t("sessions.unlink", { name: session.title })}
-											disabled={change.isPending}
-											onClick={() =>
-												change.mutate({ task: agent.taskId, session: session.id, link: false })
-											}
-										>
-											<Unlink />
-										</Button>
-									)}
-								</span>
-							</li>
+									{group.agents.map((agent) => row(agent))}
+								</ul>
+							</div>
 						);
 					})}
-				</ul>
+				</div>
 			) : null}
 			{error && (
 				<p role="alert" className="text-destructive text-xs">

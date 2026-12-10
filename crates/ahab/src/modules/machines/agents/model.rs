@@ -189,9 +189,11 @@ pub fn label(agent: &str) -> &str {
 pub const AHAB_INSTRUCTIONS: &str = "You are running inside Ahab, in one of its sessions. Ahab \
 tracks this project's work as numbered tasks, and the `ahab` CLI in your shell is already set \
 up for them: `ahab tasks list`, `ahab tasks get <n>`, `ahab tasks --help`. Read and update \
-tasks when the user asks, and record follow-ups they agree to as sub-tasks. Do not link this \
-session to a task, repository, branch or review unless the user asks you to. Move a task to \
-done only when the user says so. The Ahab skill, when installed, has the details.";
+tasks when the user asks, and record follow-ups they agree to as sub-tasks. When you work on a \
+task, keeping it current is your job: link this session to it (`ahab tasks sessions link <n>`), \
+move it to inProgress as you start and to inReview when the work is ready, and do the same for \
+each of its sub-tasks as you take it on. Link the session only to tasks you work on. Move a \
+task to done only when the user says so. The Ahab skill, when installed, has the details.";
 
 /// The `agents` setting that holds what the user adds to `agent`'s system
 /// prompt; `None` for an agent that cannot take one (an added ACP agent).
@@ -258,6 +260,7 @@ mod tests {
             );
         }
         assert_eq!(prompt_setting("acp:gemini"), None);
-        assert!(AHAB_INSTRUCTIONS.contains("unless the user asks"));
+        assert!(AHAB_INSTRUCTIONS.contains("ahab tasks sessions link"));
+        assert!(AHAB_INSTRUCTIONS.contains("only when the user says so"));
     }
 }

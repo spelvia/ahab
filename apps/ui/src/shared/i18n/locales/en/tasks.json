@@ -191,6 +191,7 @@
 		"list": "Agents on #{{number}} and its sub-tasks",
 		"finished": "finished",
 		"on": "on #{{number}}",
+		"listOn": "Agents on #{{number}}",
 		"since": "Last changed {{when}}",
 		"openWindow": "Open {{name}} in a window",
 		"noTaskTools": "This agent can't edit tasks yet: it gets the task in its first message.",

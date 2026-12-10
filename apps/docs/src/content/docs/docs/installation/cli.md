@@ -526,8 +526,10 @@ own session (`sessions unlink` takes it back). The task's activity records chang
 work with Ahab through this CLI; install the [Ahab skill](#agent-skills)
 so they know its commands. Ahab also adds a few lines to the agent's system
 prompt (Claude Code, Codex and Pi; not added ACP agents): that it runs in an
-Ahab session, how to read and update the project's tasks, and not to link
-the session to a task, repository, branch or review unless asked. After them
+Ahab session, how to read and update the project's tasks, and that keeping
+a task it works on current is its job: it links its session to the task and
+to each sub-task it takes on, and moves them to In Progress and In Review as
+the work goes (never to Done unless you say so). After them
 comes your own text for that agent: open **Machines → (a machine) → Agents →
 (an agent)** and edit **System prompt**, or `ahab settings set agents
 codexPrompt "…"` (also `claudeCodePrompt`, `piPrompt`). It applies on every

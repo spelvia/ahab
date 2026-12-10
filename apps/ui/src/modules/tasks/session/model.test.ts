@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	agentState,
 	agentsTogether,
+	groupAgents,
 	rollUpAgents,
 	worstOf,
 	type AgentState,
@@ -116,5 +117,31 @@ describe("rollUpAgents", () => {
 		expect(agentsTogether(["t1", "t2", "t4"], rollups)).toEqual({ state: "needsYou", count: 1 });
 		expect(agentsTogether(["t4"], rollups)).toEqual({ state: "finished", count: 1 });
 		expect(agentsTogether(["t9"], rollups)).toBeUndefined();
+	});
+});
+
+describe("groupAgents", () => {
+	const states: Record<string, AgentState> = { a: "idle", b: "working", c: "needsYou" };
+	const stateOf = (each: Session) => states[each.id] ?? "idle";
+
+	it("puts the task's own first, then each sub-task in tree order, the worst first", () => {
+		const linked = new Map([
+			["t3", [session("c")]],
+			["t1", [session("a"), session("b")]],
+			// A session on the parent and a sub-task shows under both.
+			["t2", [session("b")]],
+		]);
+		const groups = groupAgents("t1", [task(2, 1), task(3, 2), task(5, 1)], linked, stateOf);
+		expect(
+			groups.map((group) => [group.taskId, group.agents.map((agent) => agent.session.id)]),
+		).toEqual([
+			["t1", ["b", "a"]],
+			["t2", ["b"]],
+			["t3", ["c"]],
+		]);
+	});
+
+	it("is empty with no agents", () => {
+		expect(groupAgents("t1", [task(2, 1)], new Map(), stateOf)).toEqual([]);
 	});
 });

@@ -58,6 +58,41 @@ export interface AgentRollup {
 
 const NONE: AgentRollup = { agents: [], state: undefined };
 
+/** Most urgent first, then most recently worked in (from older servers: changed). */
+function byUrgency(a: TaskAgent, b: TaskAgent) {
+	return (
+		AGENT_STATES.indexOf(a.state) - AGENT_STATES.indexOf(b.state) ||
+		(b.session.activeAt ?? b.session.updatedAt).localeCompare(
+			a.session.activeAt ?? a.session.updatedAt,
+		)
+	);
+}
+
+/** A task's agents linked to one task: itself, or one under it. */
+export interface AgentGroup {
+	taskId: string;
+	agents: TaskAgent[];
+}
+
+/**
+ * A task's agents grouped by the task each is linked to: its own first,
+ * then each task under it as `under` lists them (the tree, in order), the
+ * most urgent first in each. A session linked to several shows in each.
+ */
+export function groupAgents(
+	taskId: string,
+	under: readonly Task[],
+	linked: ReadonlyMap<string, readonly Session[]>,
+	stateOf: (session: Session) => AgentState,
+): AgentGroup[] {
+	return [taskId, ...under.map((task) => task.id)].flatMap((id) => {
+		const sessions = linked.get(id) ?? [];
+		if (!sessions.length) return [];
+		const agents = sessions.map((session) => ({ session, taskId: id, state: stateOf(session) }));
+		return [{ taskId: id, agents: agents.toSorted(byUrgency) }];
+	});
+}
+
 /**
  * Every task's agents, its own and those of every task under it: a session
  * linked to several of them counts once, for the nearest.
@@ -102,14 +137,7 @@ export function rollUpAgents(
 					agents.push(agent);
 				}
 		path.delete(task.id);
-		agents.sort(
-			(a, b) =>
-				AGENT_STATES.indexOf(a.state) - AGENT_STATES.indexOf(b.state) ||
-				// Most recently worked in first (from older servers: changed).
-				(b.session.activeAt ?? b.session.updatedAt).localeCompare(
-					a.session.activeAt ?? a.session.updatedAt,
-				),
-		);
+		agents.sort(byUrgency);
 		const rollup = agents.length
 			? { agents, state: worstOf(agents.map((agent) => agent.state)) }
 			: NONE;

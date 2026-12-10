@@ -1552,15 +1552,22 @@ test("agents: a task's and its sub-tasks' sessions, rolled up to the cycle and N
 	await needsYou.click();
 	await expect(page.getByRole("button", { name: "Tidy the docs", exact: true })).toBeVisible();
 
-	// The task's Agents: its own and its sub-tasks', each saying where.
+	// The task's Agents: its own, then each sub-task's under its number and title.
 	await page.getByRole("button", { name: "Ship the agents", exact: true }).click();
 	const details = page.getByRole("complementary", { name: `Task #${top.number}` });
-	const agents = details.getByRole("list", { name: `Agents on #${top.number} and its sub-tasks` });
+	const agents = details.getByRole("group", { name: `Agents on #${top.number} and its sub-tasks` });
 	await expect(agents.getByRole("listitem")).toHaveCount(3);
-	await expect(agents.getByRole("listitem").nth(0)).toContainText("Ask about the chip");
-	await expect(agents.getByRole("listitem").nth(0)).toContainText(`on #${deep.number}`);
-	await expect(agents.getByRole("listitem").nth(1)).toContainText(`on #${sub.number}`);
-	await expect(agents.getByRole("listitem").nth(2)).not.toContainText(" on #");
+	await expect(agents.getByRole("listitem").nth(0)).toContainText("Plan the release");
+	await expect(agents.getByRole("heading")).toHaveText([
+		`#${sub.number}Wire the roll-up`,
+		`#${deep.number}Check the chip`,
+	]);
+	await expect(
+		agents.getByRole("list", { name: `Agents on #${sub.number}`, exact: true }),
+	).toContainText("Build the roll-up");
+	await expect(
+		agents.getByRole("list", { name: `Agents on #${deep.number}`, exact: true }),
+	).toContainText("Ask about the chip");
 	await expect(
 		agents.getByRole("button", { name: "Open Plan the release in a window" }),
 	).toBeVisible();
@@ -1653,7 +1660,7 @@ test("refining in the chat dock, working in tabs: its own keys, Start work, a sh
 		"Ask about keys",
 	);
 	// Refining is not work: the Agents list only the sub-task's agent.
-	const agents = details.getByRole("list", { name: `Agents on #${top.number} and its sub-tasks` });
+	const agents = details.getByRole("group", { name: `Agents on #${top.number} and its sub-tasks` });
 	await expect(agents.getByRole("listitem")).toHaveCount(1);
 	await expect(agents).toContainText("Wire the keys");
 

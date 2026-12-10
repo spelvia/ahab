@@ -32,13 +32,20 @@ ahab tasks delete 12 [--with-subtasks]   # soft delete; restorable
 
 ## Working on a task
 
-1. `ahab tasks get <n>`, then `ahab tasks move <n> inProgress`.
-2. Record follow-ups the user agrees to as sub-tasks: `ahab tasks create "…" --parent <n>`.
-3. When the work is ready for the user, `ahab tasks move <n> inReview`.
+While you work on a task, keeping it current is your job, without being
+asked: the people watching it see where it is from its status and the
+sessions linked to it.
+
+1. `ahab tasks get <n>`, then `ahab tasks sessions link <n>` and
+   `ahab tasks move <n> inProgress`.
+2. A task with sub-tasks: as you take each one on, link this session to it
+   and move it to `inProgress`; when its part is ready, `inReview`. Its row
+   then shows the work going on.
+3. Record follow-ups the user agrees to as sub-tasks: `ahab tasks create "…" --parent <n>`.
+4. When the work is ready for the user, `ahab tasks move <n> inReview`.
    Move to `done` only when the user says so.
 
-Do not link this session to a task, repository, branch or review unless the
-user asks.
+Link this session only to tasks you work on.
 
 ## Many changes: batch
 
@@ -71,7 +78,7 @@ ahab tasks cycles complete "0.2" [--to "0.3"|backlog]  # unfinished tasks move o
 ahab tasks labels list
 ahab tasks labels add 12 Bug                       # remove: ahab tasks labels remove 12 Bug
 ahab tasks sessions list 12                        # the sessions working on or refining #12
-ahab tasks sessions link 12                        # this session (only when asked); unlink to undo
+ahab tasks sessions link 12                        # this session, as you work on #12; unlink to undo
 ```
 
 ## Errors
