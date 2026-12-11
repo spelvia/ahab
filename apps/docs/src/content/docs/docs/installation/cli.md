@@ -599,6 +599,27 @@ the one this Ahab ships (an older Ahab's, or edited): install it again to
 replace it. Removing touches only the `ahab` folder. The machine's daemon
 needs this version of Ahab or newer.
 
+## Project reviews
+
+`ahab reviews` reads a project's reviews and writes what an agent adds to
+them: a summary of the changes and replies to comments. In an agent's
+session the project and credential are set already, and what it writes is
+marked as the agent's.
+
+```sh
+ahab reviews --project app                         # the reviews, the latest changed first
+ahab reviews get <review-id>                       # its summary, comments and their replies
+ahab reviews summary <review-id> --body "# What changes"
+ahab reviews summary <review-id> --file summary.md # or --file - for standard input
+ahab reviews summary <review-id> --body ""         # clears it
+ahab reviews reply <comment-id> --body "It is cleared on write."
+```
+
+A comment is a `review` comment (feedback or a change to make) or a
+`question` (how the code works, for the agent to answer); a comment on the
+review as a whole has no file or lines. `get` lists each comment's ID for
+`reply`.
+
 ## Language tools
 
 Language servers, linters, formatters and check commands run on each

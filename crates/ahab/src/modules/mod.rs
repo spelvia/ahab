@@ -8,6 +8,7 @@ pub mod notifications;
 pub mod platform;
 pub mod plugins;
 pub mod projects;
+pub mod reviews;
 pub mod sessions;
 pub mod tasks;
 pub mod tools;

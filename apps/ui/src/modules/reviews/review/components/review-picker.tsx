@@ -1,9 +1,13 @@
 import { FolderGit2, GitCompareArrows, Layers } from "lucide-react";
 import { useState } from "react";
 
-import { useWorktrees } from "@/modules/projects/git/api";
-import { CompareForm } from "@/modules/projects/git/components/repository-detail";
-import { type Comparison, repositoryCards, withOwn } from "@/modules/projects/git/model";
+import {
+	type Comparison,
+	CompareForm,
+	repositoryCards,
+	useWorktrees,
+	withOwn,
+} from "@/modules/projects";
 import type { GitRepository, Project } from "@/shared/api/generated/ahab.schemas";
 import type { ChatTarget } from "@/shared/chat-context/context";
 import { useTranslation } from "@/shared/i18n";
@@ -37,7 +41,7 @@ export function ReviewPicker({
 	session?: ChatTarget;
 	onCompare: (comparison: Comparison) => void;
 }) {
-	const { t } = useTranslation("projects");
+	const { t } = useTranslation("reviews");
 	// A phone's sheet titles it already.
 	const phone = usePhone();
 	const cards = repositoryCards(
@@ -89,7 +93,7 @@ export function ReviewPicker({
 								value={checkout ?? ""}
 								options={checkouts.map((item) => ({
 									value: item.path,
-									label: item.path || t("gitPanel.projectFolder"),
+									label: item.path || t("compareView.projectFolder"),
 									note: item.branch ?? undefined,
 									icon: <Layers className="size-3.5" />,
 								}))}

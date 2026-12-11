@@ -1,4 +1,6 @@
-use super::model::{Comment, Review, ReviewMode, Side};
+use super::model::{
+    Author, Comment, CommentKind, Reply, Review, ReviewChat, ReviewMode, Side, Summary,
+};
 use crate::shared::{
     database::{Db, RowExt},
     error::RepoError,
@@ -25,6 +27,29 @@ pub trait ReviewRepository: Send + Sync {
     async fn save_comment(&self, comment: &Comment) -> Result<(), RepoError>;
     async fn delete_comment(&self, comment: &Comment, now: OffsetDateTime)
     -> Result<(), RepoError>;
+    /// Writes review `id`'s summary, or clears it.
+    async fn set_summary(
+        &self,
+        id: Uuid,
+        summary: Option<&str>,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError>;
+    /// Notes the chat about review `id`, or forgets it.
+    async fn set_chat(
+        &self,
+        id: Uuid,
+        chat: Option<ReviewChat>,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError>;
+    /// A reply, with the review its comment is on.
+    async fn reply(&self, id: Uuid) -> Result<Option<(Reply, Uuid)>, RepoError>;
+    async fn add_reply(&self, reply: &Reply, review: Uuid) -> Result<(), RepoError>;
+    async fn delete_reply(
+        &self,
+        id: Uuid,
+        review: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError>;
 }
 
 pub struct DbReviews(pub Db);
@@ -36,9 +61,16 @@ macro_rules! reviews {
             "SELECT r.id, r.project_id, r.repository, r.name, r.base, r.head, r.mode,
              r.session_id, r.session_title, r.created_at, r.updated_at,
              (SELECT f.fork FROM review_forks f WHERE f.review_id = r.id) AS fork,
+             (SELECT s.body FROM review_summaries s WHERE s.review_id = r.id) AS summary,
+             (SELECT s.updated_at FROM review_summaries s WHERE s.review_id = r.id)
+              AS summary_at,
+             (SELECT h.session_id FROM review_chats h WHERE h.review_id = r.id) AS chat_session,
+             (SELECT h.chat_id FROM review_chats h WHERE h.review_id = r.id) AS chat_id,
              (SELECT COUNT(*) FROM review_comments c WHERE c.review_id = r.id) AS comments,
              (SELECT COUNT(*) FROM review_comments c
-              WHERE c.review_id = r.id AND c.sent_to IS NULL) AS unsent
+              WHERE c.review_id = r.id AND c.sent_to IS NULL
+              AND NOT EXISTS (SELECT 1 FROM review_comment_kinds k
+                              WHERE k.comment_id = c.id AND k.kind = 'question')) AS unsent
              FROM reviews r ",
             $tail
         )
@@ -47,6 +79,21 @@ macro_rules! reviews {
 
 fn read_review(row: &sqlx::any::AnyRow) -> Result<Review, RepoError> {
     let session_title: Option<String> = row.value("session_title")?;
+    let summary: Option<String> = row.value("summary")?;
+    let summary = match summary {
+        Some(body) => Some(Summary {
+            body,
+            updated_at: row.time("summary_at")?,
+        }),
+        None => None,
+    };
+    let chat = match (row.opt_uuid("chat_session")?, row.opt_uuid("chat_id")?) {
+        (Some(session_id), Some(chat_id)) => Some(ReviewChat {
+            session_id,
+            chat_id,
+        }),
+        _ => None,
+    };
     Ok(Review {
         id: row.uuid("id")?,
         project_id: row.uuid("project_id")?,
@@ -59,6 +106,8 @@ fn read_review(row: &sqlx::any::AnyRow) -> Result<Review, RepoError> {
         session: row
             .opt_uuid("session_id")?
             .map(|id| (id, session_title.unwrap_or_default())),
+        summary,
+        chat,
         comments: row.value("comments")?,
         unsent: row.value("unsent")?,
         created_at: row.time("created_at")?,
@@ -78,17 +127,43 @@ fn read_comment(row: &sqlx::any::AnyRow) -> Result<Comment, RepoError> {
         body: row.value("body")?,
         head_commit: row.value("head_commit")?,
         sent_to: row.value("sent_to")?,
+        kind: CommentKind::parse(row.value::<Option<String>>("kind")?.as_deref()),
+        replies: Vec::new(),
         created_at: row.time("created_at")?,
         updated_at: row.time("updated_at")?,
     })
+}
+
+fn read_reply(row: &sqlx::any::AnyRow) -> Result<Reply, RepoError> {
+    Ok(Reply {
+        id: row.uuid("id")?,
+        comment_id: row.uuid("comment_id")?,
+        author: Author::parse(&row.value::<String>("author")?, row.opt_uuid("session_id")?),
+        body: row.value("body")?,
+        created_at: row.time("created_at")?,
+        updated_at: row.time("updated_at")?,
+    })
+}
+
+/// A query of replies; `$tail` filters and orders them.
+macro_rules! replies {
+    ($tail:literal) => {
+        concat!(
+            "SELECT id, comment_id, author, session_id, body, created_at, updated_at
+             FROM review_replies ",
+            $tail
+        )
+    };
 }
 
 /// A query of comments; `$tail` filters and orders them.
 macro_rules! comments {
     ($tail:literal) => {
         concat!(
-            "SELECT id, review_id, path, side, start_line, end_line, diff, body,
-             head_commit, sent_to, created_at, updated_at FROM review_comments ",
+            "SELECT c.id, c.review_id, c.path, c.side, c.start_line, c.end_line, c.diff,
+             c.body, c.head_commit, c.sent_to, c.created_at, c.updated_at,
+             (SELECT k.kind FROM review_comment_kinds k WHERE k.comment_id = c.id) AS kind
+             FROM review_comments c ",
             $tail
         )
     };
@@ -205,22 +280,49 @@ impl ReviewRepository for DbReviews {
         Ok(())
     }
     async fn comments(&self, review: Uuid) -> Result<Vec<Comment>, RepoError> {
-        sqlx::query(comments!("WHERE review_id=$1 ORDER BY created_at, id"))
-            .bind(review.to_string())
-            .fetch_all(&self.0)
-            .await?
-            .iter()
-            .map(read_comment)
-            .collect()
+        let mut comments = sqlx::query(comments!(
+            "WHERE c.review_id=$1 ORDER BY c.created_at, c.id"
+        ))
+        .bind(review.to_string())
+        .fetch_all(&self.0)
+        .await?
+        .iter()
+        .map(read_comment)
+        .collect::<Result<Vec<_>, _>>()?;
+        let replies = sqlx::query(replies!(
+            "WHERE comment_id IN (SELECT id FROM review_comments WHERE review_id=$1)
+             ORDER BY created_at, id"
+        ))
+        .bind(review.to_string())
+        .fetch_all(&self.0)
+        .await?;
+        for row in &replies {
+            let reply = read_reply(row)?;
+            if let Some(comment) = comments.iter_mut().find(|c| c.id == reply.comment_id) {
+                comment.replies.push(reply);
+            }
+        }
+        Ok(comments)
     }
     async fn comment(&self, id: Uuid) -> Result<Option<Comment>, RepoError> {
-        sqlx::query(comments!("WHERE id=$1"))
+        let Some(mut comment) = sqlx::query(comments!("WHERE c.id=$1"))
             .bind(id.to_string())
             .fetch_optional(&self.0)
             .await?
             .as_ref()
             .map(read_comment)
-            .transpose()
+            .transpose()?
+        else {
+            return Ok(None);
+        };
+        comment.replies = sqlx::query(replies!("WHERE comment_id=$1 ORDER BY created_at, id"))
+            .bind(id.to_string())
+            .fetch_all(&self.0)
+            .await?
+            .iter()
+            .map(read_reply)
+            .collect::<Result<_, _>>()?;
+        Ok(Some(comment))
     }
     async fn add_comment(&self, comment: &Comment) -> Result<(), RepoError> {
         sqlx::query(
@@ -242,6 +344,13 @@ impl ReviewRepository for DbReviews {
         .bind(to_unix_micros(comment.updated_at))
         .execute(&self.0)
         .await?;
+        if comment.kind != CommentKind::Review {
+            sqlx::query("INSERT INTO review_comment_kinds (comment_id, kind) VALUES ($1, $2)")
+                .bind(comment.id.to_string())
+                .bind(comment.kind.as_str())
+                .execute(&self.0)
+                .await?;
+        }
         self.touch(comment.review_id, comment.updated_at).await
     }
     async fn save_comment(&self, comment: &Comment) -> Result<(), RepoError> {
@@ -264,5 +373,102 @@ impl ReviewRepository for DbReviews {
             .execute(&self.0)
             .await?;
         self.touch(comment.review_id, now).await
+    }
+    async fn set_summary(
+        &self,
+        id: Uuid,
+        summary: Option<&str>,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError> {
+        match summary {
+            Some(body) => {
+                sqlx::query(
+                    "INSERT INTO review_summaries (review_id, body, updated_at) VALUES ($1, $2, $3)
+                     ON CONFLICT (review_id) DO UPDATE SET body=$2, updated_at=$3",
+                )
+                .bind(id.to_string())
+                .bind(body)
+                .bind(to_unix_micros(now))
+                .execute(&self.0)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM review_summaries WHERE review_id=$1")
+                    .bind(id.to_string())
+                    .execute(&self.0)
+                    .await?;
+            }
+        }
+        self.touch(id, now).await
+    }
+    async fn set_chat(
+        &self,
+        id: Uuid,
+        chat: Option<ReviewChat>,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError> {
+        match chat {
+            Some(chat) => {
+                sqlx::query(
+                    "INSERT INTO review_chats (review_id, session_id, chat_id) VALUES ($1, $2, $3)
+                     ON CONFLICT (review_id) DO UPDATE SET session_id=$2, chat_id=$3",
+                )
+                .bind(id.to_string())
+                .bind(chat.session_id.to_string())
+                .bind(chat.chat_id.to_string())
+                .execute(&self.0)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM review_chats WHERE review_id=$1")
+                    .bind(id.to_string())
+                    .execute(&self.0)
+                    .await?;
+            }
+        }
+        self.touch(id, now).await
+    }
+    async fn reply(&self, id: Uuid) -> Result<Option<(Reply, Uuid)>, RepoError> {
+        let Some(row) = sqlx::query(
+            "SELECT r.id, r.comment_id, r.author, r.session_id, r.body, r.created_at,
+             r.updated_at, c.review_id
+             FROM review_replies r JOIN review_comments c ON c.id = r.comment_id
+             WHERE r.id=$1",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.0)
+        .await?
+        else {
+            return Ok(None);
+        };
+        Ok(Some((read_reply(&row)?, row.uuid("review_id")?)))
+    }
+    async fn add_reply(&self, reply: &Reply, review: Uuid) -> Result<(), RepoError> {
+        sqlx::query(
+            "INSERT INTO review_replies (id, comment_id, author, session_id, body,
+             created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(reply.id.to_string())
+        .bind(reply.comment_id.to_string())
+        .bind(reply.author.as_str())
+        .bind(reply.author.session().map(|session| session.to_string()))
+        .bind(&reply.body)
+        .bind(to_unix_micros(reply.created_at))
+        .bind(to_unix_micros(reply.updated_at))
+        .execute(&self.0)
+        .await?;
+        self.touch(review, reply.updated_at).await
+    }
+    async fn delete_reply(
+        &self,
+        id: Uuid,
+        review: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError> {
+        sqlx::query("DELETE FROM review_replies WHERE id=$1")
+            .bind(id.to_string())
+            .execute(&self.0)
+            .await?;
+        self.touch(review, now).await
     }
 }

@@ -1,4 +1,5 @@
-import { CompareView, type Comparison, DiffView } from "@/modules/projects";
+import { type Comparison, DiffView } from "@/modules/projects";
+import { CompareView } from "@/modules/reviews";
 import type { GitChange } from "@/shared/api/generated/ahab.schemas";
 import type { TaskGitTab } from "@/shared/preferences/store";
 

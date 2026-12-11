@@ -34,6 +34,8 @@ and the documentation disagree, say so instead of quietly picking one.
     apps, command lines and tokens paired with the server), `machines` (machine, identity, presence,
     enrollment, agents), `projects` (project, files, layout; it
     uses `machines`), `sessions` (chat, session; it uses `machines` and `projects`),
+    `reviews` (review: comparisons kept with their comments; it uses `projects`,
+    whose Git it reviews, and `sessions`),
     `plugins` and `platform` (the database, and the core features on or off). Each module is a set of components; a
     component keeps its logic and the thin layers that expose it together,
     using only these file names: `model`, `service`, `store`, `api`, `http`,

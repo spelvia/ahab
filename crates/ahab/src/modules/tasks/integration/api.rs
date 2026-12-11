@@ -111,7 +111,7 @@ pub struct TaskReview {
     pub updated_at: time::OffsetDateTime,
 }
 impl TaskReview {
-    pub fn new(task_id: Uuid, review: crate::modules::projects::Review) -> Self {
+    pub fn new(task_id: Uuid, review: crate::modules::reviews::Review) -> Self {
         Self {
             task_id,
             review_id: review.id,

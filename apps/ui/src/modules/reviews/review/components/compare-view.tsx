@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import {
 	ArrowLeftRight,
+	Bot,
 	ChevronDown,
 	ChevronRight,
 	FileText,
@@ -9,16 +10,24 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useSettings } from "@/modules/platform";
-import { useCommitDetail, useCompare } from "@/modules/projects/git/api";
-import { Counts } from "@/modules/projects/git/components/changes";
-import { CompareFiles } from "@/modules/projects/git/components/compare-files";
-import { DiffView } from "@/modules/projects/git/components/diff-view";
-import { RefSide } from "@/modules/projects/git/components/ref-side";
-import { useRefOptions } from "@/modules/projects/git/components/repository-detail";
-import { ReviewBar } from "@/modules/projects/git/components/review-bar";
-import { type ReviewNote, reviewInput, useReviewNotes } from "@/modules/projects/git/hooks";
-import { type Comparison, comparisonKey, statusLetter } from "@/modules/projects/git/model";
-import { useComparisonReview, useRecordFork } from "@/modules/projects/review";
+import {
+	type Comparison,
+	comparisonKey,
+	Counts,
+	DiffView,
+	RefSide,
+	type ReviewNote,
+	statusLetter,
+	useCommitDetail,
+	useCompare,
+	useRefOptions,
+} from "@/modules/projects";
+import { useComparisonReview, useRecordFork, useReview } from "@/modules/reviews/review/api";
+import { CompareFiles } from "@/modules/reviews/review/components/compare-files";
+import { ReviewOverview } from "@/modules/reviews/review/components/overview";
+import { ReviewAgent } from "@/modules/reviews/review/components/review-agent";
+import { ReviewBar } from "@/modules/reviews/review/components/review-bar";
+import { reviewInput, useReviewAgent, useReviewNotes } from "@/modules/reviews/review/hooks";
 import type { GitChange, GitCommit, GitDiffGroup } from "@/shared/api/generated/ahab.schemas";
 import { explain } from "@/shared/api/problems";
 import { ago } from "@/shared/format";
@@ -32,6 +41,25 @@ import type { PickerOption } from "@/shared/ui/picker";
 function narrow(): boolean {
 	return typeof window !== "undefined" && window.innerWidth < 900;
 }
+
+/** How wide `element` is, as it changes (a tile is resized, a panel opens). */
+function useWidth<E extends Element>() {
+	const ref = useRef<E>(null);
+	const [width, setWidth] = useState(0);
+	useEffect(() => {
+		const element = ref.current;
+		if (!element || typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(([entry]) => {
+			if (entry) setWidth(entry.contentRect.width);
+		});
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
+	return { ref, width };
+}
+
+/** How wide a review's window must be for its agent to sit beside the Overview. */
+const AGENT_BESIDE = 1000;
 
 /** Once `element` has come near the screen: its diff is asked for only then. */
 function useSeen<E extends Element>() {
@@ -114,7 +142,8 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 /**
- * Two sides compared, as a review: the files changed (a list beside each
+ * Two sides compared, as a review: its Overview (the summary, the comments
+ * and the agent's chat about them), the files changed (a list beside each
  * file's diff, one below the other, each ticked Viewed or folded), and the
  * compared side's commits. The sides swap here.
  */
@@ -131,7 +160,7 @@ export function CompareView({
 	/** Opens one file's diff as a window (a commit's). */
 	onOpenDiff?: (change: GitChange, group: GitDiffGroup, commit?: string) => void;
 }) {
-	const { t } = useTranslation("projects");
+	const { t } = useTranslation("reviews");
 	const [comparison, setComparison] = useState(initial);
 	// Always as a pull request shows it (earlier comparisons may say `direct`).
 	const { repository, base, head } = comparison;
@@ -160,6 +189,13 @@ export function CompareView({
 	const viewed: ReadonlySet<string> = ticked.key === key ? ticked.set : new Set(gitViewed(key));
 	const setViewed = (set: Set<string>) => setTicked({ key, set });
 	const notes = useReviewNotes(key, projectId, comparison, data?.headCommit);
+	// The review as it is now: its summary and chat, written from anywhere.
+	const current = useReview(projectId, review.data).data ?? review.data;
+	const agent = useReviewAgent(projectId, current);
+	const { ref: root, width } = useWidth<HTMLDivElement>();
+	const beside = width >= AGENT_BESIDE;
+	// On a narrow window the agent's chat takes the Overview's place.
+	const [agentShown, setAgentShown] = useState(false);
 	const gitSettings = useSettings("git", projectId);
 	const largeDiff = largeDiffLines(gitSettings.data?.values as Record<string, unknown> | undefined);
 	// The comment jumped to last (the bar's previous and next, `p` and `n`).
@@ -177,6 +213,19 @@ export function CompareView({
 		const note = notes.list.find((item) => item.id === id);
 		if (!note) return;
 		setFocused(id);
+		// A comment on the review as a whole is in the Overview.
+		if (!note.path) {
+			setTab("overview");
+			setAgentShown(false);
+			setTimeout(
+				() =>
+					document
+						.getElementById(`review-overview-${id}`)
+						?.scrollIntoView({ block: "center", behavior: "smooth" }),
+				50,
+			);
+			return;
+		}
 		setTab("files");
 		// The file first, so its diff loads; then the comment within it.
 		pinTo(document.getElementById(`compare-${key}-${note.path}`));
@@ -204,7 +253,7 @@ export function CompareView({
 		for (const note of notes.list) map.set(note.path, (map.get(note.path) ?? 0) + 1);
 		return map;
 	}, [notes.list]);
-	const [tab, setTab] = useState<"files" | "commits">("files");
+	const [tab, setTab] = useState<"overview" | "files" | "commits">("overview");
 	const [list, setList] = useState(() => !narrow());
 	const toggleViewed = (path: string) => {
 		const next = new Set(viewed);
@@ -226,6 +275,7 @@ export function CompareView({
 	} = useRefOptions(projectId, repository, comparison.name);
 	return (
 		<div
+			ref={root}
 			tabIndex={-1}
 			onKeyDown={onKeyDown}
 			className="bg-background flex h-full min-h-0 flex-col outline-none"
@@ -302,6 +352,10 @@ export function CompareView({
 					</p>
 				) : null}
 				<div className="flex items-center gap-1">
+					<Tab active={tab === "overview"} onClick={() => setTab("overview")}>
+						{t("compareView.overviewTab")}
+						{notes.items.length ? <Count>{notes.items.length}</Count> : null}
+					</Tab>
 					<Tab active={tab === "files"} onClick={() => setTab("files")}>
 						{t("compareView.filesTab")}
 						{data ? <Count>{data.files.length}</Count> : null}
@@ -310,6 +364,19 @@ export function CompareView({
 						{t("compareView.commitsTab")}
 						{data ? <Count>{data.commits.length + (data.moreCommits ? "+" : "")}</Count> : null}
 					</Tab>
+					{tab === "overview" && !beside ? (
+						<span className="ml-auto flex items-center gap-0.5">
+							<button
+								type="button"
+								aria-pressed={agentShown}
+								onClick={() => setAgentShown((value) => !value)}
+								className="text-muted-foreground hover:text-foreground hover:bg-accent flex items-center gap-1.5 rounded-md px-2 py-1 text-xs"
+							>
+								<Bot aria-hidden className="size-3.5" />
+								{t("agent.title")}
+							</button>
+						</span>
+					) : null}
 					{tab === "files" ? (
 						<span className="ml-auto flex items-center gap-0.5">
 							<button
@@ -323,7 +390,38 @@ export function CompareView({
 					) : null}
 				</div>
 			</header>
-			{!data ? (
+			{tab === "overview" ? (
+				<div className="flex min-h-0 flex-1">
+					{beside || !agentShown ? (
+						<div className="min-h-0 min-w-0 flex-1 overflow-auto">
+							<ReviewOverview
+								review={current}
+								comparison={comparison}
+								data={data}
+								notes={notes}
+								agent={agent}
+								onJump={jump}
+								onShowAgent={beside ? undefined : () => setAgentShown(true)}
+							/>
+						</div>
+					) : null}
+					{beside || agentShown ? (
+						<aside
+							className={cn(
+								"min-h-0 min-w-0",
+								beside ? "border-border w-[26rem] shrink-0 border-l" : "flex-1",
+							)}
+						>
+							<ReviewAgent
+								projectId={projectId}
+								reviewId={current?.id}
+								agent={agent}
+								onBack={beside ? undefined : () => setAgentShown(false)}
+							/>
+						</aside>
+					) : null}
+				</div>
+			) : !data ? (
 				<Note>
 					{compared.isError
 						? explain(compared.error, t("compareView.cannotCompare"))
@@ -416,7 +514,7 @@ function Behind({
 	behind: number;
 	onSwap?: () => void;
 }) {
-	const { t } = useTranslation("projects");
+	const { t } = useTranslation("reviews");
 	return (
 		<div className="mx-auto flex max-w-md flex-col items-center gap-3 p-8 text-center">
 			<p className="text-heading text-sm font-semibold">
@@ -481,7 +579,7 @@ function Tab({
 			aria-selected={active}
 			onClick={onClick}
 			className={cn(
-				"flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium",
+				"flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium whitespace-nowrap",
 				active ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
 			)}
 		>
@@ -534,7 +632,7 @@ function FileDiff({
 	focused?: string;
 	review: Pick<ReturnType<typeof useReviewNotes>, "add" | "update" | "remove">;
 }) {
-	const { t } = useTranslation("projects");
+	const { t } = useTranslation("reviews");
 	const [open, setOpen] = useState<boolean>();
 	const mine = notes.filter((note) => note.path === file.path);
 	const holdsFocused = mine.some((note) => note.id === focused);
@@ -579,8 +677,8 @@ function FileDiff({
 					<button
 						type="button"
 						onClick={onOpenFile}
-						aria-label={t("diffView.openFile")}
-						title={t("diffView.openFile")}
+						aria-label={t("compareView.openFile")}
+						title={t("compareView.openFile")}
 						className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-6 place-items-center rounded"
 					>
 						<FileText className="size-3.5" />
@@ -651,7 +749,7 @@ function Commits({
 	more: boolean;
 	onOpenDiff?: (change: GitChange, group: GitDiffGroup, commit?: string) => void;
 }) {
-	const { t } = useTranslation("projects");
+	const { t } = useTranslation("reviews");
 	const [open, setOpen] = useState<string>();
 	if (commits.length === 0) return <Note>{t("compareView.noCommits")}</Note>;
 	return (
@@ -701,7 +799,7 @@ function CommitFiles({
 	hash: string;
 	onOpenDiff?: (change: GitChange, group: GitDiffGroup, commit?: string) => void;
 }) {
-	const { t } = useTranslation("projects");
+	const { t } = useTranslation("reviews");
 	const detail = useCommitDetail(projectId, repository, hash);
 	if (!detail.data)
 		return (

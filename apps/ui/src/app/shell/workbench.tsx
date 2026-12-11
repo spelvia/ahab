@@ -47,7 +47,6 @@ import {
 	fileStatusOf,
 	FileTree,
 	GitPanel,
-	ReviewPicker,
 	QuickOpen,
 	SearchView,
 	projectFileDiff,
@@ -62,7 +61,9 @@ import {
 	useProject,
 	useProjects,
 	useProjectRepository,
+	type Comparison,
 } from "@/modules/projects";
+import { ReviewPicker, ReviewsSection } from "@/modules/reviews";
 import {
 	ChatContextProvider,
 	SessionList,
@@ -749,6 +750,12 @@ export function WorkbenchPage({
 		if (phone) askPanel({ kind: "close" });
 	};
 
+	const openComparison = (comparison: Comparison) => {
+		if (!project) return;
+		tiles?.open(compareTab(project.id, comparison));
+		if (phone) setScreen("work");
+	};
+
 	const openDiff: GitOpeners["onOpenDiff"] = (change, group, commit, checkout) => {
 		if (!project) return;
 		// The checkout the Git view showed (`""`: the project's own), else the current one.
@@ -899,12 +906,10 @@ export function WorkbenchPage({
 							edited={edited.data?.paths}
 							onOpenDiff={openDiff}
 							onOpenFile={(path) => openFile(path)}
-							onCompare={(comparison) => {
-								tiles?.open(compareTab(project.id, comparison));
-								if (phone) setScreen("work");
-							}}
+							onCompare={openComparison}
 							checkoutActions={RepositoryPin}
 							reveal={gitReveal}
+							reviews={<ReviewsSection project={project} onOpen={openComparison} />}
 						/>
 					) : (
 						<p className="text-muted-foreground px-3 text-sm">{t("workbench.findingRepository")}</p>

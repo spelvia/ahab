@@ -19,7 +19,6 @@ import { useFeatureFlags } from "@/modules/platform";
 import { PluginWindow, useContributions } from "@/modules/plugins";
 import {
 	type Comparison,
-	CompareView,
 	comparisonKey,
 	keepOpen,
 	type ClientClass,
@@ -33,6 +32,7 @@ import {
 	useProjectLayout,
 	useProjects,
 } from "@/modules/projects";
+import { CompareView } from "@/modules/reviews";
 import {
 	ImportPreview,
 	NewSession,

@@ -2330,3 +2330,89 @@ async fn chat_cli_attaches_files_and_saves_them_back() {
         b"\x89PNG fake"
     );
 }
+
+#[tokio::test]
+async fn an_agent_summarises_a_review_and_answers_its_questions() {
+    let setup = Setup::new().await;
+    let chat = setup.start().await;
+    let launch = setup.daemon.asked_for("chats.start").pop().unwrap();
+    let token = launch["taskToken"].as_str().unwrap();
+    let session = setup.get(&format!("/chats/{chat}")).await["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (_, review) = setup
+        .post(
+            "/projects/app/reviews",
+            json!({"name":"feature/x","base":"main","head":"feature/x","mode":"pullRequest"}),
+        )
+        .await;
+    let review = review["id"].as_str().unwrap().to_owned();
+    // The chat about it, noted on the review.
+    let (status, noted) = setup
+        .server
+        .patch(
+            &format!("/reviews/{review}"),
+            json!({"chat":{"sessionId":session,"chatId":chat}}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{noted}");
+    assert_eq!(noted["chat"]["chatId"], chat.as_str());
+    let (_, question) = setup
+        .post(
+            &format!("/reviews/{review}/comments"),
+            json!({"path":"","side":"new","startLine":0,"endLine":0,"diff":"",
+                   "body":"Why a new table?","kind":"question"}),
+        )
+        .await;
+    let question = question["id"].as_str().unwrap().to_owned();
+
+    let cli = |args: &[&str]| {
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .env("AHAB_TOKEN", token)
+            .env("AHAB_PROJECT", &setup.project)
+            .args(["--server", &setup.server.url, "--json", "reviews"])
+            .args(args);
+        async move {
+            let output = command.output().await.unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            serde_json::from_slice::<Value>(&output.stdout).unwrap()
+        }
+    };
+    let written = cli(&["summary", &review, "--body", "# Overview\n\nAdds a table."]).await;
+    assert_eq!(written["summary"]["body"], "# Overview\n\nAdds a table.");
+    let reply = cli(&["reply", &question, "--body", "Older releases keep reading."]).await;
+    assert_eq!(reply["author"], "agent");
+    assert_eq!(reply["sessionId"], session.as_str());
+    let shown = cli(&["get", &review]).await;
+    assert_eq!(
+        shown["review"]["summary"]["body"],
+        "# Overview\n\nAdds a table."
+    );
+    assert_eq!(shown["comments"][0]["replies"][0]["author"], "agent");
+    let listed = cli(&["list"]).await;
+    assert_eq!(listed["items"][0]["id"], review.as_str());
+
+    // Another project's review stays out of reach.
+    setup.server.stored_project("other").await;
+    let (_, foreign) = setup
+        .post(
+            "/projects/other/reviews",
+            json!({"name":"x","base":"main","mode":"direct"}),
+        )
+        .await;
+    let denied = setup
+        .http
+        .patch(setup.url(&format!("/reviews/{}", foreign["id"].as_str().unwrap())))
+        .bearer_auth(token)
+        .json(&json!({"summary":"Mine now"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+}

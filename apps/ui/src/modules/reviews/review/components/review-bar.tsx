@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { ChevronDown, ChevronUp, ListChecks, MessageSquare } from "lucide-react";
 
-import type { ReviewNote } from "@/modules/projects/git/hooks";
+import type { ReviewNote } from "@/modules/projects";
 import { useChatContext } from "@/shared/chat-context/context";
 import { reviewComment } from "@/shared/chat-context/model";
 import { useTranslation } from "@/shared/i18n";
@@ -37,9 +37,10 @@ export function ReviewBar({
 	onJump: (id: string) => void;
 	onSent: (ids: string[], chat: string) => void;
 }) {
-	const { t } = useTranslation("projects");
+	const { t } = useTranslation("reviews");
 	const chat = useChatContext();
-	const unsent = notes.filter((note) => !note.sentTo);
+	// Questions go to the review's own agent, not to the chat making changes.
+	const unsent = notes.filter((note) => !note.sentTo && note.kind !== "question");
 	const at = notes.findIndex((note) => note.id === focused);
 	const step = (by: number) => {
 		if (!notes.length) return;
@@ -50,14 +51,21 @@ export function ReviewBar({
 	// As the project names the files: a checkout inside it adds its folder.
 	const references = () =>
 		unsent.map((note) =>
-			reviewComment(
-				projectId,
-				repository ? `${repository}/${note.path}` : note.path,
-				note.startLine,
-				note.endLine,
-				note.diff,
-				note.comment,
-			),
+			note.path
+				? reviewComment(
+						projectId,
+						repository ? `${repository}/${note.path}` : note.path,
+						note.startLine,
+						note.endLine,
+						note.diff,
+						note.comment,
+					)
+				: // On the review as a whole: on its checkout, no lines.
+					{
+						...reviewComment(projectId, repository || ".", 0, 0, "", note.comment),
+						startLine: undefined,
+						endLine: undefined,
+					},
 		);
 	const send = (elsewhere: boolean) => {
 		if (!chat || !unsent.length) return;
@@ -103,7 +111,7 @@ export function ReviewBar({
 									<span className="flex min-w-0 items-center gap-2 text-xs">
 										<span className="text-muted-foreground tabular-nums">{index + 1}.</span>
 										<span className="min-w-0 flex-1 truncate font-mono">
-											{note.path}:{noteLines(note)}
+											{note.path ? `${note.path}:${noteLines(note)}` : t("overview.onReview")}
 										</span>
 										<Status note={note} />
 									</span>
@@ -164,8 +172,14 @@ export function ReviewBar({
 }
 
 /** Whether a comment went to a chat yet. */
-function Status({ note }: { note: Pick<ReviewNote, "sentTo"> }) {
-	const { t } = useTranslation("projects");
+function Status({ note }: { note: Pick<ReviewNote, "sentTo" | "kind"> }) {
+	const { t } = useTranslation("reviews");
+	if (note.kind === "question")
+		return (
+			<span className="text-primary shrink-0 text-[0.6875rem] font-medium">
+				{t("overview.kind.question")}
+			</span>
+		);
 	return note.sentTo ? (
 		<span
 			className="text-success shrink-0 truncate text-[0.6875rem] font-medium"

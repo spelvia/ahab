@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { startProjectReview } from "@/modules/projects";
+import { startProjectReview } from "@/modules/reviews";
 import { onEvent } from "@/shared/api/events";
 import type { ReviewInput } from "@/shared/api/generated/ahab.schemas";
 import {

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { statusLetter, type TreeNode, tree } from "@/modules/projects/git/model";
+import { statusLetter, type TreeNode, tree } from "@/modules/projects";
 import type { GitChange } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { FileIcon } from "@/shared/ui/file-icon";
@@ -47,7 +47,7 @@ export function CompareFiles({
 	comments: ReadonlyMap<string, number>;
 	onPick: (path: string) => void;
 }) {
-	const { t } = useTranslation("projects");
+	const { t } = useTranslation("reviews");
 	const [filter, setFilter] = useState("");
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 	const shown = useMemo(() => {

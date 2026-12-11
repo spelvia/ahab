@@ -1,4 +1,5 @@
 export {
+	postChatMessage,
 	useCloseChat,
 	useEditedFiles,
 	useRemoveChat,

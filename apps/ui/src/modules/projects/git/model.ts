@@ -863,3 +863,22 @@ export function checkoutOf(
 	if (worktree == null || worktree.startsWith("../") || worktree.startsWith("/")) return undefined;
 	return worktree;
 }
+
+/** A comment on lines of a comparison's file. */
+export interface ReviewNote {
+	id: string;
+	/** Relative to the repository. */
+	path: string;
+	/** Which side's lines: the new one, unless only removed lines were chosen. */
+	side: "new" | "old";
+	/** The lines chosen, on that side. */
+	startLine: number;
+	endLine: number;
+	/** The lines chosen, as unified diff text. */
+	diff: string;
+	comment: string;
+	/** The chat it was sent to, once it was. */
+	sentTo?: string;
+	/** Feedback or a change (the default), or a question for the agent. */
+	kind?: "review" | "question";
+}

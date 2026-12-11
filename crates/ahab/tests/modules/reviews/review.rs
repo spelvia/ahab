@@ -131,3 +131,119 @@ async fn a_task_lists_its_own_and_its_sub_tasks_reviews() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn a_review_has_a_summary_questions_and_replies() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let (_, review) = server
+        .post(
+            "/projects/app/reviews",
+            json!({"name":"feature/x","base":"main","head":"feature/x","mode":"pullRequest"}),
+        )
+        .await;
+    let id = review["id"].as_str().unwrap().to_owned();
+    assert_eq!(review["summary"], Value::Null);
+    assert_eq!(review["chat"], Value::Null);
+
+    // A summary, written and cleared.
+    let path = format!("/reviews/{id}");
+    let (status, summarised) = server
+        .patch(&path, json!({"summary":"  # What\n\nIt renames.  "}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{summarised}");
+    assert_eq!(summarised["summary"]["body"], "# What\n\nIt renames.");
+    assert_eq!(summarised["name"], "feature/x", "the name stays");
+    let listed = server.get("/projects/app/reviews").await.1;
+    assert_eq!(
+        listed["items"][0]["summary"]["body"],
+        "# What\n\nIt renames."
+    );
+    let (_, cleared) = server.patch(&path, json!({"summary":""})).await;
+    assert_eq!(cleared["summary"], Value::Null);
+    // A chat that does not exist is refused.
+    let missing = uuid::Uuid::now_v7();
+    let (status, _) = server
+        .patch(
+            &path,
+            json!({"chat":{"sessionId":missing,"chatId":missing}}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A question on the review as a whole: no file, no lines, no diff.
+    let comments = format!("/reviews/{id}/comments");
+    let (status, question) = server
+        .post(
+            &comments,
+            json!({"path":"","side":"new","startLine":7,"endLine":9,"diff":"+x",
+                   "body":"How does the cache stay fresh?","kind":"question"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{question}");
+    assert_eq!(question["kind"], "question");
+    assert_eq!(question["path"], "");
+    assert_eq!(question["startLine"], 0);
+    assert_eq!(question["diff"], "");
+    // A question is for the review's agent: never one to send.
+    let counted = server.get(&path).await.1;
+    assert_eq!(counted["comments"], 1);
+    assert_eq!(counted["unsent"], 0);
+    // On lines, a review comment by default.
+    let (_, remark) = server
+        .post(
+            &comments,
+            json!({"path":"a.rs","side":"new","startLine":1,"endLine":1,"diff":"+a","body":"Rename"}),
+        )
+        .await;
+    assert_eq!(remark["kind"], "review");
+    let bad = json!({"path":"","side":"new","startLine":0,"endLine":0,"diff":"","body":"x","kind":"praise"});
+    assert_eq!(
+        server.post(&comments, bad).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // Replies, in order, kept with their comment.
+    let question_id = question["id"].as_str().unwrap();
+    let replies = format!("/review-comments/{question_id}/replies");
+    let (status, reply) = server
+        .post(&replies, json!({"body":"It is cleared on write."}))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{reply}");
+    assert_eq!(reply["author"], "person");
+    server.post(&replies, json!({"body":"Thanks"})).await;
+    let listed = server.get(&comments).await.1;
+    let first = &listed["items"][0];
+    assert_eq!(first["replies"].as_array().unwrap().len(), 2);
+    assert_eq!(first["replies"][0]["body"], "It is cleared on write.");
+    assert_eq!(listed["items"][1]["replies"], json!([]));
+    assert_eq!(
+        server
+            .delete(&format!(
+                "/review-replies/{}",
+                reply["id"].as_str().unwrap()
+            ))
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        server.get(&comments).await.1["items"][0]["replies"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    // A comment's replies go with it.
+    assert_eq!(
+        server
+            .delete(&format!("/review-comments/{question_id}"))
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        server.post(&replies, json!({"body":"Late"})).await.0,
+        StatusCode::NOT_FOUND
+    );
+}

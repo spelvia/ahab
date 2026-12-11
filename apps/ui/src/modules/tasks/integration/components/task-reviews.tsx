@@ -1,13 +1,8 @@
 import { FolderGit2, GitCompareArrows, MessageSquare, Play, X } from "lucide-react";
 import { useContext, useState } from "react";
 
-import {
-	type Comparison,
-	ReviewPicker,
-	useBranches,
-	useProject,
-	useRepositories,
-} from "@/modules/projects";
+import { type Comparison, useBranches, useProject, useRepositories } from "@/modules/projects";
+import { ReviewPicker } from "@/modules/reviews";
 import { useTaskBranches, useTaskReviews } from "@/modules/tasks/integration/api";
 import { reviewTab } from "@/modules/tasks/integration/components/task-git-view";
 import { TaskWorkContext } from "@/modules/tasks/session";

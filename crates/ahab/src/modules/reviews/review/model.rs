@@ -47,9 +47,102 @@ pub struct Review {
     /// own: the review shows its changes since then once it is merged.
     pub fork: Option<String>,
     pub session: Option<(Uuid, String)>,
-    /// Its comments, and those not sent to a chat yet.
+    /// What its changes do, in Markdown; none until one is written.
+    pub summary: Option<Summary>,
+    /// The chat about it: where its agent summarises and answers.
+    pub chat: Option<ReviewChat>,
+    /// Its comments, and those not sent to a chat yet (questions are for its
+    /// own agent, never sent).
     pub comments: i64,
     pub unsent: i64,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Summary {
+    pub body: String,
+    pub updated_at: OffsetDateTime,
+}
+
+/// The chat about a review, and its session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReviewChat {
+    pub session_id: Uuid,
+    pub chat_id: Uuid,
+}
+
+/// What a comment asks: feedback or a change, or a question about the code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommentKind {
+    Review,
+    Question,
+}
+
+impl CommentKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Review => "review",
+            Self::Question => "question",
+        }
+    }
+
+    /// A stored kind; none, or one a newer release wrote, reads as a review.
+    pub fn parse(text: Option<&str>) -> Self {
+        if text == Some("question") {
+            Self::Question
+        } else {
+            Self::Review
+        }
+    }
+
+    /// A kind asked for: `review` or `question`, a review when absent.
+    pub fn input(text: Option<&str>) -> Result<Self, DomainError> {
+        match text.map(str::trim) {
+            None | Some("" | "review") => Ok(Self::Review),
+            Some("question") => Ok(Self::Question),
+            Some(_) => Err(invalid("kind", "Choose review or question.")),
+        }
+    }
+}
+
+/// Who wrote a reply: a person, or the agent of a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Author {
+    Person,
+    Agent(Uuid),
+}
+
+impl Author {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Agent(_) => "agent",
+        }
+    }
+
+    pub fn session(self) -> Option<Uuid> {
+        match self {
+            Self::Person => None,
+            Self::Agent(session) => Some(session),
+        }
+    }
+
+    /// A stored author; an agent's without its session reads as a person's.
+    pub fn parse(text: &str, session: Option<Uuid>) -> Self {
+        match (text, session) {
+            ("agent", Some(session)) => Self::Agent(session),
+            _ => Self::Person,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply {
+    pub id: Uuid,
+    pub comment_id: Uuid,
+    pub author: Author,
+    pub body: String,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
@@ -85,8 +178,18 @@ pub struct Comment {
     pub body: String,
     pub head_commit: Option<String>,
     pub sent_to: Option<String>,
+    pub kind: CommentKind,
+    /// In the order they were written.
+    pub replies: Vec<Reply>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
+}
+
+impl Comment {
+    /// On the review as a whole, not on lines of a file.
+    pub fn general(&self) -> bool {
+        self.path.is_empty()
+    }
 }
 
 /// A checkout's path within the project: empty for the project's own.
@@ -138,6 +241,27 @@ pub fn body(value: &str) -> Result<String, DomainError> {
         return Err(invalid("body", "Write between 1 and 20000 characters."));
     }
     Ok(value.to_owned())
+}
+
+/// What a comment is on: a file's lines (from the first, at least 1, to the
+/// last), or the review as a whole (no path, lines 0).
+pub fn anchor(path: &str, start: i64, end: i64) -> Result<(String, i64, i64), DomainError> {
+    let path = path.trim();
+    if path.is_empty() {
+        return Ok((String::new(), 0, 0));
+    }
+    let path = text("path", path, 4096, true)?;
+    let (start, end) = lines(start, end)?;
+    Ok((path, start, end))
+}
+
+/// A review's summary, in Markdown: up to 100 000 characters; none when empty.
+pub fn summary(value: &str) -> Result<Option<String>, DomainError> {
+    let value = value.trim();
+    if value.chars().count() > 100_000 {
+        return Err(invalid("summary", "Write up to 100000 characters."));
+    }
+    Ok((!value.is_empty()).then(|| value.to_owned()))
 }
 
 /// The lines a comment is on: from the first, at least 1, to the last.
@@ -198,6 +322,30 @@ mod tests {
         assert!(lines(1, 1).is_ok());
         assert!(lines(0, 2).is_err());
         assert!(lines(5, 4).is_err());
+    }
+
+    #[test]
+    fn a_comment_is_on_lines_or_the_whole_review() {
+        assert_eq!(anchor("", 4, 9).unwrap(), (String::new(), 0, 0));
+        assert_eq!(anchor("src/a.rs", 2, 3).unwrap(), ("src/a.rs".into(), 2, 3));
+        assert!(anchor("src/a.rs", 0, 0).is_err());
+    }
+
+    #[test]
+    fn kinds_default_to_review() {
+        assert_eq!(CommentKind::parse(None), CommentKind::Review);
+        assert_eq!(CommentKind::parse(Some("later")), CommentKind::Review);
+        assert_eq!(
+            CommentKind::input(Some("question")).unwrap(),
+            CommentKind::Question
+        );
+        assert!(CommentKind::input(Some("praise")).is_err());
+    }
+
+    #[test]
+    fn an_empty_summary_is_none() {
+        assert_eq!(summary("  ").unwrap(), None);
+        assert_eq!(summary(" # Hi ").unwrap(), Some("# Hi".into()));
     }
 
     #[test]

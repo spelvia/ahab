@@ -26,6 +26,7 @@ use crate::modules::platform::setting::cli::{self as settings, SettingsArgs};
 use crate::modules::plugins::command::cli::{self as plugin_commands, RunArgs};
 use crate::modules::plugins::plugin::cli::{self as plugins, PluginsArgs};
 use crate::modules::projects::project::cli::{self as projects, OpenArgs, ProjectsArgs};
+use crate::modules::reviews::review::cli::{self as reviews, ReviewsArgs};
 use crate::modules::sessions::session::cli::{self as sessions, SessionsArgs};
 use crate::modules::sessions::terminal;
 use crate::modules::tasks::task::cli::{self as tasks, TasksArgs};
@@ -140,6 +141,10 @@ enum Command {
     Sessions(SessionsArgs),
     /// A project’s tasks, its cycles and Backlog, and session links.
     Tasks(TasksArgs),
+    /// A project’s reviews: their summary, comments and replies. Alone, it
+    /// lists them.
+    #[command(visible_alias = "review")]
+    Reviews(ReviewsArgs),
     /// Plugins: what extends Ahab. Alone, it lists them.
     #[command(visible_alias = "plugin")]
     Plugins(PluginsArgs),
@@ -322,6 +327,14 @@ pub fn run() -> ExitCode {
                 .unwrap_or_else(|| config::local_server_url(&config::process_env));
             client(&server, cli.json, |client| async move {
                 tasks::run(&client, command).await
+            })
+        }
+        Command::Reviews(command) => {
+            let server = cli
+                .server
+                .unwrap_or_else(|| config::local_server_url(&config::process_env));
+            client(&server, cli.json, |client| async move {
+                reviews::run(&client, command).await
             })
         }
         Command::Sessions(command) => {

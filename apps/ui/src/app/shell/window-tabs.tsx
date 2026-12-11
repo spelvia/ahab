@@ -16,7 +16,8 @@ import { useContext, useEffect, useState } from "react";
 
 import { absolutePath, fileTooltip, sessionTooltip } from "@/app/shell/tab-tooltip";
 import { Workbench } from "@/app/shell/workbench-tiles";
-import { isPreview, keepOpen, useUnsaved, useUnsentCount } from "@/modules/projects";
+import { isPreview, keepOpen, useUnsaved } from "@/modules/projects";
+import { useUnsentCount } from "@/modules/reviews";
 import {
 	SessionPartPicker,
 	sessionState,

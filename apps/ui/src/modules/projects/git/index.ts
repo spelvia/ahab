@@ -2,16 +2,24 @@ export { BranchButton, BranchPicker } from "@/modules/projects/git/components/br
 export { DiffView } from "@/modules/projects/git/components/diff-view";
 export type { GitOpeners } from "@/modules/projects/git/components/git-view";
 export { GitPanel } from "@/modules/projects/git/components/git-panel";
-export { ReviewPicker } from "@/modules/projects/git/components/review-picker";
 export { CommitFiles } from "@/modules/projects/git/components/graph-view";
-export { CompareView } from "@/modules/projects/git/components/compare-view";
 export {
 	type Comparison,
 	comparisonKey,
 	repositoryCards,
+	type ReviewNote,
+	statusLetter,
+	type TreeNode,
+	tree,
 	withOwn,
 } from "@/modules/projects/git/model";
-export { useUnsentCount } from "@/modules/projects/git/hooks";
+export { Counts } from "@/modules/projects/git/components/changes";
+export { RefSide } from "@/modules/projects/git/components/ref-side";
+export {
+	CompareForm,
+	Section as GitSection,
+	useRefOptions,
+} from "@/modules/projects/git/components/repository-detail";
 export { useProjectRepository } from "@/modules/projects/git/hooks";
 export {
 	projectFileDiff,
@@ -20,4 +28,6 @@ export {
 	useRepositories,
 	useBranches,
 	useCommitDetail,
+	useCompare,
+	useWorktrees,
 } from "@/modules/projects/git/api";

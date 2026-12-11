@@ -106,8 +106,10 @@ A comparison shows what _compare_ adds since it split from _base_
 (`base...compare`), as GitHub's and GitLab's _Files changed_ do.
 
 The comparison opens as a page of its own: _base ← compare_ (swap them with one click, or pick another branch for either side there), the number of commits and files and the lines added and removed,
-and two tabs:
+and three tabs:
 
+- **Overview**: the review at a glance, as a merge request shows it (see
+  [The Overview](#the-overview)). A comparison opens on it.
 - **Files changed**: the changed files as a tree, and each file's diff
   below the other, folded or open, in one column: each line's old and new number, removed
   lines above the ones that replace them. A file can be
@@ -154,6 +156,31 @@ Where the comments go:
   how to compare. The comments go back to that chat.
 - **From the Git panel**: to the chat used last, or another one chosen with
   the arrow beside the button.
+
+### The Overview
+
+The **Overview** tab shows the review's name, what it compares, and:
+
+- **Summary**: what the changes do, in Markdown, as a merge request's
+  description. Click it to edit it in place; while editing, **Write with
+  AI** (**Update with AI** once there is one) asks the review's agent to read
+  the changes and write it, starting from what you typed, if anything. Until
+  one is written, the review shows only its name.
+- **Discussion**: every comment, those on lines of a file (each leads to
+  them in **Files changed**) and those on the whole review, with their
+  replies. A comment is either a **Review** comment (feedback, or a change
+  to make: sent to the chat making the changes, as above) or a **Question**
+  (how the code works, why it changed, what it affects), which the review's
+  agent answers as a reply. The filter shows all, or one kind. Anyone can
+  reply; the agent's replies are marked as its own. Below them, a box writes
+  a comment or asks a question on the whole review.
+- **Agent**: the chat about the review, beside the Overview when the window
+  is wide enough, else behind **Agent** above it. Its first message starts a
+  session of its own, _Review: name_, kept with the review. Talk with it
+  there to rework the summary or to understand the changes; it writes the
+  summary and its answers into the review with `ahab reviews` (see the
+  [command line](/docs/installation/cli/#project-reviews)). Claude Code and
+  Codex can; with another agent, they stay in its chat.
 
 ## Settings
 

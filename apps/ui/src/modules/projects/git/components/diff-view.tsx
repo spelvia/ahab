@@ -12,7 +12,7 @@ import {
 import { createContext, Fragment, memo, useContext, useEffect, useMemo, useState } from "react";
 
 import { useDiff, useGitActions } from "@/modules/projects/git/api";
-import type { ReviewNote } from "@/modules/projects/git/hooks";
+import type { ReviewNote } from "@/modules/projects/git/model";
 import {
 	allBut,
 	applyLines,
