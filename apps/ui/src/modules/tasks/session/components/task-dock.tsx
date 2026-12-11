@@ -22,10 +22,10 @@ import {
 } from "@/modules/sessions";
 import {
 	EMPTY_AGENTS,
-	TASK_AGENTS,
 	TaskDockContext,
 	TaskWorkContext,
 	agentLook,
+	hasTaskTools,
 	taskContext,
 	useMinute,
 	useSessionIndex,
@@ -466,7 +466,7 @@ function DockStart({ task, onStarted }: { task: Task; onStarted: (sessionId: str
 			<StartForm
 				autoFocus={false}
 				placeholder={t("dock.ask")}
-				agentNote={(agent) => (TASK_AGENTS.has(agent) ? undefined : t("agents.noTaskTools"))}
+				agentNote={(agent) => (hasTaskTools(agent) ? undefined : t("agents.noTaskTools"))}
 				draftKey={`tasks:${task.projectId}:${task.id}:dock`}
 				clearReferencesOnStart
 				projectId={task.projectId}

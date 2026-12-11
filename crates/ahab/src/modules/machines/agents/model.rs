@@ -196,7 +196,8 @@ each of its sub-tasks as you take it on. Link the session only to tasks you work
 task to done only when the user says so. The Ahab skill, when installed, has the details.";
 
 /// The `agents` setting that holds what the user adds to `agent`'s system
-/// prompt; `None` for an agent that cannot take one (an added ACP agent).
+/// prompt; `None` for an added ACP agent, which has no such setting (it
+/// still gets [`AHAB_INSTRUCTIONS`], with its first message).
 pub fn prompt_setting(agent: &str) -> Option<&'static str> {
     match agent {
         "claude-code" => Some("claudeCodePrompt"),

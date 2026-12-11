@@ -97,8 +97,16 @@ import { toast } from "@/shared/ui/toast";
 
 const EMPTY_SESSIONS: Session[] = [];
 const EMPTY_TASKS: Task[] = [];
-/** The agents that get Ahab's task tools (the others only read the task in their first message). */
-export const TASK_AGENTS = new Set(["claude-code", "codex"]);
+const TASK_AGENTS = new Set(["claude-code", "codex"]);
+
+/**
+ * Whether `agent` gets Ahab's task tools: Claude Code, Codex, and added (ACP)
+ * agents, which are started with the `ahab` CLI and Ahab's instructions. The
+ * others only read the task in their first message.
+ */
+export function hasTaskTools(agent: string): boolean {
+	return TASK_AGENTS.has(agent) || /^(?:acp|custom):/.test(agent);
+}
 
 /** What the Tasks window knows of its agents: each task's, rolled up from below. */
 export interface TaskAgentIndex {
@@ -380,7 +388,7 @@ function AgentPanel({
 		: t("sessions.planPrompt");
 	return (
 		<StartForm
-			agentNote={(agent) => (TASK_AGENTS.has(agent) ? undefined : t("agents.noTaskTools"))}
+			agentNote={(agent) => (hasTaskTools(agent) ? undefined : t("agents.noTaskTools"))}
 			draftKey={`tasks:${projectId}:${task?.id ?? "board"}:${mode}`}
 			clearReferencesOnStart
 			projectId={projectId}

@@ -85,13 +85,16 @@ pub struct ChatHost {
 }
 
 /// The host's environment, with the agent's own folder first on `PATH`, so
-/// an agent found through the login shell (fnm, nvm) finds its runtime.
+/// an agent found through the login shell (fnm, nvm) finds its runtime, and
+/// Ahab's folder after it, so the agent finds the `ahab` CLI.
 fn environment(executable: &Path) -> Environment {
-    let mut paths: Vec<PathBuf> = executable
-        .parent()
-        .map(Path::to_path_buf)
-        .into_iter()
-        .collect();
+    path_environment(executable.parent())
+}
+
+/// The host's environment, with `first` (when given), then Ahab's own
+/// folder, ahead of the host's `PATH`.
+fn path_environment(first: Option<&Path>) -> Environment {
+    let mut paths: Vec<PathBuf> = first.map(Path::to_path_buf).into_iter().collect();
     if let Ok(ahab) = std::env::current_exe()
         && let Some(dir) = ahab.parent()
     {
@@ -189,13 +192,10 @@ impl ChatHost {
         {
             return Ok(Arc::clone(provider));
         }
-        let provider = Arc::new(stubb::providers::acp::AcpProvider::new(
-            stubb::providers::acp::AcpConfig::new(
-                added.agent.clone(),
-                added.name.clone(),
-                launch.clone(),
-            ),
-        ));
+        let provider = Arc::new(stubb::providers::acp::AcpProvider::new(acp_config(
+            added,
+            launch.clone(),
+        )));
         providers.insert(added.agent.clone(), (launch, Arc::clone(&provider)));
         Ok(provider)
     }
@@ -245,7 +245,7 @@ impl ChatHost {
             launch = launch.env(name, value);
         }
         Ok(Arc::new(stubb::providers::acp::AcpProvider::new(
-            stubb::providers::acp::AcpConfig::new(added.agent.clone(), added.name.clone(), launch),
+            acp_config(added, launch),
         )))
     }
     /// The models `agent` offers here, with their reasoning efforts.
@@ -1122,6 +1122,18 @@ fn settings_for(
     }
 }
 
+/// An added agent's provider settings: it starts with Ahab's folder on
+/// `PATH`, as Stubb's own agents do, so it finds the `ahab` CLI.
+fn acp_config(
+    added: &AddedLaunch,
+    launch: stubb::providers::acp::Launch,
+) -> stubb::providers::acp::AcpConfig {
+    let mut config =
+        stubb::providers::acp::AcpConfig::new(added.agent.clone(), added.name.clone(), launch);
+    config.environment = path_environment(None);
+    config
+}
+
 /// How an added agent starts: its custom command, or its registry entry
 /// resolved for this computer (npx, uvx).
 async fn launch_of(added: &AddedLaunch) -> Result<stubb::providers::acp::Launch, DaemonError> {
@@ -1347,6 +1359,20 @@ mod tests {
             Some(stubb::providers::codex::Sandbox::WorkspaceWrite { .. })
         ));
         assert!(permissions(Harness::Pi, cwd, false, Some("ask")).is_none());
+    }
+
+    #[test]
+    fn added_agents_find_the_ahab_cli_on_path() {
+        let added = AddedLaunch {
+            agent: "custom:mistral-vibe".into(),
+            name: "Mistral Vibe".into(),
+            entry: None,
+            launch: None,
+        };
+        let config = acp_config(&added, stubb::providers::acp::Launch::new("vibe-acp"));
+        assert_eq!(config.environment, path_environment(None));
+        assert_ne!(config.environment, Environment::inherit());
+        assert!(config.environment.inherits());
     }
 
     #[test]
