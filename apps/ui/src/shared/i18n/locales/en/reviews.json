@@ -74,7 +74,7 @@
 			"review": "Review",
 			"question": "Questions"
 		},
-		"noComments": "No comments yet. Comment on lines in Files changed, or on the whole review below.",
+		"noComments": "No comments yet. Choose lines in Files changed to comment on them, or to ask the agent about them.",
 		"noneOfKind": "None of this kind yet.",
 		"summary": "Summary",
 		"updated": "Updated {{when}}",
@@ -101,17 +101,6 @@
 		"aiWrite": "Write with AI",
 		"aiUpdate": "Update with AI",
 		"aiHint": "The review's agent reads the changes and writes the summary; what you typed here guides it. Keep talking with it in its chat to refine it."
-	},
-	"composer": {
-		"kind": "Kind of comment",
-		"review": "Review comment",
-		"question": "Ask a question",
-		"reviewPlaceholder": "Leave feedback or ask for a change on the whole review…",
-		"questionPlaceholder": "Ask how something works, why it changed, what it affects…",
-		"reviewHint": "Sent to the chat making the changes with your other comments.",
-		"questionHint": "The agent reads the code and replies here.",
-		"comment": "Comment",
-		"ask": "Ask"
 	},
 	"agent": {
 		"title": "Agent",

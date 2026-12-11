@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import {
 	ChevronsUpDown,
+	CircleHelp,
 	FileText,
 	MessageSquare,
 	Minus,
@@ -546,6 +547,11 @@ export function DiffView({
 													review.add({ path, ...chosenLines, comment });
 													setSelection(undefined);
 												}}
+												onAsk={(comment) => {
+													const chosenLines = selectedLines(rows, selection.from, selection.to);
+													review.add({ path, ...chosenLines, comment, kind: "question" });
+													setSelection(undefined);
+												}}
 											/>
 										) : null}
 									</Fragment>
@@ -818,9 +824,17 @@ function ReviewComment({
 				)}
 			>
 				<header className="flex items-center gap-2 text-[0.6875rem]">
-					<MessageSquare aria-hidden className="text-primary size-3.5 shrink-0" />
+					{note.kind === "question" ? (
+						<CircleHelp aria-hidden className="text-primary size-3.5 shrink-0" />
+					) : (
+						<MessageSquare aria-hidden className="text-primary size-3.5 shrink-0" />
+					)}
 					<span className="text-muted-foreground font-mono">{lines}</span>
-					{note.sentTo ? (
+					{note.kind === "question" ? (
+						<span className="bg-primary/10 text-primary rounded px-1.5 font-medium">
+							{t("diffView.question")}
+						</span>
+					) : note.sentTo ? (
 						<span className="text-success font-medium" title={note.sentTo}>
 							{t("reviewBar.sentToShort", { title: note.sentTo })}
 						</span>
@@ -861,6 +875,7 @@ function CommentBox({
 	lines,
 	initial = "",
 	onSave,
+	onAsk,
 	onCancel,
 }: {
 	/** The lines chosen: "line 12" or "lines 12–15". */
@@ -868,12 +883,17 @@ function CommentBox({
 	/** The comment being edited, if one is. */
 	initial?: string;
 	onSave: (comment: string) => void;
+	/** Asks it of the review's agent instead, as a question on these lines. */
+	onAsk?: (question: string) => void;
 	onCancel: () => void;
 }) {
 	const { t } = useTranslation("projects");
 	const [text, setText] = useState(initial);
 	const save = () => {
 		if (text.trim()) onSave(text.trim());
+	};
+	const ask = () => {
+		if (text.trim()) onAsk?.(text.trim());
 	};
 	return (
 		<div className="border-border/60 bg-muted/30 border-b px-3 py-2 font-sans">
@@ -905,6 +925,18 @@ function CommentBox({
 					>
 						{t("diffView.cancelComment")}
 					</button>
+					{onAsk ? (
+						<button
+							type="button"
+							disabled={!text.trim()}
+							onClick={ask}
+							title={t("diffView.askAgentHint")}
+							className="border-border hover:bg-accent flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-50"
+						>
+							<CircleHelp aria-hidden className="size-3.5" />
+							{t("diffView.askAgent")}
+						</button>
+					) : null}
 					<button
 						type="button"
 						disabled={!text.trim()}

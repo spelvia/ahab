@@ -108,6 +108,17 @@ test("a review opens on its Overview: summary, comments by kind, replies", async
 	await expect(page.getByRole("region", { name: "cache.ts" })).toBeVisible();
 	await page.screenshot({ path: "test-results/review-files.png" });
 
+	// Questions are asked on chosen lines: with no chat yet, the agent's start form holds it.
+	await page.getByRole("button", { name: "Choose line 4" }).click();
+	await page.getByRole("textbox", { name: "Comment" }).fill("Why return the length?");
+	await page.screenshot({ path: "test-results/review-ask-on-lines.png" });
+	await page.getByRole("button", { name: "Ask agent" }).click();
+	await expect(page.getByRole("region", { name: "Agent" })).toBeVisible();
+	await expect(page.getByRole("region", { name: "Agent" })).toContainText("ahab reviews reply");
+	await expect(page.locator("p", { hasText: "Why return the length?" })).toBeVisible();
+	// The Overview has no box of its own for comments.
+	await expect(page.getByRole("radio", { name: "Ask a question" })).toHaveCount(0);
+
 	// Narrower: the agent takes the Overview's place on demand, and gives it back.
 	await page.getByRole("tab", { name: /Overview/ }).click();
 	await page.setViewportSize({ width: 1100, height: 900 });

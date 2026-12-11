@@ -536,7 +536,10 @@
 		"editComment": "Edit the comment",
 		"before": "Before",
 		"after": "After",
-		"notThere": "Not there on this side"
+		"notThere": "Not there on this side",
+		"askAgent": "Ask agent",
+		"askAgentHint": "A question on these lines: the review's agent reads the code and replies to it.",
+		"question": "Question"
 	},
 	"tiles": {
 		"layoutFailed": "The saved layout cannot be loaded.",

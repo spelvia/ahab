@@ -28,6 +28,7 @@ import { ReviewOverview } from "@/modules/reviews/review/components/overview";
 import { ReviewAgent } from "@/modules/reviews/review/components/review-agent";
 import { ReviewBar } from "@/modules/reviews/review/components/review-bar";
 import { reviewInput, useReviewAgent, useReviewNotes } from "@/modules/reviews/review/hooks";
+import { questionPrompt } from "@/modules/reviews/review/model";
 import type { GitChange, GitCommit, GitDiffGroup } from "@/shared/api/generated/ahab.schemas";
 import { explain } from "@/shared/api/problems";
 import { ago } from "@/shared/format";
@@ -196,6 +197,20 @@ export function CompareView({
 	const beside = width >= AGENT_BESIDE;
 	// On a narrow window the agent's chat takes the Overview's place.
 	const [agentShown, setAgentShown] = useState(false);
+	/** Asks the review's agent; without a chat yet, its start form opens holding it. */
+	const askAgent = (text: string) => {
+		void agent.ask(text);
+		if (agent.chat) return;
+		setTab("overview");
+		// Beside the Overview it is in view already.
+		if (!beside) setAgentShown(true);
+	};
+	/** A comment on lines; a question goes on to the agent, to answer as a reply. */
+	const addNote = (note: Omit<ReviewNote, "id">) =>
+		void notes.add(note).then((written) => {
+			if (written && note.kind === "question" && current)
+				askAgent(questionPrompt({ id: current.id, comparison }, written));
+		});
 	const gitSettings = useSettings("git", projectId);
 	const largeDiff = largeDiffLines(gitSettings.data?.values as Record<string, unknown> | undefined);
 	// The comment jumped to last (the bar's previous and next, `p` and `n`).
@@ -479,7 +494,7 @@ export function CompareView({
 									head={data.worktree ? undefined : (data.headCommit ?? undefined)}
 									notes={notes.list}
 									focused={focused}
-									review={notes}
+									review={{ ...notes, add: addNote }}
 									viewed={viewed.has(file.path)}
 									largeDiff={largeDiff}
 									onViewed={() => toggleViewed(file.path)}
@@ -630,7 +645,9 @@ function FileDiff({
 	notes: readonly ReviewNote[];
 	/** The comment jumped to: its file opens to show it. */
 	focused?: string;
-	review: Pick<ReturnType<typeof useReviewNotes>, "add" | "update" | "remove">;
+	review: Pick<ReturnType<typeof useReviewNotes>, "update" | "remove"> & {
+		add: (note: Omit<ReviewNote, "id">) => void;
+	};
 }) {
 	const { t } = useTranslation("reviews");
 	const [open, setOpen] = useState<boolean>();

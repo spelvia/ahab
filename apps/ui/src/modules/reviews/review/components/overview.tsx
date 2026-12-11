@@ -38,7 +38,7 @@ type Filter = "all" | Kind;
 /** What the Overview does with a review's comments. */
 export type OverviewNotes = Pick<
 	ReturnType<typeof useReviewNotes>,
-	"items" | "write" | "reply" | "remove" | "removeReply"
+	"items" | "reply" | "remove" | "removeReply"
 >;
 /** What the Overview asks of the review's agent. */
 export type OverviewAgent = Pick<ReturnType<typeof useReviewAgent>, "chat" | "ask">;
@@ -163,15 +163,6 @@ export function ReviewOverview({
 						))}
 					</ol>
 				)}
-				<Composer
-					disabled={!review}
-					onSubmit={async (body, kind) => {
-						const written = await notes.write(body, kind);
-						if (!written) return false;
-						if (kind === "question" && asked) ask(questionPrompt(asked, written));
-						return true;
-					}}
-				/>
 			</section>
 		</div>
 	);
@@ -533,80 +524,6 @@ function ReplyBox({
 				</Button>
 				<Button size="xs" onClick={submit} disabled={!text.trim() || sending}>
 					{t("overview.reply")}
-				</Button>
-			</div>
-		</div>
-	);
-}
-
-/** A comment on the review as a whole: feedback, or a question for the agent. */
-function Composer({
-	disabled,
-	onSubmit,
-}: {
-	disabled: boolean;
-	onSubmit: (body: string, kind: Kind) => Promise<boolean>;
-}) {
-	const { t } = useTranslation("reviews");
-	const [kind, setKind] = useState<Kind>("review");
-	const [text, setText] = useState("");
-	const [sending, setSending] = useState(false);
-	const submit = () => {
-		if (!text.trim() || sending || disabled) return;
-		setSending(true);
-		void onSubmit(text.trim(), kind)
-			.then((done) => {
-				if (done) setText("");
-			})
-			.finally(() => setSending(false));
-	};
-	return (
-		<div className="border-border bg-card flex flex-col gap-2 rounded-lg border p-2.5">
-			<div role="radiogroup" aria-label={t("composer.kind")} className="flex gap-1">
-				{(["review", "question"] as const).map((value) => (
-					<button
-						key={value}
-						type="button"
-						role="radio"
-						aria-checked={kind === value}
-						onClick={() => setKind(value)}
-						className={cn(
-							"flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium",
-							kind === value
-								? "bg-accent text-foreground"
-								: "text-muted-foreground hover:text-foreground",
-						)}
-					>
-						{value === "question" ? (
-							<CircleHelp aria-hidden className="size-3.5" />
-						) : (
-							<MessageSquare aria-hidden className="size-3.5" />
-						)}
-						{t(`composer.${value}`)}
-					</button>
-				))}
-			</div>
-			<textarea
-				value={text}
-				onChange={(event) => setText(event.target.value)}
-				onKeyDown={(event) => {
-					if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit();
-				}}
-				rows={3}
-				disabled={disabled}
-				placeholder={
-					kind === "question" ? t("composer.questionPlaceholder") : t("composer.reviewPlaceholder")
-				}
-				aria-label={t(`composer.${kind}`)}
-				className="bg-background focus-visible:ring-ring w-full resize-y rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-2"
-			/>
-			<div className="flex items-center justify-end gap-2">
-				<span className="text-muted-foreground mr-auto text-xs text-pretty">
-					{kind === "question" ? t("composer.questionHint") : t("composer.reviewHint")}
-				</span>
-				<Button size="sm" onClick={submit} disabled={!text.trim() || sending || disabled}>
-					{kind === "question" ? <Bot /> : <MessageSquare />}
-					{kind === "question" ? t("composer.ask") : t("composer.comment")}
 				</Button>
 			</div>
 		</div>

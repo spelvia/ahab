@@ -85,7 +85,6 @@ const comments = [
 function setup({ summary, chat = true }: { summary?: string; chat?: boolean } = {}) {
 	const notes = {
 		items: comments,
-		write: vi.fn<OverviewNotes["write"]>(async (body, kind) => comment({ id: "c9", body, kind })),
 		reply: vi.fn<OverviewNotes["reply"]>(async () => true),
 		remove: vi.fn<OverviewNotes["remove"]>(),
 		removeReply: vi.fn<OverviewNotes["removeReply"]>(),
@@ -159,23 +158,6 @@ describe("ReviewOverview", () => {
 		// Back to the summary, waiting for the agent's.
 		expect(screen.queryByRole("textbox", { name: "Summary" })).not.toBeInTheDocument();
 		expect(await screen.findByText(/Asked the agent/)).toBeInTheDocument();
-	});
-
-	it("writes a question on the whole review and asks the agent to answer it", async () => {
-		const { notes, agent } = setup();
-		await userEvent.click(screen.getByRole("radio", { name: "Ask a question" }));
-		await userEvent.type(
-			screen.getByRole("textbox", { name: "Ask a question" }),
-			"Why a new table?",
-		);
-		await userEvent.click(screen.getByRole("button", { name: "Ask" }));
-		await vi.waitFor(() =>
-			expect(notes.write).toHaveBeenCalledWith("Why a new table?", "question"),
-		);
-		await vi.waitFor(() =>
-			expect(agent.ask).toHaveBeenCalledWith(expect.stringContaining("ahab reviews reply c9")),
-		);
-		expect(screen.getByRole("textbox", { name: "Ask a question" })).toHaveValue("");
 	});
 
 	it("replies to a comment", async () => {

@@ -126,8 +126,9 @@ export function useReviewNotes(
 	);
 	return {
 		list: items ? list : NONE,
+		/** Adds a comment on lines; the comment written, if it was. */
 		add: (note: Omit<ReviewNote, "id">) =>
-			void comments
+			comments
 				.add({
 					path: note.path,
 					side: note.side,
@@ -138,7 +139,10 @@ export function useReviewNotes(
 					kind: note.kind ?? "review",
 					headCommit: headCommit ?? null,
 				})
-				.catch(toastRefusal),
+				.catch((error: Error) => {
+					toastRefusal(error);
+					return undefined;
+				}),
 		update: (id: string, comment: string) =>
 			void comments.change(id, { body: comment }).catch(toastRefusal),
 		remove: (id: string) => void comments.remove(id).catch(toastRefusal),
@@ -146,23 +150,6 @@ export function useReviewNotes(
 			void Promise.all(ids.map((id) => comments.change(id, { sentTo: chat }))).catch(toastRefusal),
 		/** The comments as the server has them: kinds, replies, times. */
 		items: items ?? NO_COMMENTS,
-		/** A comment on the review as a whole; the comment written, if it was. */
-		write: (body: string, kind: "review" | "question") =>
-			comments
-				.add({
-					path: "",
-					side: "new",
-					startLine: 0,
-					endLine: 0,
-					diff: "",
-					body,
-					kind,
-					headCommit: headCommit ?? null,
-				})
-				.catch((error: Error) => {
-					toastRefusal(error);
-					return undefined;
-				}),
 		reply: (comment: string, body: string) =>
 			comments.reply(comment, body).then(
 				() => true,

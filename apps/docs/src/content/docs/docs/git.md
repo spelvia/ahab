@@ -124,8 +124,10 @@ and three tabs:
 
 A comparison is also a review. Choose lines by clicking anywhere on them:
 drag over several, or click one and Shift-click another; on a phone, tap
-the first and then the last. A box opens under them for your comment. A
-comment can be edited or deleted, and says whether it is still a draft or
+the first and then the last. A box opens under them for your comment:
+**Add comment** keeps it as a review comment, **Ask agent** asks it of the
+review's agent as a question about those lines (see
+[The Overview](#the-overview)). A comment can be edited or deleted, and says whether it is still a draft or
 was sent, and to which chat.
 
 The bar above the files counts the comments and those not sent yet; it
@@ -171,9 +173,10 @@ The **Overview** tab shows the review's name, what it compares, and:
   replies. A comment is either a **Review** comment (feedback, or a change
   to make: sent to the chat making the changes, as above) or a **Question**
   (how the code works, why it changed, what it affects), which the review's
-  agent answers as a reply. The filter shows all, or one kind. Anyone can
-  reply; the agent's replies are marked as its own. Below them, a box writes
-  a comment or asks a question on the whole review.
+  agent answers as a reply. Comments and questions are written on lines in
+  **Files changed**; here you read them, reply, and ask the agent a question
+  again. The filter shows all, or one kind. Anyone can reply; the agent's
+  replies are marked as its own.
 - **Agent**: the chat about the review, beside the Overview when the window
   is wide enough, else behind **Agent** above it. Its first message starts a
   session of its own, _Review: name_, kept with the review. Talk with it
