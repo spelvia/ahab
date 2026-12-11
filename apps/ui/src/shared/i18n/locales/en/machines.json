@@ -322,8 +322,9 @@
 		"addFailed": "{{agent}} could not be added: {{message}}",
 		"adding": "Adding…",
 		"add": "Add",
-		"downloadOnlyTitle": "It ships only as a download, which Ahab cannot install yet.",
-		"downloadOnly": "Download only"
+		"installItTitle": "It ships only as a download, which Ahab does not install: install it on the machine yourself (with a package manager, for example), and Ahab finds it by its command's name.",
+		"notAddableTitle": "Its registry entry lists no way to start it.",
+		"notAddable": "Can't be added"
 	},
 	"addCustomAgent": {
 		"button": "Add custom agent",

@@ -435,7 +435,8 @@ export const getAddAgentUrl = (id: string,) => {
 
 /**
  * @summary Adds an agent to a machine: from the ACP registry (`agent`, such as
-`acp:gemini`; npx and uvx agents) or custom (`name` and `program`).
+`acp:gemini`; npx and uvx agents, or a binary the machine has installed)
+or custom (`name` and `program`).
 Detection runs again in the background.
  */
 export const addAgent = async (id: string,
@@ -490,7 +491,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * @summary Adds an agent to a machine: from the ACP registry (`agent`, such as
-`acp:gemini`; npx and uvx agents) or custom (`name` and `program`).
+`acp:gemini`; npx and uvx agents, or a binary the machine has installed)
+or custom (`name` and `program`).
 Detection runs again in the background.
  */
 export const useAddAgent = <TError = ErrorType<Problem>,

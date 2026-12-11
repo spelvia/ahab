@@ -107,6 +107,11 @@ function AvailableRow({ machine, agent }: { machine: Machine; agent: CatalogAgen
 				<Button
 					size="xs"
 					variant="outline"
+					title={
+						agent.methods.length === 1 && agent.methods[0] === "binary"
+							? t("catalog.installItTitle")
+							: undefined
+					}
 					disabled={add.isPending}
 					onClick={() =>
 						add.mutate(
@@ -125,8 +130,8 @@ function AvailableRow({ machine, agent }: { machine: Machine; agent: CatalogAgen
 					{add.isPending ? t("catalog.adding") : t("catalog.add")}
 				</Button>
 			) : (
-				<span className="text-muted-foreground text-xs" title={t("catalog.downloadOnlyTitle")}>
-					{t("catalog.downloadOnly")}
+				<span className="text-muted-foreground text-xs" title={t("catalog.notAddableTitle")}>
+					{t("catalog.notAddable")}
 				</span>
 			)}
 		</li>

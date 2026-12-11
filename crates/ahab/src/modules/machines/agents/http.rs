@@ -153,7 +153,8 @@ pub async fn agent_logo(
 }
 
 /// Adds an agent to a machine: from the ACP registry (`agent`, such as
-/// `acp:gemini`; npx and uvx agents) or custom (`name` and `program`).
+/// `acp:gemini`; npx and uvx agents, or a binary the machine has installed)
+/// or custom (`name` and `program`).
 /// Detection runs again in the background.
 #[utoipa::path(
     post,

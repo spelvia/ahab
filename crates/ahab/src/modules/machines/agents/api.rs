@@ -315,8 +315,9 @@ pub struct CatalogAgentDto {
     pub license: Option<String>,
     /// How it is launched: `npx`, `uvx`, `binary`.
     pub methods: Vec<String>,
-    /// Whether Ahab can add it to a machine yet (npx and uvx agents; agents
-    /// shipped only as downloads come later).
+    /// Whether Ahab can add it to a machine: it starts through npx or uvx, or
+    /// from its binary. Ahab does not download binaries: a machine finds one
+    /// installed already, by its command's name.
     pub addable: bool,
 }
 

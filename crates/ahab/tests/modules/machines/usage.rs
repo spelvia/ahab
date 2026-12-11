@@ -121,10 +121,13 @@ async fn agents_are_added_from_the_registry_or_custom_and_detected_with_them() {
         .find(|agent| agent["id"] == "acp:gemini")
         .unwrap();
     assert_eq!(gemini["addable"], true);
-    let downloads_only = items
+    // Shipped only as a download: added all the same, and found installed.
+    let vibe = items
         .iter()
-        .find(|agent| agent["addable"] == false && agent["source"] == "registry")
+        .find(|agent| agent["id"] == "acp:mistral-vibe")
         .unwrap();
+    assert_eq!(vibe["methods"], serde_json::json!(["binary"]));
+    assert_eq!(vibe["addable"], true);
 
     let path = format!("/machines/{}/agents", machine.id);
     let (status, added) = server
@@ -140,13 +143,10 @@ async fn agents_are_added_from_the_registry_or_custom_and_detected_with_them() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{custom}");
     assert_eq!(custom["agent"], "custom:my-agent");
-    assert_eq!(
-        server
-            .post(&path, serde_json::json!({ "agent": downloads_only["id"] }))
-            .await
-            .0,
-        StatusCode::CONFLICT
-    );
+    let (status, added_vibe) = server
+        .post(&path, serde_json::json!({ "agent": "acp:mistral-vibe" }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{added_vibe}");
     assert_eq!(
         server
             .post(&path, serde_json::json!({ "agent": "acp:no-such-agent" }))

@@ -427,7 +427,7 @@ impl AgentService {
                     repository: entry.repository.clone(),
                     website: entry.website.clone(),
                     license: entry.license.clone(),
-                    addable: entry.distribution.npx.is_some() || entry.distribution.uvx.is_some(),
+                    addable: startable(entry),
                     methods,
                 }
             })
@@ -529,13 +529,10 @@ impl AgentService {
                         code: "agent_not_found",
                         message: format!("The ACP registry has no agent {agent}."),
                     })?;
-                if entry.distribution.npx.is_none() && entry.distribution.uvx.is_none() {
+                if !startable(entry) {
                     return Err(ServiceError::Conflict {
                         code: "agent_not_addable",
-                        message: format!(
-                            "{} comes only as a download, which Ahab cannot install yet.",
-                            entry.name
-                        ),
+                        message: format!("{} lists no way to start it.", entry.name),
                     });
                 }
                 AddedAgent {
@@ -667,4 +664,12 @@ impl AgentService {
             }
         });
     }
+}
+
+/// Whether a registry agent can be added: it starts through `npx` or `uvx`,
+/// or from its binary. Ahab does not download binaries; a machine finds one
+/// installed already (through a package manager), by its command's name.
+fn startable(entry: &stubb::providers::acp::registry::Entry) -> bool {
+    let distribution = &entry.distribution;
+    distribution.npx.is_some() || distribution.uvx.is_some() || !distribution.binary.is_empty()
 }

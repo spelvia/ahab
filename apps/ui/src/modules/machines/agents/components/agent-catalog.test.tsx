@@ -60,7 +60,7 @@ const catalog: AgentCatalog = {
 			source: "registry",
 			version: "0.13.0",
 			methods: ["binary"],
-			addable: false,
+			addable: true,
 		},
 		{
 			id: "acp:qwen-code",
@@ -106,8 +106,14 @@ describe("AvailableAgents", () => {
 		const section = await screen.findByRole("region", { name: "Available from the ACP registry" });
 		expect(within(section).queryByText("Claude Code")).not.toBeInTheDocument();
 		expect(within(section).queryByText("Qwen Code")).not.toBeInTheDocument();
-		expect(within(section).getByText("Download only")).toBeInTheDocument();
-		await user.click(within(section).getByRole("button", { name: "Add" }));
+		// Download-only agents are added too: the machine finds them installed.
+		const amp = within(section).getByText("Amp").closest("li")!;
+		expect(within(amp).getByRole("button", { name: "Add" })).toHaveAttribute(
+			"title",
+			expect.stringContaining("install it on the machine yourself"),
+		);
+		const gemini = within(section).getByText("Gemini CLI").closest("li")!;
+		await user.click(within(gemini).getByRole("button", { name: "Add" }));
 
 		await expect.poll(() => sent).toEqual({ agent: "acp:gemini", args: [], env: {} });
 		expect(await screen.findByText(/Gemini CLI is added to atlas/)).toBeInTheDocument();

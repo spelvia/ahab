@@ -2111,7 +2111,7 @@
         "tags": [
           "machines.agents"
         ],
-        "summary": "Adds an agent to a machine: from the ACP registry (`agent`, such as\n`acp:gemini`; npx and uvx agents) or custom (`name` and `program`).\nDetection runs again in the background.",
+        "summary": "Adds an agent to a machine: from the ACP registry (`agent`, such as\n`acp:gemini`; npx and uvx agents, or a binary the machine has installed)\nor custom (`name` and `program`).\nDetection runs again in the background.",
         "operationId": "add_agent",
         "parameters": [
           {
@@ -16693,7 +16693,7 @@
         "properties": {
           "addable": {
             "type": "boolean",
-            "description": "Whether Ahab can add it to a machine yet (npx and uvx agents; agents\nshipped only as downloads come later)."
+            "description": "Whether Ahab can add it to a machine: it starts through npx or uvx, or\nfrom its binary. Ahab does not download binaries: a machine finds one\ninstalled already, by its command's name."
           },
           "description": {
             "type": "string"
