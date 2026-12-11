@@ -7,16 +7,16 @@
 		"cannotCompare": "These cannot be compared.",
 		"cannotSwap": "A checkout's files can only be the compared side",
 		"collapseAll": "Collapse all folders",
+		"commitsTab": "Commits",
 		"commits_one": "{{count}} commit",
 		"commits_other": "{{count}} commits",
-		"commitsTab": "Commits",
 		"compare": "Compare",
 		"expandAll": "Expand all folders",
 		"fileList": "Changed files",
-		"files_one": "{{count}} file",
-		"files_other": "{{count}} files",
 		"filesAsTheyAre": "files in {{name}}",
 		"filesTab": "Files changed",
+		"files_one": "{{count}} file",
+		"files_other": "{{count}} files",
 		"filter": "Filter files",
 		"fold": "Fold",
 		"hideList": "Hide files",
@@ -27,6 +27,12 @@
 		"noFiles": "No files differ.",
 		"onlyBehind_one": "{{head}} is {{count}} commit behind {{base}} and has nothing {{base}} lacks. As a pull request, it would change nothing.",
 		"onlyBehind_other": "{{head}} is {{count}} commits behind {{base}} and has nothing {{base}} lacks. As a pull request, it would change nothing.",
+		"openFile": "Open the file",
+		"overviewTab": "Overview",
+		"projectFolder": "This folder",
+		"repositories_one": "{{count}} repository",
+		"repositories_other": "{{count}} repositories",
+		"resizeList": "Resize the changed files",
 		"sendElsewhere": "Choose another chat",
 		"showDiff": "Show the diff",
 		"showList": "Show files",
@@ -35,10 +41,7 @@
 		"unfold": "Unfold",
 		"viewed": "Viewed",
 		"viewedCount_one": "{{viewed}} of {{count}} viewed",
-		"viewedCount_other": "{{viewed}} of {{count}} viewed",
-		"openFile": "Open the file",
-		"projectFolder": "This folder",
-		"overviewTab": "Overview"
+		"viewedCount_other": "{{viewed}} of {{count}} viewed"
 	},
 	"review": {
 		"checkout": "Checkout",
@@ -112,6 +115,35 @@
 		"summaryPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nRead the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`), then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown: what changes and why, the main parts it touches, anything risky, and where to start reading. Keep it short, and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: update it the same way.",
 		"questionPrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}}:\n\n> {{body}}\n\nRead the code and the changes (`{{diff}}`), then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
 		"questionOnLinesPrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}} on {{place}}:\n\n> {{body}}\n\nRead the code and the changes (`{{diff}}`), then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
-		"summaryFromNotesPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nRead the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`), then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown: what changes and why, the main parts it touches, anything risky, and where to start reading. Start from my notes:\n\n> {{notes}}\n\nKeep it short, and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: update it the same way."
+		"summaryFromNotesPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nRead the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`), then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown: what changes and why, the main parts it touches, anything risky, and where to start reading. Start from my notes:\n\n> {{notes}}\n\nKeep it short, and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: update it the same way.",
+		"partsNote": "The review also takes in other repositories of the project; read their changes too, and cover them in the summary:\n{{parts}}",
+		"partLine": "- `{{checkout}}`: {{head}} compared with {{base}} (`{{diff}}` there)"
+	},
+	"reviewsView": {
+		"start": "Start a review",
+		"empty": "No reviews yet. Start one to compare two branches, commits, or the files as they are, and comment on the changes.",
+		"noComments": "No comments yet",
+		"questions_one": "{{count}} open question",
+		"questions_other": "{{count}} open questions",
+		"agent": "Has its own agent chat",
+		"remove": "Remove review",
+		"removeDialog": {
+			"title": "Remove this review?",
+			"description_one": "Its summary, its {{count}} comment and their replies go with it. Its agent's chat stays.",
+			"description_other": "Its summary, its {{count}} comments and their replies go with it. Its agent's chat stays.",
+			"action": "Remove"
+		},
+		"repositories_one": "{{count}} repository",
+		"repositories_other": "{{count}} repositories"
+	},
+	"parts": {
+		"add": "Add a repository",
+		"remove": "Take {{name}} out of the review",
+		"removeDialog": {
+			"title": "Take {{name}} out of the review?",
+			"description_one": "Its {{count}} comment and their replies go with it.",
+			"description_other": "Its {{count}} comments and their replies go with it.",
+			"action": "Take out"
+		}
 	}
 }

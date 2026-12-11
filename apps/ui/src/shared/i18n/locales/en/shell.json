@@ -184,6 +184,7 @@
 		"tasks": "Tasks",
 		"files": "Files",
 		"git": "Git",
+		"reviews": "Reviews",
 		"search": "Search",
 		"needYou_one": "{{label}}, {{count}} need you",
 		"needYou_other": "{{label}}, {{count}} need you",

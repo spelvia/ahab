@@ -50,6 +50,8 @@ pub trait ReviewRepository: Send + Sync {
         review: Uuid,
         now: OffsetDateTime,
     ) -> Result<(), RepoError>;
+    /// Makes review `part` the last part of review `id`.
+    async fn add_part(&self, id: Uuid, part: Uuid, now: OffsetDateTime) -> Result<(), RepoError>;
 }
 
 pub struct DbReviews(pub Db);
@@ -70,7 +72,13 @@ macro_rules! reviews {
              (SELECT COUNT(*) FROM review_comments c
               WHERE c.review_id = r.id AND c.sent_to IS NULL
               AND NOT EXISTS (SELECT 1 FROM review_comment_kinds k
-                              WHERE k.comment_id = c.id AND k.kind = 'question')) AS unsent
+                              WHERE k.comment_id = c.id AND k.kind = 'question')) AS unsent,
+             (SELECT COUNT(*) FROM review_comments c
+              JOIN review_comment_kinds k ON k.comment_id = c.id AND k.kind = 'question'
+              WHERE c.review_id = r.id
+              AND NOT EXISTS (SELECT 1 FROM review_replies p
+                              WHERE p.comment_id = c.id AND p.author = 'agent')) AS questions,
+             (SELECT t.review_id FROM review_parts t WHERE t.part_id = r.id) AS part_of
              FROM reviews r ",
             $tail
         )
@@ -110,6 +118,9 @@ fn read_review(row: &sqlx::any::AnyRow) -> Result<Review, RepoError> {
         chat,
         comments: row.value("comments")?,
         unsent: row.value("unsent")?,
+        questions: row.value("questions")?,
+        parts: Vec::new(),
+        part_of: row.opt_uuid("part_of")?,
         created_at: row.time("created_at")?,
         updated_at: row.time("updated_at")?,
     })
@@ -170,6 +181,42 @@ macro_rules! comments {
 }
 
 impl DbReviews {
+    /// Fills in each review's parts, in order (`project`: the reviews' project).
+    async fn with_parts(
+        &self,
+        project: Uuid,
+        mut reviews: Vec<Review>,
+    ) -> Result<Vec<Review>, RepoError> {
+        let rows = sqlx::query(
+            "SELECT t.review_id, t.part_id FROM review_parts t
+             JOIN reviews r ON r.id = t.review_id
+             WHERE r.project_id = $1 ORDER BY t.position, t.part_id",
+        )
+        .bind(project.to_string())
+        .fetch_all(&self.0)
+        .await?;
+        for row in rows {
+            let (review, part) = (row.uuid("review_id")?, row.uuid("part_id")?);
+            if let Some(found) = reviews.iter_mut().find(|item| item.id == review) {
+                found.parts.push(part);
+            }
+        }
+        Ok(reviews)
+    }
+
+    async fn one_with_parts(&self, mut review: Review) -> Result<Review, RepoError> {
+        review.parts = sqlx::query(
+            "SELECT part_id FROM review_parts WHERE review_id = $1 ORDER BY position, part_id",
+        )
+        .bind(review.id.to_string())
+        .fetch_all(&self.0)
+        .await?
+        .iter()
+        .map(|row| row.uuid("part_id"))
+        .collect::<Result<_, _>>()?;
+        Ok(review)
+    }
+
     async fn touch(&self, review: Uuid, now: OffsetDateTime) -> Result<(), RepoError> {
         sqlx::query("UPDATE reviews SET updated_at=$1 WHERE id=$2")
             .bind(to_unix_micros(now))
@@ -230,7 +277,7 @@ impl ReviewRepository for DbReviews {
         .bind(review.mode.as_str())
         .fetch_one(&self.0)
         .await?;
-        read_review(&row)
+        self.one_with_parts(read_review(&row)?).await
     }
     async fn set_fork(&self, id: Uuid, fork: &str) -> Result<(), RepoError> {
         sqlx::query(
@@ -244,16 +291,20 @@ impl ReviewRepository for DbReviews {
         Ok(())
     }
     async fn get(&self, id: Uuid) -> Result<Option<Review>, RepoError> {
-        sqlx::query(reviews!("WHERE r.id=$1"))
+        let found = sqlx::query(reviews!("WHERE r.id=$1"))
             .bind(id.to_string())
             .fetch_optional(&self.0)
             .await?
             .as_ref()
             .map(read_review)
-            .transpose()
+            .transpose()?;
+        match found {
+            Some(review) => Ok(Some(self.one_with_parts(review).await?)),
+            None => Ok(None),
+        }
     }
     async fn list(&self, project: Uuid) -> Result<Vec<Review>, RepoError> {
-        sqlx::query(reviews!(
+        let reviews = sqlx::query(reviews!(
             "WHERE r.project_id=$1 ORDER BY r.updated_at DESC, r.id"
         ))
         .bind(project.to_string())
@@ -261,7 +312,8 @@ impl ReviewRepository for DbReviews {
         .await?
         .iter()
         .map(read_review)
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+        self.with_parts(project, reviews).await
     }
     async fn rename(&self, id: Uuid, name: &str, now: OffsetDateTime) -> Result<(), RepoError> {
         sqlx::query("UPDATE reviews SET name=$1, updated_at=$2 WHERE id=$3")
@@ -470,5 +522,17 @@ impl ReviewRepository for DbReviews {
             .execute(&self.0)
             .await?;
         self.touch(review, now).await
+    }
+    async fn add_part(&self, id: Uuid, part: Uuid, now: OffsetDateTime) -> Result<(), RepoError> {
+        sqlx::query(
+            "INSERT INTO review_parts (part_id, review_id, position)
+             VALUES ($1, $2, (SELECT COUNT(*) FROM review_parts WHERE review_id = $2))
+             ON CONFLICT (part_id) DO NOTHING",
+        )
+        .bind(part.to_string())
+        .bind(id.to_string())
+        .execute(&self.0)
+        .await?;
+        self.touch(id, now).await
     }
 }

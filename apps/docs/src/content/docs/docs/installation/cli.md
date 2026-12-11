@@ -618,7 +618,9 @@ ahab reviews reply <comment-id> --body "It is cleared on write."
 A comment is a `review` comment (feedback or a change to make) or a
 `question` (how the code works, for the agent to answer); a comment on the
 review as a whole has no file or lines. `get` lists each comment's ID for
-`reply`.
+`reply`. A review across several repositories lists each other
+repository's comparison and comments after its own (`parts` in `--json`);
+a reply to one of them is a reply like any other.
 
 ## Language tools
 

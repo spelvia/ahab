@@ -57,9 +57,15 @@ export function ReviewOverview({
 	agent,
 	onJump,
 	onShowAgent,
+	parts,
+	partOf,
 }: {
 	review: ReviewDto | undefined;
 	comparison: Comparison;
+	/** Its other repositories' comparisons, a review across several. */
+	parts?: readonly Comparison[];
+	/** The comparison of the part a comment is on (absent: the review's own). */
+	partOf?: (comment: ReviewCommentDto) => Comparison | undefined;
 	/** The comparison, once read: its commits, files and lines. */
 	data: GitComparison | undefined;
 	notes: OverviewNotes;
@@ -72,7 +78,7 @@ export function ReviewOverview({
 	const { t } = useTranslation("reviews");
 	const [filter, setFilter] = useState<Filter>("all");
 	const comments = notes.items;
-	const asked = review ? { id: review.id, comparison } : undefined;
+	const asked = review ? { id: review.id, comparison, parts } : undefined;
 	/** Asks the agent; without a chat yet, its start form holds the question. */
 	const ask = (text: string) => {
 		void agent.ask(text);
@@ -149,13 +155,20 @@ export function ReviewOverview({
 							<li key={comment.id}>
 								<CommentCard
 									comment={comment}
+									repository={partOf?.(comment)?.repository}
 									onJump={comment.path ? () => onJump(comment.id) : undefined}
 									onReply={(body) => notes.reply(comment.id, body)}
 									onRemove={() => notes.remove(comment.id)}
 									onRemoveReply={notes.removeReply}
 									onAsk={
 										asked && comment.kind === "question"
-											? () => ask(questionPrompt(asked, comment))
+											? () =>
+													ask(
+														questionPrompt(
+															{ ...asked, comparison: partOf?.(comment) ?? comparison },
+															comment,
+														),
+													)
 											: undefined
 									}
 								/>
@@ -294,6 +307,7 @@ function Summary({
 /** One comment: what kind, where, what was said, and its replies. */
 function CommentCard({
 	comment,
+	repository,
 	onJump,
 	onReply,
 	onRemove,
@@ -301,6 +315,8 @@ function CommentCard({
 	onAsk,
 }: {
 	comment: ReviewCommentDto;
+	/** The checkout it is in, a part's (in a review across several repositories). */
+	repository?: string;
 	onJump?: () => void;
 	onReply: (body: string) => Promise<boolean>;
 	onRemove: () => void;
@@ -325,7 +341,10 @@ function CommentCard({
 						className="hover:text-foreground text-muted-foreground flex min-w-0 items-center gap-1 font-mono hover:underline"
 					>
 						<FileCode2 aria-hidden className="size-3.5 shrink-0" />
-						<span className="truncate">{commentPlace(comment)}</span>
+						<span className="truncate">
+							{repository ? `${repository}/` : ""}
+							{commentPlace(comment)}
+						</span>
 					</button>
 				) : (
 					<span className="text-muted-foreground">{t("overview.onReview")}</span>

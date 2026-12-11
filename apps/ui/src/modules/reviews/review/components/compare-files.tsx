@@ -9,11 +9,12 @@ import {
 	MessageSquare,
 	Search,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import { statusLetter, type TreeNode, tree } from "@/modules/projects";
 import type { GitChange } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
+import { compareFilesWidth, rememberCompareFilesWidth } from "@/shared/preferences/store";
 import { FileIcon } from "@/shared/ui/file-icon";
 
 const STATUS_TONE: Record<string, string> = {
@@ -22,6 +23,68 @@ const STATUS_TONE: Record<string, string> = {
 	renamed: "text-primary",
 	copied: "text-primary",
 };
+
+const MIN_WIDTH = 160;
+const MAX_WIDTH = 640;
+const clamp = (width: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(width)));
+
+/**
+ * The changed files' column beside the diffs, as wide as it was left:
+ * its edge drags (or moves with the arrow keys) to resize it. On a narrow
+ * window it covers the diffs instead, without the edge.
+ */
+export function CompareFilesPane({ children }: { children: ReactNode }) {
+	const { t } = useTranslation("reviews");
+	const [width, setWidth] = useState(() => clamp(compareFilesWidth() ?? 256));
+	const [dragging, setDragging] = useState<number | null>(null);
+	const start = useRef<{ x: number; width: number } | null>(null);
+	const shown = dragging ?? width;
+	const keep = (next: number) => {
+		setWidth(clamp(next));
+		rememberCompareFilesWidth(clamp(next));
+	};
+	return (
+		<nav
+			aria-label={t("compareView.fileList")}
+			style={{ "--files-width": `${shown}px` } as React.CSSProperties}
+			className="border-border max-md:bg-background relative flex w-(--files-width) shrink-0 flex-col border-r max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-10 max-md:w-[80%] max-md:shadow-lg"
+		>
+			{children}
+			{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a splitter is moved from the keyboard */}
+			<div
+				role="separator"
+				aria-orientation="vertical"
+				aria-label={t("compareView.resizeList")}
+				aria-valuenow={shown}
+				aria-valuemin={MIN_WIDTH}
+				aria-valuemax={MAX_WIDTH}
+				tabIndex={0}
+				onPointerDown={(event) => {
+					event.currentTarget.setPointerCapture(event.pointerId);
+					start.current = { x: event.clientX, width: shown };
+				}}
+				onPointerMove={(event) => {
+					if (!start.current) return;
+					setDragging(clamp(start.current.width + event.clientX - start.current.x));
+				}}
+				onPointerUp={() => {
+					start.current = null;
+					if (dragging !== null) keep(dragging);
+					setDragging(null);
+				}}
+				onKeyDown={(event) => {
+					if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+					event.preventDefault();
+					keep(width + (event.key === "ArrowRight" ? 16 : -16));
+				}}
+				className={cn(
+					"hover:bg-ring/50 focus-visible:bg-ring absolute inset-y-0 -right-0.5 z-10 w-1 cursor-col-resize touch-none outline-none transition-colors max-md:hidden",
+					dragging !== null && "bg-ring/60",
+				)}
+			/>
+		</nav>
+	);
+}
 
 /** Every folder's path in a tree, to open or close them all. */
 function folders(nodes: TreeNode<GitChange>[]): string[] {

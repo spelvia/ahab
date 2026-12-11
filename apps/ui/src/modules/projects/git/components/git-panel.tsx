@@ -1,5 +1,5 @@
 import { FolderOpen, GitCompareArrows } from "lucide-react";
-import { type ComponentType, type ReactNode, useMemo, useState } from "react";
+import { type ComponentType, useMemo, useState } from "react";
 
 import { useBranches } from "@/modules/projects/git/api";
 import { type GitOpeners, GitView } from "@/modules/projects/git/components/git-view";
@@ -41,7 +41,6 @@ export function GitPanel({
 	onCompare,
 	checkoutActions,
 	reveal,
-	reviews,
 }: {
 	/**
 	 * A branch's page to show, asked from elsewhere (a task's branch): on the
@@ -62,8 +61,6 @@ export function GitPanel({
 	onCompare: (comparison: Comparison) => void;
 	/** Buttons for a repository or one of its worktrees (Pin, from language tooling). */
 	checkoutActions?: CheckoutActions;
-	/** The project's reviews, listed on a repository's page (from the reviews module). */
-	reviews?: ReactNode;
 } & GitOpeners) {
 	// A folder that is a repository lists itself first, as the project.
 	const repositories = useMemo(
@@ -109,7 +106,6 @@ export function GitPanel({
 				onOpenDiff={onOpenDiff}
 				onOpenFile={onOpenFile}
 				onCompare={onCompare}
-				reviews={reviews}
 			/>
 		);
 	const card = cards.find((item) => item.repository === opened);
@@ -132,7 +128,6 @@ export function GitPanel({
 			onOpenFile={onOpenFile}
 			onCompare={onCompare}
 			checkoutActions={checkoutActions}
-			reviews={reviews}
 		/>
 	);
 }
@@ -157,7 +152,6 @@ function RepositoryPage({
 	onCompare,
 	checkoutActions: Actions,
 	initialPage,
-	reviews,
 }: {
 	project: Project;
 	/** The repository's folder; absent for the project's own. */
@@ -174,7 +168,6 @@ function RepositoryPage({
 	checkoutActions?: CheckoutActions;
 	/** A branch's or checkout's page to start on (the status bar's branch). */
 	initialPage?: RefTarget;
-	reviews?: ReactNode;
 } & GitOpeners) {
 	const { t } = useTranslation("projects");
 	// The repository's own checkout (or the current one): what its overview
@@ -314,7 +307,6 @@ function RepositoryPage({
 			) : null}
 			<div className="flex min-h-0 flex-1 flex-col overflow-auto pb-2">
 				<AboutSection project={project} checkout={checkout} />
-				{reviews}
 				<BranchesSection
 					project={project}
 					repository={repository}

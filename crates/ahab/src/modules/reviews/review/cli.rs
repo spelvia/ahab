@@ -24,6 +24,8 @@ enum ReviewsCommand {
     List,
     /// A review: what it compares, its summary, and its comments with their
     /// replies (questions first get an answer with `ahab reviews reply`).
+    /// A review across several repositories lists each one's comparison and
+    /// comments too.
     Get { review: Uuid },
     /// Write a review's summary, in Markdown: what the changes do and why,
     /// for the person reviewing them. Empty clears it.
@@ -100,7 +102,17 @@ pub async fn run(client: &Client, args: ReviewsArgs) -> Result<(), Exit> {
             let comments = client
                 .get(&format!("/api/v1/reviews/{review}/comments"))
                 .await?;
-            let answer = json!({"review": found, "comments": comments["items"]});
+            // A review across several repositories: each other one's comparison and comments.
+            let mut parts = Vec::new();
+            for part in found["parts"].as_array().into_iter().flatten() {
+                let part = part.as_str().unwrap_or_default();
+                let review = client.get(&format!("/api/v1/reviews/{part}")).await?;
+                let comments = client
+                    .get(&format!("/api/v1/reviews/{part}/comments"))
+                    .await?;
+                parts.push(json!({"review": review, "comments": comments["items"]}));
+            }
+            let answer = json!({"review": found, "comments": comments["items"], "parts": parts});
             output::print(client.json(), &answer, || shown(&answer));
         }
         ReviewsCommand::Summary { review, body, file } => {
@@ -141,10 +153,15 @@ pub async fn run(client: &Client, args: ReviewsArgs) -> Result<(), Exit> {
     Ok(())
 }
 
-/// A review in one line: its ID, what it compares, and its comments.
+/// A review in one line: its ID, its repository (inside the project's
+/// folder, if not the folder's own), what it compares, and its comments.
 fn review_line(review: &Value) -> String {
+    let repository = review["repository"]
+        .as_str()
+        .map(|path| format!("in {path}: "))
+        .unwrap_or_default();
     format!(
-        "{}  {} ← {}  {} comments, {} not sent",
+        "{}  {repository}{} ← {}  {} comments, {} not sent",
         review["id"].as_str().unwrap_or_default(),
         review["base"].as_str().unwrap_or_default(),
         review["head"].as_str().unwrap_or("the files as they are"),
@@ -185,7 +202,21 @@ fn shown(answer: &Value) -> String {
         }
         None => lines.push("No summary yet.".into()),
     }
-    for comment in answer["comments"].as_array().into_iter().flatten() {
+    comment_lines(&mut lines, &answer["comments"]);
+    for part in answer["parts"].as_array().into_iter().flatten() {
+        lines.push(String::new());
+        lines.push(format!(
+            "Also in this review: {}",
+            review_line(&part["review"])
+        ));
+        comment_lines(&mut lines, &part["comments"]);
+    }
+    lines.join("\n")
+}
+
+/// Comments with their replies, as text.
+fn comment_lines(lines: &mut Vec<String>, comments: &Value) {
+    for comment in comments.as_array().into_iter().flatten() {
         lines.push(String::new());
         lines.push(format!(
             "[{}] {} {}{}",
@@ -215,5 +246,4 @@ fn shown(answer: &Value) -> String {
             lines.push(quoted(reply["body"].as_str().unwrap_or_default(), "    "));
         }
     }
-    lines.join("\n")
 }

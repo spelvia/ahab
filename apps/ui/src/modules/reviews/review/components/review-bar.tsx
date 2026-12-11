@@ -49,12 +49,14 @@ export function ReviewBar({
 	};
 	const target = session ?? chat?.target ?? undefined;
 	// As the project names the files: a checkout inside it adds its folder.
+	// A part's comment (a review across several repositories) is in its own checkout.
+	const checkoutOf = (note: ReviewNote) => note.repository ?? repository;
 	const references = () =>
 		unsent.map((note) =>
 			note.path
 				? reviewComment(
 						projectId,
-						repository ? `${repository}/${note.path}` : note.path,
+						checkoutOf(note) ? `${checkoutOf(note)}/${note.path}` : note.path,
 						note.startLine,
 						note.endLine,
 						note.diff,
@@ -111,7 +113,9 @@ export function ReviewBar({
 									<span className="flex min-w-0 items-center gap-2 text-xs">
 										<span className="text-muted-foreground tabular-nums">{index + 1}.</span>
 										<span className="min-w-0 flex-1 truncate font-mono">
-											{note.path ? `${note.path}:${noteLines(note)}` : t("overview.onReview")}
+											{note.path
+												? `${note.repository ? `${note.repository}/` : ""}${note.path}:${noteLines(note)}`
+												: t("overview.onReview")}
 										</span>
 										<Status note={note} />
 									</span>

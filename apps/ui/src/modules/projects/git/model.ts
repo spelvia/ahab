@@ -881,4 +881,9 @@ export interface ReviewNote {
 	sentTo?: string;
 	/** Feedback or a change (the default), or a question for the agent. */
 	kind?: "review" | "question";
+	/**
+	 * The checkout it is in, in a review across several repositories: one
+	 * of its parts' (absent: the review's own).
+	 */
+	repository?: string;
 }

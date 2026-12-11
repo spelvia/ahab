@@ -4117,7 +4117,19 @@ export interface ReviewDto {
   id: string;
   mode: string;
   name: string;
+  /**
+     * The review this one is a part of, if it is one.
+     * @nullable
+     */
+  partOf?: string | null;
+  /**
+     * The reviews of other repositories' comparisons it takes in, in
+     * order: a review across several repositories.
+     */
+  parts?: string[];
   projectId: string;
+  /** Its questions the agent has not answered yet. */
+  questions?: number;
   /** @nullable */
   repository?: string | null;
   session?: ReviewSession | null;

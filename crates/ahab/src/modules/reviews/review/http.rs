@@ -87,11 +87,31 @@ pub async fn patch_review(
 }
 
 #[utoipa::path(
+    post,
+    path = "/api/v1/reviews/{id}/parts",
+    tag = "reviews.review",
+    params(("id" = Uuid, Path)),
+    request_body = ReviewInput,
+    responses(
+        (status = 200, description = "The review, with the comparison of another repository as its last part (kept from before, or started)", body = ReviewDto),
+        (status = 404, description = "`review_not_found`", body = Problem),
+        (status = 422, description = "`validation_failed`: the repository is in it already, or it is a part itself", body = Problem),
+    )
+)]
+pub async fn add_review_part(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+    JsonBody(body): JsonBody<ReviewInput>,
+) -> Result<Json<ReviewDto>, ApiError> {
+    Ok(Json(state.reviews.add_part(id, body).await?.into()))
+}
+
+#[utoipa::path(
     delete,
     path = "/api/v1/reviews/{id}",
     tag = "reviews.review",
     params(("id" = Uuid, Path)),
-    responses((status = 204, description = "Deleted, with its comments"))
+    responses((status = 204, description = "Deleted, with its comments (and its parts, for a review across several repositories)"))
 )]
 pub async fn delete_review(
     State(state): State<AppState>,
@@ -221,6 +241,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_reviews, start_review))
         .routes(routes!(get_review, patch_review, delete_review))
+        .routes(routes!(add_review_part))
         .routes(routes!(review_comments, add_review_comment))
         .routes(routes!(patch_review_comment, delete_review_comment))
         .routes(routes!(add_review_reply))

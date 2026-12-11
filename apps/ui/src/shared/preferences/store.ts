@@ -37,6 +37,8 @@ interface Preferences {
 	tasksWidth?: number;
 	/** The task panel's width, as last dragged; unset: it fits the window. */
 	taskPanelWidth?: number;
+	/** A comparison's changed-files list, in pixels. */
+	compareFilesWidth?: number;
 	/** Each project's Tasks filters. */
 	taskFilters?: Record<string, Record<string, string[]>>;
 	/** Each project's collapsed Tasks sections, by key (`cycle:<id>`, `backlog`). */
@@ -473,6 +475,15 @@ export function taskPanelWidth(): number | undefined {
 
 export function rememberTaskPanelWidth(width: number | undefined) {
 	write((current) => ({ ...current, taskPanelWidth: width }));
+}
+
+export function compareFilesWidth(): number | undefined {
+	const width = read().compareFilesWidth;
+	return typeof width === "number" && Number.isFinite(width) && width > 0 ? width : undefined;
+}
+
+export function rememberCompareFilesWidth(width: number) {
+	write((current) => ({ ...current, compareFilesWidth: width }));
 }
 
 export function taskFilters(scope: string): unknown {

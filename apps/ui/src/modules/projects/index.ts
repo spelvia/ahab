@@ -20,7 +20,6 @@ export {
 	DiffView,
 	type GitOpeners,
 	GitPanel,
-	GitSection,
 	RefSide,
 	repositoryCards,
 	type ReviewNote,

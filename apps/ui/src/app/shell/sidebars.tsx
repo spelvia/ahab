@@ -1,5 +1,13 @@
 import { cn } from "cn";
-import { ArrowLeftRight, Bot, Files, GitBranch, Search, SquareKanban } from "lucide-react";
+import {
+	ArrowLeftRight,
+	Bot,
+	Files,
+	GitBranch,
+	GitPullRequestArrow,
+	Search,
+	SquareKanban,
+} from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { PluginViewItem } from "@/modules/plugins";
@@ -19,7 +27,7 @@ import {
 
 export type Side = "left" | "right";
 /** Ahab's own views; Tasks is an icon that opens a window, not a sidebar view. */
-type OwnView = "sessions" | "tasks" | "files" | "git" | "search";
+type OwnView = "sessions" | "tasks" | "files" | "git" | "reviews" | "search";
 /** A view: Ahab's own, or a plugin's (`plugin:<plugin>:<id>`). */
 export type ViewId = OwnView | (string & {});
 
@@ -32,6 +40,7 @@ export const VIEWS: Record<
 	tasks: { label: "views.tasks", icon: <SquareKanban />, window: true },
 	files: { label: "views.files", icon: <Files /> },
 	git: { label: "views.git", icon: <GitBranch /> },
+	reviews: { label: "views.reviews", icon: <GitPullRequestArrow /> },
 	search: { label: "views.search", icon: <Search /> },
 };
 const ALL = Object.keys(VIEWS) as ViewId[];
@@ -54,7 +63,7 @@ const MAX_WIDTH = 560;
 /** Sessions on the left; the session's context (files, changes, search) on the right. */
 const DEFAULT: Sidebars = {
 	left: { views: ["sessions", "tasks"], active: "sessions", open: true, width: 288 },
-	right: { views: ["files", "git", "search"], active: "files", open: true, width: 300 },
+	right: { views: ["files", "git", "reviews", "search"], active: "files", open: true, width: 300 },
 };
 
 /** A saved layout made whole: every view on exactly one side, widths in bounds. */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { type Comparison, comparisonKey, type ReviewNote } from "@/modules/projects";
 import {
@@ -6,6 +6,7 @@ import {
 	useChangeReview,
 	useComments,
 	useComparisonReview,
+	usePartComments,
 	useProjectReviews,
 } from "@/modules/reviews/review/api";
 import { postChatMessage, useCreateSession } from "@/modules/sessions";
@@ -20,6 +21,8 @@ import { toastRefusal } from "@/shared/ui/toast";
 
 const NONE: ReviewNote[] = [];
 const NO_COMMENTS: ReviewCommentDto[] = [];
+const NO_REVIEWS: Review[] = [];
+const NO_PARTS: ReviewPart[] = [];
 
 /** A review kept on the server: what it compares, and how many comments it has. */
 export interface Review {
@@ -27,9 +30,26 @@ export interface Review {
 	id: string;
 	projectId: string;
 	comparison: Comparison;
+	/** The checkouts of its parts, a review across several repositories. */
+	repositories: string[];
 	comments: number;
 	unsent: number;
+	/** Its questions the agent has not answered yet. */
+	questions: number;
+	/** Its summary's first line, as a title; absent until one is written. */
+	title?: string;
+	/** It has a chat with its own agent. */
+	agent: boolean;
 	updatedAt: string;
+}
+
+/** A summary's first line, its Markdown marks taken off. */
+function titleOf(summary: string | undefined): string | undefined {
+	const line = summary
+		?.split("\n")
+		.map((text) => text.replace(/^#+\s*/, "").trim())
+		.find(Boolean);
+	return line || undefined;
 }
 
 function comparisonOf(review: ReviewDto): Comparison {
@@ -40,6 +60,21 @@ function comparisonOf(review: ReviewDto): Comparison {
 		head: review.head ?? undefined,
 		mode: review.mode === "direct" ? "direct" : "pullRequest",
 		session: review.session ?? undefined,
+	};
+}
+
+/** A comment as a note on lines (or on the whole review). */
+function noteOf(comment: ReviewCommentDto): ReviewNote {
+	return {
+		id: comment.id,
+		path: comment.path,
+		side: comment.side === "old" ? "old" : "new",
+		startLine: comment.startLine,
+		endLine: comment.endLine,
+		diff: comment.diff,
+		comment: comment.body,
+		sentTo: comment.sentTo ?? undefined,
+		kind: comment.kind === "question" ? "question" : "review",
 	};
 }
 
@@ -58,9 +93,9 @@ export function reviewInput(comparison: Comparison) {
 
 /** Comments written before reviews were kept on the server: brought there once. */
 const broughtIn = new Set<string>();
-function useBringIn(projectId: string) {
+function useBringIn(projectId: string | undefined) {
 	useEffect(() => {
-		if (broughtIn.has(projectId)) return;
+		if (!projectId || broughtIn.has(projectId)) return;
 		broughtIn.add(projectId);
 		const kept = gitReviews<{
 			projectId: string;
@@ -109,21 +144,7 @@ export function useReviewNotes(
 	const review = useComparisonReview(projectId, key, reviewInput(comparison));
 	const comments = useComments(review.data?.id);
 	const items = comments.list.data?.items;
-	const list = useMemo<ReviewNote[]>(
-		() =>
-			(items ?? []).map((comment) => ({
-				id: comment.id,
-				path: comment.path,
-				side: comment.side === "old" ? "old" : "new",
-				startLine: comment.startLine,
-				endLine: comment.endLine,
-				diff: comment.diff,
-				comment: comment.body,
-				sentTo: comment.sentTo ?? undefined,
-				kind: comment.kind === "question" ? "question" : "review",
-			})),
-		[items],
-	);
+	const list = useMemo<ReviewNote[]>(() => (items ?? []).map(noteOf), [items]);
 	return {
 		list: items ? list : NONE,
 		/** Adds a comment on lines; the comment written, if it was. */
@@ -162,27 +183,82 @@ export function useReviewNotes(
 	};
 }
 
-/** The project's reviews with comments, the most recently changed first. */
-export function useReviews(projectId: string): Review[] {
+/** The project's reviews, the most recently changed first; a review's parts count in it. */
+export function useReviews(projectId: string | undefined): Review[] {
 	useBringIn(projectId);
 	const items = useProjectReviews(projectId).data?.items;
-	return useMemo(
-		() =>
-			(items ?? [])
-				.filter((review) => review.comments > 0)
-				.map((review) => {
-					const comparison = comparisonOf(review);
-					return {
-						key: comparisonKey(projectId, comparison),
-						id: review.id,
-						projectId,
-						comparison,
-						comments: review.comments,
-						unsent: review.unsent,
-						updatedAt: review.updatedAt,
-					};
-				}),
-		[items, projectId],
+	return useMemo(() => {
+		if (!projectId || !items) return NO_REVIEWS;
+		const byId = new Map(items.map((review) => [review.id, review]));
+		return items
+			.filter((review) => !review.partOf)
+			.map((review) => {
+				const all = [review, ...(review.parts ?? []).flatMap((id) => byId.get(id) ?? [])];
+				const sum = (count: (item: ReviewDto) => number) =>
+					all.reduce((total, item) => total + count(item), 0);
+				const comparison = comparisonOf(review);
+				return {
+					key: comparisonKey(projectId, comparison),
+					id: review.id,
+					projectId,
+					comparison,
+					repositories: all.slice(1).map((item) => item.repository ?? ""),
+					comments: sum((item) => item.comments),
+					unsent: sum((item) => item.unsent),
+					questions: sum((item) => item.questions ?? 0),
+					title: titleOf(review.summary?.body),
+					agent: Boolean(review.chat),
+					updatedAt: all.map((item) => item.updatedAt).reduce((a, b) => (a > b ? a : b)),
+				};
+			});
+	}, [items, projectId]);
+}
+
+/** A part of a review across several repositories: its own review of its comparison. */
+export interface ReviewPart {
+	review: ReviewDto;
+	comparison: Comparison;
+	key: string;
+}
+
+/** The parts of `review`, in order, as the project's list has them. */
+export function useReviewParts(projectId: string, review: ReviewDto | undefined): ReviewPart[] {
+	const items = useProjectReviews(projectId).data?.items;
+	const ids = (review?.parts ?? []).join(",");
+	return useMemo(() => {
+		if (!ids || !items) return NO_PARTS;
+		return ids.split(",").flatMap((id) => {
+			const part = items.find((item) => item.id === id);
+			if (!part) return [];
+			const comparison = comparisonOf(part);
+			return [{ review: part, comparison, key: comparisonKey(projectId, comparison) }];
+		});
+	}, [ids, items, projectId]);
+}
+
+/**
+ * The comments of a review's parts, as notes marked with their checkout,
+ * and as the server has them (the Overview's).
+ */
+export function usePartNotes(parts: readonly ReviewPart[]) {
+	const combine = useCallback(
+		(lists: ReviewCommentDto[][]) => {
+			const notes: ReviewNote[] = [];
+			const items: ReviewCommentDto[] = [];
+			lists.forEach((list, index) => {
+				const repository = parts[index]?.comparison.repository ?? "";
+				for (const comment of list) {
+					items.push(comment);
+					notes.push({ ...noteOf(comment), repository });
+				}
+			});
+			return { notes, items };
+		},
+		[parts],
+	);
+	return usePartComments(
+		parts.map((part) => part.review.id),
+		combine,
 	);
 }
 
@@ -190,11 +266,8 @@ export function useReviews(projectId: string): Review[] {
 export function useUnsentCount(key: string): number {
 	// A comparison's key starts with its project: `compare:<project>:…`.
 	const projectId = key.startsWith("compare:") ? key.split(":")[1] : undefined;
-	const items = useProjectReviews(projectId).data?.items;
-	if (!projectId || !items) return 0;
-	return (
-		items.find((review) => comparisonKey(projectId, comparisonOf(review)) === key)?.unsent ?? 0
-	);
+	const reviews = useReviews(projectId);
+	return reviews.find((review) => review.key === key)?.unsent ?? 0;
 }
 
 /**

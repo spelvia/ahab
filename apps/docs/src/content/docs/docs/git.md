@@ -49,7 +49,6 @@ returns to the list. It shows:
   stashes, and the month of the first commit; then the remotes and when the repository last fetched. A remote on
   GitHub, GitLab or another host links to its page; a password or token in
   its address is never shown.
-- The reviews in progress, if any.
 - **Branches & worktrees**: one list. A branch checked out in a worktree
   is marked with the worktree's icon, its folder and how many files
   changed; the repository's own checkout is marked as such; the default
@@ -112,7 +111,10 @@ and three tabs:
   [The Overview](#the-overview)). A comparison opens on it.
 - **Files changed**: the changed files as a tree, and each file's diff
   below the other, folded or open, in one column: each line's old and new number, removed
-  lines above the ones that replace them. A file can be
+  lines above the ones that replace them. Drag the tree's edge (or move it
+  with the arrow keys) to make it wider or narrower; it stays that wide. On
+  a phone the tree is a sheet: **Files changed** at the top of the diffs
+  opens it, and picking a file closes it and goes there. A file can be
   ticked **Viewed**, as in a review; this browser remembers it for that
   comparison. A file changing more lines than `largeDiffLines` (see
   [Settings](#settings)) starts folded, with **Show the diff**, as drawing it
@@ -124,7 +126,8 @@ and three tabs:
 
 A comparison is also a review. Choose lines by clicking anywhere on them:
 drag over several, or click one and Shift-click another; on a phone, tap
-the first and then the last. A box opens under them for your comment:
+the first and then the last (a touch that scrolls chooses nothing, and the
+keyboard waits for a tap on the box). A box opens under them for your comment:
 **Add comment** keeps it as a review comment, **Ask agent** asks it of the
 review's agent as a question about those lines (see
 [The Overview](#the-overview)). A comment can be edited or deleted, and says whether it is still a draft or
@@ -139,7 +142,7 @@ as a tree whose folders open and close, all at once too.
 A review is kept on the server as its comparison opens, with its comments:
 every browser and agent sees the same ones, closing its window or reloading
 the page loses nothing, the window's tab counts the comments not sent yet,
-and **Reviews** on the repository's page in the Git panel opens it again.
+and the **Reviews** view opens it again (see [Reviews](#reviews)).
 Its head is a branch, so the review follows the branch as it moves; each
 comment notes the commit it was written on. The review also keeps where the
 branch left its base, as last seen while it had changes of its own: once the
@@ -158,6 +161,31 @@ Where the comments go:
   how to compare. The comments go back to that chat.
 - **From the Git panel**: to the chat used last, or another one chosen with
   the arrow beside the button.
+
+### Reviews
+
+The **Reviews** view (in the right sidebar beside Git, or behind **More** on
+a phone) lists the project's reviews, the most recently changed first: each
+one's summary's first line (or what it compares), its repositories, how many
+comments it has, how many are not sent yet, how many questions the agent has
+not answered, and whether it has an agent of its own. Its icon counts the
+reviews that wait on you: comments to send, or questions open. A review
+opens again where it was; **+** starts a new one (which repository or
+worktree, and the two sides), and the bin removes one with its comments.
+
+### Across several repositories
+
+A change often spans repositories in the project's folder: a server and its
+client, say. **Add a repository** in **Files changed** takes another one into
+the review, compared as a review starts, on the same branch when it has it.
+Each repository is then a section of **Files changed** under its name, and
+the tree names its files within the project's folder (`api/server.ts`). Each
+keeps its own comparison, comments and files viewed; the **Overview** and the
+bar above the files hold every repository's comments, and sending them gives
+each its own folder. The summary and the agent are the review's: asked to
+summarise, it reads every repository's changes. The × beside a section takes
+that repository out of the review, with its comments. The **Commits** tab
+shows the first repository's.
 
 ### The Overview
 

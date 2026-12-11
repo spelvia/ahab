@@ -209,8 +209,10 @@ export function CompareForm({
 	const [base, setBase] = useState<string>();
 	const [head, setHead] = useState<string | undefined>(initialHead || undefined);
 	const shownBase = base ?? (data ? defaultBase(data) : undefined);
-	// The branch checked out here, by default: with its uncommitted files.
-	const shownHead = head ?? data?.current ?? undefined;
+	// The side asked for while this checkout has it; else the branch checked
+	// out here, by default: with its uncommitted files.
+	const asked = head && (!data || refs.some((ref) => ref.value === head)) ? head : undefined;
+	const shownHead = asked ?? data?.current ?? undefined;
 	return (
 		<div
 			className={cn(
@@ -266,7 +268,7 @@ export function CompareForm({
 }
 
 /** A part of the repository's page that folds: Branches, Worktrees. */
-export function Section({
+function Section({
 	title,
 	count,
 	icon,

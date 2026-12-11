@@ -6,10 +6,12 @@ import { t } from "@/shared/i18n";
 export interface AskedReview {
 	id: string;
 	comparison: Comparison;
+	/** Its other repositories' comparisons, a review across several. */
+	parts?: readonly Comparison[];
 }
 
 /** The Git command that shows the review's changes, as a pull request shows them. */
-function diffCommand({ comparison }: AskedReview): string {
+function diffCommand({ comparison }: Pick<AskedReview, "comparison">): string {
 	return comparison.head
 		? `git diff ${comparison.base}...${comparison.head}`
 		: `git diff ${comparison.base}`;
@@ -29,12 +31,24 @@ function sides({ comparison }: AskedReview) {
  */
 export function summaryPrompt(review: AskedReview, notes?: string): string {
 	const values = { ...sides(review), id: review.id, diff: diffCommand(review) };
-	return notes
+	const prompt = notes
 		? t("reviews:agent.summaryFromNotesPrompt", {
 				...values,
 				notes: notes.replaceAll("\n", "\n> "),
 			})
 		: t("reviews:agent.summaryPrompt", values);
+	return review.parts?.length ? `${prompt}\n\n${partsNote(review.parts)}` : prompt;
+}
+
+/** The other repositories of a review across several, for the agent to read too. */
+function partsNote(parts: readonly Comparison[]): string {
+	const lines = parts.map((comparison) =>
+		t("reviews:agent.partLine", {
+			...sides({ id: "", comparison }),
+			diff: diffCommand({ comparison }),
+		}),
+	);
+	return t("reviews:agent.partsNote", { parts: lines.join("\n") });
 }
 
 /** "src/a.rs:3" or "src/a.rs:3-5": where a comment is. */

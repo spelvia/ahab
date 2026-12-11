@@ -189,6 +189,7 @@ async fn a_review_has_a_summary_questions_and_replies() {
     let counted = server.get(&path).await.1;
     assert_eq!(counted["comments"], 1);
     assert_eq!(counted["unsent"], 0);
+    assert_eq!(counted["questions"], 1);
     // On lines, a review comment by default.
     let (_, remark) = server
         .post(
@@ -217,6 +218,8 @@ async fn a_review_has_a_summary_questions_and_replies() {
     assert_eq!(first["replies"].as_array().unwrap().len(), 2);
     assert_eq!(first["replies"][0]["body"], "It is cleared on write.");
     assert_eq!(listed["items"][1]["replies"], json!([]));
+    // A person's reply does not answer it; only the agent's does.
+    assert_eq!(server.get(&path).await.1["questions"], 1);
     assert_eq!(
         server
             .delete(&format!(
@@ -245,5 +248,96 @@ async fn a_review_has_a_summary_questions_and_replies() {
     assert_eq!(
         server.post(&replies, json!({"body":"Late"})).await.0,
         StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn a_review_takes_in_other_repositories_as_its_parts() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let (_, review) = server
+        .post(
+            "/projects/app/reviews",
+            json!({"name":"feature/x","base":"main","head":"feature/x","mode":"pullRequest"}),
+        )
+        .await;
+    let id = review["id"].as_str().unwrap().to_owned();
+    assert_eq!(review["parts"], json!([]));
+    assert_eq!(review["partOf"], Value::Null);
+
+    // Another repository's comparison becomes its part: a review of its own.
+    let api = json!({"repository":"api","name":"feature/x","base":"main",
+                     "head":"feature/x","mode":"pullRequest"});
+    let parts = format!("/reviews/{id}/parts");
+    let (status, joined) = server.post(&parts, api.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{joined}");
+    let part = joined["parts"][0].as_str().unwrap().to_owned();
+    let (_, shown) = server.get(&format!("/reviews/{part}")).await;
+    assert_eq!(shown["repository"], "api");
+    assert_eq!(shown["partOf"], id.as_str());
+    // Started again on its own, it is the same review, still a part.
+    let (_, again) = server.post("/projects/app/reviews", api.clone()).await;
+    assert_eq!(again["id"], part.as_str());
+    assert_eq!(again["partOf"], id.as_str());
+    // Asked twice: taken in once.
+    let (_, twice) = server.post(&parts, api).await;
+    assert_eq!(twice["parts"].as_array().unwrap().len(), 1);
+
+    // In order; one per repository; never the review's own.
+    let web = json!({"repository":"web","name":"main","base":"main","mode":"pullRequest"});
+    let (_, joined) = server.post(&parts, web).await;
+    assert_eq!(joined["parts"].as_array().unwrap().len(), 2);
+    assert_eq!(joined["parts"][0], part.as_str());
+    let other_api = json!({"repository":"api","name":"fix","base":"main","head":"fix",
+                           "mode":"pullRequest"});
+    assert_eq!(
+        server.post(&parts, other_api).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let own = json!({"name":"fix","base":"main","head":"fix","mode":"pullRequest"});
+    assert_eq!(
+        server.post(&parts, own).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    // A part holds none of its own.
+    let deeper = json!({"repository":"lib","name":"x","base":"main","head":"x",
+                        "mode":"pullRequest"});
+    assert_eq!(
+        server
+            .post(&format!("/reviews/{part}/parts"), deeper)
+            .await
+            .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let listed = server.get("/projects/app/reviews").await.1;
+    let mine = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(mine["parts"].as_array().unwrap().len(), 2);
+
+    // A part comes out of it with its own removal; the review goes with its parts.
+    let web_part = joined["parts"][1].as_str().unwrap().to_owned();
+    assert_eq!(
+        server.delete(&format!("/reviews/{web_part}")).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        server.get(&format!("/reviews/{id}")).await.1["parts"],
+        json!([part])
+    );
+    assert_eq!(
+        server.delete(&format!("/reviews/{id}")).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        server.get(&format!("/reviews/{part}")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        server.get("/projects/app/reviews").await.1["items"],
+        json!([])
     );
 }

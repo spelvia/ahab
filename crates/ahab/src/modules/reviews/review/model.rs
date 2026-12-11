@@ -55,6 +55,13 @@ pub struct Review {
     /// own agent, never sent).
     pub comments: i64,
     pub unsent: i64,
+    /// Its questions the agent has not answered yet.
+    pub questions: i64,
+    /// The reviews of other repositories' comparisons it takes in, in order:
+    /// a review across several repositories.
+    pub parts: Vec<Uuid>,
+    /// The review this one is a part of, if it is one.
+    pub part_of: Option<Uuid>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }

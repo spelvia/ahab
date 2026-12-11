@@ -15,11 +15,7 @@ export {
 } from "@/modules/projects/git/model";
 export { Counts } from "@/modules/projects/git/components/changes";
 export { RefSide } from "@/modules/projects/git/components/ref-side";
-export {
-	CompareForm,
-	Section as GitSection,
-	useRefOptions,
-} from "@/modules/projects/git/components/repository-detail";
+export { CompareForm, useRefOptions } from "@/modules/projects/git/components/repository-detail";
 export { useProjectRepository } from "@/modules/projects/git/hooks";
 export {
 	projectFileDiff,

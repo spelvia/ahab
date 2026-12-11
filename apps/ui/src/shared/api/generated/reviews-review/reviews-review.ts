@@ -909,3 +909,71 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getAddReviewCommentMutationOptions(options), queryClient);
     }
+    export const getAddReviewPartUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/reviews/${id}/parts`
+}
+
+export const addReviewPart = async (id: string,
+    reviewInput: ReviewInput, options?: Parameters<typeof apiFetch>[1]): Promise<ReviewDto> => {
+
+  return apiFetch<ReviewDto>(getAddReviewPartUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reviewInput)
+  }
+);}
+
+
+
+
+
+export const getAddReviewPartMutationKey = () => ['addReviewPart'] as const;
+
+export const getAddReviewPartMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addReviewPart>>, TError,AddReviewPartMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addReviewPart>>, TError,AddReviewPartMutationVariables, TContext> => {
+
+const mutationKey = getAddReviewPartMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addReviewPart>>, AddReviewPartMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addReviewPart(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddReviewPartMutationResult = NonNullable<Awaited<ReturnType<typeof addReviewPart>>>
+    export type AddReviewPartMutationBody = ReviewInput
+    export type AddReviewPartMutationError = ErrorType<Problem>
+    export type AddReviewPartMutationVariables = {id: string;data: ReviewInput}
+
+    export const useAddReviewPart = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addReviewPart>>, TError,AddReviewPartMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addReviewPart>>,
+        TError,
+        AddReviewPartMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddReviewPartMutationOptions(options), queryClient);
+    }

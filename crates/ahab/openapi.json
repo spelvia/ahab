@@ -12181,7 +12181,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Deleted, with its comments"
+            "description": "Deleted, with its comments (and its parts, for a review across several repositories)"
           }
         }
       },
@@ -12314,6 +12314,67 @@
           },
           "422": {
             "description": "Invalid comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews/{id}/parts": {
+      "post": {
+        "tags": [
+          "reviews.review"
+        ],
+        "operationId": "add_review_part",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The review, with the comparison of another repository as its last part (kept from before, or started)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`: the repository is in it already, or it is a part itself",
             "content": {
               "application/json": {
                 "schema": {
@@ -22725,9 +22786,30 @@
           "name": {
             "type": "string"
           },
+          "partOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The review this one is a part of, if it is one."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The reviews of other repositories' comparisons it takes in, in\norder: a review across several repositories."
+          },
           "projectId": {
             "type": "string",
             "format": "uuid"
+          },
+          "questions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its questions the agent has not answered yet."
           },
           "repository": {
             "type": [

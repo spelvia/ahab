@@ -108,6 +108,9 @@ impl ReviewService {
             chat: None,
             comments: 0,
             unsent: 0,
+            questions: 0,
+            parts: Vec::new(),
+            part_of: None,
             created_at: now,
             updated_at: now,
         };
@@ -173,8 +176,55 @@ impl ReviewService {
         self.get(id).await
     }
 
+    /// Takes another repository's comparison into review `id`: its review
+    /// (kept from before, or started now) becomes a part of this one.
+    pub async fn add_part(&self, id: Uuid, input: ReviewInput) -> Result<Review, ServiceError> {
+        let review = self.get(id).await?;
+        let refuse = |message: &str| {
+            Err(ServiceError::Invalid(vec![FieldError::new(
+                "repository",
+                message,
+            )]))
+        };
+        if review.part_of.is_some() {
+            return refuse("This review is a part of another: add the repository to that one.");
+        }
+        // Checked before its review starts, so a refused one leaves none behind.
+        let repository = model::repository(input.repository.as_deref().unwrap_or_default())?;
+        if repository == review.repository {
+            return refuse("That repository is in this review already.");
+        }
+        for other in &review.parts {
+            let other = self.get(*other).await?;
+            if other.repository != repository {
+                continue;
+            }
+            // The same comparison again: taken in already.
+            let head = input.head.as_deref().unwrap_or_default();
+            return if other.base == input.base && other.head == head {
+                Ok(review)
+            } else {
+                refuse("That repository is in this review already.")
+            };
+        }
+        let part = self.start(review.project_id, input).await?;
+        if !part.parts.is_empty() || part.part_of.is_some() {
+            return refuse("That comparison is reviewed on its own already.");
+        }
+        self.repo
+            .add_part(review.id, part.id, self.clock.now())
+            .await?;
+        self.announce(&review);
+        self.get(id).await
+    }
+
+    /// Removes a review with its comments; a review across several
+    /// repositories goes with its parts.
     pub async fn delete(&self, id: Uuid) -> Result<(), ServiceError> {
         let review = self.get(id).await?;
+        for part in &review.parts {
+            self.repo.delete(*part).await?;
+        }
         self.repo.delete(id).await?;
         self.announce(&review);
         Ok(())

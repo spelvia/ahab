@@ -1,8 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { onEvent } from "@/shared/api/events";
 import type {
+	ReviewCommentDto,
 	ReviewCommentInput,
 	ReviewDto,
 	ReviewInput,
@@ -10,12 +11,15 @@ import type {
 } from "@/shared/api/generated/ahab.schemas";
 import {
 	addReviewComment,
+	addReviewPart,
 	addReviewReply,
+	deleteReview,
 	deleteReviewComment,
 	deleteReviewReply,
 	getGetReviewQueryKey,
 	getListReviewsQueryKey,
 	getReviewCommentsQueryKey,
+	getReviewCommentsQueryOptions,
 	patchReview,
 	patchReviewComment,
 	startReview,
@@ -107,6 +111,43 @@ export function useChangeReview() {
 			client.setQueryData(getGetReviewQueryKey(id), review);
 			return review;
 		});
+}
+
+/** Removes a review with its comments; the project's list is read again. */
+export function useRemoveReview(projectId: string) {
+	const client = useQueryClient();
+	return (id: string) =>
+		deleteReview(id).then(() =>
+			client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) }),
+		);
+}
+
+/**
+ * Takes another repository's comparison into review `id` (a review across
+ * several repositories); the review and the project's list are read again.
+ */
+export function useAddPart(projectId: string) {
+	const client = useQueryClient();
+	return (id: string, input: ReviewInput) =>
+		addReviewPart(id, input).then((review) => {
+			client.setQueryData(getGetReviewQueryKey(id), review);
+			void client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) });
+			return review;
+		});
+}
+
+/**
+ * The comments of a review's parts, each read as its own review's: the
+ * lists in order (one unread is empty), put together by `combine`.
+ */
+export function usePartComments<T>(
+	ids: readonly string[],
+	combine: (lists: ReviewCommentDto[][]) => T,
+) {
+	return useQueries({
+		queries: ids.map((id) => getReviewCommentsQueryOptions(id)),
+		combine: (results) => combine(results.map((result) => result.data?.items ?? [])),
+	});
 }
 
 /** A review's comments, and writing them. */

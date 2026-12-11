@@ -74,6 +74,16 @@ pub struct ReviewDto {
     /// (questions, for its own agent, are never sent).
     pub comments: i64,
     pub unsent: i64,
+    /// Its questions the agent has not answered yet.
+    #[serde(default)]
+    pub questions: i64,
+    /// The reviews of other repositories' comparisons it takes in, in
+    /// order: a review across several repositories.
+    #[serde(default)]
+    pub parts: Vec<Uuid>,
+    /// The review this one is a part of, if it is one.
+    #[serde(default)]
+    pub part_of: Option<Uuid>,
     #[serde(with = "crate::shared::time::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "crate::shared::time::rfc3339")]
@@ -104,6 +114,9 @@ impl From<Review> for ReviewDto {
             }),
             comments: review.comments,
             unsent: review.unsent,
+            questions: review.questions,
+            parts: review.parts,
+            part_of: review.part_of,
             created_at: review.created_at,
             updated_at: review.updated_at,
         }

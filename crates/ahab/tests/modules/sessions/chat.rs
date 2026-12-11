@@ -2366,6 +2366,23 @@ async fn an_agent_summarises_a_review_and_answers_its_questions() {
         )
         .await;
     let question = question["id"].as_str().unwrap().to_owned();
+    // Across two repositories: the other one's comments are the agent's to read too.
+    let (_, joined) = setup
+        .post(
+            &format!("/reviews/{review}/parts"),
+            json!({"repository":"api","name":"feature/x","base":"main",
+                   "head":"feature/x","mode":"pullRequest"}),
+        )
+        .await;
+    let part = joined["parts"][0].as_str().unwrap().to_owned();
+    setup
+        .post(
+            &format!("/reviews/{part}/comments"),
+            json!({"path":"src/lib.rs","side":"new","startLine":2,"endLine":2,
+                   "diff":"+pub mod table;","body":"Is this public on purpose?",
+                   "kind":"question"}),
+        )
+        .await;
 
     let cli = |args: &[&str]| {
         let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_ahab"));
@@ -2395,8 +2412,15 @@ async fn an_agent_summarises_a_review_and_answers_its_questions() {
         "# Overview\n\nAdds a table."
     );
     assert_eq!(shown["comments"][0]["replies"][0]["author"], "agent");
+    assert_eq!(shown["parts"][0]["review"]["repository"], "api");
+    assert_eq!(
+        shown["parts"][0]["comments"][0]["body"],
+        "Is this public on purpose?"
+    );
     let listed = cli(&["list"]).await;
     assert_eq!(listed["items"][0]["id"], review.as_str());
+    // Answered by the agent: no question left open.
+    assert_eq!(listed["items"][0]["questions"], 0);
 
     // Another project's review stays out of reach.
     setup.server.stored_project("other").await;

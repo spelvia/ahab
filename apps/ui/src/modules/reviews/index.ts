@@ -1,7 +1,8 @@
 export {
 	CompareView,
 	ReviewPicker,
-	ReviewsSection,
+	ReviewsView,
 	startProjectReview,
 	useUnsentCount,
+	useWaitingReviews,
 } from "@/modules/reviews/review";
