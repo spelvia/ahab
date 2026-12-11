@@ -26,6 +26,8 @@ pub struct FakeDaemon {
     pub api_token: Option<String>,
     events: mpsc::UnboundedSender<Envelope>,
     withheld: Arc<Mutex<HashSet<String>>>,
+    /// Registry agents it finds installed when asked to look for them.
+    installed: Arc<Mutex<HashSet<String>>>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -86,6 +88,8 @@ impl FakeDaemon {
         let acks = Arc::new(Mutex::new(Vec::new()));
         let withheld = Arc::new(Mutex::new(HashSet::new()));
         let withheld_in = Arc::clone(&withheld);
+        let installed = Arc::new(Mutex::new(HashSet::new()));
+        let installed_in = Arc::clone(&installed);
         // The chats it says it runs (`chats.live`): none, like a
         // daemon that just started.
         let live = Arc::new(Mutex::new(Vec::<String>::new()));
@@ -114,7 +118,12 @@ impl FakeDaemon {
                                     let error = WireError::new("unknown_method", format!("This daemon has no method {method}."));
                                     Envelope::Response { id, result: None, error: Some(error) }
                                 } else {
-                                    let result = reply(&method, &params, &live_in.lock().unwrap());
+                                    let result = reply(
+                                        &method,
+                                        &params,
+                                        &live_in.lock().unwrap(),
+                                        &installed_in.lock().unwrap(),
+                                    );
                                     Envelope::Response { id, result: Some(result), error: None }
                                 };
                                 let text = serde_json::to_string(&answer).unwrap();
@@ -136,6 +145,7 @@ impl FakeDaemon {
             api_token,
             events,
             withheld,
+            installed,
             task,
         }
     }
@@ -181,9 +191,15 @@ impl FakeDaemon {
     pub fn withhold(&self, method: &str) {
         self.withheld.lock().unwrap().insert(method.to_owned());
     }
+
+    /// Makes `agent` (`acp:<registry id>`) installed here: found, and
+    /// ready, when `agents.detect` names it as a candidate.
+    pub fn install(&self, agent: &str) {
+        self.installed.lock().unwrap().insert(agent.to_owned());
+    }
 }
 
-fn reply(method: &str, params: &Value, live: &[String]) -> Value {
+fn reply(method: &str, params: &Value, live: &[String], installed: &HashSet<String>) -> Value {
     match method {
         "fs.checkFolder" => json!({
             "exists": true, "isDir": true, "readable": true, "writable": true,
@@ -202,7 +218,20 @@ fn reply(method: &str, params: &Value, live: &[String]) -> Value {
                     "version": null, "path": null, "account": null, "detail": null,
                 }));
             }
-            json!({ "agents": agents })
+            let mut found = Vec::new();
+            for candidate in params["candidates"].as_array().into_iter().flatten() {
+                if candidate["agent"]
+                    .as_str()
+                    .is_some_and(|agent| installed.contains(agent))
+                {
+                    found.push(candidate["agent"].clone());
+                    agents.push(json!({
+                        "agent": candidate["agent"], "label": candidate["name"], "state": "ready",
+                        "version": "3.1.5", "path": "/bin/vibe-acp", "account": null, "detail": null,
+                    }));
+                }
+            }
+            json!({ "agents": agents, "found": found })
         }
         "agents.usage" => json!({ "items": [{
             "agent": "claude-code", "label": "Claude Code", "status": "available",

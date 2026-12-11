@@ -64,6 +64,11 @@ pub struct DetectedAgent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Detected {
     pub agents: Vec<DetectedAgent>,
+    /// The [candidates](DetectRequest::candidates) found installed and
+    /// answering ACP, which the server adds to the machine. Their status is
+    /// in `agents`. Empty from daemons older than this.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub found: Vec<String>,
 }
 
 /// An agent's readiness on a machine.
@@ -281,11 +286,17 @@ pub struct AddedToDetect {
     pub launch: Option<CustomLaunch>,
 }
 
-/// What `agents.detect` is asked: the added agents, besides Stubb's own.
+/// What `agents.detect` is asked: the added agents, besides Stubb's own,
+/// and registry agents to look for.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DetectRequest {
     #[serde(default)]
     pub added: Vec<AddedToDetect>,
+    /// Registry agents shipped as a binary and not on the machine (nor
+    /// removed from it by hand): the daemon reports those it finds
+    /// installed, by their command's name, in [`Detected::found`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub candidates: Vec<AddedToDetect>,
 }
 
 /// One agent Ahab can run: built in, or from the ACP registry.

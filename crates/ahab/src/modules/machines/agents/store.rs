@@ -2,6 +2,7 @@
 
 use async_trait::async_trait;
 use sqlx::any::AnyRow;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::modules::machines::agents::model::{AddedAgent, AgentState, AgentStatus, CustomLaunch};
@@ -104,6 +105,18 @@ pub trait AddedAgentRepository: Send + Sync {
     async fn put(&self, agent: &AddedAgent) -> Result<(), RepoError>;
     /// Removes `agent` from `machine`; whether it was there.
     async fn remove(&self, machine: Uuid, agent: &str) -> Result<bool, RepoError>;
+    /// The registry agents removed from `machine` by hand, which Ahab does
+    /// not add again by itself.
+    async fn dismissed(&self, machine: Uuid) -> Result<Vec<String>, RepoError>;
+    /// Remembers that `agent` was removed from `machine` by hand (`true`),
+    /// or forgets it, as when it is added again (`false`).
+    async fn set_dismissed(
+        &self,
+        machine: Uuid,
+        agent: &str,
+        dismissed: bool,
+        at: OffsetDateTime,
+    ) -> Result<(), RepoError>;
 }
 
 pub struct DbAddedAgentRepository {
@@ -187,5 +200,42 @@ impl AddedAgentRepository for DbAddedAgentRepository {
                 .execute(&self.db)
                 .await?;
         Ok(result.rows_affected() > 0)
+    }
+
+    async fn dismissed(&self, machine: Uuid) -> Result<Vec<String>, RepoError> {
+        sqlx::query(
+            "SELECT agent FROM machine_dismissed_agents WHERE machine_id = $1 ORDER BY agent",
+        )
+        .bind(machine.to_string())
+        .fetch_all(&self.db)
+        .await?
+        .iter()
+        .map(|row| row.value("agent"))
+        .collect()
+    }
+
+    async fn set_dismissed(
+        &self,
+        machine: Uuid,
+        agent: &str,
+        dismissed: bool,
+        at: OffsetDateTime,
+    ) -> Result<(), RepoError> {
+        let query = if dismissed {
+            sqlx::query(
+                "INSERT INTO machine_dismissed_agents (machine_id, agent, dismissed_at) \
+                 VALUES ($1, $2, $3) ON CONFLICT (machine_id, agent) \
+                 DO UPDATE SET dismissed_at = excluded.dismissed_at",
+            )
+            .bind(machine.to_string())
+            .bind(agent.to_owned())
+            .bind(to_unix_micros(at))
+        } else {
+            sqlx::query("DELETE FROM machine_dismissed_agents WHERE machine_id = $1 AND agent = $2")
+                .bind(machine.to_string())
+                .bind(agent.to_owned())
+        };
+        query.execute(&self.db).await?;
+        Ok(())
     }
 }

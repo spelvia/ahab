@@ -337,6 +337,7 @@ impl AgentService {
             ServiceError::Internal(format!("unreadable agents.detect answer: {error}"))
         })?;
         let now = self.clock.now();
+        self.add_found(machine, &detected.found).await?;
         let statuses: Vec<AgentStatus> = detected
             .agents
             .into_iter()
@@ -357,13 +358,71 @@ impl AgentService {
         Ok(statuses)
     }
 
+    /// Adds the registry agents the daemon found installed on `machine`
+    /// (only ones it was asked to look for: in the registry, not added and
+    /// not removed by hand).
+    async fn add_found(&self, machine: Uuid, found: &[String]) -> Result<(), ServiceError> {
+        if found.is_empty() {
+            return Ok(());
+        }
+        let added = self.added.list(machine).await?;
+        let dismissed = self.added.dismissed(machine).await?;
+        let now = self.clock.now();
+        let new: Vec<AddedAgent> = {
+            let known = self.known.read().unwrap_or_else(PoisonError::into_inner);
+            found
+                .iter()
+                .filter(|agent| {
+                    !added.iter().any(|added| added.agent == **agent) && !dismissed.contains(agent)
+                })
+                .filter_map(|agent| {
+                    let entry = known.registry.get(registry_id(agent)?)?;
+                    (!entry.distribution.binary.is_empty()).then(|| AddedAgent {
+                        machine_id: machine,
+                        agent: agent.clone(),
+                        name: entry.name.clone(),
+                        launch: None,
+                        added_at: now,
+                    })
+                })
+                .collect()
+        };
+        for agent in &new {
+            tracing::info!(%machine, agent = %agent.agent, "found an installed registry agent; adding it");
+            self.added.put(agent).await?;
+        }
+        Ok(())
+    }
+
     /// What `agents.detect` is told about `machine`'s added agents: each
     /// registry agent's entry as the registry has it now, or the custom
     /// command.
     async fn detect_request(&self, machine: Uuid) -> Result<DetectRequest, ServiceError> {
         let added = self.added.list(machine).await?;
+        let dismissed = self.added.dismissed(machine).await?;
         let known = self.known.read().unwrap_or_else(PoisonError::into_inner);
+        // Registry agents shipped as a binary, to look for on the machine:
+        // not added yet, nor removed by hand.
+        let candidates = known
+            .registry
+            .agents
+            .iter()
+            .filter(|entry| !entry.distribution.binary.is_empty())
+            .map(|entry| (format!("acp:{}", entry.id), entry))
+            .filter(|(agent, _)| {
+                !added.iter().any(|added| added.agent == *agent) && !dismissed.contains(agent)
+            })
+            .filter_map(|(agent, entry)| {
+                Some(AddedToDetect {
+                    agent,
+                    name: entry.name.clone(),
+                    entry: Some(serde_json::to_value(entry).ok()?),
+                    launch: None,
+                })
+            })
+            .collect();
         Ok(DetectRequest {
+            candidates,
             added: added
                 .into_iter()
                 .map(|agent| AddedToDetect {
@@ -586,6 +645,10 @@ impl AgentService {
             }
         };
         self.added.put(&added).await?;
+        // Added again by hand: no longer kept off the machine.
+        self.added
+            .set_dismissed(machine, &added.agent, false, self.clock.now())
+            .await?;
         self.refresh_quietly(machine);
         Ok(added)
     }
@@ -598,6 +661,12 @@ impl AgentService {
                 code: "agent_not_found",
                 message: format!("{agent} is not added to this machine."),
             });
+        }
+        // Removed by hand: not found and added again.
+        if registry_id(agent).is_some() {
+            self.added
+                .set_dismissed(machine, agent, true, self.clock.now())
+                .await?;
         }
         self.refresh_quietly(machine);
         Ok(())

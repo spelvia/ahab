@@ -197,6 +197,101 @@ async fn agents_are_added_from_the_registry_or_custom_and_detected_with_them() {
 }
 
 #[tokio::test]
+async fn registry_agents_found_installed_are_added_until_removed_by_hand() {
+    let server = TestServer::start().await;
+    let key = MachineKey::from_secret([5; 32]);
+    let machine = server.local_machine(&key, "atlas").await;
+    let daemon = FakeDaemon::connect(&server, &key).await;
+    daemon.install("acp:mistral-vibe");
+    let refresh = format!("/machines/{}/agents/refresh", machine.id);
+    let added_names = |statuses: &serde_json::Value| -> Vec<String> {
+        statuses["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|status| status["agent"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // The daemon is asked to look for registry agents shipped as binaries,
+    // and the one it finds is added, and detected with the others.
+    let (status, statuses) = server.post(&refresh, serde_json::json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{statuses}");
+    let asked = daemon.asked_for("agents.detect");
+    let candidates = asked.last().unwrap()["candidates"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert!(candidates.iter().any(|c| c["agent"] == "acp:mistral-vibe"));
+    assert!(candidates.iter().all(|c| {
+        !c["entry"]["distribution"]["binary"]
+            .as_object()
+            .unwrap()
+            .is_empty()
+    }));
+    assert!(added_names(&statuses).contains(&"acp:mistral-vibe".to_owned()));
+    let path = format!("/machines/{}/agents", machine.id);
+    let (_, list) = server.get(&path).await;
+    let vibe = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|status| status["agent"] == "acp:mistral-vibe")
+        .unwrap()
+        .clone();
+    assert_eq!(vibe["state"], "ready");
+    assert_eq!(vibe["label"], "Mistral Vibe");
+
+    // Added now: no longer a candidate.
+    server.post(&refresh, serde_json::json!({})).await;
+    let asked = daemon.asked_for("agents.detect");
+    let last = asked.last().unwrap();
+    assert!(
+        last["added"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["agent"] == "acp:mistral-vibe")
+    );
+    assert!(
+        last["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["agent"] != "acp:mistral-vibe")
+    );
+
+    // Removed by hand: it stays removed, though still installed.
+    let (status, _) = server
+        .call(
+            reqwest::Method::DELETE,
+            &format!("{path}/acp:mistral-vibe"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, statuses) = server.post(&refresh, serde_json::json!({})).await;
+    assert!(!added_names(&statuses).contains(&"acp:mistral-vibe".to_owned()));
+    let asked = daemon.asked_for("agents.detect");
+    assert!(
+        asked.last().unwrap()["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["agent"] != "acp:mistral-vibe")
+    );
+
+    // Added again by hand: back, and found again after a later removal only
+    // if added once more.
+    let (status, _) = server
+        .post(&path, serde_json::json!({ "agent": "acp:mistral-vibe" }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, statuses) = server.post(&refresh, serde_json::json!({})).await;
+    assert!(added_names(&statuses).contains(&"acp:mistral-vibe".to_owned()));
+}
+
+#[tokio::test]
 async fn agents_logos_come_from_keel_and_unknown_agents_have_none() {
     let server = TestServer::start().await;
     let response = server

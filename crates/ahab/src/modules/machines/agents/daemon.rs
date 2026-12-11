@@ -38,13 +38,36 @@ pub fn added_launch(agent: &str) -> Option<(String, stubb::providers::acp::Launc
 /// Detects every agent Stubb supports on this computer, and the added ones
 /// (over ACP: found, and answering `initialize`).
 pub async fn detect(request: DetectRequest) -> Detected {
-    let (native, added) = tokio::join!(
+    let (native, added, candidates) = tokio::join!(
         stubb::discovery::probe_all(),
         futures_util::future::join_all(request.added.into_iter().map(detect_added)),
+        futures_util::future::join_all(request.candidates.into_iter().map(detect_candidate)),
     );
     let mut agents: Vec<DetectedAgent> = native.into_iter().map(to_detected).collect();
     agents.extend(added);
-    Detected { agents }
+    let found: Vec<DetectedAgent> = candidates.into_iter().flatten().collect();
+    Detected {
+        found: found.iter().map(|agent| agent.agent.clone()).collect(),
+        agents: agents.into_iter().chain(found).collect(),
+    }
+}
+
+/// A registry agent found installed by hand (its binary, by its command's
+/// name): reported only when it answers `initialize`, so a program that
+/// shares the name but is not the agent is left alone.
+async fn detect_candidate(candidate: AddedToDetect) -> Option<DetectedAgent> {
+    let entry: stubb::providers::acp::registry::Entry =
+        serde_json::from_value(candidate.entry?).ok()?;
+    let launch = entry.installed().await?;
+    let detected = probe_launch(candidate.agent, candidate.name, &launch).await;
+    if detected.state != AgentStateDto::Ready {
+        return None;
+    }
+    ADDED.lock().unwrap_or_else(PoisonError::into_inner).insert(
+        detected.agent.clone(),
+        (detected.label.clone().unwrap_or_default(), launch),
+    );
+    Some(detected)
 }
 
 async fn detect_added(added: AddedToDetect) -> DetectedAgent {
@@ -84,8 +107,18 @@ async fn detect_added(added: AddedToDetect) -> DetectedAgent {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(added.agent.clone(), (added.name.clone(), launch.clone()));
+    probe_launch(added.agent, added.name, &launch).await
+}
+
+/// An added agent's status: whether `launch` starts it and it answers
+/// `initialize`.
+async fn probe_launch(
+    agent: String,
+    name: String,
+    launch: &stubb::providers::acp::Launch,
+) -> DetectedAgent {
     let report = stubb::providers::acp::probe(
-        &launch,
+        launch,
         &stubb::process::Environment::inherit(),
         Some(INITIALIZE_TIMEOUT),
     )
@@ -98,8 +131,8 @@ async fn detect_added(added: AddedToDetect) -> DetectedAgent {
         AgentStateDto::Error
     };
     DetectedAgent {
-        agent: added.agent,
-        label: Some(added.name),
+        agent,
+        label: Some(name),
         state,
         version: report.agent.map(|agent| agent.version),
         path: report.path.map(|path| path.display().to_string()),
@@ -418,6 +451,35 @@ mod tests {
     use crate::modules::machines::Harness;
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_candidate_not_installed_is_not_found() {
+        let candidate = |cmd: &str| AddedToDetect {
+            agent: "acp:nowhere".into(),
+            name: "Nowhere".into(),
+            entry: Some(serde_json::json!({
+                "id": "nowhere", "name": "Nowhere", "version": "1", "description": "d",
+                "distribution": { "binary": {
+                    "linux-x86_64": { "archive": "https://example.com/a.tar.gz", "cmd": cmd },
+                    "linux-aarch64": { "archive": "https://example.com/a.tar.gz", "cmd": cmd },
+                    "darwin-aarch64": { "archive": "https://example.com/a.tar.gz", "cmd": cmd },
+                    "darwin-x86_64": { "archive": "https://example.com/a.tar.gz", "cmd": cmd },
+                } },
+            })),
+            launch: None,
+        };
+        assert_eq!(
+            detect_candidate(candidate("./ahab-no-such-agent-x7")).await,
+            None
+        );
+        // Installed, but not an ACP agent: `true` exits without answering.
+        assert_eq!(detect_candidate(candidate("./true")).await, None);
+        let no_entry = AddedToDetect {
+            entry: None,
+            ..candidate("./true")
+        };
+        assert_eq!(detect_candidate(no_entry).await, None);
+    }
 
     fn report(path: Option<&str>, auth: Auth) -> Report {
         let mut report = Report::new(Harness::Claude.cli());

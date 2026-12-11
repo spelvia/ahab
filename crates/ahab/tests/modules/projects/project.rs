@@ -436,9 +436,12 @@ async fn a_connected_machine_reports_its_agents() {
         .await;
     assert_eq!(status, StatusCode::OK, "{agents}");
     let items = agents["items"].as_array().unwrap();
+    // Stubb's own agents; registry agents installed on the computer running
+    // the tests are found and added too (`acp:…`).
     let ids: Vec<&str> = items
         .iter()
         .map(|agent| agent["agent"].as_str().unwrap())
+        .filter(|agent| !agent.starts_with("acp:"))
         .collect();
     assert_eq!(ids, ["claude-code", "codex", "pi"]);
     for agent in items {
@@ -459,7 +462,7 @@ async fn a_connected_machine_reports_its_agents() {
             .as_array()
             .unwrap()
             .len(),
-        3
+        items.len()
     );
 }
 
