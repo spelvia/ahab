@@ -182,6 +182,13 @@ Changing a task's status, cycle or parent, or deleting it, offers **Undo** for a
 seconds; deleted tasks are also under **Recently deleted** in **⋯**, with
 **Keyboard shortcuts**.
 
+To keep a task in view while you work in another, open it in a window of
+its own: middle-click its title, or use **Open in a window** in its panel's
+header or its **⋯** menu. The window, titled with the task's number and
+title, opens beside Tasks; open as many as you like and arrange them like
+any other window, side by side or as tabs. Each shows the task's details as
+its panel in Tasks does, and is kept as you left it when you come back.
+
 To change several tasks at once, select them: a row's checkbox (on hover),
 Ctrl or ⌘-click on a title, Shift-click for a range, `x` on the task with the
 focus, or **Select** in its **⋯**. A bar at the foot of the tasks then sets

@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import {
+	AppWindow,
 	ArrowLeft,
 	ArrowRight,
 	Bot,
@@ -147,9 +148,11 @@ export function TaskDetails({
 	onResize?: (width: number | undefined, done: boolean) => void;
 }) {
 	const { t } = useTranslation("tasks");
-	const { cycles } = useActions();
+	const { cycles, openWindow } = useActions();
 	const root = useRef<HTMLElement>(null);
 	const full = layout.mode === "full";
+	// A window of its own: the workbench's tab closes and sizes it.
+	const inWindow = layout.mode === "window";
 	useEffect(() => {
 		// Focus comes in when the panel opens, not each time it changes task.
 		if (!root.current?.contains(document.activeElement))
@@ -309,7 +312,7 @@ export function TaskDetails({
 		</IconButton>
 	) : null;
 	const widen =
-		full || !onWiden ? null : (
+		full || inWindow || !onWiden ? null : (
 			<IconButton
 				label={wide ? t("dock.narrow") : t("dock.widen")}
 				aria-pressed={wide}
@@ -327,11 +330,23 @@ export function TaskDetails({
 	/** A tab dropped on pane `at`: on an edge it splits the pane, in the middle it shows there. */
 	const dropOn = (at: string, to: string, where: PaneDrop) =>
 		where === "center" ? work.move(at, to) : work.split(at, to, where);
-	const closeButton = full ? null : (
-		<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
-			<X />
-		</IconButton>
-	);
+	// Beside another task in the workbench, as a window of its own.
+	const windowButton =
+		openWindow && !inWindow ? (
+			<IconButton
+				label={t("task.openWindow")}
+				className={COARSE}
+				onClick={() => openWindow(task.id)}
+			>
+				<AppWindow />
+			</IconButton>
+		) : null;
+	const closeButton =
+		full || inWindow ? null : (
+			<IconButton label={t("panel.close")} onClick={close} className={COARSE}>
+				<X />
+			</IconButton>
+		);
 
 	return (
 		<aside
@@ -343,6 +358,8 @@ export function TaskDetails({
 				// Keys from menus and dialogs opened here bubble through their
 				// portals; they close themselves, not the panel.
 				if (
+					// A window of its own stays open: its tab closes it.
+					inWindow ||
 					event.key !== "Escape" ||
 					event.defaultPrevented ||
 					!event.currentTarget.contains(event.target as Node) ||
@@ -353,16 +370,17 @@ export function TaskDetails({
 				event.preventDefault();
 				close();
 			}}
-			style={full ? undefined : { width: layout.width }}
+			style={full || inWindow ? undefined : { width: layout.width }}
 			className={cn(
 				"bg-background @container flex min-h-0 min-w-0 flex-col outline-none",
 				layout.mode === "full" && "absolute inset-0 z-20",
+				inWindow && "relative flex-1",
 				layout.mode === "over" &&
 					"absolute inset-y-0 right-0 z-20 max-w-full border-l shadow-[-8px_0_24px_-8px_rgb(0_0_0/0.35)]",
 				layout.mode === "beside" && "relative shrink-0 border-l",
 			)}
 		>
-			{full || wide || !onResize || windowWidth === undefined ? null : (
+			{full || inWindow || wide || !onResize || windowWidth === undefined ? null : (
 				<ResizeHandle width={layout.width} window={windowWidth} onResize={onResize} />
 			)}
 			<TaskWorkContext.Provider value={work}>
@@ -384,6 +402,7 @@ export function TaskDetails({
 								end: (
 									<>
 										{taskActions ? <AskAgentButton iconOnly className={COARSE} /> : null}
+										{windowButton}
 										{widen}
 										{taskActions ? <PanelMenu task={task} close={close} /> : null}
 										{closeButton}
@@ -396,6 +415,7 @@ export function TaskDetails({
 								{number}
 								<div className="ml-auto flex items-center gap-0.5">
 									{taskActions ? <AskAgentButton className="mr-1" /> : null}
+									{windowButton}
 									{widen}
 									{taskActions ? <PanelMenu task={task} close={close} /> : null}
 									{closeButton}

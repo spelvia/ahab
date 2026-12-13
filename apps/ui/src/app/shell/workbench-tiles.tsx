@@ -86,6 +86,8 @@ export interface WorkbenchContext {
 	/** Open a comparison's window: a review (a task's). */
 	/** A branch's page in the Git panel (a task's branch); `repository`: its checkout. */
 	onOpenBranch?: (repository: string, branch: string) => void;
+	/** Open a task's details in a window of its own, beside the others. */
+	onOpenTaskWindow?: (projectId: string, task: TaskWindowShown) => void;
 	/** One window at a time: a session's tabs show one at a time too. */
 	phone?: boolean;
 	/** Whether terminals may be started (the Terminal feature is on). */
@@ -246,6 +248,27 @@ export function tasksTab(projectId: string): Tab {
 	};
 }
 
+/** What a task's window shows of it in its title. */
+export interface TaskWindowShown {
+	id: string;
+	number: number;
+	title: string;
+}
+
+/** A task's details in a window of its own: one per task, brought forward when open. */
+export function taskTab(projectId: string, task: TaskWindowShown): Tab {
+	return {
+		id: `task:${task.id}`,
+		component: "task",
+		title: taskWindowTitle(task),
+		params: { projectId, taskId: task.id },
+	};
+}
+
+function taskWindowTitle(task: Pick<TaskWindowShown, "number" | "title">) {
+	return `#${task.number} ${task.title}`;
+}
+
 /**
  * The project's Tasks, drawn ahead of time: into an element of its own while
  * the browser is idle, hidden, then moved into its window once that opens,
@@ -339,8 +362,14 @@ function TasksMovedIn({ ahead }: { ahead: TasksAhead }) {
  * address's project: a window's, or a phone's Tasks tab.
  */
 export function TasksView({ projectId: wanted }: { projectId?: string }) {
-	const { project, linkedTaskNumber, onDismissTaskLink, onShowTask, onOpenBranch } =
-		useContext(Workbench);
+	const {
+		project,
+		linkedTaskNumber,
+		onDismissTaskLink,
+		onShowTask,
+		onOpenBranch,
+		onOpenTaskWindow,
+	} = useContext(Workbench);
 	// Not before the features say Tasks is on: off, its requests are refused.
 	const tasksReady = useFeatureFlags()("tasks", false);
 	const projectId = wanted ?? project?.id;
@@ -353,6 +382,25 @@ export function TasksView({ projectId: wanted }: { projectId?: string }) {
 			onDismissLink={onDismissTaskLink}
 			onShowTask={routed ? onShowTask : undefined}
 			onOpenBranch={routed ? onOpenBranch : undefined}
+			onOpenWindow={onOpenTaskWindow ? (task) => onOpenTaskWindow(projectId, task) : undefined}
+		/>
+	);
+}
+
+/** A task's window: its details alone, as in the Tasks panel. */
+function TaskPanel({ api, params }: IDockviewPanelProps<{ projectId: string; taskId: string }>) {
+	const { project, onOpenBranch, onOpenTaskWindow } = useContext(Workbench);
+	const tasksReady = useFeatureFlags()("tasks", false);
+	if (!tasksReady || !params.projectId || !params.taskId) return null;
+	const { projectId } = params;
+	return (
+		<TasksWindow
+			projectId={projectId}
+			only={params.taskId}
+			onClose={() => api.close()}
+			onTitle={(task) => api.setTitle(taskWindowTitle(task))}
+			onOpenBranch={projectId === project?.id ? onOpenBranch : undefined}
+			onOpenWindow={onOpenTaskWindow ? (task) => onOpenTaskWindow(projectId, task) : undefined}
 		/>
 	);
 }
@@ -416,6 +464,7 @@ const panels: Panels = {
 	"import-preview": ImportPreviewPanel as Panels[string],
 	"git-compare": ComparePanel as Panels[string],
 	tasks: TasksPanel as Panels[string],
+	task: TaskPanel as Panels[string],
 	plugin: PluginPanel as Panels[string],
 };
 

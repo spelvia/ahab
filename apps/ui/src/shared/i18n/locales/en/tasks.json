@@ -90,7 +90,9 @@
 		"linkMissing": "This task is unavailable in this project.",
 		"linkDismiss": "Dismiss",
 		"open": "Open",
-		"statusCount": "{{count}} {{status}}"
+		"statusCount": "{{count}} {{status}}",
+		"openWindow": "Open in a window",
+		"windowMissing": "This task is gone: deleted, or moved to another project."
 	},
 	"priority": {
 		"none": "None",

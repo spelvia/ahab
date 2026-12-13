@@ -806,6 +806,41 @@ test("the open task comes back with its project", async ({ page }) => {
 	await expect(panel).toHaveCount(0);
 });
 
+test("tasks open in windows of their own, side by side", async ({ page }) => {
+	const project = await openProject(page);
+	// One after the other: #1, then #2.
+	const create = async (title: string) => {
+		const made = await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title } });
+		return (await made.json()) as Task;
+	};
+	const gone = await create("Chat here");
+	await create("Test there");
+	await openTasks(page);
+	// A middle click on a task opens it in a window, not in the panel.
+	await page.getByRole("button", { name: "Chat here", exact: true }).click({ button: "middle" });
+	await expect(page.getByRole("tab", { name: "#1 Chat here" })).toBeVisible();
+	const first = page.getByRole("complementary", { name: "Task #1" });
+	await expect(first).toBeVisible();
+	// A window has no close of its own beside the tasks: its tab closes it.
+	await expect(first.getByRole("button", { name: "Close the task" })).toHaveCount(0);
+	// Beside the Tasks, still in view: from the panel's header, another.
+	await page.getByRole("button", { name: "Test there", exact: true }).click();
+	await page
+		.getByRole("complementary", { name: "Task #2" })
+		.getByRole("button", { name: "Open in a window" })
+		.click();
+	await expect(page.getByRole("tab", { name: "#2 Test there" })).toBeVisible();
+	await expect(first).toBeVisible();
+	// Kept through a reload, and told when its task is gone.
+	await page.reload();
+	await expect(page.getByRole("tab", { name: "#1 Chat here" })).toBeVisible();
+	const deleted = await page.request.patch(`/api/v1/tasks/${gone.id}`, {
+		data: { deleted: true, revision: gone.revision },
+	});
+	expect(deleted.ok()).toBeTruthy();
+	await expect(page.getByText("This task is gone", { exact: false }).first()).toBeVisible();
+});
+
 test("the description is markdown, shown as it reads", async ({ page }) => {
 	const project = await openProject(page);
 	const title = "Write the plan";
@@ -958,6 +993,8 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 		"aria-selected",
 		"true",
 	);
+	// A review opens on its Overview; its files are a tab away.
+	await panel.getByRole("tab", { name: /^Files changed/ }).click();
 	await expect(panel.getByRole("region", { name: "notes.md" })).toBeVisible();
 	// Each side is a branch at its latest commit; its history beside it offers earlier ones.
 	await panel.getByRole("button", { name: "Compare: an earlier commit of feature/review" }).click();
@@ -982,6 +1019,7 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 		"aria-selected",
 		"true",
 	);
+	await panel.getByRole("tab", { name: /^Files changed/ }).click();
 	await expect(panel.getByRole("region", { name: "notes.md" })).toBeVisible();
 	await views.getByRole("tab", { name: "Overview" }).click();
 
@@ -1068,6 +1106,7 @@ test("a task's review: of a linked branch, or any branches chosen", async ({ pag
 	// Checked out, the review counts its uncommitted and new files too.
 	writeFileSync(join(path, "draft.md"), "not yet\n");
 	await reviews.getByRole("listitem").getByText("Project folder").click();
+	await panel.getByRole("tab", { name: /^Files changed/ }).click();
 	await expect(panel.getByRole("region", { name: "draft.md" })).toBeVisible();
 	await expect(panel.getByRole("region", { name: "notes.md" })).toBeVisible();
 });
@@ -1460,8 +1499,8 @@ test("focus lands where the work goes on, and completed cycles only show", async
 	await expect(row.getByRole("img", { name: "Status: Done" })).toBeVisible();
 	await expect(row.getByRole("button", { name: /^Status:/ })).toHaveCount(0);
 	await row.getByRole("button", { name: "Actions for Plan the launch" }).click();
-	await expect(page.getByRole("menuitem")).toHaveText(["Open"]);
-	await page.getByRole("menuitem", { name: "Open" }).click();
+	await expect(page.getByRole("menuitem")).toHaveText(["Open", "Open in a window"]);
+	await page.getByRole("menuitem", { name: "Open", exact: true }).click();
 	const panel = page.getByRole("complementary", { name: /^Task #/ });
 	await expect(panel.getByRole("button", { name: /^Status:/ })).toHaveCount(0);
 	await expect(panel.getByRole("button", { name: "Cycle: Sprint 7" })).toBeVisible();

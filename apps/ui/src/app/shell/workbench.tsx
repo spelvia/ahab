@@ -24,6 +24,8 @@ import {
 	newSessionTab,
 	sessionTab,
 	tasksTab,
+	taskTab,
+	type TaskWindowShown,
 	TasksDrawnAhead,
 	TasksView,
 	Workbench,
@@ -505,6 +507,17 @@ export function WorkbenchPage({
 		},
 		[show],
 	);
+	// A task's details in a window of its own, to keep beside another's: a
+	// tile of its own the first time, so the window it came from stays in view.
+	const openTaskWindow = useCallback(
+		(projectId: string, task: TaskWindowShown) => {
+			const tab = taskTab(projectId, task);
+			const already = tabs.some((open) => open.id === tab.id);
+			tiles?.open({ ...tab, keep: true });
+			if (!already) tiles?.splitActive("right");
+		},
+		[tiles, tabs],
+	);
 	const context = useMemo(
 		() => ({
 			project,
@@ -523,6 +536,8 @@ export function WorkbenchPage({
 			onOpenCommitDiff: openCommitDiff,
 			onOpenSessionIn: openSessionIn,
 			onOpenBranch: openBranch,
+			// A phone shows one window at a time: nothing to keep beside.
+			onOpenTaskWindow: phone ? undefined : openTaskWindow,
 			phone,
 			terminals: on.terminal,
 		}),
@@ -544,6 +559,7 @@ export function WorkbenchPage({
 			openCommitDiff,
 			openSessionIn,
 			openBranch,
+			openTaskWindow,
 			openFromWindow,
 			on.terminal,
 		],

@@ -12,6 +12,7 @@ import {
 	useIsChecked,
 	useIsSelected,
 	useSectionDrop,
+	useOpenInWindow,
 } from "@/modules/tasks/task/components/task-actions";
 import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
 import { useTaskFold } from "@/modules/tasks/task/components/task-fold";
@@ -166,6 +167,7 @@ function TaskRowView({
 	const onToggle = () => toggleTask(row.task.id);
 	const onAddSubtask = addUnder ? () => addUnder(row.task.id) : undefined;
 	const selectClick = useSelectClick();
+	const inWindow = useOpenInWindow(row.task.id);
 	const display = useTaskDisplay();
 	const coarse = useCoarsePointer();
 	const { task, depth } = row;
@@ -242,6 +244,7 @@ function TaskRowView({
 			data-task-open
 			aria-current={selected || undefined}
 			title={task.title}
+			{...inWindow}
 			onClick={(event) => {
 				if (!drag || !selectClick(event, task)) open(task.id);
 			}}

@@ -88,6 +88,7 @@ import {
 	type TaskFilters,
 	taskSections,
 	withFilter,
+	type PanelLayout,
 } from "@/modules/tasks/task/model";
 import type { Task, TaskCycle, TaskPatch, TaskStatus } from "@/shared/api/generated/ahab.schemas";
 import { agoInWords } from "@/shared/format";
@@ -141,8 +142,23 @@ export function TasksWindow({
 	onDismissLink,
 	onShowTask,
 	onOpenBranch,
+	only,
+	onClose,
+	onTitle,
+	onOpenWindow,
 }: {
 	projectId: string;
+	/**
+	 * A window of the task alone, in the workbench: its details without the
+	 * list, opened on task `only` (it moves to another one opened from it).
+	 */
+	only?: string;
+	/** Closes that window. */
+	onClose?: () => void;
+	/** The task it shows, as that changes: its window's title. */
+	onTitle?: (task: Task) => void;
+	/** Opens a task's details in a window of its own, beside the others. */
+	onOpenWindow?: (task: Task) => void;
 	/** The task number in the address, if any. */
 	linkedNumber?: string;
 	onDismissLink?: () => void;
@@ -176,10 +192,13 @@ export function TasksWindow({
 	});
 	const [showCompleted, setShowCompleted] = useState(false);
 	// Coming back to the project, its open task (and its tabs) come back too.
-	const [selected, setSelected] = useState<string | null>(() =>
-		linkedNumber ? null : (openTask(projectId) ?? null),
+	const [selected, setSelected] = useState<string | null>(
+		() => only ?? (linkedNumber ? null : (openTask(projectId) ?? null)),
 	);
-	useEffect(() => rememberOpenTask(projectId, selected), [projectId, selected]);
+	useEffect(() => {
+		// A task's own window is not the Tasks window's open task.
+		if (!only) rememberOpenTask(projectId, selected);
+	}, [projectId, selected, only]);
 	// The List's section or the board's column whose quick add is open.
 	const [composing, setComposing] = useState<string | null>(null);
 	const [boardComposing, setBoardComposing] = useState<TaskStatus | null>(null);
@@ -277,12 +296,22 @@ export function TasksWindow({
 
 	const showsTasks = !trash;
 	const selectedTask = selected ? items.find((item) => item.id === selected) : undefined;
+	// A task's own window is titled after the task it shows.
+	const titled = selectedTask && `${selectedTask.number}\n${selectedTask.title}`;
+	useEffect(() => {
+		if (selectedTask && only) onTitle?.(selectedTask);
+		// oxlint-disable-next-line react-hooks/exhaustive-deps -- told as its number or title changes
+	}, [titled, only]);
 	// ⤢ widens the panel over the whole window (the chat dock then sits beside the details).
 	const [wide, setWide] = useState(false);
 	// Dragged by its edge, the panel keeps its width (on this device).
 	const [preferredWidth, setPreferredWidth] = useState(taskPanelWidth);
 	const fitted = panelLayout(width, showsTasks && onBoard, preferredWidth);
-	const layout = wide && fitted.mode !== "full" ? { mode: "over" as const, width } : fitted;
+	const layout: PanelLayout = only
+		? { mode: "window", width }
+		: wide && fitted.mode !== "full"
+			? { mode: "over", width }
+			: fitted;
 	const opening = (id: string) => {
 		const task = items.find((item) => item.id === id);
 		if (onShowTask && task) onShowTask(task.number, phone && !selected);
@@ -310,9 +339,24 @@ export function TasksWindow({
 	);
 	const openBranch = onOpenBranch ? openBranchHere : undefined;
 	const close = useCallback(() => {
+		if (only) return onClose?.();
 		if (linkedNumber) onDismissLink?.();
 		setSelected(null);
-	}, [linkedNumber, onDismissLink]);
+	}, [linkedNumber, onDismissLink, only, onClose]);
+	// The workbench's, made anew as it redraws: one function here, calling the latest.
+	const windowLatest = useRef(onOpenWindow);
+	useLayoutEffect(() => {
+		windowLatest.current = onOpenWindow;
+	});
+	const itemsLatest = useRef(items);
+	useLayoutEffect(() => {
+		itemsLatest.current = items;
+	});
+	const openWindowHere = useCallback((id: string) => {
+		const task = itemsLatest.current.find((item) => item.id === id);
+		if (task) windowLatest.current?.(task);
+	}, []);
+	const openWindow = onOpenWindow ? openWindowHere : undefined;
 	// As the panel closes (here, or by Back on a phone), the focus goes back
 	// to the task's row or card when it shows, else to what opened it.
 	const shut = useRef<string | null>(null);
@@ -634,8 +678,10 @@ export function TasksWindow({
 			deletedTasks,
 			check,
 			openBranch,
+			openWindow,
 		}),
 		[
+			openWindow,
 			openBranch,
 			check,
 			remove,
@@ -999,208 +1045,217 @@ export function TasksWindow({
 									{/* The tasks' column (their toolbar, filters and the List or Board), and the
 							    task's panel beside it, or over it, the window's whole height. */}
 									<div className="flex min-h-0 flex-1">
-										<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-											{/* One row: what to look at on the left, how to look on the right. */}
-											<div
-												inert={covered}
-												className="flex h-11 shrink-0 items-center border-b px-1.5"
-											>
-												<div ref={toolbar} className="flex min-w-0 flex-1 overflow-hidden">
-													<div
-														ref={controls}
-														role="toolbar"
-														aria-label={t("toolbar.label")}
-														className="flex w-max min-w-full shrink-0 items-center gap-1.5 p-0.5"
-													>
-														{onBoard && showsTasks && !searching ? (
-															<CyclePicker
-																cycles={cycles}
-																value={shownCycle}
-																onChange={pickCycle}
-																size={
-																	width < ICON_PICKER_BELOW
-																		? "icon"
-																		: dropped >= 10
-																			? "tiny"
-																			: stacked || dropped >= 1
-																				? "narrow"
-																				: "full"
-																}
-															/>
-														) : null}
-														{showsTasks ? (
-															<TaskSearch
-																query={query}
-																onChange={setQuery}
-																collapsed={stacked || dropped >= 9}
-																open={searchOpen}
-																onOpenChange={setSearchOpen}
-																field={search}
-															/>
-														) : null}
-														{showsTasks && !searching ? (
-															<>
-																{/* Narrow, Module, Type and Label fold into Filter. */}
-																{stacked ? null : (
-																	<>
-																		<QuickFilter
-																			projectId={projectId}
-																			kind="module"
-																			filters={filters}
-																			onChange={setFilters}
-																			compact={dropped >= 6}
-																		/>
-																		<QuickFilter
-																			projectId={projectId}
-																			kind="type"
-																			filters={filters}
-																			onChange={setFilters}
-																			compact={dropped >= 5}
-																		/>
-																		<QuickFilter
-																			projectId={projectId}
-																			kind="label"
-																			filters={filters}
-																			onChange={setFilters}
-																			compact={dropped >= 4}
-																		/>
-																	</>
-																)}
-																<FilterMenu
-																	projectId={projectId}
-																	filters={filters}
-																	onChange={setFilters}
-																	omit={omit}
-																	all={stacked}
-																	// While filters apply, the label (and count) stays.
-																	compact={stacked || (dropped >= 7 && !filterCount)}
-																/>
-																<NeedsYouChip
-																	count={needingYou}
-																	active={filters.agents?.includes("needsYou") ?? false}
-																	onChange={(on) =>
-																		setFilters(
-																			withFilter(filters, "agents", on ? ["needsYou"] : []),
-																		)
+										{only ? null : (
+											<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+												{/* One row: what to look at on the left, how to look on the right. */}
+												<div
+													inert={covered}
+													className="flex h-11 shrink-0 items-center border-b px-1.5"
+												>
+													<div ref={toolbar} className="flex min-w-0 flex-1 overflow-hidden">
+														<div
+															ref={controls}
+															role="toolbar"
+															aria-label={t("toolbar.label")}
+															className="flex w-max min-w-full shrink-0 items-center gap-1.5 p-0.5"
+														>
+															{onBoard && showsTasks && !searching ? (
+																<CyclePicker
+																	cycles={cycles}
+																	value={shownCycle}
+																	onChange={pickCycle}
+																	size={
+																		width < ICON_PICKER_BELOW
+																			? "icon"
+																			: dropped >= 10
+																				? "tiny"
+																				: stacked || dropped >= 1
+																					? "narrow"
+																					: "full"
 																	}
-																	compact={stacked || dropped >= 7}
 																/>
-																<div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
-																	{/* The last to give way: then it is in ⋯. */}
-																	{dropped >= LABELS ? null : <FoldAllButton />}
-																	<ViewSwitch
-																		view={view}
-																		onChange={switchView}
-																		compact={dropped >= 2}
+															) : null}
+															{showsTasks ? (
+																<TaskSearch
+																	query={query}
+																	onChange={setQuery}
+																	collapsed={stacked || dropped >= 9}
+																	open={searchOpen}
+																	onOpenChange={setSearchOpen}
+																	field={search}
+																/>
+															) : null}
+															{showsTasks && !searching ? (
+																<>
+																	{/* Narrow, Module, Type and Label fold into Filter. */}
+																	{stacked ? null : (
+																		<>
+																			<QuickFilter
+																				projectId={projectId}
+																				kind="module"
+																				filters={filters}
+																				onChange={setFilters}
+																				compact={dropped >= 6}
+																			/>
+																			<QuickFilter
+																				projectId={projectId}
+																				kind="type"
+																				filters={filters}
+																				onChange={setFilters}
+																				compact={dropped >= 5}
+																			/>
+																			<QuickFilter
+																				projectId={projectId}
+																				kind="label"
+																				filters={filters}
+																				onChange={setFilters}
+																				compact={dropped >= 4}
+																			/>
+																		</>
+																	)}
+																	<FilterMenu
+																		projectId={projectId}
+																		filters={filters}
+																		onChange={setFilters}
+																		omit={omit}
+																		all={stacked}
+																		// While filters apply, the label (and count) stays.
+																		compact={stacked || (dropped >= 7 && !filterCount)}
 																	/>
-																	<DisplayMenu
-																		display={display}
-																		onChange={changeDisplay}
-																		sections={!onBoard}
-																		compact={dropped >= 3}
+																	<NeedsYouChip
+																		count={needingYou}
+																		active={filters.agents?.includes("needsYou") ?? false}
+																		onChange={(on) =>
+																			setFilters(
+																				withFilter(filters, "agents", on ? ["needsYou"] : []),
+																			)
+																		}
+																		compact={stacked || dropped >= 7}
 																	/>
+																	<div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+																		{/* The last to give way: then it is in ⋯. */}
+																		{dropped >= LABELS ? null : <FoldAllButton />}
+																		<ViewSwitch
+																			view={view}
+																			onChange={switchView}
+																			compact={dropped >= 2}
+																		/>
+																		<DisplayMenu
+																			display={display}
+																			onChange={changeDisplay}
+																			sections={!onBoard}
+																			compact={dropped >= 3}
+																		/>
+																		<MoreMenu
+																			triggerRef={more}
+																			completed={onBoard ? undefined : showCompleted}
+																			onCompletedChange={setShowCompleted}
+																			lead={dropped >= LABELS ? <FoldAllItem /> : undefined}
+																			onPlan={() => setPlanning(true)}
+																			onImport={() => setImporting(true)}
+																			onDeleted={showDeleted}
+																			onShortcuts={() => setShortcuts(true)}
+																		/>
+																	</div>
+																</>
+															) : null}
+															{trash ? (
+																<>
+																	<Button
+																		variant="ghost"
+																		size="sm"
+																		onClick={() => {
+																			setTrash(false);
+																			// Back where it was entered from.
+																			requestAnimationFrame(() => more.current?.focus());
+																		}}
+																	>
+																		<ArrowLeft aria-hidden />
+																		{t("toolbar.backToTasks")}
+																	</Button>
+																	<h3
+																		id="tasks-deleted"
+																		tabIndex={-1}
+																		ref={focusOnMount}
+																		className="text-heading min-w-0 truncate text-sm font-semibold outline-none"
+																	>
+																		{t("toolbar.deleted")}
+																	</h3>
+																</>
+															) : null}
+															{trash ? (
+																<div className="ml-auto">
 																	<MoreMenu
 																		triggerRef={more}
-																		completed={onBoard ? undefined : showCompleted}
 																		onCompletedChange={setShowCompleted}
-																		lead={dropped >= LABELS ? <FoldAllItem /> : undefined}
-																		onPlan={() => setPlanning(true)}
 																		onImport={() => setImporting(true)}
 																		onDeleted={showDeleted}
 																		onShortcuts={() => setShortcuts(true)}
 																	/>
 																</div>
-															</>
-														) : null}
-														{trash ? (
-															<>
-																<Button
-																	variant="ghost"
-																	size="sm"
-																	onClick={() => {
-																		setTrash(false);
-																		// Back where it was entered from.
-																		requestAnimationFrame(() => more.current?.focus());
-																	}}
-																>
-																	<ArrowLeft aria-hidden />
-																	{t("toolbar.backToTasks")}
-																</Button>
-																<h3
-																	id="tasks-deleted"
-																	tabIndex={-1}
-																	ref={focusOnMount}
-																	className="text-heading min-w-0 truncate text-sm font-semibold outline-none"
-																>
-																	{t("toolbar.deleted")}
-																</h3>
-															</>
-														) : null}
-														{trash ? (
-															<div className="ml-auto">
-																<MoreMenu
-																	triggerRef={more}
-																	onCompletedChange={setShowCompleted}
-																	onImport={() => setImporting(true)}
-																	onDeleted={showDeleted}
-																	onShortcuts={() => setShortcuts(true)}
+															) : null}
+														</div>
+													</div>
+												</div>
+												{showsTasks ? (
+													<FilterChips
+														projectId={projectId}
+														filters={filters}
+														onChange={setFilters}
+														omit={omit}
+													/>
+												) : null}
+												<div className={cn("flex min-h-0 flex-1", foot && "relative")}>
+													{/* The selection's bar stays over the tasks, clear of the task's panel. */}
+													<div className="relative flex min-h-0 min-w-0 flex-1">
+														<div
+															ref={main}
+															inert={covered}
+															className={cn(
+																"relative min-h-0 min-w-0 flex-1 overflow-auto",
+																// Room for the New task bar: its 12px inset, its height and 16px more.
+																// The board's columns keep clear of it themselves.
+																footed && "[--task-foot:calc(0.75rem+var(--task-foot-bar)+1rem)]",
+																"[--task-foot-bar:2rem] pointer-coarse:[--task-foot-bar:2.5rem]",
+															)}
+														>
+															{content}
+															{footed && !onBoard ? (
+																<div aria-hidden className="h-(--task-foot)" />
+															) : null}
+														</div>
+														{selecting && !covered ? (
+															<div
+																className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3"
+																style={overlay ? { right: overlay } : undefined}
+															>
+																<SelectionBar
+																	tasks={checkedTasks}
+																	onChange={(change) => void changeChecked(change)}
+																	onClear={clearChecked}
 																/>
 															</div>
 														) : null}
 													</div>
-												</div>
-											</div>
-											{showsTasks ? (
-												<FilterChips
-													projectId={projectId}
-													filters={filters}
-													onChange={setFilters}
-													omit={omit}
-												/>
-											) : null}
-											<div className={cn("flex min-h-0 flex-1", foot && "relative")}>
-												{/* The selection's bar stays over the tasks, clear of the task's panel. */}
-												<div className="relative flex min-h-0 min-w-0 flex-1">
-													<div
-														ref={main}
-														inert={covered}
-														className={cn(
-															"relative min-h-0 min-w-0 flex-1 overflow-auto",
-															// Room for the New task bar: its 12px inset, its height and 16px more.
-															// The board's columns keep clear of it themselves.
-															footed && "[--task-foot:calc(0.75rem+var(--task-foot-bar)+1rem)]",
-															"[--task-foot-bar:2rem] pointer-coarse:[--task-foot-bar:2.5rem]",
-														)}
-													>
-														{content}
-														{footed && !onBoard ? (
-															<div aria-hidden className="h-(--task-foot)" />
-														) : null}
-													</div>
-													{selecting && !covered ? (
-														<div
-															className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3"
-															style={overlay ? { right: overlay } : undefined}
-														>
-															<SelectionBar
-																tasks={checkedTasks}
-																onChange={(change) => void changeChecked(change)}
-																onClear={clearChecked}
+													{foot ? (
+														<div className="absolute right-3 bottom-3 z-20 rounded-md shadow-md">
+															<NewTaskButton
+																onNew={newTask}
+																onPlan={() => setPlanning(true)}
+																compact={false}
 															/>
 														</div>
 													) : null}
 												</div>
-												{foot ? (
-													<div className="absolute right-3 bottom-3 z-20 rounded-md shadow-md">
-														<NewTaskButton
-															onNew={newTask}
-															onPlan={() => setPlanning(true)}
-															compact={false}
-														/>
-													</div>
-												) : null}
 											</div>
-										</div>
+										)}
+										{only && !selectedTask ? (
+											<p className="text-muted-foreground p-6 text-sm">
+												{tasks.isSuccess
+													? t("task.windowMissing")
+													: t("state.loading", { ns: "common" })}
+											</p>
+										) : null}
 										{selectedTask && (
 											<TaskDetails
 												task={selectedTask}
