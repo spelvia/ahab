@@ -6,6 +6,7 @@ import notifications from "@/shared/i18n/locales/en/notifications.json";
 import platform from "@/shared/i18n/locales/en/platform.json";
 import plugins from "@/shared/i18n/locales/en/plugins.json";
 import projects from "@/shared/i18n/locales/en/projects.json";
+import reviews from "@/shared/i18n/locales/en/reviews.json";
 import sessions from "@/shared/i18n/locales/en/sessions.json";
 import shell from "@/shared/i18n/locales/en/shell.json";
 import tasks from "@/shared/i18n/locales/en/tasks.json";
@@ -28,6 +29,7 @@ export const resources = {
 		platform,
 		plugins,
 		projects,
+		reviews,
 		sessions,
 		tasks,
 		tools,

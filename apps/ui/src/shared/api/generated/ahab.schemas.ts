@@ -4000,6 +4000,26 @@ export interface RepositoryActivityListDto {
   items: RepositoryActivityDto[];
 }
 
+/**
+ * The chat about a review, and the session it is in.
+ */
+export interface ReviewChatDto {
+  chatId: string;
+  sessionId: string;
+}
+
+export interface ReviewReplyDto {
+  /** `person`, or `agent` (with the session it wrote from). */
+  author: string;
+  body: string;
+  commentId: string;
+  createdAt: string;
+  id: string;
+  /** @nullable */
+  sessionId?: string | null;
+  updatedAt: string;
+}
+
 export interface ReviewCommentDto {
   body: string;
   createdAt: string;
@@ -4008,7 +4028,11 @@ export interface ReviewCommentDto {
   /** @nullable */
   headCommit?: string | null;
   id: string;
+  /** `review` or `question`. */
+  kind: string;
   path: string;
+  /** In the order they were written. */
+  replies: ReviewReplyDto[];
   reviewId: string;
   /** @nullable */
   sentTo?: string | null;
@@ -4027,7 +4051,16 @@ export interface ReviewCommentInput {
      * @nullable
      */
   headCommit?: string | null;
-  /** Relative to the checkout. */
+  /**
+     * `review` (feedback or a change; the default) or `question` (about
+     * how the code works, for the agent to answer).
+     * @nullable
+     */
+  kind?: string | null;
+  /**
+     * Relative to the checkout; empty for a comment on the review as a
+     * whole (its lines are then 0 and its diff empty).
+     */
   path: string;
   /**
      * The chat it was sent to already (bringing older comments in).
@@ -4059,9 +4092,19 @@ export interface ReviewSession {
   title: string;
 }
 
+export interface ReviewSummary {
+  /** Markdown. */
+  body: string;
+  updatedAt: string;
+}
+
 export interface ReviewDto {
   base: string;
-  /** How many comments it has, and how many are not sent to a chat yet. */
+  chat?: ReviewChatDto | null;
+  /**
+     * How many comments it has, and how many are not sent to a chat yet
+     * (questions, for its own agent, are never sent).
+     */
   comments: number;
   createdAt: string;
   /**
@@ -4075,10 +4118,23 @@ export interface ReviewDto {
   id: string;
   mode: string;
   name: string;
+  /**
+     * The review this one is a part of, if it is one.
+     * @nullable
+     */
+  partOf?: string | null;
+  /**
+     * The reviews of other repositories' comparisons it takes in, in
+     * order: a review across several repositories.
+     */
+  parts?: string[];
   projectId: string;
+  /** Its questions the agent has not answered yet. */
+  questions?: number;
   /** @nullable */
   repository?: string | null;
   session?: ReviewSession | null;
+  summary?: ReviewSummary | null;
   unsent: number;
   updatedAt: string;
 }
@@ -4124,8 +4180,18 @@ export interface ReviewList {
 }
 
 export interface ReviewPatch {
+  chat?: ReviewChatDto | null;
   /** @nullable */
   name?: string | null;
+  /**
+     * Its summary, in Markdown; empty clears it.
+     * @nullable
+     */
+  summary?: string | null;
+}
+
+export interface ReviewReplyInput {
+  body: string;
 }
 
 /**

@@ -10575,7 +10575,7 @@
     "/api/v1/projects/{project}/reviews": {
       "get": {
         "tags": [
-          "projects.review"
+          "reviews.review"
         ],
         "operationId": "list_reviews",
         "parameters": [
@@ -10603,7 +10603,7 @@
       },
       "post": {
         "tags": [
-          "projects.review"
+          "reviews.review"
         ],
         "operationId": "start_review",
         "parameters": [
@@ -11957,7 +11957,7 @@
     "/api/v1/review-comments/{id}": {
       "delete": {
         "tags": [
-          "projects.review"
+          "reviews.review"
         ],
         "operationId": "delete_review_comment",
         "parameters": [
@@ -11979,7 +11979,7 @@
       },
       "patch": {
         "tags": [
-          "projects.review"
+          "reviews.review"
         ],
         "operationId": "patch_review_comment",
         "parameters": [
@@ -12027,10 +12027,106 @@
         }
       }
     },
+    "/api/v1/review-comments/{id}/replies": {
+      "post": {
+        "tags": [
+          "reviews.review"
+        ],
+        "summary": "Replies to a comment: an agent's reply (from its session's credential)\nis marked as the agent's.",
+        "operationId": "add_review_reply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewReplyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewReplyDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_comment_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/review-replies/{id}": {
+      "delete": {
+        "tags": [
+          "reviews.review"
+        ],
+        "operationId": "delete_review_reply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "`review_reply_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reviews/{id}": {
       "get": {
         "tags": [
-          "projects.review"
+          "reviews.review"
         ],
         "operationId": "get_review",
         "parameters": [
@@ -12069,7 +12165,7 @@
       },
       "delete": {
         "tags": [
-          "projects.review"
+          "reviews.review"
         ],
         "operationId": "delete_review",
         "parameters": [
@@ -12085,13 +12181,13 @@
         ],
         "responses": {
           "204": {
-            "description": "Deleted, with its comments"
+            "description": "Deleted, with its comments (and its parts, for a review across several repositories)"
           }
         }
       },
       "patch": {
         "tags": [
-          "projects.review"
+          "reviews.review"
         ],
         "operationId": "patch_review",
         "parameters": [
@@ -12117,11 +12213,31 @@
         },
         "responses": {
           "200": {
-            "description": "Renamed",
+            "description": "Changed: its name, summary or chat",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_not_found`, `chat_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -12132,7 +12248,7 @@
     "/api/v1/reviews/{id}/comments": {
       "get": {
         "tags": [
-          "projects.review"
+          "reviews.review"
         ],
         "operationId": "review_comments",
         "parameters": [
@@ -12161,7 +12277,7 @@
       },
       "post": {
         "tags": [
-          "projects.review"
+          "reviews.review"
         ],
         "operationId": "add_review_comment",
         "parameters": [
@@ -12198,6 +12314,67 @@
           },
           "422": {
             "description": "Invalid comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews/{id}/parts": {
+      "post": {
+        "tags": [
+          "reviews.review"
+        ],
+        "operationId": "add_review_part",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The review, with the comparison of another repository as its last part (kept from before, or started)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`: the repository is in it already, or it is a part itself",
             "content": {
               "application/json": {
                 "schema": {
@@ -22363,6 +22540,24 @@
           }
         }
       },
+      "ReviewChatDto": {
+        "type": "object",
+        "description": "The chat about a review, and the session it is in.",
+        "required": [
+          "sessionId",
+          "chatId"
+        ],
+        "properties": {
+          "chatId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ReviewCommentDto": {
         "type": "object",
         "required": [
@@ -22374,6 +22569,8 @@
           "endLine",
           "diff",
           "body",
+          "kind",
+          "replies",
           "createdAt",
           "updatedAt"
         ],
@@ -22402,8 +22599,19 @@
             "type": "string",
             "format": "uuid"
           },
+          "kind": {
+            "type": "string",
+            "description": "`review` or `question`."
+          },
           "path": {
             "type": "string"
+          },
+          "replies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewReplyDto"
+            },
+            "description": "In the order they were written."
           },
           "reviewId": {
             "type": "string",
@@ -22457,9 +22665,16 @@
             ],
             "description": "The head's commit it was written on, when known."
           },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`review` (feedback or a change; the default) or `question` (about\nhow the code works, for the agent to answer)."
+          },
           "path": {
             "type": "string",
-            "description": "Relative to the checkout."
+            "description": "Relative to the checkout; empty for a comment on the review as a\nwhole (its lines are then 0 and its diff empty)."
           },
           "sentTo": {
             "type": [
@@ -22528,10 +22743,21 @@
           "base": {
             "type": "string"
           },
+          "chat": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewChatDto",
+                "description": "The chat about it, where its agent summarises and answers questions."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "comments": {
             "type": "integer",
             "format": "int64",
-            "description": "How many comments it has, and how many are not sent to a chat yet."
+            "description": "How many comments it has, and how many are not sent to a chat yet\n(questions, for its own agent, are never sent)."
           },
           "createdAt": {
             "type": "string",
@@ -22560,9 +22786,30 @@
           "name": {
             "type": "string"
           },
+          "partOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The review this one is a part of, if it is one."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The reviews of other repositories' comparisons it takes in, in\norder: a review across several repositories."
+          },
           "projectId": {
             "type": "string",
             "format": "uuid"
+          },
+          "questions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its questions the agent has not answered yet."
           },
           "repository": {
             "type": [
@@ -22574,6 +22821,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ReviewSession"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewSummary",
+                "description": "What its changes do, in Markdown; absent until one is written."
               },
               {
                 "type": "null"
@@ -22665,11 +22923,83 @@
       "ReviewPatch": {
         "type": "object",
         "properties": {
+          "chat": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewChatDto",
+                "description": "The chat about it: one of this project's."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its summary, in Markdown; empty clears it."
+          }
+        }
+      },
+      "ReviewReplyDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "commentId",
+          "author",
+          "body",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "author": {
+            "type": "string",
+            "description": "`person`, or `agent` (with the session it wrote from)."
+          },
+          "body": {
+            "type": "string"
+          },
+          "commentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReviewReplyInput": {
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
           }
         }
       },
@@ -22686,6 +23016,23 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "ReviewSummary": {
+        "type": "object",
+        "required": [
+          "body",
+          "updatedAt"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -25815,6 +26162,10 @@
     {
       "name": "projects.layout",
       "description": "Each project's saved layout"
+    },
+    {
+      "name": "reviews.review",
+      "description": "Reviews: comparisons of a project's checkouts, kept with their summary, comments and chat"
     },
     {
       "name": "sessions.session",

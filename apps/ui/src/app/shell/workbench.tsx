@@ -24,6 +24,8 @@ import {
 	newSessionTab,
 	sessionTab,
 	tasksTab,
+	taskTab,
+	type TaskWindowShown,
 	TasksDrawnAhead,
 	TasksView,
 	Workbench,
@@ -47,7 +49,6 @@ import {
 	fileStatusOf,
 	FileTree,
 	GitPanel,
-	ReviewPicker,
 	QuickOpen,
 	SearchView,
 	projectFileDiff,
@@ -62,7 +63,9 @@ import {
 	useProject,
 	useProjects,
 	useProjectRepository,
+	type Comparison,
 } from "@/modules/projects";
+import { ReviewPicker, ReviewsView, useWaitingReviews } from "@/modules/reviews";
 import {
 	ChatContextProvider,
 	SessionList,
@@ -108,7 +111,7 @@ type PhoneView = ViewId;
  */
 /** The views a phone shows as tabs; the others are behind More. */
 const PHONE_TABS: ReadonlySet<string> = new Set(["sessions", "tasks", "files"]);
-type PhoneMoreView = "git" | "search";
+type PhoneMoreView = "git" | "reviews" | "search";
 
 export function WorkbenchPage({
 	project: reference,
@@ -164,7 +167,11 @@ export function WorkbenchPage({
 	const hint = useHints();
 	const bars = useSidebars(
 		extras.views.map((view) => view.key),
-		(["tasks", "files", "git", "search"] as const).filter((view) => !on[view]),
+		[
+			...(["tasks", "files", "git", "search"] as const).filter((view) => !on[view]),
+			// Reviews are of Git's changes: they go with it.
+			...(on.git ? [] : ["reviews"]),
+		],
 	);
 	// Phones show one list at a time: sessions, files, Git or search.
 	const [phoneView, setPhoneView] = useState<PhoneView>("sessions");
@@ -189,6 +196,8 @@ export function WorkbenchPage({
 	const data = projectQuery.data;
 	const session = sessionId ? openSession.data : undefined;
 	const project = data;
+	// Reviews asking something of you: comments to send, questions open.
+	const waitingReviews = useWaitingReviews(on.git ? project?.id : undefined);
 	// A task's address on a phone opens it in the Tasks tab, full screen.
 	const shownTask = tasksReady ? taskNumber : undefined;
 	const [taskShown, setTaskShown] = useState<string>();
@@ -498,6 +507,17 @@ export function WorkbenchPage({
 		},
 		[show],
 	);
+	// A task's details in a window of its own, to keep beside another's: a
+	// tile of its own the first time, so the window it came from stays in view.
+	const openTaskWindow = useCallback(
+		(projectId: string, task: TaskWindowShown) => {
+			const tab = taskTab(projectId, task);
+			const already = tabs.some((open) => open.id === tab.id);
+			tiles?.open({ ...tab, keep: true });
+			if (!already) tiles?.splitActive("right");
+		},
+		[tiles, tabs],
+	);
 	const context = useMemo(
 		() => ({
 			project,
@@ -516,6 +536,8 @@ export function WorkbenchPage({
 			onOpenCommitDiff: openCommitDiff,
 			onOpenSessionIn: openSessionIn,
 			onOpenBranch: openBranch,
+			// A phone shows one window at a time: nothing to keep beside.
+			onOpenTaskWindow: phone ? undefined : openTaskWindow,
 			phone,
 			terminals: on.terminal,
 		}),
@@ -537,6 +559,7 @@ export function WorkbenchPage({
 			openCommitDiff,
 			openSessionIn,
 			openBranch,
+			openTaskWindow,
 			openFromWindow,
 			on.terminal,
 		],
@@ -749,6 +772,12 @@ export function WorkbenchPage({
 		if (phone) askPanel({ kind: "close" });
 	};
 
+	const openComparison = (comparison: Comparison) => {
+		if (!project) return;
+		tiles?.open(compareTab(project.id, comparison));
+		if (phone) setScreen("work");
+	};
+
 	const openDiff: GitOpeners["onOpenDiff"] = (change, group, commit, checkout) => {
 		if (!project) return;
 		// The checkout the Git view showed (`""`: the project's own), else the current one.
@@ -885,6 +914,15 @@ export function WorkbenchPage({
 							: t("workbench.machineOffline", { machine: project.machineName })}
 					</p>
 				</>
+			) : view === "reviews" ? (
+				<ReviewsView
+					key={project.id}
+					project={project}
+					repositories={found ?? []}
+					inside={gitInside}
+					current={repository}
+					onOpen={openComparison}
+				/>
 			) : view === "git" ? (
 				<>
 					<Heading>{t("views.git")}</Heading>
@@ -899,10 +937,7 @@ export function WorkbenchPage({
 							edited={edited.data?.paths}
 							onOpenDiff={openDiff}
 							onOpenFile={(path) => openFile(path)}
-							onCompare={(comparison) => {
-								tiles?.open(compareTab(project.id, comparison));
-								if (phone) setScreen("work");
-							}}
+							onCompare={openComparison}
 							checkoutActions={RepositoryPin}
 							reveal={gitReveal}
 						/>
@@ -926,8 +961,13 @@ export function WorkbenchPage({
 	);
 
 	// A phone's list: sessions, tasks, files, Git or search.
-	const phoneViews = (["sessions", "tasks", "files", "git", "search"] as const).filter((item) =>
-		item === "sessions" ? true : item === "tasks" ? tasksReady && Boolean(project) : on[item],
+	const phoneViews = (["sessions", "tasks", "files", "git", "reviews", "search"] as const).filter(
+		(item) =>
+			item === "sessions"
+				? true
+				: item === "tasks"
+					? tasksReady && Boolean(project)
+					: on[item === "reviews" ? "git" : item],
 	);
 	// Sessions, Tasks and Files are tabs, their names in full; Git, Search
 	// and plugins' views and windows are behind More.
@@ -1033,7 +1073,7 @@ export function WorkbenchPage({
 			git.data.untracked.length +
 			git.data.conflicts.length
 		: 0;
-	const counts = { git: changed };
+	const counts = { git: changed, reviews: waitingReviews };
 
 	return (
 		<Workbench.Provider value={context}>

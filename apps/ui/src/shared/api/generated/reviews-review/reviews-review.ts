@@ -33,7 +33,9 @@ import type {
   ReviewDto,
   ReviewInput,
   ReviewList,
-  ReviewPatch
+  ReviewPatch,
+  ReviewReplyDto,
+  ReviewReplyInput
 } from '../ahab.schemas.ts';
 
 import { apiFetch } from '../../fetch.ts';
@@ -375,6 +377,149 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getPatchReviewCommentMutationOptions(options), queryClient);
     }
+    export const getAddReviewReplyUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/review-comments/${id}/replies`
+}
+
+/**
+ * @summary Replies to a comment: an agent's reply (from its session's credential)
+is marked as the agent's.
+ */
+export const addReviewReply = async (id: string,
+    reviewReplyInput: ReviewReplyInput, options?: Parameters<typeof apiFetch>[1]): Promise<ReviewReplyDto> => {
+
+  return apiFetch<ReviewReplyDto>(getAddReviewReplyUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reviewReplyInput)
+  }
+);}
+
+
+
+
+
+export const getAddReviewReplyMutationKey = () => ['addReviewReply'] as const;
+
+export const getAddReviewReplyMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addReviewReply>>, TError,AddReviewReplyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addReviewReply>>, TError,AddReviewReplyMutationVariables, TContext> => {
+
+const mutationKey = getAddReviewReplyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addReviewReply>>, AddReviewReplyMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addReviewReply(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddReviewReplyMutationResult = NonNullable<Awaited<ReturnType<typeof addReviewReply>>>
+    export type AddReviewReplyMutationBody = ReviewReplyInput
+    export type AddReviewReplyMutationError = ErrorType<Problem>
+    export type AddReviewReplyMutationVariables = {id: string;data: ReviewReplyInput}
+
+    /**
+ * @summary Replies to a comment: an agent's reply (from its session's credential)
+is marked as the agent's.
+ */
+export const useAddReviewReply = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addReviewReply>>, TError,AddReviewReplyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addReviewReply>>,
+        TError,
+        AddReviewReplyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddReviewReplyMutationOptions(options), queryClient);
+    }
+    export const getDeleteReviewReplyUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/review-replies/${id}`
+}
+
+export const deleteReviewReply = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteReviewReplyUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteReviewReplyMutationKey = () => ['deleteReviewReply'] as const;
+
+export const getDeleteReviewReplyMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteReviewReply>>, TError,DeleteReviewReplyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteReviewReply>>, TError,DeleteReviewReplyMutationVariables, TContext> => {
+
+const mutationKey = getDeleteReviewReplyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteReviewReply>>, DeleteReviewReplyMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteReviewReply(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteReviewReplyMutationResult = NonNullable<Awaited<ReturnType<typeof deleteReviewReply>>>
+
+    export type DeleteReviewReplyMutationError = ErrorType<Problem>
+    export type DeleteReviewReplyMutationVariables = {id: string}
+
+    export const useDeleteReviewReply = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteReviewReply>>, TError,DeleteReviewReplyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteReviewReply>>,
+        TError,
+        DeleteReviewReplyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteReviewReplyMutationOptions(options), queryClient);
+    }
     export const getGetReviewUrl = (id: string,) => {
 
 
@@ -561,7 +706,7 @@ export const patchReview = async (id: string,
 
 export const getPatchReviewMutationKey = () => ['patchReview'] as const;
 
-export const getPatchReviewMutationOptions = <TError = ErrorType<unknown>,
+export const getPatchReviewMutationOptions = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchReview>>, TError,PatchReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof patchReview>>, TError,PatchReviewMutationVariables, TContext> => {
 
@@ -590,10 +735,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type PatchReviewMutationResult = NonNullable<Awaited<ReturnType<typeof patchReview>>>
     export type PatchReviewMutationBody = ReviewPatch
-    export type PatchReviewMutationError = ErrorType<unknown>
+    export type PatchReviewMutationError = ErrorType<Problem>
     export type PatchReviewMutationVariables = {id: string;data: ReviewPatch}
 
-    export const usePatchReview = <TError = ErrorType<unknown>,
+    export const usePatchReview = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchReview>>, TError,PatchReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof patchReview>>,
@@ -763,4 +908,72 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getAddReviewCommentMutationOptions(options), queryClient);
+    }
+    export const getAddReviewPartUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/reviews/${id}/parts`
+}
+
+export const addReviewPart = async (id: string,
+    reviewInput: ReviewInput, options?: Parameters<typeof apiFetch>[1]): Promise<ReviewDto> => {
+
+  return apiFetch<ReviewDto>(getAddReviewPartUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reviewInput)
+  }
+);}
+
+
+
+
+
+export const getAddReviewPartMutationKey = () => ['addReviewPart'] as const;
+
+export const getAddReviewPartMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addReviewPart>>, TError,AddReviewPartMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addReviewPart>>, TError,AddReviewPartMutationVariables, TContext> => {
+
+const mutationKey = getAddReviewPartMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addReviewPart>>, AddReviewPartMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addReviewPart(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddReviewPartMutationResult = NonNullable<Awaited<ReturnType<typeof addReviewPart>>>
+    export type AddReviewPartMutationBody = ReviewInput
+    export type AddReviewPartMutationError = ErrorType<Problem>
+    export type AddReviewPartMutationVariables = {id: string;data: ReviewInput}
+
+    export const useAddReviewPart = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addReviewPart>>, TError,AddReviewPartMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addReviewPart>>,
+        TError,
+        AddReviewPartMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddReviewPartMutationOptions(options), queryClient);
     }

@@ -611,11 +611,22 @@ async fn task_caller(
                 return Err(refused());
             }
         }
-        // A review of this project, and its comments: what an agent is asked to fix.
-        ("GET", ["reviews", id] | ["reviews", id, "comments"]) => {
+        // A review of this project, and its comments: what an agent is asked to
+        // fix, the summary it writes and the questions it answers.
+        ("GET" | "PATCH", ["reviews", id]) | ("GET", ["reviews", id, "comments"]) => {
             let review = state
                 .reviews
                 .get(id.parse().map_err(|_| refused())?)
+                .await?;
+            if review.project_id != chat.project_id {
+                return Err(refused());
+            }
+        }
+        // Answering a comment of this project's reviews.
+        ("POST", ["review-comments", id, "replies"]) => {
+            let review = state
+                .reviews
+                .comment_review(id.parse().map_err(|_| refused())?)
                 .await?;
             if review.project_id != chat.project_id {
                 return Err(refused());

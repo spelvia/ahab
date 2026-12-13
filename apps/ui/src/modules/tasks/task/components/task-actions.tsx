@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import {
+	AppWindow,
 	ArrowDown,
 	ArrowUp,
 	CalendarRange,
@@ -68,6 +69,8 @@ type Actions = ReturnType<typeof useTaskActions> & {
 	/** Opens a review's comparison in its window, where the workbench can. */
 	/** Opens a branch's page in the Git panel; absent outside the workbench. */
 	openBranch?: (repository: string, branch: string) => void;
+	/** Opens a task's details in a window of its own; absent outside the workbench. */
+	openWindow?: (id: string) => void;
 };
 export const TaskActionsContext = createContext<Actions | null>(null);
 export function useActions() {
@@ -146,6 +149,26 @@ function useDropMark(key: string, nest?: string) {
 	return useMarks((marks) =>
 		marks.dropTarget === key ? "active" : nest && marks.dropTarget === nest ? "nest" : null,
 	);
+}
+
+/**
+ * A middle click on a task (as on a link, for a new tab) opens it in a
+ * window of its own, where the workbench can; spread on what opens a task.
+ */
+export function useOpenInWindow(id: string) {
+	const openWindow = useContext(TaskActionsContext)?.openWindow;
+	if (!openWindow) return {};
+	return {
+		onAuxClick: (event: React.MouseEvent) => {
+			if (event.button !== 1) return;
+			event.preventDefault();
+			openWindow(id);
+		},
+		// Without this, a middle click may start scrolling instead.
+		onMouseDown: (event: React.MouseEvent) => {
+			if (event.button === 1) event.preventDefault();
+		},
+	};
 }
 
 /** Opens a task in the panel; absent outside a Tasks window. */
@@ -462,7 +485,7 @@ export function TaskMenu(props: TaskMenuProps) {
 /** The menu itself, open as it first shows: it was asked for. */
 function OpenedTaskMenu({ task, peers, className, readOnly = false, onAddSubtask }: TaskMenuProps) {
 	const { t } = useTranslation("tasks");
-	const { pending, open, remove, moveUnder, check } = useActions();
+	const { pending, open, remove, moveUnder, check, openWindow } = useActions();
 	const checked = useIsChecked(task.id);
 	const [menuOpen, setMenuOpen] = useState(true);
 	const trigger = useRef<HTMLButtonElement>(null);
@@ -496,7 +519,14 @@ function OpenedTaskMenu({ task, peers, className, readOnly = false, onAddSubtask
 						<PanelRightOpen />
 						{t("task.open")}
 					</DropdownMenuItem>
-				) : (
+				) : null}
+				{openWindow ? (
+					<DropdownMenuItem onSelect={() => openWindow(task.id)}>
+						<AppWindow />
+						{t("task.openWindow")}
+					</DropdownMenuItem>
+				) : null}
+				{readOnly ? null : (
 					<>
 						{onAddSubtask ? (
 							<DropdownMenuItem

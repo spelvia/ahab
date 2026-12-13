@@ -51,6 +51,12 @@ sessions linked to it.
    it is merged into its base: the review keeps where the branch left the
    base, so it still shows the work after a merge. Already merged (say, a
    fast-forward to deploy): `--since <the commit before the work>`.
+   Asked to summarise a review, read it (`ahab reviews get`) and its
+   changes in Git, then write the summary with `ahab reviews summary`: what
+   changes and why, for the person reviewing. Its `question` comments ask
+   how the code works: answer each with `ahab reviews reply`. A review
+   across several repositories lists the others' comparisons and comments
+   too: read each one's changes in its own folder.
    Move to `done` only when the user says so.
 
 Link this session only to tasks you work on.
@@ -96,6 +102,9 @@ ahab tasks commits unlink 31 abc123
 ahab tasks reviews list 12                         # reviews of #12's work and its sub-tasks'
 ahab tasks reviews start 31                        # review the branch here; links it to #31 (--since <commit> once merged)
 ahab tasks reviews show <review-id>                # the comments to work through
+ahab reviews get <review-id>                       # its summary, comments (review or question) and replies; other repositories' too
+ahab reviews summary <review-id> --file -          # write its summary (Markdown, from stdin); --body "" clears it
+ahab reviews reply <comment-id> --body "…"         # answer a question, or say what was done
 ahab tasks attachments list 12                     # files kept with #12 (screenshots, specs)
 ahab tasks attachments get 12 <id|name|address>    # saves one here, to open it
 ahab tasks attachments add 12 shot.png             # prints the markdown that shows it

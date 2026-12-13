@@ -8,8 +8,9 @@ use crate::modules::notifications::{NotificationService, PluginNotifications, Pu
 use crate::modules::platform::{CoreSettingService, FeatureService};
 use crate::modules::plugins::{CommandService, PluginHostService, PluginService, SettingService};
 use crate::modules::projects::{
-    FileService, GitService, LayoutService, ProjectService, ReviewService, SearchService,
+    FileService, GitService, LayoutService, ProjectService, SearchService,
 };
+use crate::modules::reviews::ReviewService;
 use crate::modules::sessions::{
     AttachmentService, ChatService, ImportService, SessionService, TerminalService,
 };

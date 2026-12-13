@@ -1,9 +1,13 @@
 import { FolderGit2, GitCompareArrows, Layers } from "lucide-react";
 import { useState } from "react";
 
-import { useWorktrees } from "@/modules/projects/git/api";
-import { CompareForm } from "@/modules/projects/git/components/repository-detail";
-import { type Comparison, repositoryCards, withOwn } from "@/modules/projects/git/model";
+import {
+	type Comparison,
+	CompareForm,
+	repositoryCards,
+	useWorktrees,
+	withOwn,
+} from "@/modules/projects";
 import type { GitRepository, Project } from "@/shared/api/generated/ahab.schemas";
 import type { ChatTarget } from "@/shared/chat-context/context";
 import { useTranslation } from "@/shared/i18n";
@@ -24,6 +28,8 @@ export function ReviewPicker({
 	inside,
 	current,
 	session,
+	title,
+	initialHead,
 	onCompare,
 }: {
 	project: Project;
@@ -35,9 +41,13 @@ export function ReviewPicker({
 	current?: string;
 	/** The chat its comments go to; absent, it is chosen when they are sent. */
 	session?: ChatTarget;
+	/** Its heading; starting a review, by default. Given, the repository is always named. */
+	title?: string;
+	/** The side to compare, where the repository has it (a review's branch, in another repository). */
+	initialHead?: string;
 	onCompare: (comparison: Comparison) => void;
 }) {
-	const { t } = useTranslation("projects");
+	const { t } = useTranslation("reviews");
 	// A phone's sheet titles it already.
 	const phone = usePhone();
 	const cards = repositoryCards(
@@ -56,12 +66,12 @@ export function ReviewPicker({
 			{phone ? null : (
 				<p className="text-heading flex items-center gap-2 font-semibold">
 					<GitCompareArrows aria-hidden className="text-muted-foreground size-4 shrink-0" />
-					{t("review.title")}
+					{title ?? t("review.title")}
 				</p>
 			)}
-			{cards.length > 1 || checkouts.length > 1 ? (
+			{cards.length > 1 || checkouts.length > 1 || title !== undefined ? (
 				<div className="grid grid-cols-[4.5rem_1fr] items-center gap-x-2 gap-y-1.5 text-xs">
-					{cards.length > 1 ? (
+					{cards.length > 1 || title !== undefined ? (
 						<>
 							<span className="text-muted-foreground">{t("review.repository")}</span>
 							<Picker
@@ -89,7 +99,7 @@ export function ReviewPicker({
 								value={checkout ?? ""}
 								options={checkouts.map((item) => ({
 									value: item.path,
-									label: item.path || t("gitPanel.projectFolder"),
+									label: item.path || t("compareView.projectFolder"),
 									note: item.branch ?? undefined,
 									icon: <Layers className="size-3.5" />,
 								}))}
@@ -106,6 +116,7 @@ export function ReviewPicker({
 				project={project}
 				checkout={checkout || undefined}
 				checkoutName={checkout || project.name}
+				initialHead={initialHead}
 				onCompare={(comparison) => onCompare({ ...comparison, session })}
 			/>
 		</div>

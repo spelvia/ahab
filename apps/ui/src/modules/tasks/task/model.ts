@@ -205,9 +205,10 @@ const PANEL_MAX = 720;
 export interface PanelLayout {
 	/**
 	 * `beside` the tasks; `over` them from the right, leaving a strip of
-	 * them in view; or covering the `full` window.
+	 * them in view; covering the `full` window (a phone's); or a `window` of
+	 * its own in the workbench, the task alone.
 	 */
-	mode: "beside" | "over" | "full";
+	mode: "beside" | "over" | "full" | "window";
 	width: number;
 }
 

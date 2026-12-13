@@ -12,7 +12,7 @@ import { type ClipboardEvent, type FormEvent, type KeyboardEvent, useRef, useSta
 
 import { StartAgentDialog, TaskSessionStates } from "@/modules/tasks/session";
 import { useCreateTask } from "@/modules/tasks/task/api";
-import { useActions } from "@/modules/tasks/task/components/task-actions";
+import { useActions, useOpenInWindow } from "@/modules/tasks/task/components/task-actions";
 import {
 	PriorityChip,
 	StatusChip,
@@ -137,6 +137,7 @@ function SubtaskRow({
 	const { t } = useTranslation("tasks");
 	const { open } = useActions();
 	const { task, depth, children } = row;
+	const inWindow = useOpenInWindow(task.id);
 	const deeper = depth > MAX_INDENT;
 	return (
 		<li
@@ -185,6 +186,7 @@ function SubtaskRow({
 			<button
 				type="button"
 				onClick={() => open(task.id)}
+				{...inWindow}
 				title={task.title}
 				aria-label={t("card.label", { number: task.number, title: task.title })}
 				className={cn(

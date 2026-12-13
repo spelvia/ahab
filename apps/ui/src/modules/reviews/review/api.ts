@@ -1,18 +1,32 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { onEvent } from "@/shared/api/events";
-import type { ReviewCommentInput, ReviewInput } from "@/shared/api/generated/ahab.schemas";
+import type {
+	ReviewCommentDto,
+	ReviewCommentInput,
+	ReviewDto,
+	ReviewInput,
+	ReviewPatch,
+} from "@/shared/api/generated/ahab.schemas";
 import {
 	addReviewComment,
+	addReviewPart,
+	addReviewReply,
+	deleteReview,
 	deleteReviewComment,
+	deleteReviewReply,
+	getGetReviewQueryKey,
 	getListReviewsQueryKey,
 	getReviewCommentsQueryKey,
+	getReviewCommentsQueryOptions,
+	patchReview,
 	patchReviewComment,
 	startReview,
+	useGetReview,
 	useListReviews,
 	useReviewComments,
-} from "@/shared/api/generated/projects-review/projects-review";
+} from "@/shared/api/generated/reviews-review/reviews-review";
 
 /** Reviews and comments change from any browser or agent: read again as they do. */
 function useReviewUpdates(projectId: string | undefined) {
@@ -21,7 +35,10 @@ function useReviewUpdates(projectId: string | undefined) {
 		if (!projectId) return;
 		const refresh = (review?: string) => {
 			void client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) });
-			if (review) void client.invalidateQueries({ queryKey: getReviewCommentsQueryKey(review) });
+			if (review) {
+				void client.invalidateQueries({ queryKey: getReviewCommentsQueryKey(review) });
+				void client.invalidateQueries({ queryKey: getGetReviewQueryKey(review) });
+			}
 		};
 		const stop = onEvent("reviews.changed", (data) => {
 			const event = data as { project?: string; review?: string } | null;
@@ -74,6 +91,65 @@ export function useRecordFork(projectId: string, key: string, input: ReviewInput
 		);
 }
 
+/**
+ * A review as it is now: its summary and chat change from any browser or
+ * agent. `initial`, the review as started, shows until it is read.
+ */
+export function useReview(projectId: string, initial: ReviewDto | undefined) {
+	useReviewUpdates(projectId);
+	const id = initial?.id ?? "";
+	return useGetReview(id, {
+		query: { enabled: Boolean(id), initialData: initial, staleTime: 0 },
+	});
+}
+
+/** Changes a review's name, summary or chat; it is read again. */
+export function useChangeReview() {
+	const client = useQueryClient();
+	return (id: string, patch: ReviewPatch) =>
+		patchReview(id, patch).then((review) => {
+			client.setQueryData(getGetReviewQueryKey(id), review);
+			return review;
+		});
+}
+
+/** Removes a review with its comments; the project's list is read again. */
+export function useRemoveReview(projectId: string) {
+	const client = useQueryClient();
+	return (id: string) =>
+		deleteReview(id).then(() =>
+			client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) }),
+		);
+}
+
+/**
+ * Takes another repository's comparison into review `id` (a review across
+ * several repositories); the review and the project's list are read again.
+ */
+export function useAddPart(projectId: string) {
+	const client = useQueryClient();
+	return (id: string, input: ReviewInput) =>
+		addReviewPart(id, input).then((review) => {
+			client.setQueryData(getGetReviewQueryKey(id), review);
+			void client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) });
+			return review;
+		});
+}
+
+/**
+ * The comments of a review's parts, each read as its own review's: the
+ * lists in order (one unread is empty), put together by `combine`.
+ */
+export function usePartComments<T>(
+	ids: readonly string[],
+	combine: (lists: ReviewCommentDto[][]) => T,
+) {
+	return useQueries({
+		queries: ids.map((id) => getReviewCommentsQueryOptions(id)),
+		combine: (results) => combine(results.map((result) => result.data?.items ?? [])),
+	});
+}
+
 /** A review's comments, and writing them. */
 export function useComments(reviewId: string | undefined) {
 	const client = useQueryClient();
@@ -84,10 +160,17 @@ export function useComments(reviewId: string | undefined) {
 	return {
 		list,
 		add: (input: ReviewCommentInput) =>
-			reviewId ? addReviewComment(reviewId, input).then(refresh) : Promise.resolve(),
+			reviewId
+				? addReviewComment(reviewId, input).then((comment) => {
+						refresh();
+						return comment;
+					})
+				: Promise.resolve(undefined),
 		change: (id: string, patch: { body?: string; sentTo?: string }) =>
 			patchReviewComment(id, patch).then(refresh),
 		remove: (id: string) => deleteReviewComment(id).then(refresh),
+		reply: (comment: string, body: string) => addReviewReply(comment, { body }).then(refresh),
+		removeReply: (id: string) => deleteReviewReply(id).then(refresh),
 	};
 }
 

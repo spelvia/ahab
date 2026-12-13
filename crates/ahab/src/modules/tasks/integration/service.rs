@@ -7,7 +7,8 @@ use super::{
     store::{ChangeResult, LinkChange, ReferenceRepository},
 };
 use crate::modules::{
-    projects::{ProjectService, ReviewService},
+    projects::ProjectService,
+    reviews::ReviewService,
     tasks::{Actor, Task, TaskService},
 };
 use crate::shared::{error::ServiceError, time::Clock};

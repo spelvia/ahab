@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import {
 	ChevronsUpDown,
+	CircleHelp,
 	FileText,
 	MessageSquare,
 	Minus,
@@ -9,10 +10,19 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
-import { createContext, Fragment, memo, useContext, useEffect, useMemo, useState } from "react";
+import {
+	createContext,
+	Fragment,
+	memo,
+	useContext,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 import { useDiff, useGitActions } from "@/modules/projects/git/api";
-import type { ReviewNote } from "@/modules/projects/git/hooks";
+import type { ReviewNote } from "@/modules/projects/git/model";
 import {
 	allBut,
 	applyLines,
@@ -35,6 +45,7 @@ import { useChatContext } from "@/shared/chat-context/context";
 import { type ContextReference, referenceId } from "@/shared/chat-context/model";
 import type { HighlightToken } from "@/shared/editor/model";
 import { t as translate, useTranslation } from "@/shared/i18n";
+import { useCoarsePointer } from "@/shared/media";
 import { HighlightedLine, useHighlightedLines } from "@/shared/syntax/code";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Note } from "@/shared/ui/note";
@@ -303,11 +314,20 @@ export function DiffView({
 		};
 	}, [dragging]);
 	// Anywhere on a line chooses it, as in GitLab; dragging chooses the lines passed over.
+	// A finger (or pen) chooses with a tap: touching a line to scroll past it
+	// chooses nothing, so the comment box (and the keyboard) stays away.
+	const touching = useRef(false);
 	const startChoosing = (index: number, event: React.PointerEvent) => {
-		if (event.button !== 0) return;
-		const extend = selection && (event.shiftKey || event.pointerType === "touch");
+		touching.current = event.pointerType !== "mouse";
+		if (event.button !== 0 || touching.current) return;
+		const extend = selection && event.shiftKey;
 		setSelection(extend ? span(selection.anchor, index) : span(index, index));
-		if (event.pointerType === "mouse" && !event.shiftKey) setDragging(true);
+		if (!event.shiftKey) setDragging(true);
+	};
+	// A tap: the first line, then the last.
+	const tapChoosing = (index: number) => {
+		if (!touching.current) return;
+		setSelection(selection ? span(selection.anchor, index) : span(index, index));
 	};
 	// Each line's row on its side, so a comment shows under the lines it is about.
 	const rowOf = useMemo(() => {
@@ -506,6 +526,7 @@ export function DiffView({
 											data-review-line={review ? "" : undefined}
 											className={review ? "cursor-pointer select-none" : undefined}
 											onPointerDown={review ? (event) => startChoosing(index, event) : undefined}
+											onClick={review ? () => tapChoosing(index) : undefined}
 											onPointerEnter={
 												review
 													? () => {
@@ -544,6 +565,11 @@ export function DiffView({
 												onSave={(comment) => {
 													const chosenLines = selectedLines(rows, selection.from, selection.to);
 													review.add({ path, ...chosenLines, comment });
+													setSelection(undefined);
+												}}
+												onAsk={(comment) => {
+													const chosenLines = selectedLines(rows, selection.from, selection.to);
+													review.add({ path, ...chosenLines, comment, kind: "question" });
 													setSelection(undefined);
 												}}
 											/>
@@ -818,9 +844,17 @@ function ReviewComment({
 				)}
 			>
 				<header className="flex items-center gap-2 text-[0.6875rem]">
-					<MessageSquare aria-hidden className="text-primary size-3.5 shrink-0" />
+					{note.kind === "question" ? (
+						<CircleHelp aria-hidden className="text-primary size-3.5 shrink-0" />
+					) : (
+						<MessageSquare aria-hidden className="text-primary size-3.5 shrink-0" />
+					)}
 					<span className="text-muted-foreground font-mono">{lines}</span>
-					{note.sentTo ? (
+					{note.kind === "question" ? (
+						<span className="bg-primary/10 text-primary rounded px-1.5 font-medium">
+							{t("diffView.question")}
+						</span>
+					) : note.sentTo ? (
 						<span className="text-success font-medium" title={note.sentTo}>
 							{t("reviewBar.sentToShort", { title: note.sentTo })}
 						</span>
@@ -861,6 +895,7 @@ function CommentBox({
 	lines,
 	initial = "",
 	onSave,
+	onAsk,
 	onCancel,
 }: {
 	/** The lines chosen: "line 12" or "lines 12–15". */
@@ -868,12 +903,19 @@ function CommentBox({
 	/** The comment being edited, if one is. */
 	initial?: string;
 	onSave: (comment: string) => void;
+	/** Asks it of the review's agent instead, as a question on these lines. */
+	onAsk?: (question: string) => void;
 	onCancel: () => void;
 }) {
 	const { t } = useTranslation("projects");
+	// By touch, the keyboard waits for a tap on the box: it would cover the lines chosen.
+	const coarse = useCoarsePointer();
 	const [text, setText] = useState(initial);
 	const save = () => {
 		if (text.trim()) onSave(text.trim());
+	};
+	const ask = () => {
+		if (text.trim()) onAsk?.(text.trim());
 	};
 	return (
 		<div className="border-border/60 bg-muted/30 border-b px-3 py-2 font-sans">
@@ -883,7 +925,7 @@ function CommentBox({
 				</span>
 				<textarea
 					// oxlint-disable-next-line jsx-a11y/no-autofocus -- it opens for writing
-					autoFocus
+					autoFocus={!coarse}
 					value={text}
 					rows={3}
 					onChange={(event) => setText(event.target.value)}
@@ -905,6 +947,18 @@ function CommentBox({
 					>
 						{t("diffView.cancelComment")}
 					</button>
+					{onAsk ? (
+						<button
+							type="button"
+							disabled={!text.trim()}
+							onClick={ask}
+							title={t("diffView.askAgentHint")}
+							className="border-border hover:bg-accent flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-50"
+						>
+							<CircleHelp aria-hidden className="size-3.5" />
+							{t("diffView.askAgent")}
+						</button>
+					) : null}
 					<button
 						type="button"
 						disabled={!text.trim()}

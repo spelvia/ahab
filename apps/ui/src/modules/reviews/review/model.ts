@@ -1,0 +1,81 @@
+import type { Comparison } from "@/modules/projects";
+import type { ReviewCommentDto } from "@/shared/api/generated/ahab.schemas";
+import { t } from "@/shared/i18n";
+
+/** The review an agent is asked about, as its prompts name it. */
+export interface AskedReview {
+	id: string;
+	comparison: Comparison;
+	/** Its other repositories' comparisons, a review across several. */
+	parts?: readonly Comparison[];
+}
+
+/** The Git command that shows the review's changes, as a pull request shows them. */
+function diffCommand({ comparison }: Pick<AskedReview, "comparison">): string {
+	return comparison.head
+		? `git diff ${comparison.base}...${comparison.head}`
+		: `git diff ${comparison.base}`;
+}
+
+function sides({ comparison }: AskedReview) {
+	return {
+		base: comparison.base,
+		head: comparison.head ?? t("reviews:compareView.filesAsTheyAre", { name: comparison.name }),
+		checkout: comparison.repository || ".",
+	};
+}
+
+/**
+ * Asks the agent to read the changes and write (or rewrite) the review's
+ * summary; `notes`, what the person typed, to start from.
+ */
+export function summaryPrompt(review: AskedReview, notes?: string): string {
+	const values = { ...sides(review), id: review.id, diff: diffCommand(review) };
+	const prompt = notes
+		? t("reviews:agent.summaryFromNotesPrompt", {
+				...values,
+				notes: notes.replaceAll("\n", "\n> "),
+			})
+		: t("reviews:agent.summaryPrompt", values);
+	return review.parts?.length ? `${prompt}\n\n${partsNote(review.parts)}` : prompt;
+}
+
+/** The other repositories of a review across several, for the agent to read too. */
+function partsNote(parts: readonly Comparison[]): string {
+	const lines = parts.map((comparison) =>
+		t("reviews:agent.partLine", {
+			...sides({ id: "", comparison }),
+			diff: diffCommand({ comparison }),
+		}),
+	);
+	return t("reviews:agent.partsNote", { parts: lines.join("\n") });
+}
+
+/** "src/a.rs:3" or "src/a.rs:3-5": where a comment is. */
+export function commentPlace(comment: Pick<ReviewCommentDto, "path" | "startLine" | "endLine">) {
+	return comment.startLine === comment.endLine
+		? `${comment.path}:${comment.startLine}`
+		: `${comment.path}:${comment.startLine}-${comment.endLine}`;
+}
+
+/** Asks the agent to answer a question comment, as a reply to it. */
+export function questionPrompt(
+	review: AskedReview,
+	comment: Pick<ReviewCommentDto, "id" | "path" | "startLine" | "endLine" | "body">,
+): string {
+	const values = {
+		...sides(review),
+		id: review.id,
+		diff: diffCommand(review),
+		comment: comment.id,
+		body: comment.body.replaceAll("\n", "\n> "),
+	};
+	return comment.path
+		? t("reviews:agent.questionOnLinesPrompt", { ...values, place: commentPlace(comment) })
+		: t("reviews:agent.questionPrompt", values);
+}
+
+/** Whether a question has an answer from the agent yet. */
+export function answered(comment: Pick<ReviewCommentDto, "replies">): boolean {
+	return comment.replies.some((reply) => reply.author === "agent");
+}

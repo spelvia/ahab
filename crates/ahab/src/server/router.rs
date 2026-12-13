@@ -43,6 +43,7 @@ use crate::server::web::{self, WebApp};
         (name = "projects.project", description = "Projects: what you work on, each one folder on one machine"),
         (name = "projects.files", description = "A project's files: reading, saving, creating, renaming and deleting them; and the folder picker"),
         (name = "projects.layout", description = "Each project's saved layout"),
+        (name = "reviews.review", description = "Reviews: comparisons of a project's checkouts, kept with their summary, comments and chat"),
         (name = "sessions.session", description = "Sessions: pieces of work in a project"),
         (name = "sessions.chat", description = "Chats: conversations with coding agents in a session"),
         (name = "sessions.import", description = "Importing the sessions coding agents keep on a project's machine"),
@@ -86,6 +87,7 @@ fn api(state: Option<&AppState>) -> (Router<AppState>, utoipa::openapi::OpenApi)
         .merge(crate::modules::machines::routes())
         .merge(crate::modules::projects::routes())
         .merge(crate::modules::sessions::routes())
+        .merge(crate::modules::reviews::routes())
         .merge(tasks)
         .merge(crate::modules::plugins::routes())
         .merge(crate::modules::clients::routes())

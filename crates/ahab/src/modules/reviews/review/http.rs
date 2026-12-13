@@ -1,10 +1,10 @@
 use super::api::{
     ReviewCommentDto, ReviewCommentInput, ReviewCommentList, ReviewCommentPatch, ReviewDto,
-    ReviewInput, ReviewList, ReviewPatch,
+    ReviewInput, ReviewList, ReviewPatch, ReviewReplyDto, ReviewReplyInput,
 };
 use crate::server::{
     error::{ApiError, Problem},
-    extract::{JsonBody, PathParams},
+    extract::{Caller, JsonBody, PathParams},
     state::AppState,
 };
 use axum::{Json, extract::State, http::StatusCode};
@@ -14,7 +14,7 @@ use uuid::Uuid;
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project}/reviews",
-    tag = "projects.review",
+    tag = "reviews.review",
     params(("project" = String, Path)),
     responses((status = 200, description = "The project's reviews, the latest changed first", body = ReviewList))
 )]
@@ -32,7 +32,7 @@ pub async fn list_reviews(
 #[utoipa::path(
     post,
     path = "/api/v1/projects/{project}/reviews",
-    tag = "projects.review",
+    tag = "reviews.review",
     params(("project" = String, Path)),
     request_body = ReviewInput,
     responses(
@@ -52,7 +52,7 @@ pub async fn start_review(
 #[utoipa::path(
     get,
     path = "/api/v1/reviews/{id}",
-    tag = "projects.review",
+    tag = "reviews.review",
     params(("id" = Uuid, Path)),
     responses(
         (status = 200, description = "The review", body = ReviewDto),
@@ -69,29 +69,49 @@ pub async fn get_review(
 #[utoipa::path(
     patch,
     path = "/api/v1/reviews/{id}",
-    tag = "projects.review",
+    tag = "reviews.review",
     params(("id" = Uuid, Path)),
     request_body = ReviewPatch,
-    responses((status = 200, description = "Renamed", body = ReviewDto))
+    responses(
+        (status = 200, description = "Changed: its name, summary or chat", body = ReviewDto),
+        (status = 404, description = "`review_not_found`, `chat_not_found`", body = Problem),
+        (status = 422, description = "`validation_failed`", body = Problem),
+    )
 )]
 pub async fn patch_review(
     State(state): State<AppState>,
     PathParams(id): PathParams<Uuid>,
     JsonBody(body): JsonBody<ReviewPatch>,
 ) -> Result<Json<ReviewDto>, ApiError> {
-    let review = match body.name {
-        Some(name) => state.reviews.rename(id, &name).await?,
-        None => state.reviews.get(id).await?,
-    };
-    Ok(Json(review.into()))
+    Ok(Json(state.reviews.change(id, body).await?.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/reviews/{id}/parts",
+    tag = "reviews.review",
+    params(("id" = Uuid, Path)),
+    request_body = ReviewInput,
+    responses(
+        (status = 200, description = "The review, with the comparison of another repository as its last part (kept from before, or started)", body = ReviewDto),
+        (status = 404, description = "`review_not_found`", body = Problem),
+        (status = 422, description = "`validation_failed`: the repository is in it already, or it is a part itself", body = Problem),
+    )
+)]
+pub async fn add_review_part(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+    JsonBody(body): JsonBody<ReviewInput>,
+) -> Result<Json<ReviewDto>, ApiError> {
+    Ok(Json(state.reviews.add_part(id, body).await?.into()))
 }
 
 #[utoipa::path(
     delete,
     path = "/api/v1/reviews/{id}",
-    tag = "projects.review",
+    tag = "reviews.review",
     params(("id" = Uuid, Path)),
-    responses((status = 204, description = "Deleted, with its comments"))
+    responses((status = 204, description = "Deleted, with its comments (and its parts, for a review across several repositories)"))
 )]
 pub async fn delete_review(
     State(state): State<AppState>,
@@ -104,7 +124,7 @@ pub async fn delete_review(
 #[utoipa::path(
     get,
     path = "/api/v1/reviews/{id}/comments",
-    tag = "projects.review",
+    tag = "reviews.review",
     params(("id" = Uuid, Path)),
     responses((status = 200, description = "The review's comments, in the order written", body = ReviewCommentList))
 )]
@@ -121,7 +141,7 @@ pub async fn review_comments(
 #[utoipa::path(
     post,
     path = "/api/v1/reviews/{id}/comments",
-    tag = "projects.review",
+    tag = "reviews.review",
     params(("id" = Uuid, Path)),
     request_body = ReviewCommentInput,
     responses(
@@ -141,7 +161,7 @@ pub async fn add_review_comment(
 #[utoipa::path(
     patch,
     path = "/api/v1/review-comments/{id}",
-    tag = "projects.review",
+    tag = "reviews.review",
     params(("id" = Uuid, Path)),
     request_body = ReviewCommentPatch,
     responses(
@@ -160,7 +180,7 @@ pub async fn patch_review_comment(
 #[utoipa::path(
     delete,
     path = "/api/v1/review-comments/{id}",
-    tag = "projects.review",
+    tag = "reviews.review",
     params(("id" = Uuid, Path)),
     responses((status = 204, description = "Deleted"))
 )]
@@ -172,10 +192,58 @@ pub async fn delete_review_comment(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Replies to a comment: an agent's reply (from its session's credential)
+/// is marked as the agent's.
+#[utoipa::path(
+    post,
+    path = "/api/v1/review-comments/{id}/replies",
+    tag = "reviews.review",
+    params(("id" = Uuid, Path)),
+    request_body = ReviewReplyInput,
+    responses(
+        (status = 201, description = "The reply", body = ReviewReplyDto),
+        (status = 404, description = "`review_comment_not_found`", body = Problem),
+        (status = 422, description = "`validation_failed`", body = Problem),
+    )
+)]
+pub async fn add_review_reply(
+    State(state): State<AppState>,
+    caller: Caller,
+    PathParams(id): PathParams<Uuid>,
+    JsonBody(body): JsonBody<ReviewReplyInput>,
+) -> Result<(StatusCode, Json<ReviewReplyDto>), ApiError> {
+    let reply = state
+        .reviews
+        .reply(id, &body.body, caller.task_session())
+        .await?;
+    Ok((StatusCode::CREATED, Json(reply.into())))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/review-replies/{id}",
+    tag = "reviews.review",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 404, description = "`review_reply_not_found`", body = Problem),
+    )
+)]
+pub async fn delete_review_reply(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    state.reviews.delete_reply(id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_reviews, start_review))
         .routes(routes!(get_review, patch_review, delete_review))
+        .routes(routes!(add_review_part))
         .routes(routes!(review_comments, add_review_comment))
         .routes(routes!(patch_review_comment, delete_review_comment))
+        .routes(routes!(add_review_reply))
+        .routes(routes!(delete_review_reply))
 }

@@ -9,7 +9,6 @@ import {
 	BranchesSection,
 	CompareForm,
 	type RefTarget,
-	ReviewsSection,
 	RepositoryHeaderBar,
 	apiPath,
 	defaultBase,
@@ -308,7 +307,6 @@ function RepositoryPage({
 			) : null}
 			<div className="flex min-h-0 flex-1 flex-col overflow-auto pb-2">
 				<AboutSection project={project} checkout={checkout} />
-				<ReviewsSection project={project} onOpen={onCompare} />
 				<BranchesSection
 					project={project}
 					repository={repository}

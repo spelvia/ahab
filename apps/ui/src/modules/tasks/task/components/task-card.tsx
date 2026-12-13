@@ -12,6 +12,7 @@ import {
 	useIsSelected,
 	startDrag,
 	useDrop,
+	useOpenInWindow,
 } from "@/modules/tasks/task/components/task-actions";
 import { useTaskDisplay } from "@/modules/tasks/task/components/task-display";
 import {
@@ -59,6 +60,7 @@ function TaskCardView({
 	const fold =
 		below && onToggle ? { count: below, folded, onToggle: () => onToggle(task.id) } : undefined;
 	const selectClick = useSelectClick();
+	const inWindow = useOpenInWindow(task.id);
 	const { properties } = useTaskDisplay();
 	const parent =
 		task.parentId && !nested
@@ -120,6 +122,7 @@ function TaskCardView({
 				type="button"
 				data-task-open
 				aria-current={selected || undefined}
+				{...inWindow}
 				onClick={(event) => {
 					if (!selectClick(event, task)) open(task.id);
 				}}

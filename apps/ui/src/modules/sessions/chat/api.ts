@@ -182,6 +182,18 @@ export function useRememberChoice() {
 	};
 }
 
+/**
+ * Sends a message to a chat from outside its window (a review's Overview
+ * asking its agent): it waits for the agent's turn to end if it is working.
+ */
+export function postChatMessage(chat: string, text: string) {
+	return sendMessage(
+		chat,
+		{ text, submissionId: submissionId(), delivery: "queue" },
+		{ timeoutMs: 130_000 },
+	);
+}
+
 function submissionId(): string {
 	// Web Crypto's random source is available on plain HTTP LAN servers too.
 	const bytes = crypto.getRandomValues(new Uint8Array(16));

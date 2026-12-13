@@ -1,4 +1,4 @@
-use super::model::{Comment, Review};
+use super::model::{Comment, Reply, Review};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
@@ -35,6 +35,23 @@ pub struct ReviewSession {
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct ReviewSummary {
+    /// Markdown.
+    pub body: String,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub updated_at: OffsetDateTime,
+}
+
+/// The chat about a review, and the session it is in.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewChatDto {
+    pub session_id: Uuid,
+    pub chat_id: Uuid,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ReviewDto {
     pub id: Uuid,
     pub project_id: Uuid,
@@ -47,9 +64,26 @@ pub struct ReviewDto {
     /// as `since`.
     pub fork: Option<String>,
     pub session: Option<ReviewSession>,
-    /// How many comments it has, and how many are not sent to a chat yet.
+    /// What its changes do, in Markdown; absent until one is written.
+    #[serde(default)]
+    pub summary: Option<ReviewSummary>,
+    /// The chat about it, where its agent summarises and answers questions.
+    #[serde(default)]
+    pub chat: Option<ReviewChatDto>,
+    /// How many comments it has, and how many are not sent to a chat yet
+    /// (questions, for its own agent, are never sent).
     pub comments: i64,
     pub unsent: i64,
+    /// Its questions the agent has not answered yet.
+    #[serde(default)]
+    pub questions: i64,
+    /// The reviews of other repositories' comparisons it takes in, in
+    /// order: a review across several repositories.
+    #[serde(default)]
+    pub parts: Vec<Uuid>,
+    /// The review this one is a part of, if it is one.
+    #[serde(default)]
+    pub part_of: Option<Uuid>,
     #[serde(with = "crate::shared::time::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "crate::shared::time::rfc3339")]
@@ -70,8 +104,19 @@ impl From<Review> for ReviewDto {
             session: review
                 .session
                 .map(|(session_id, title)| ReviewSession { session_id, title }),
+            summary: review.summary.map(|summary| ReviewSummary {
+                body: summary.body,
+                updated_at: summary.updated_at,
+            }),
+            chat: review.chat.map(|chat| ReviewChatDto {
+                session_id: chat.session_id,
+                chat_id: chat.chat_id,
+            }),
             comments: review.comments,
             unsent: review.unsent,
+            questions: review.questions,
+            parts: review.parts,
+            part_of: review.part_of,
             created_at: review.created_at,
             updated_at: review.updated_at,
         }
@@ -88,12 +133,17 @@ pub struct ReviewList {
 #[serde(rename_all = "camelCase")]
 pub struct ReviewPatch {
     pub name: Option<String>,
+    /// Its summary, in Markdown; empty clears it.
+    pub summary: Option<String>,
+    /// The chat about it: one of this project's.
+    pub chat: Option<ReviewChatDto>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewCommentInput {
-    /// Relative to the checkout.
+    /// Relative to the checkout; empty for a comment on the review as a
+    /// whole (its lines are then 0 and its diff empty).
     pub path: String,
     /// `new` (the head's lines) or `old` (the base's).
     pub side: String,
@@ -101,6 +151,9 @@ pub struct ReviewCommentInput {
     pub end_line: i64,
     /// The lines chosen, as unified diff text.
     pub diff: String,
+    /// `review` (feedback or a change; the default) or `question` (about
+    /// how the code works, for the agent to answer).
+    pub kind: Option<String>,
     pub body: String,
     /// The head's commit it was written on, when known.
     pub head_commit: Option<String>,
@@ -129,10 +182,49 @@ pub struct ReviewCommentDto {
     pub body: String,
     pub head_commit: Option<String>,
     pub sent_to: Option<String>,
+    /// `review` or `question`.
+    pub kind: String,
+    /// In the order they were written.
+    pub replies: Vec<ReviewReplyDto>,
     #[serde(with = "crate::shared::time::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "crate::shared::time::rfc3339")]
     pub updated_at: OffsetDateTime,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewReplyInput {
+    pub body: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewReplyDto {
+    pub id: Uuid,
+    pub comment_id: Uuid,
+    /// `person`, or `agent` (with the session it wrote from).
+    pub author: String,
+    pub session_id: Option<Uuid>,
+    pub body: String,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub updated_at: OffsetDateTime,
+}
+
+impl From<Reply> for ReviewReplyDto {
+    fn from(reply: Reply) -> Self {
+        Self {
+            id: reply.id,
+            comment_id: reply.comment_id,
+            author: reply.author.as_str().into(),
+            session_id: reply.author.session(),
+            body: reply.body,
+            created_at: reply.created_at,
+            updated_at: reply.updated_at,
+        }
+    }
 }
 
 impl From<Comment> for ReviewCommentDto {
@@ -148,6 +240,8 @@ impl From<Comment> for ReviewCommentDto {
             body: comment.body,
             head_commit: comment.head_commit,
             sent_to: comment.sent_to,
+            kind: comment.kind.as_str().into(),
+            replies: comment.replies.into_iter().map(Into::into).collect(),
             created_at: comment.created_at,
             updated_at: comment.updated_at,
         }

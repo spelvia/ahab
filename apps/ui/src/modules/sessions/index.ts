@@ -30,5 +30,5 @@ export {
 export { SessionPartPicker } from "@/modules/sessions/session";
 export { ImportPreview, ImportSessions, type PreviewedSession } from "@/modules/sessions/import";
 
-export { StartForm } from "@/modules/sessions/chat";
+export { postChatMessage, StartForm } from "@/modules/sessions/chat";
 export { useSessions, useCreateSession } from "@/modules/sessions/session";
