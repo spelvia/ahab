@@ -15,8 +15,8 @@ import { Switch } from "@/shared/ui/switch";
 
 /**
  * Settings → Projects → a project → Settings: its name, description and
- * group, its folder and whether it is read-only, its own editor settings,
- * and archiving or deleting it. Files on the machine are never touched.
+ * group, its folder and whether it is read-only, its own editor and sessions
+ * settings, and archiving or deleting it. Files on the machine are never touched.
  * Its header and tabs are {@link ProjectLayout}'s.
  */
 export function ProjectPage({ projectId }: { projectId: string }) {
@@ -37,6 +37,14 @@ function Details({ project }: { project: Project }) {
 					description={t("projectPage.editor.description", { name: project.name })}
 				>
 					<SettingsFields section="editor" project={project.id} />
+				</Section>
+			)}
+			{archived ? null : (
+				<Section
+					title={t("projectPage.sessions.title")}
+					description={t("projectPage.sessions.description", { name: project.name })}
+				>
+					<SettingsFields section="sessions" project={project.id} />
 				</Section>
 			)}
 			<Lifecycle project={project} />

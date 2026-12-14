@@ -22,7 +22,7 @@ type Toggle = keyof Pick<
 
 /**
  * The Sessions feature's settings: how chats with agents read and how you
- * write to them. The transcript and what Session usage shows are this
+ * write to them, and when sessions are archived by themselves. The transcript and what Session usage shows are this
  * device's (phones and desktops differ); the composer's fields are the
  * server's.
  */
@@ -108,6 +108,12 @@ export function AgentEditorSettings() {
 				description={t("agentEditor.composer.description")}
 			>
 				<SettingsFields section="editor" only={CHAT_FIELDS} />
+			</Group>
+			<Group
+				title={t("agentEditor.archiving.title")}
+				description={t("agentEditor.archiving.description")}
+			>
+				<SettingsFields section="sessions" />
 			</Group>
 		</div>
 	);

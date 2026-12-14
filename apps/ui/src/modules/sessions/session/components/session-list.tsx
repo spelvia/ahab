@@ -86,7 +86,9 @@ export function sessionState(session: Session): { dot: string; label: string; wa
 	if (session.archivedAt)
 		return {
 			dot: "border border-muted-foreground/40",
-			label: i18n.t("sessions:state.archived"),
+			label: session.autoArchived
+				? i18n.t("sessions:state.autoArchived")
+				: i18n.t("sessions:state.archived"),
 			waiting: false,
 		};
 	// A session that is one terminal says what the terminal does.
@@ -950,6 +952,7 @@ function SessionRow({
 						onOpen(session);
 					}}
 					onDoubleClick={() => onOpen(session, true)}
+					title={session.autoArchived ? t("sessionList.autoArchivedTitle") : undefined}
 					aria-current={selected ? "true" : undefined}
 					aria-selected={picked || undefined}
 					className={cn(

@@ -578,6 +578,10 @@
 			"title": "Editor",
 			"description": "{{name}}'s own editor settings, over Settings → Features → Files."
 		},
+		"sessions": {
+			"title": "Sessions",
+			"description": "When {{name}}'s sessions are archived by themselves, over Settings → Features → Sessions."
+		},
 		"general": {
 			"title": "General",
 			"name": "Name",

@@ -46,6 +46,10 @@
 		"composer": {
 			"title": "Composer",
 			"description": "For everyone on this server."
+		},
+		"archiving": {
+			"title": "Archiving",
+			"description": "Sessions left alone are archived by themselves: their chats and terminals end, and they move to Archived. Pinned sessions and sessions at work stay. A project can set its own."
 		}
 	},
 	"settingsFields": {
@@ -66,7 +70,8 @@
 			"worktreeLevels": "Worktrees above the project",
 			"largeDiffLines": "Fold diffs changing more lines than",
 			"startInProgress": "Move started tasks to In Progress",
-			"suggestReview": "Suggest In Review"
+			"suggestReview": "Suggest In Review",
+			"autoArchiveDays": "Archive sessions after days without activity"
 		},
 		"choices": {
 			"off": "Off",

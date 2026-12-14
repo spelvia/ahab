@@ -192,6 +192,31 @@ describe("SessionList", () => {
 		expect(screen.getByText("Old work")).toBeInTheDocument();
 	});
 
+	it("marks the sessions Ahab archived by itself", async () => {
+		mockServer.use(
+			getListSessionFoldersMockHandler({ items: [] }),
+			getListSessionsMockHandler({
+				items: [
+					session("d", "By hand", { state: "ended", archivedAt: "2026-11-14T11:00:00Z" }),
+					session("e", "Left alone", {
+						state: "ended",
+						archivedAt: "2026-11-14T11:00:00Z",
+						autoArchived: true,
+					}),
+				],
+			}),
+		);
+		renderWithQuery(<SessionList project="p" onOpen={() => {}} />);
+
+		await userEvent.click(await screen.findByRole("button", { name: "Archived (2)" }));
+		const left = screen.getByText("Left alone").closest("button");
+		expect(left).toHaveAttribute("title", expect.stringContaining("Archived automatically"));
+		expect(within(left as HTMLElement).getByText("auto-archived")).toBeInTheDocument();
+		const byHand = screen.getByText("By hand").closest("button");
+		expect(byHand).not.toHaveAttribute("title");
+		expect(within(byHand as HTMLElement).getByText("archived")).toBeInTheDocument();
+	});
+
 	it("archives an idle session at once, and offers to undo it", async () => {
 		const calls: string[] = [];
 		mockServer.use(

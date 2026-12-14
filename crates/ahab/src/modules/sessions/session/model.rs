@@ -18,6 +18,9 @@ pub struct Session {
     pub pinned_at: Option<OffsetDateTime>,
     /// Archived sessions run nothing and are listed apart.
     pub archived_at: Option<OffsetDateTime>,
+    /// Ahab archived it by itself, after a while without activity (the
+    /// sessions setting `autoArchiveDays`); only while archived.
+    pub auto_archived: bool,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
     /// Its place in the order chosen by hand (lowest first); none until placed.

@@ -22,6 +22,7 @@ const LABELS = [
 	"largeDiffLines",
 	"startInProgress",
 	"suggestReview",
+	"autoArchiveDays",
 ] as const;
 
 const CHOICES = ["off", "afterDelay", "onFocusChange", "queue", "interrupt"] as const;

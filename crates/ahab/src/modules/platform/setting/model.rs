@@ -219,6 +219,22 @@ pub const GIT: Section = Section {
     ],
 };
 
+/// Sessions' settings.
+pub const SESSIONS: Section = Section {
+    id: "sessions",
+    name: "Sessions",
+    fields: &[Field {
+        name: "autoArchiveDays",
+        description: "Archive sessions with no activity for this many days, unless pinned or still at work (0: never).",
+        kind: Kind::Integer {
+            default: 7,
+            min: 0,
+            max: 365,
+        },
+        per_project: true,
+    }],
+};
+
 pub const TASKS: Section = Section {
     id: "tasks",
     name: "Tasks",
@@ -268,7 +284,7 @@ pub const AGENTS: Section = Section {
     ],
 };
 
-pub const SECTIONS: &[Section] = &[EDITOR, GIT, TASKS, AGENTS];
+pub const SECTIONS: &[Section] = &[EDITOR, GIT, SESSIONS, TASKS, AGENTS];
 
 pub fn find(id: &str) -> Option<&'static Section> {
     SECTIONS.iter().find(|section| section.id == id)

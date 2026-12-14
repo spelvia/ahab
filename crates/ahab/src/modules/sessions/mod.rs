@@ -5,6 +5,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::server::state::AppState;
 
+pub mod archive;
 pub mod attachment;
 pub mod chat;
 pub mod import;
@@ -12,6 +13,7 @@ pub mod reference;
 pub mod session;
 pub mod terminal;
 
+pub use archive::service::ArchiveService;
 pub use attachment::model::{
     content_type as attachment_content_type, safe_name as safe_attachment_name,
 };

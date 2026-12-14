@@ -263,6 +263,7 @@ impl TestServer {
             folder_id: None,
             pinned_at: None,
             archived_at: None,
+            auto_archived: false,
             created_at: at,
             updated_at: at,
             position: None,

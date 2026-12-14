@@ -158,6 +158,7 @@ impl SessionService {
             folder_id: folder,
             pinned_at: None,
             archived_at: None,
+            auto_archived: false,
             created_at: now,
             updated_at: now,
             position: None,
@@ -233,16 +234,23 @@ impl SessionService {
         Ok(())
     }
 
-    /// Marks a session archived; its chats must be ended first.
-    pub async fn archive(&self, id: Uuid) -> Result<Session, ServiceError> {
+    /// Marks a session archived, by hand or (`automatic`) by Ahab itself;
+    /// its chats and terminals must be ended first (see
+    /// `archive::service::ArchiveService`, which does both).
+    pub async fn archive(&self, id: Uuid, automatic: bool) -> Result<Session, ServiceError> {
         let mut session = self.get(id).await?;
         if session.archived_at.is_none() {
             session.archived_at = Some(self.clock.now());
+            session.auto_archived = automatic;
             self.repo.update(&session).await?;
             self.announce(session.project_id, session.id);
             self.projects.bus().publish(
                 "session.archived",
-                serde_json::json!({ "session": session.id, "project": session.project_id }),
+                serde_json::json!({
+                    "session": session.id,
+                    "project": session.project_id,
+                    "automatic": automatic,
+                }),
             );
         }
         Ok(session)
@@ -252,6 +260,7 @@ impl SessionService {
         let mut session = self.get(id).await?;
         if session.archived_at.is_some() {
             session.archived_at = None;
+            session.auto_archived = false;
             self.repo.update(&session).await?;
             self.announce(session.project_id, session.id);
         }

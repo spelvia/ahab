@@ -5,6 +5,7 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::modules::sessions::archive;
 use crate::modules::sessions::chat::api::{ChatDto, StartChatDto};
 use crate::modules::sessions::chat::model::Chat;
 use crate::modules::sessions::session::model::{
@@ -55,6 +56,11 @@ pub struct SessionDto {
     /// When it was archived; archived sessions run nothing.
     #[serde(default, with = "crate::shared::time::rfc3339::option")]
     pub archived_at: Option<OffsetDateTime>,
+    /// Ahab archived it by itself after a while without activity (the
+    /// sessions setting `autoArchiveDays`), not someone by hand. Absent
+    /// when not, and from servers before it was added.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_archived: bool,
     /// Its place in the order chosen by hand (lowest first; see
     /// `PUT /projects/{project}/sessions/order`); absent until placed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,6 +111,7 @@ impl SessionDto {
             folder_id: session.folder_id,
             pinned_at: session.pinned_at,
             archived_at: session.archived_at,
+            auto_archived: session.auto_archived,
             position: session.position,
             state: match state {
                 SessionState::NeedsYou => SessionStateDto::NeedsYou,
@@ -127,12 +134,7 @@ impl SessionDto {
                 .iter()
                 .map(|terminal| terminal.updated_at)
                 .fold(model::last_activity(session, chats), OffsetDateTime::max),
-            active_at: Some(
-                terminals
-                    .iter()
-                    .map(|terminal| terminal.created_at)
-                    .fold(model::last_active(session, chats), OffsetDateTime::max),
-            ),
+            active_at: Some(archive::model::active_at(session, chats, terminals)),
         }
     }
 }
