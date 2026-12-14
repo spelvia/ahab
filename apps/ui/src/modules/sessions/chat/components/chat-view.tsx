@@ -43,7 +43,7 @@ import {
 	useReorderQueue,
 	useEditQueuedMessage,
 } from "@/modules/sessions/chat/api";
-import { SubagentStrip, TaskStrip } from "@/modules/sessions/chat/components/activity-strip";
+import { ActivityBar } from "@/modules/sessions/chat/components/activity-bar";
 import { PlanMeter, SessionUsageMeter } from "@/modules/sessions/chat/components/chat-meters";
 import {
 	ChatCompact,
@@ -55,7 +55,7 @@ import { ConnectionBar } from "@/modules/sessions/chat/components/connection-bar
 import { ConversationView } from "@/modules/sessions/chat/components/conversation";
 import { FastToggle } from "@/modules/sessions/chat/components/fast-toggle";
 import { ModePicker } from "@/modules/sessions/chat/components/mode-picker";
-import { PlanProgress, stepsOf } from "@/modules/sessions/chat/components/plan-progress";
+import { stepsOf } from "@/modules/sessions/chat/components/plan-progress";
 import { QueueList } from "@/modules/sessions/chat/components/queue-list";
 import { RequestCard } from "@/modules/sessions/chat/components/request-card";
 import { TaskLog } from "@/modules/sessions/chat/components/task-log";
@@ -72,6 +72,7 @@ import {
 	observed,
 	hasArrived,
 	historyUpTo,
+	type Item,
 	requestSummary,
 	transcript,
 	railTurns,
@@ -904,42 +905,31 @@ export function ChatView({
 									: "px-2 pt-1.5 pb-2 sm:px-6 sm:pt-2 sm:pb-5 md:px-10",
 							)}
 						>
-							{working && steps?.length ? <PlanProgress steps={steps} pinned /> : null}
-							{children.length > 0 || (!viewing && tasks.length > 0) ? (
-								<div className="mb-2 flex flex-col gap-1.5">
-									<SubagentStrip
-										activity={(id) => {
-											const last = conversation.agents?.[id]?.findLast((event) =>
-												["itemEnd", "itemStart", "turnEnd"].includes(event.event.type),
-											);
-											const item = last?.event.item as
-												| import("@/modules/sessions/chat/model").Item
-												| undefined;
-											return item?.type === "toolCall" ? toolTarget(item.detail) : undefined;
-										}}
-										stops={sideStops.stops}
-										onStop={
-											live && conversation.observation?.canStopAgent
-												? (id, name) => sideStops.stop("agent", id, name)
-												: undefined
-										}
-										agents={children}
-										onOpen={(agent) => goTo([...path, agent.id])}
-									/>
-									{viewing ? null : (
-										<TaskStrip
-											stops={sideStops.stops}
-											onStop={
-												live && conversation.observation?.canStopTask
-													? (id, name) => sideStops.stop("task", id, name)
-													: undefined
-											}
-											tasks={tasks}
-											onOpen={(task) => setTaskId(task.id)}
-										/>
-									)}
-								</div>
-							) : null}
+							<ActivityBar
+								plan={working && steps?.length ? steps : undefined}
+								agents={children}
+								tasks={viewing ? [] : tasks}
+								activity={(id) => {
+									const last = conversation.agents?.[id]?.findLast((event) =>
+										["itemEnd", "itemStart", "turnEnd"].includes(event.event.type),
+									);
+									const item = last?.event.item as Item | undefined;
+									return item?.type === "toolCall" ? toolTarget(item.detail) : undefined;
+								}}
+								stops={sideStops.stops}
+								onStopAgent={
+									live && conversation.observation?.canStopAgent
+										? (id, name) => sideStops.stop("agent", id, name)
+										: undefined
+								}
+								onStopTask={
+									live && conversation.observation?.canStopTask
+										? (id, name) => sideStops.stop("task", id, name)
+										: undefined
+								}
+								onOpenAgent={(agent) => goTo([...path, agent.id])}
+								onOpenTask={(task) => setTaskId(task.id)}
+							/>
 							<TaskLog chatId={chatId} task={shownTask} onClose={() => setTaskId(undefined)} />
 							{!viewing && writable && send.recovered ? (
 								<div className="border-border bg-card mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm">

@@ -1,8 +1,9 @@
 import { cn } from "cn";
-import { Bot, ChevronDown, ChevronRight, SquareTerminal } from "lucide-react";
+import { Bot, ChevronRight, ListTodo, SquareTerminal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { shellSummary, unwrapShell } from "@/modules/sessions/chat/components/command-text";
+import { PlanSteps, type Step } from "@/modules/sessions/chat/components/plan-progress";
 import {
 	active,
 	agentName,
@@ -10,56 +11,239 @@ import {
 	type ObservedTask,
 	type StopState,
 } from "@/modules/sessions/chat/model";
-import { useTranslation } from "@/shared/i18n";
+import { formatNumber, useTranslation } from "@/shared/i18n";
+import { PopoverSheet } from "@/shared/ui/popover-sheet";
 
 /**
- * Above the composer, one line per kind of side work the chat's agent runs
- * (Stubb's observation): its subagents, and its background tasks. Each says
- * how many are at work and opens to the list; finished ones stay, dimmed,
- * until the chat stops.
+ * Above the composer, one line for the side work of the agent shown
+ * (Stubb's observation) and its plan: a chip each for the plan, the
+ * subagents and the background tasks, saying how far along or how many are
+ * at work. A chip opens its list; nothing opens by itself, so the
+ * conversation keeps its room.
  */
-function Strip({
-	icon,
-	summary,
-	busy,
-	children,
+export function ActivityBar({
+	plan,
+	agents,
+	tasks,
+	activity,
+	stops,
+	onOpenAgent,
+	onOpenTask,
+	onStopAgent,
+	onStopTask,
 }: {
-	icon: ReactNode;
-	summary: string;
-	busy: boolean;
-	children: ReactNode;
+	/** The plan the agent works through, while it works. */
+	plan?: Step[];
+	agents: readonly ObservedAgent[];
+	tasks: readonly ObservedTask[];
+	/** What a subagent does now (its latest tool's target). */
+	activity?: (id: string) => string | undefined;
+	/** Where stopping each stands, by ID. */
+	stops?: Readonly<Record<string, StopState>>;
+	onOpenAgent: (agent: ObservedAgent) => void;
+	onOpenTask: (task: ObservedTask) => void;
+	/** Stops one; `name` says which, for what it reports. */
+	onStopAgent?: (id: string, name: string) => void;
+	onStopTask?: (id: string, name: string) => void;
 }) {
-	const [open, setOpen] = useState<boolean>();
-	const expanded = open ?? busy;
+	const { t } = useTranslation("sessions");
+	if (!plan?.length && !agents.length && !tasks.length) return null;
 	return (
-		<div className="border-border bg-card/60 rounded-lg border text-xs">
-			<button
-				type="button"
-				aria-expanded={expanded}
-				onClick={() => setOpen(!expanded)}
-				className="text-muted-foreground hover:text-foreground flex w-full items-center gap-2 px-3 py-1.5 text-left"
-			>
-				{icon}
-				<span className="min-w-0 flex-1 truncate">{summary}</span>
-				{busy ? (
-					<span
-						className="bg-success size-1.5 shrink-0 rounded-full motion-safe:animate-pulse"
-						aria-hidden
-					/>
-				) : null}
-				<ChevronDown
-					className={cn("size-3.5 shrink-0 transition-transform", expanded && "rotate-180")}
+		<div
+			role="group"
+			aria-label={t("activity.bar")}
+			className="mb-1.5 flex h-8 min-w-0 items-center gap-1.5 overflow-x-auto"
+		>
+			{plan?.length ? <PlanChip steps={plan} /> : null}
+			{agents.length ? (
+				<AgentsChip
+					agents={agents}
+					activity={activity}
+					stops={stops}
+					onOpen={onOpenAgent}
+					onStop={onStopAgent}
 				/>
-			</button>
-			{expanded ? (
-				<ul className="border-border max-h-56 divide-y overflow-auto border-t">{children}</ul>
+			) : null}
+			{tasks.length ? (
+				<TasksChip tasks={tasks} stops={stops} onOpen={onOpenTask} onStop={onStopTask} />
 			) : null}
 		</div>
 	);
 }
 
+/** A chip of the bar: what it sums up, and its list a tap away. */
+function Chip({
+	icon,
+	summary,
+	label,
+	title,
+	busy,
+	open,
+	onOpenChange,
+	children,
+}: {
+	icon: ReactNode;
+	/** What the chip shows. */
+	summary: ReactNode;
+	/** Its accessible name: what it sums up and that it opens. */
+	label: string;
+	/** Its list's heading. */
+	title: string;
+	busy: boolean;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	children: ReactNode;
+}) {
+	return (
+		<PopoverSheet
+			title={title}
+			label={label}
+			open={open}
+			onOpenChange={onOpenChange}
+			align="start"
+			side="top"
+			triggerClassName={cn(
+				"border-border bg-card/60 text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground flex h-7 max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2",
+				busy && "border-success/40",
+			)}
+			contentClassName="w-80 max-w-[calc(100vw-1rem)] p-0"
+			trigger={
+				<>
+					{icon}
+					<span className="min-w-0 truncate">{summary}</span>
+					{busy ? (
+						<span
+							className="bg-success size-1.5 shrink-0 rounded-full motion-safe:animate-pulse"
+							aria-hidden
+						/>
+					) : null}
+				</>
+			}
+		>
+			<p className="text-muted-foreground border-border hidden border-b px-3 py-2 text-xs font-medium sm:block">
+				{title}
+			</p>
+			<div className="max-h-[min(24rem,60vh)] overflow-auto text-xs">{children}</div>
+		</PopoverSheet>
+	);
+}
+
+/** The plan: how many steps are done, and the one under way. */
+function PlanChip({ steps }: { steps: Step[] }) {
+	const { t } = useTranslation("sessions");
+	const [open, setOpen] = useState(false);
+	const done = steps.filter((step) => step.state === "complete").length;
+	const now = steps.find((step) => step.state === "active")?.text;
+	const counts = { done: formatNumber(done), total: formatNumber(steps.length) };
+	return (
+		<Chip
+			icon={<ListTodo className="size-3.5 shrink-0" aria-hidden />}
+			summary={
+				<>
+					{t("activity.plan", counts)}
+					{now ? (
+						<span className="text-foreground ml-1.5 hidden max-w-64 truncate sm:inline">{now}</span>
+					) : null}
+				</>
+			}
+			label={t("activity.planLabel", { ...counts, count: steps.length })}
+			title={t("conversation.plan")}
+			busy={false}
+			open={open}
+			onOpenChange={setOpen}
+		>
+			<PlanSteps steps={steps} className="text-muted-foreground px-3 py-2" />
+		</Chip>
+	);
+}
+
 /** The subagents of the agent shown; choosing one shows its conversation. */
-export function SubagentStrip({
+function AgentsChip({
+	agents,
+	activity,
+	stops,
+	onOpen,
+	onStop,
+}: {
+	agents: readonly ObservedAgent[];
+	activity?: (id: string) => string | undefined;
+	stops?: Readonly<Record<string, StopState>>;
+	onOpen: (agent: ObservedAgent) => void;
+	onStop?: (id: string, name: string) => void;
+}) {
+	const { t } = useTranslation("sessions");
+	const [open, setOpen] = useState(false);
+	const busy = agents.filter((agent) => active(agent.status)).length;
+	const summary = busy
+		? t("activity.agentsRunning", { count: agents.length, running: formatNumber(busy) })
+		: t("activity.agentsDone", { count: agents.length });
+	return (
+		<Chip
+			icon={<Bot className="size-3.5 shrink-0" aria-hidden />}
+			summary={summary}
+			label={t("activity.showList", { summary })}
+			title={t("activity.agentsTitle")}
+			busy={busy > 0}
+			open={open}
+			onOpenChange={setOpen}
+		>
+			<SubagentList
+				agents={agents}
+				activity={activity}
+				stops={stops}
+				onStop={onStop}
+				onOpen={(agent) => {
+					setOpen(false);
+					onOpen(agent);
+				}}
+			/>
+		</Chip>
+	);
+}
+
+/** The background tasks; choosing one shows its output. */
+function TasksChip({
+	tasks,
+	stops,
+	onOpen,
+	onStop,
+}: {
+	tasks: readonly ObservedTask[];
+	stops?: Readonly<Record<string, StopState>>;
+	onOpen: (task: ObservedTask) => void;
+	onStop?: (id: string, name: string) => void;
+}) {
+	const { t } = useTranslation("sessions");
+	const [open, setOpen] = useState(false);
+	const busy = tasks.filter((task) => active(task.status)).length;
+	const summary = busy
+		? t("activity.tasksRunning", { count: busy })
+		: t("activity.tasksDone", { count: tasks.length });
+	return (
+		<Chip
+			icon={<SquareTerminal className="size-3.5 shrink-0" aria-hidden />}
+			summary={summary}
+			label={t("activity.showList", { summary })}
+			title={t("activity.tasksTitle")}
+			busy={busy > 0}
+			open={open}
+			onOpenChange={setOpen}
+		>
+			<TaskList
+				tasks={tasks}
+				stops={stops}
+				onStop={onStop}
+				onOpen={(task) => {
+					setOpen(false);
+					onOpen(task);
+				}}
+			/>
+		</Chip>
+	);
+}
+
+/** Subagents, at work first; while some work, the finished ones a click away. */
+export function SubagentList({
 	agents,
 	onOpen,
 	onStop,
@@ -76,18 +260,9 @@ export function SubagentStrip({
 }) {
 	const { t } = useTranslation("sessions");
 	const [history, setHistory] = useState(false);
-	if (agents.length === 0) return null;
 	const busy = agents.filter((agent) => active(agent.status)).length;
 	return (
-		<Strip
-			icon={<Bot className="size-3.5 shrink-0" aria-hidden />}
-			summary={
-				busy
-					? t("activity.agents", { count: busy })
-					: t("activity.agentsDone", { count: agents.length })
-			}
-			busy={busy > 0}
-		>
+		<ul className="divide-border divide-y">
 			{agents
 				.filter((item) => !busy || history || active(item.status))
 				.map((agent) => (
@@ -97,7 +272,7 @@ export function SubagentStrip({
 							onClick={() => onOpen(agent)}
 							title={t("activity.openAgent", { name: agentName(agent) })}
 							className={cn(
-								"hover:bg-accent flex min-w-0 flex-1 items-start gap-2 px-3 py-1.5 text-left",
+								"hover:bg-accent focus-visible:bg-accent flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left outline-none",
 								!active(agent.status) && "opacity-60",
 							)}
 						>
@@ -134,7 +309,7 @@ export function SubagentStrip({
 				<li>
 					<button
 						type="button"
-						className="text-muted-foreground px-3 py-2"
+						className="text-muted-foreground hover:text-foreground px-3 py-2"
 						onClick={() => setHistory(!history)}
 					>
 						{t(history ? "tools.hideFinished" : "tools.showFinished", {
@@ -143,12 +318,12 @@ export function SubagentStrip({
 					</button>
 				</li>
 			)}
-		</Strip>
+		</ul>
 	);
 }
 
-/** The agent's tasks, such as background commands; choosing one shows its output. */
-export function TaskStrip({
+/** Tasks, such as background commands, at work first; choosing one shows its output. */
+export function TaskList({
 	tasks,
 	onOpen,
 	onStop,
@@ -163,18 +338,9 @@ export function TaskStrip({
 }) {
 	const { t } = useTranslation("sessions");
 	const [history, setHistory] = useState(false);
-	if (tasks.length === 0) return null;
 	const busy = tasks.filter((task) => active(task.status)).length;
 	return (
-		<Strip
-			icon={<SquareTerminal className="size-3.5 shrink-0" aria-hidden />}
-			summary={
-				busy
-					? t("activity.tasks", { count: busy })
-					: t("activity.tasksDone", { count: tasks.length })
-			}
-			busy={busy > 0}
-		>
+		<ul className="divide-border divide-y">
 			{tasks
 				.filter((item) => !busy || history || active(item.status))
 				.map((task) => (
@@ -188,7 +354,7 @@ export function TaskStrip({
 									: t("activity.openTask")
 							}
 							className={cn(
-								"hover:bg-accent flex min-w-0 flex-1 items-start gap-2 px-3 py-1.5 text-left",
+								"hover:bg-accent focus-visible:bg-accent flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left outline-none",
 								!active(task.status) && "opacity-60",
 							)}
 						>
@@ -226,7 +392,7 @@ export function TaskStrip({
 				<li>
 					<button
 						type="button"
-						className="text-muted-foreground px-3 py-2"
+						className="text-muted-foreground hover:text-foreground px-3 py-2"
 						onClick={() => setHistory(!history)}
 					>
 						{t(history ? "tools.hideFinished" : "tools.showFinished", {
@@ -235,7 +401,7 @@ export function TaskStrip({
 					</button>
 				</li>
 			)}
-		</Strip>
+		</ul>
 	);
 }
 

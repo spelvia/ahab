@@ -18,6 +18,7 @@ export function PopoverSheet({
 	open,
 	onOpenChange,
 	align = "end",
+	side,
 	triggerRef,
 	triggerProps,
 	children,
@@ -34,6 +35,8 @@ export function PopoverSheet({
 	onOpenChange?: (open: boolean) => void;
 	/** Which edge of the trigger the popover lines up with. */
 	align?: "start" | "center" | "end";
+	/** Which side of the trigger the popover opens on, room allowing (below by default). */
+	side?: "top" | "bottom" | "left" | "right";
 	triggerRef?: Ref<HTMLButtonElement>;
 	/** More for the trigger: `disabled`, `aria-haspopup`, data attributes. */
 	triggerProps?: Omit<ComponentProps<"button">, "children" | "className" | "ref"> &
@@ -100,7 +103,7 @@ export function PopoverSheet({
 			>
 				{trigger}
 			</PopoverTrigger>
-			<PopoverContent align={align} aria-label={title} className={contentClassName}>
+			<PopoverContent align={align} side={side} aria-label={title} className={contentClassName}>
 				{children}
 			</PopoverContent>
 		</Popover>

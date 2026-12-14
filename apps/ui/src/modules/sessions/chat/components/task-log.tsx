@@ -2,7 +2,7 @@ import { ArrowDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { readTaskOutput } from "@/modules/sessions/chat/api";
-import { Status, taskWhat } from "@/modules/sessions/chat/components/activity-strip";
+import { Status, taskWhat } from "@/modules/sessions/chat/components/activity-bar";
 import { shellSummary } from "@/modules/sessions/chat/components/command-text";
 import { TerminalLog } from "@/modules/sessions/chat/components/terminal-output";
 import { FullCommand } from "@/modules/sessions/chat/components/tool-detail";

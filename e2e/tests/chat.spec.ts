@@ -49,9 +49,9 @@ function fakeSession(project: string, id: string, title: string, chats = [title]
 	};
 }
 
-/** A long conversation: enough answers to scroll through. */
-function conversation(title: string) {
-	const items = [];
+/** A long conversation: enough answers to scroll through; then what the agent observes. */
+function conversation(title: string, observation?: Observation) {
+	const items: { seq: number; createdAt: string; event: Record<string, unknown> }[] = [];
 	for (let seq = 1; seq <= 40; seq++)
 		items.push({
 			seq,
@@ -65,7 +65,33 @@ function conversation(title: string) {
 				},
 			},
 		});
+	if (observation)
+		items.push({ seq: 41, createdAt: at, event: { type: "observation", ...observation } });
 	return { items, historyBefore: 0, more: false };
+}
+
+/** The subagents and tasks a chat's agent runs, as Stubb observes them. */
+interface Observation {
+	agents: {
+		id: string;
+		parent: { type: string; id?: string };
+		name?: string;
+		status: string;
+		description?: string;
+	}[];
+	tasks: {
+		id: string;
+		kind: { type: string; command: string };
+		status: string;
+		background?: boolean;
+	}[];
+}
+
+/** A subagent's stored conversation: one answer. */
+function agentHistory(text: string) {
+	return {
+		events: [{ type: "itemEnd", item: { id: `${text}-answer`, type: "agentMessage", text } }],
+	};
 }
 
 /** The sessions, their chats and their conversations, stubbed: an agent's are its own to say. */
@@ -73,6 +99,7 @@ async function stubSessions(
 	page: Page,
 	project: string,
 	sessions: ReturnType<typeof fakeSession>[],
+	side?: { observation: Observation; histories: Record<string, string> },
 ) {
 	await page.route(
 		(url) => url.pathname === `/api/v1/projects/${project}/sessions`,
@@ -97,7 +124,7 @@ async function stubSessions(
 		// oxlint-disable-next-line no-await-in-loop
 		await page.route(
 			(url) => url.pathname === `/api/v1/chats/${chat.id}/events`,
-			(route) => route.fulfill({ json: conversation(chat.title) }),
+			(route) => route.fulfill({ json: conversation(chat.title, side?.observation) }),
 		);
 		// oxlint-disable-next-line no-await-in-loop
 		await page.route(
@@ -105,6 +132,10 @@ async function stubSessions(
 			(route) => route.fulfill({ contentType: "text/event-stream", body: "retry: 60000\n\n" }),
 		);
 	}
+	await page.route("**/api/v1/chats/*/agents/*/history", (route) => {
+		const agent = new URL(route.request().url()).pathname.split("/").at(-2) ?? "";
+		return route.fulfill({ json: agentHistory(side?.histories[agent] ?? "") });
+	});
 	await page.route("**/api/v1/machines/*/agents", (route) =>
 		route.fulfill({ json: { items: [] } }),
 	);
@@ -182,4 +213,56 @@ test("a chat's tab chosen again, after another chat's, is at its end", async ({ 
 	await tab("Fix the parser");
 	await expect(page.getByText("Fix the parser: answer 40.")).toBeVisible();
 	await expect.poll(() => belowEnd(page)).toBeLessThan(80);
+});
+
+test("side work sums up in one line above the composer, each part a click away", async ({
+	page,
+}) => {
+	const project = await openProject(page);
+	await stubSessions(page, project, [fakeSession(project, "s-side", "Fix the parser")], {
+		observation: {
+			agents: [
+				{ id: "a1", parent: { type: "unknown" }, name: "Explorer", status: "running" },
+				{ id: "a2", parent: { type: "unknown" }, name: "Reviewer", status: "completed" },
+			],
+			tasks: [
+				{
+					id: "t1",
+					kind: { type: "command", command: "npm test" },
+					status: "running",
+					background: true,
+				},
+			],
+		},
+		histories: { a1: "Explorer read the parser.", a2: "Reviewer found nothing." },
+	});
+	await page.goto(`/p/${project}`);
+	await page
+		.getByRole("list", { name: "Sessions" })
+		.getByRole("button", { name: /^Fix the parser Claude Code/ })
+		.dblclick();
+	const bar = page.getByRole("group", { name: "Plan and side work" });
+	await expect(bar).toBeVisible();
+	// One line, closed: the conversation keeps its room.
+	expect((await bar.boundingBox())?.height).toBeLessThanOrEqual(32);
+	const agents = bar.getByRole("button", { name: "2 subagents · 1 running. Show the list" });
+	await expect(agents).toHaveAttribute("aria-expanded", "false");
+	await expect(
+		bar.getByRole("button", { name: "1 background task running. Show the list" }),
+	).toBeVisible();
+	await expect(page.getByText("Explorer", { exact: true })).toHaveCount(0);
+
+	// From the keyboard: the chip opens its list, Escape closes it.
+	await agents.focus();
+	await page.keyboard.press("Enter");
+	const list = page.getByRole("dialog", { name: "Subagents" });
+	await expect(list).toContainText("Explorer");
+	await page.keyboard.press("Escape");
+	await expect(list).toHaveCount(0);
+	await expect(agents).toBeFocused();
+
+	await agents.click();
+	await list.getByRole("button", { name: /^Explorer/ }).click();
+	await expect(list).toHaveCount(0);
+	await expect(page.getByText("Explorer read the parser.")).toBeVisible();
 });

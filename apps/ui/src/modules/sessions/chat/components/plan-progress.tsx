@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { ListTodo } from "lucide-react";
 
 import { type Entry, itemText } from "@/modules/sessions/chat/model";
@@ -52,33 +53,36 @@ export function stepsOf(entry: Entry): Step[] | undefined {
 	);
 }
 
-export function PlanProgress({ steps, pinned = false }: { steps: Step[]; pinned?: boolean }) {
+/** A plan in the conversation, open. */
+export function PlanProgress({ steps }: { steps: Step[] }) {
 	const { t } = useTranslation("sessions");
 	const done = steps.filter((step) => step.state === "complete").length;
 	return (
-		<details
-			open={pinned ? undefined : true}
-			className="text-muted-foreground min-w-0 py-1 text-xs"
-		>
+		<details open className="text-muted-foreground min-w-0 py-1 text-xs">
 			<summary className="cursor-pointer">
 				<ListTodo className="mr-1 inline size-4" />
 				{t("conversation.plan")} · {done}/{steps.length}
-				{pinned && (
-					<span className="ml-2">{steps.find((step) => step.state === "active")?.text}</span>
-				)}
 			</summary>
-			<ul className="max-h-40 space-y-1 overflow-auto py-2 pl-5">
-				{steps.map((step, i) => (
-					// oxlint-disable-next-line react/no-array-index-key -- positions belong to this ordered snapshot.
-					<li key={i} className={step.state === "complete" ? "line-through" : "text-foreground"}>
-						<span aria-hidden>
-							{step.state === "complete" ? "✓ " : step.state === "active" ? "◐ " : "○ "}
-						</span>
-						<span className="sr-only">{t(`tools.step.${step.state}`)} </span>
-						{step.text}
-					</li>
-				))}
-			</ul>
+			<PlanSteps steps={steps} className="max-h-40 overflow-auto py-2 pl-5" />
 		</details>
+	);
+}
+
+/** A plan's steps, each with its state: done, under way, to do. */
+export function PlanSteps({ steps, className }: { steps: Step[]; className?: string }) {
+	const { t } = useTranslation("sessions");
+	return (
+		<ul className={cn("space-y-1", className)}>
+			{steps.map((step, i) => (
+				// oxlint-disable-next-line react/no-array-index-key -- positions belong to this ordered snapshot.
+				<li key={i} className={step.state === "complete" ? "line-through" : "text-foreground"}>
+					<span aria-hidden>
+						{step.state === "complete" ? "✓ " : step.state === "active" ? "◐ " : "○ "}
+					</span>
+					<span className="sr-only">{t(`tools.step.${step.state}`)} </span>
+					{step.text}
+				</li>
+			))}
+		</ul>
 	);
 }

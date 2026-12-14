@@ -198,8 +198,13 @@ Expand consecutive reads to inspect each file. Search results with line
 numbers and source locations such as `src/main.rs:12` open in the editor.
 Command rows show the command, output, and any exit code the agent supplied.
 
-A running task or subagent appears above the composer. Open it to follow the
-log or conversation. **Stop** acts on the selected task or subagent when its
+Above the composer, one line of chips sums up the agent's plan while it works
+(**Plan 3/7**), its subagents (**2 subagents · 1 running**) and its background
+tasks (**1 background task running**); finished ones count as finished. Nothing
+opens by itself: click a chip (on a phone, tap it for a sheet) to list its
+steps, subagents or tasks, and choose one to follow its log or conversation.
+While some still run, the finished ones are behind **Show finished**.
+**Stop** acts on a task or subagent in the list when its
 provider supports that action. The native receipt reports whether the provider
 accepted the request. The item's status shows what happened afterwards.
 
