@@ -615,6 +615,11 @@ pub struct ModelDto {
     pub default_effort: Option<String>,
     /// Its fast tier, where it offers one.
     pub fast: Option<FastModeDto>,
+    /// How many tokens its context holds, as the agent says or, else, as
+    /// Ahab knows the model (by its ID); absent when unknown.
+    #[serde(default)]
+    #[schema(example = 200_000)]
+    pub context_window: Option<u64>,
 }
 
 /// A model's faster tier (Claude Code's and Codex's fast mode).

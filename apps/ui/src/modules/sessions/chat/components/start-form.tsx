@@ -12,7 +12,12 @@ import {
 import { Composer } from "@/modules/sessions/chat/components/composer";
 import { FastToggle } from "@/modules/sessions/chat/components/fast-toggle";
 import { ModePicker } from "@/modules/sessions/chat/components/mode-picker";
-import { defaultMode, effortLabel, permissionModes } from "@/modules/sessions/chat/model";
+import {
+	defaultMode,
+	effortLabel,
+	modelDescription,
+	permissionModes,
+} from "@/modules/sessions/chat/model";
 import { draftStore } from "@/modules/sessions/reference";
 import type {
 	AgentModel,
@@ -221,7 +226,7 @@ export function StartForm({
 								value: item.id,
 								label: item.label,
 								note: item.isDefault ? t("startForm.defaultNote") : undefined,
-								description: item.description || undefined,
+								description: modelDescription(item),
 							}))}
 							onChange={(id) => {
 								const next = list.find((item) => item.id === id);

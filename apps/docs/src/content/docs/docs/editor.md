@@ -340,7 +340,11 @@ calls show expanded in the transcript, and whether a chat's **Session
 usage** shows the tokens the session spent and its cost in US dollars, for
 agents that report them. Beside the composer, Session usage is a ring that
 fills with the agent's context; the numbers are in the popover it opens (a
-sheet on phones).
+sheet on phones). How much context fits is the agent's word where it says;
+agents that do not (most added ACP agents) are measured against the model's
+maximum as Ahab knows it from the model's name, for well-known Claude, GPT
+and Gemini models, and the popover says it is an estimate. The model picker
+shows each model's maximum context where it is known.
 
 Queued chat messages survive a server restart. If an agent session needs to
 reopen, use **Send now** on a waiting message to continue from it. If the server

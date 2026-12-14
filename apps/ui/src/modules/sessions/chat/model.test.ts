@@ -10,6 +10,7 @@ import {
 	isVisibleEntry,
 	itemText,
 	effortLabel,
+	modelDescription,
 	requestSummary,
 	requestPreview,
 	sessionScope,
@@ -315,6 +316,19 @@ describe("conversation", () => {
 		expect(requestSummary(plan("# Plan"))).toBe("Approve the plan");
 		expect(effortLabel("xhigh")).toBe("Extra high");
 		expect(effortLabel("high")).toBe("High");
+	});
+});
+
+describe("modelDescription", () => {
+	it("says how much context a model holds, when known", () => {
+		expect(modelDescription({ description: "Fast", contextWindow: 200_000 })).toBe(
+			"Fast Holds up to 200k tokens of context.",
+		);
+		expect(modelDescription({ description: "", contextWindow: 1_048_576 })).toBe(
+			"Holds up to 1M tokens of context.",
+		);
+		expect(modelDescription({ description: "Fast", contextWindow: null })).toBe("Fast");
+		expect(modelDescription({ description: "" })).toBeUndefined();
 	});
 });
 

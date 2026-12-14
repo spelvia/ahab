@@ -107,6 +107,7 @@
 			"other": "Asks you before it edits files or runs commands."
 		},
 		"defaultNote": "default",
+		"contextWindow": "Holds up to {{tokens}} tokens of context.",
 		"defaultEffort": "Default",
 		"defaultEffortDescription": "The agent's own setting.",
 		"modelsUnlisted": "The agent's models cannot be listed; it starts with its default.",
@@ -616,6 +617,8 @@
 	},
 	"chatMeters": {
 		"contextOf": "context {{percent}}% full",
+		"contextOfAbout": "context about {{percent}}% full",
+		"windowEstimated": "The maximum is the model's, as Ahab knows it: the agent does not report its own.",
 		"contextUsed": "{{used}} tokens of context",
 		"planTone_ok": "plan usage fine",
 		"planTone_warning": "a plan limit is near",

@@ -251,6 +251,13 @@ export interface FastMode {
  * A model an agent offers.
  */
 export interface AgentModel {
+  /**
+     * How many tokens its context holds, as the agent says or, else, as
+     * Ahab knows the model (by its ID); absent when unknown.
+     * @minimum 0
+     * @nullable
+     */
+  contextWindow?: number | null;
   /** @nullable */
   defaultEffort?: string | null;
   description: string;

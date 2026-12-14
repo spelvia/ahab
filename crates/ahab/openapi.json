@@ -15671,6 +15671,16 @@
           "efforts"
         ],
         "properties": {
+          "contextWindow": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many tokens its context holds, as the agent says or, else, as\nAhab knows the model (by its ID); absent when unknown.",
+            "example": 200000,
+            "minimum": 0
+          },
           "defaultEffort": {
             "type": [
               "string",

@@ -55,10 +55,16 @@ export function SessionUsageMeter({
 	context,
 	compacting = false,
 	spend,
+	modelWindow,
 }: {
 	context: ContextUse | undefined;
 	compacting?: boolean;
 	spend?: SessionSpend;
+	/**
+	 * The model's context window as its model list says, for when the agent
+	 * does not report one (ACP agents): the share is then an estimate.
+	 */
+	modelWindow?: number | null;
 }) {
 	const { t } = useTranslation("sessions");
 	const { showCost, showTokens } = useAppearance();
@@ -66,7 +72,8 @@ export function SessionUsageMeter({
 	const cost = showCost ? (spend?.costUsd ?? undefined) : undefined;
 	if (!context && !compacting && spent === undefined && cost === undefined) return null;
 	const used = context?.used ?? 0;
-	const window = context?.window ?? null;
+	const estimated = !context?.window && Boolean(modelWindow);
+	const window = context?.window || modelWindow || null;
 	// More than the window is a miscount, not a full context.
 	const known = Boolean(context && !context.stale && !compacting && (!window || used <= window));
 	const share = known && window ? used / window : undefined;
@@ -77,7 +84,9 @@ export function SessionUsageMeter({
 		: context?.stale
 			? t("chatMeters.compacted")
 			: share !== undefined
-				? t("chatMeters.contextOf", { percent: Math.round(share * 100) })
+				? t(estimated ? "chatMeters.contextOfAbout" : "chatMeters.contextOf", {
+						percent: Math.round(share * 100),
+					})
 				: context
 					? t("chatMeters.contextUsed", { used: tokens(used) })
 					: undefined;
@@ -174,6 +183,9 @@ export function SessionUsageMeter({
 											})
 										: t("chatMeters.tokens", { used: formatNumber(used) })}
 								</p>
+								{estimated ? (
+									<p className="text-muted-foreground text-xs">{t("chatMeters.windowEstimated")}</p>
+								) : null}
 								<p className="text-muted-foreground text-xs">{t("chatMeters.asOfCall")}</p>
 							</>
 						)}
