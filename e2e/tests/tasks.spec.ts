@@ -1226,11 +1226,14 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 	await page.getByRole("button", { name: "Undo", exact: true }).click();
 	await expect(details.getByRole("button", { name: "Show the sub-tasks of #3" })).toHaveCount(0);
 
-	// The session's first message lists them, at every depth.
+	// The task the session starts with lists them, at every depth.
 	await details.getByRole("button", { name: "Start agent", exact: true }).click();
-	// In a tab for the new agent, the task's brief ready to send.
-	const message = details.getByRole("textbox", { name: "Message", exact: true });
-	await expect(message).toHaveValue(
+	// In a tab for the new agent, the task as a chip ready to send (its brief on hover).
+	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+	await expect(
+		details.getByRole("list", { name: "Context for the agent" }).locator("li > [title]"),
+	).toHaveAttribute(
+		"title",
 		/\[x\] #2 Confirm the backup\n {2}\[ \] #5 Copy the dump\n {4}\[ \] #6 Checksum it/,
 	);
 	await details.getByRole("button", { name: "Close the new agent" }).click();
