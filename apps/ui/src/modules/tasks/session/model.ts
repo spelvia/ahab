@@ -165,3 +165,39 @@ export function agentsTogether(
 	if (!state) return undefined;
 	return { state, count: [...sessions.values()].filter((each) => each === state).length };
 }
+
+/** A session's tasks: those linked to it, and those near them. */
+export interface RelatedTasks {
+	/** Linked to the session, in the tasks' order. */
+	linked: Task[];
+	/** The parents of linked sub-tasks, then their other sub-tasks: not linked. */
+	sameParent: { task: Task; parent: boolean }[];
+}
+
+/**
+ * The tasks a session is linked to (deleted ones left out), and those
+ * beside them: each linked sub-task's parent and its other sub-tasks.
+ */
+export function relatedTasks(
+	sessionId: string,
+	links: readonly TaskSessionLink[],
+	tasks: readonly Task[],
+): RelatedTasks {
+	const ids = new Set(
+		links.filter((link) => link.sessionId === sessionId).map((link) => link.taskId),
+	);
+	const live = tasks.filter((task) => !task.deletedAt);
+	const linked = live.filter((task) => ids.has(task.id));
+	const parents = new Set(
+		linked.map((task) => task.parentId).filter((id): id is string => Boolean(id)),
+	);
+	const sameParent = [
+		...live
+			.filter((task) => parents.has(task.id) && !ids.has(task.id))
+			.map((task) => ({ task, parent: true })),
+		...live
+			.filter((task) => task.parentId && parents.has(task.parentId) && !ids.has(task.id))
+			.map((task) => ({ task, parent: false })),
+	];
+	return { linked, sameParent };
+}

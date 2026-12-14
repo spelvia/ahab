@@ -616,17 +616,22 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 		await page.request.post(`/api/v1/terminals/${session.terminal.id}/kill`);
 		await expect(row.getByTitle(session.title)).toHaveText(/exit/i);
 		await page.goto(`/p/${project}/s/${session.id}`);
-		await page.getByRole("button", { name: "Linked tasks", exact: true }).click();
-		const linked = page.getByRole("dialog");
+		// Its linked task shows beside its tab, as a chip; Tasks lists, links and unlinks them.
+		await expect(page.getByRole("button", { name: `Open #${ref} ${title}` })).toHaveText(`#${ref}`);
+		await page.getByRole("button", { name: "Tasks: 1 linked", exact: true }).click();
+		const linked = page.getByRole("dialog", { name: "Tasks" });
 		await linked.getByRole("button", { name: `Unlink ${title}` }).click();
 		await expect(linked.getByRole("button", { name: `Unlink ${title}` })).toHaveCount(0);
+		await expect(page.getByRole("button", { name: `Open #${ref} ${title}` })).toHaveCount(0);
 		await linked.getByRole("button", { name: "Link a task" }).click();
 		await page
 			.getByRole("listbox", { name: "Link a task" })
 			.getByRole("option", { name: `#${ref} ${title}` })
 			.click();
 		await expect(linked.getByRole("button", { name: `Unlink ${title}` })).toBeVisible();
-		await linked.getByRole("button", { name: "Close", exact: true }).click();
+		await expect(page.getByRole("listbox", { name: "Link a task" })).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		await expect(linked).toHaveCount(0);
 		await openTasks(page);
 		await expect(row.getByTitle(session.title)).toHaveText(/exit/i);
 		await cli("delete", ref);

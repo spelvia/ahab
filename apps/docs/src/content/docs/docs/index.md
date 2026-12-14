@@ -135,7 +135,12 @@ and Jira issues and reviews recognised, or a pull request) and **Agent
 sessions** (start an agent on the task or link a running
 session); it lists each agent on the task or its sub-tasks once, with the
 sub-tasks it works on under it. An agent working on a task links its session
-to each sub-task it takes on, so that sub-task shows the work too. Git lists the task's own
+to each sub-task it takes on, so that sub-task shows the work too. A
+session's window shows its linked tasks at the end of its tab bar: the first
+two as chips (`#28`, the title on hover; a click opens the task), the rest
+counted on the **Tasks** button (in the header, on a phone). **Tasks** lists the
+linked tasks and, under **Same parent**, a linked sub-task's parent and its
+other sub-tasks, to open, link or unlink; **Link a task** links another. Git lists the task's own
 branches, then each sub-task's under its number and title, and the commits
 linked to the task itself, each with the files and lines it changed (a
 sub-task's commits show in that sub-task): agents link the branch they work on, and a sub-task's share of a

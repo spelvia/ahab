@@ -159,7 +159,6 @@
 		"plan": "Plan with agent",
 		"link": "Link a session",
 		"linkTask": "Link a task",
-		"linked": "Linked tasks",
 		"unlink": "Unlink {{name}}",
 		"planPrompt": "Help me plan the work below. Use ahab tasks to capture the tasks we agree on.",
 		"refinePrompt": "Help me refine task #{{number}}. Use the ahab tasks CLI to read it and to update it as we agree on changes.",
@@ -173,6 +172,19 @@
 		"more_one": "+{{count}}",
 		"more_other": "+{{count}}",
 		"startFor": "Start agent on #{{number}}"
+	},
+	"sessionTasks": {
+		"title": "Tasks",
+		"label_one": "Tasks: {{count}} linked",
+		"label_other": "Tasks: {{count}} linked",
+		"open": "Open #{{number}} {{title}}",
+		"more_one": "+{{count}}",
+		"more_other": "+{{count}}",
+		"linked": "Linked",
+		"sameParent": "Same parent",
+		"parent": "Parent",
+		"none": "No task is linked to this session.",
+		"link": "Link {{name}}"
 	},
 	"dock": {
 		"label": "Chat",

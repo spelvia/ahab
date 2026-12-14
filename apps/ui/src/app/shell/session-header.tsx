@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { FrontSessionTasks } from "@/app/shell/workbench-tiles";
 import { AgentIcon, MachineStatusDot } from "@/modules/machines";
 import { NotificationBell } from "@/modules/notifications";
 import type { OpenTab } from "@/modules/projects";
@@ -137,6 +138,11 @@ export function PhoneSessionHeader({
 				terminals={terminals}
 				phone
 				onActivate={() => onFocusTab(`session:${session.id}`)}
+			/>
+			<FrontSessionTasks
+				sessionId={session.id}
+				chips={false}
+				triggerClassName="h-11 min-w-11 [&_svg]:size-5"
 			/>
 			<button
 				type="button"

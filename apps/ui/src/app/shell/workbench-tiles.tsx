@@ -41,7 +41,7 @@ import {
 	touchChatTarget,
 	useSession,
 } from "@/modules/sessions";
-import { lastTasksWidth, SessionTaskPicker, TasksWindow } from "@/modules/tasks";
+import { lastTasksWidth, SessionTaskChips, TasksWindow } from "@/modules/tasks";
 import type { Session, SessionFolder, Project } from "@/shared/api/generated/ahab.schemas";
 import { i18n, useTranslation } from "@/shared/i18n";
 import {
@@ -138,7 +138,6 @@ export function newSessionTab(folder?: SessionFolder, draftKey?: string): Tab {
  */
 function SessionPanel({ api, containerApi, params }: IDockviewPanelProps<{ sessionId: string }>) {
 	const session = useSession(params.sessionId);
-	const enabled = useFeatureFlags();
 	const { project, phone, terminals, onOpenFile, onOpenFileDiff } = useContext(Workbench);
 	const chatIn =
 		session.data && session.data.chats.length > 0 && !session.data.archivedAt
@@ -153,28 +152,19 @@ function SessionPanel({ api, containerApi, params }: IDockviewPanelProps<{ sessi
 		return () => watching.dispose();
 	}, [api, chatIn, params.sessionId]);
 	return (
-		<div className="flex h-full min-h-0 flex-col">
-			{session.data && enabled("tasks", false) && (
-				<div className="flex justify-end border-b px-2">
-					<SessionTaskPicker projectId={session.data.projectId} sessionId={session.data.id} />
-				</div>
-			)}
-			<div className="min-h-0 flex-1">
-				<SessionView
-					sessionId={params.sessionId}
-					project={project}
-					phone={phone}
-					terminals={terminals}
-					onOpenFile={onOpenFile}
-					onOpenFileDiff={onOpenFileDiff}
-					onGone={() => api.close()}
-					onActivity={() => {
-						const panel = containerApi.getPanel(api.id);
-						if (panel) keepOpen(panel);
-					}}
-				/>
-			</div>
-		</div>
+		<SessionView
+			sessionId={params.sessionId}
+			project={project}
+			phone={phone}
+			terminals={terminals}
+			onOpenFile={onOpenFile}
+			onOpenFileDiff={onOpenFileDiff}
+			onGone={() => api.close()}
+			onActivity={() => {
+				const panel = containerApi.getPanel(api.id);
+				if (panel) keepOpen(panel);
+			}}
+		/>
 	);
 }
 
@@ -492,8 +482,48 @@ function EmptyProject() {
 	);
 }
 
+/**
+ * The end of each tab bar: the tasks of the session in front (while Tasks
+ * is on), then + for a new agent session or terminal.
+ */
+function GroupActions({ activePanel }: IDockviewHeaderActionsProps) {
+	const sessionId =
+		activePanel?.api.component === "session" ? activePanel.params?.sessionId : undefined;
+	return (
+		<div className="flex h-full items-center">
+			{typeof sessionId === "string" ? <FrontSessionTasks sessionId={sessionId} /> : null}
+			<AddWindow />
+		</div>
+	);
+}
+
+/** A session's linked tasks, beside its tab: chips and the Tasks button. */
+export function FrontSessionTasks({
+	sessionId,
+	chips = true,
+	triggerClassName,
+}: {
+	sessionId: string;
+	chips?: boolean;
+	triggerClassName?: string;
+}) {
+	const session = useSession(sessionId);
+	const tasksOn = useFeatureFlags()("tasks", false);
+	const { onShowTask } = useContext(Workbench);
+	if (!session.data || !tasksOn) return null;
+	return (
+		<SessionTaskChips
+			projectId={session.data.projectId}
+			sessionId={sessionId}
+			chips={chips}
+			triggerClassName={triggerClassName}
+			onOpen={onShowTask ? (task) => onShowTask(task.number, true) : undefined}
+		/>
+	);
+}
+
 /** The + at the end of each tab bar: a new agent session or terminal. */
-function AddWindow(_props: IDockviewHeaderActionsProps) {
+function AddWindow() {
 	const { onNewSession, onNewTerminal, onImportSessions } = useContext(Workbench);
 	const { newWindow } = useContributions();
 	const { t } = useTranslation("shell");
@@ -570,7 +600,7 @@ export const ProjectTiles = forwardRef<
 			currentProject={project.id}
 			empty={EmptyProject}
 			panels={panels}
-			headerActions={AddWindow}
+			headerActions={GroupActions}
 			tabComponent={WindowTab}
 			onActive={onActive}
 			onTabs={onTabs}

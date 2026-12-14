@@ -4,6 +4,7 @@ import {
 	agentState,
 	agentsTogether,
 	treeAgents,
+	relatedTasks,
 	rollUpAgents,
 	worstOf,
 	type AgentState,
@@ -140,5 +141,35 @@ describe("treeAgents", () => {
 
 	it("is empty with no agents", () => {
 		expect(treeAgents("t1", [task(2, 1)], new Map(), stateOf)).toEqual([]);
+	});
+});
+
+function link(taskId: string, sessionId = "s1") {
+	return { taskId, sessionId, purpose: "work" as const };
+}
+
+describe("relatedTasks", () => {
+	it("lists the linked tasks, then their parent and its other sub-tasks", () => {
+		const tasks = [task(1), task(2, 1), task(3, 1), task(4, 1), task(5), task(6, 5)];
+		const gone = { ...task(7, 1), deletedAt: "2026-12-03T10:00:00Z" };
+		const related = relatedTasks(
+			"s1",
+			[link("t2"), link("t4"), link("t5", "s2")],
+			[...tasks, gone],
+		);
+		expect(related.linked.map((item) => item.number)).toEqual([2, 4]);
+		expect(related.sameParent.map(({ task: item, parent }) => [item.number, parent])).toEqual([
+			[1, true],
+			[3, false],
+		]);
+	});
+
+	it("has no neighbours for top-level tasks, and nothing unlinked", () => {
+		const tasks = [task(1), task(2, 1)];
+		expect(relatedTasks("s1", [link("t1")], tasks)).toEqual({
+			linked: [tasks[0]],
+			sameParent: [],
+		});
+		expect(relatedTasks("s9", [link("t1")], tasks)).toEqual({ linked: [], sameParent: [] });
 	});
 });

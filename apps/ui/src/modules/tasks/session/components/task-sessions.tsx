@@ -60,12 +60,10 @@ import {
 	descendantsOf,
 	getTask,
 	StatusIcon,
-	TaskPropertyChip,
 	subtaskOutline,
 	useTasks,
 	useTaskActions,
 	useTaskOpener,
-	useTaskUpdates,
 } from "@/modules/tasks/task";
 import type { Session, Task } from "@/shared/api/generated/ahab.schemas";
 import { useChatContext } from "@/shared/chat-context/context";
@@ -1248,87 +1246,6 @@ function LinkSession({ projectId, task }: { projectId: string; task: Task }) {
 				))}
 			</DropdownMenuContent>
 		</DropdownMenu>
-	);
-}
-
-export function SessionTaskPicker({
-	projectId,
-	sessionId,
-}: {
-	projectId: string;
-	sessionId: string;
-}) {
-	const { t } = useTranslation("tasks");
-	return (
-		<Dialog>
-			<DialogTrigger asChild>
-				<Button variant="ghost" size="sm">
-					{t("sessions.linked")}
-				</Button>
-			</DialogTrigger>
-			<DialogContent aria-describedby={undefined}>
-				<DialogHeader>
-					<DialogTitle>{t("sessions.linked")}</DialogTitle>
-				</DialogHeader>
-				<DialogBody>
-					<SessionTasks projectId={projectId} sessionId={sessionId} />
-				</DialogBody>
-			</DialogContent>
-		</Dialog>
-	);
-}
-
-function SessionTasks({ projectId, sessionId }: { projectId: string; sessionId: string }) {
-	const { t } = useTranslation("tasks");
-	useTaskUpdates(projectId);
-	useSessionLinkUpdates(projectId);
-	const tasks = useTasks(projectId);
-	const links = useTaskSessionLinks(projectId);
-	const change = useLinkAction(projectId);
-	const ids = new Set(
-		links.data?.filter((link) => link.sessionId === sessionId).map((link) => link.taskId),
-	);
-	return (
-		<>
-			{(tasks.error || links.error) && <p role="alert">{(tasks.error || links.error)?.message}</p>}
-			{tasks.data?.items
-				.filter((task) => ids.has(task.id))
-				.map((task) => (
-					<div className="flex items-center justify-between gap-2" key={task.id}>
-						<span>
-							#{task.number} {task.title}
-						</span>
-						<Button
-							variant="ghost"
-							size="sm"
-							disabled={change.isPending}
-							aria-label={t("sessions.unlink", { name: task.title })}
-							onClick={() => change.mutate({ task: task.id, session: sessionId, link: false })}
-						>
-							<Unlink />
-						</Button>
-					</div>
-				))}
-			<TaskPropertyChip
-				property={t("sessions.linkTask")}
-				valueLabel=""
-				label={t("sessions.linkTask")}
-				disabled={change.isPending || !links.data}
-				selected={[]}
-				options={
-					tasks.data?.items
-						.filter((task) => !ids.has(task.id) && !task.deletedAt)
-						.map((task) => ({ value: task.id, label: `#${task.number} ${task.title}` })) ?? []
-				}
-				onSelect={(task) => change.mutate({ task, session: sessionId, link: true })}
-				// As wide as its dialog, as is its list.
-				className="border-input text-muted-foreground h-8 w-full max-w-none px-2"
-				contentClassName="w-(--radix-popover-trigger-width)"
-			>
-				<Link2 aria-hidden />
-				<span>{t("sessions.linkTask")}</span>
-			</TaskPropertyChip>
-		</>
 	);
 }
 
