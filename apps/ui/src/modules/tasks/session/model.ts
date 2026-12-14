@@ -1,3 +1,4 @@
+import type { SessionTask } from "@/modules/sessions";
 import type { Session, Task, TaskSessionLink } from "@/shared/api/generated/ahab.schemas";
 
 /**
@@ -164,4 +165,34 @@ export function agentsTogether(
 	const state = worstOf(sessions.values());
 	if (!state) return undefined;
 	return { state, count: [...sessions.values()].filter((each) => each === state).length };
+}
+
+/**
+ * The task each session is listed under when the Sessions view groups by
+ * task, by session ID. A session linked to several goes under one: a task it
+ * works on before one it refines, then the task made first (the lowest
+ * number), so it stays put as links come and go. A sub-task's sessions go
+ * under the sub-task itself, not its parent. Links to tasks not listed
+ * (deleted) are left out.
+ */
+export function sessionTasks(
+	links: readonly TaskSessionLink[],
+	tasks: readonly Task[],
+): Map<string, SessionTask> {
+	const byId = new Map(tasks.map((task) => [task.id, task]));
+	const chosen = new Map<string, { task: Task; work: boolean }>();
+	for (const link of links) {
+		const task = byId.get(link.taskId);
+		if (!task) continue;
+		const work = link.purpose !== "refine";
+		const now = chosen.get(link.sessionId);
+		if (!now || (work && !now.work) || (work === now.work && task.number < now.task.number))
+			chosen.set(link.sessionId, { task, work });
+	}
+	return new Map(
+		[...chosen].map(([session, { task }]) => [
+			session,
+			{ id: task.id, number: task.number, title: task.title },
+		]),
+	);
 }

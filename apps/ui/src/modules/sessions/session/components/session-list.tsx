@@ -46,6 +46,8 @@ import {
 	lastActive,
 	type Part,
 	partsOf,
+	type SessionGrouping,
+	type SessionTask,
 	partState,
 	partTitle,
 } from "@/modules/sessions/session/model";
@@ -78,6 +80,9 @@ import {
 import { NameDialog } from "@/shared/ui/name-dialog";
 import { toastError } from "@/shared/ui/toast";
 
+/** A group's heading, when grouped by something other than folders; a task's keeps its case. */
+const heading = "text-muted-foreground px-3 pt-2 pb-0.5 text-[0.6875rem] font-medium";
+
 /** The drag payload's type: a session's ID. */
 const DRAGGED = "application/x-ahab-session";
 
@@ -86,7 +91,9 @@ export function sessionState(session: Session): { dot: string; label: string; wa
 	if (session.archivedAt)
 		return {
 			dot: "border border-muted-foreground/40",
-			label: i18n.t("sessions:state.archived"),
+			label: session.autoArchived
+				? i18n.t("sessions:state.autoArchived")
+				: i18n.t("sessions:state.archived"),
 			waiting: false,
 		};
 	// A session that is one terminal says what the terminal does.
@@ -135,6 +142,8 @@ export function SessionList({
 	onGone,
 	onNewIn,
 	terminals = true,
+	taskOf,
+	onOpenTask,
 }: {
 	project: string;
 	selected?: string;
@@ -145,6 +154,13 @@ export function SessionList({
 	onNewIn?: (kind: "agent" | "terminal", folder?: SessionFolder) => void;
 	/** Whether terminals may be started (the Terminal feature is on). */
 	terminals?: boolean;
+	/**
+	 * Each session's task, to group by task; without it (Tasks is off) the
+	 * list cannot be grouped so.
+	 */
+	taskOf?: (session: Session) => SessionTask | undefined;
+	/** Opens a task, from its heading when grouped by task. */
+	onOpenTask?: (task: SessionTask) => void;
 }) {
 	const { t } = useTranslation(["sessions", "common"]);
 	const sessions = useSessions(project);
@@ -156,6 +172,8 @@ export function SessionList({
 	const [query, setQuery] = useState("");
 	// Sorted and grouped as chosen on this device.
 	const [view, setView] = useState(sessionListView);
+	// Grouped by task while Tasks is off: by folders, until it is back on.
+	const grouping: SessionGrouping = view.group === "task" && !taskOf ? "folders" : view.group;
 	// Sessions selected with ⌘/Ctrl or Shift, for what is done to them all.
 	const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
 	const [anchor, setAnchor] = useState<string>();
@@ -333,19 +351,25 @@ export function SessionList({
 		}
 	};
 	const grouped =
-		view.group === "folders"
+		grouping === "folders"
 			? undefined
 			: sessionGroups(
 					current.filter((session) => !session.pinnedAt),
-					view.group,
+					grouping,
 					view.sort,
-					(grouping, key) => {
-						if (grouping === "status") return t(`state.${key as "idle"}`);
-						if (grouping === "day") return t(`sessionList.view.days.${key as "today"}`);
+					(by, key, task) => {
+						if (by === "status") return t(`state.${key as "idle"}`);
+						if (by === "day") return t(`sessionList.view.days.${key as "today"}`);
+						if (by === "task")
+							return task
+								? t("sessionList.view.taskHeading", { number: task.number, title: task.title })
+								: t("sessionList.view.noTask");
 						if (key === "terminal") return t("sessionList.terminal");
 						if (key === "none") return t("sessionList.view.noAgent");
 						return agentLabel(key);
 					},
+					undefined,
+					taskOf,
 				);
 
 	const group = ({
@@ -388,7 +412,8 @@ export function SessionList({
 							{field}
 							<ListOptions
 								sort={view.sort}
-								group={view.group}
+								group={grouping}
+								byTask={Boolean(taskOf)}
 								onChange={(next) => {
 									setView(next);
 									rememberSessionListView(next);
@@ -429,8 +454,22 @@ export function SessionList({
 							{grouped ? (
 								grouped.map((item) => (
 									<section key={item.key} aria-label={item.label || t("sessionList.sessions")}>
-										{item.label ? (
-											<p className="text-muted-foreground px-3 pt-2 pb-0.5 text-[0.6875rem] font-medium tracking-wide uppercase">
+										{item.task && onOpenTask ? (
+											<button
+												type="button"
+												title={t("sessionList.view.openTask")}
+												onClick={() => item.task && onOpenTask(item.task)}
+												className={cn(
+													heading,
+													"hover:text-foreground focus-visible:ring-ring block w-full truncate text-left outline-none focus-visible:ring-1 focus-visible:ring-inset",
+												)}
+											>
+												{item.label}
+											</button>
+										) : item.label ? (
+											<p
+												className={cn(heading, item.task ? "truncate" : "tracking-wide uppercase")}
+											>
 												{item.label}
 											</p>
 										) : null}
@@ -950,6 +989,7 @@ function SessionRow({
 						onOpen(session);
 					}}
 					onDoubleClick={() => onOpen(session, true)}
+					title={session.autoArchived ? t("sessionList.autoArchivedTitle") : undefined}
 					aria-current={selected ? "true" : undefined}
 					aria-selected={picked || undefined}
 					className={cn(

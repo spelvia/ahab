@@ -4494,6 +4494,12 @@ export interface Session {
      * @nullable
      */
   archivedAt?: string | null;
+  /**
+     * Ahab archived it by itself after a while without activity (the
+     * sessions setting `autoArchiveDays`), not someone by hand. Absent
+     * when not, and from servers before it was added.
+     */
+  autoArchived?: boolean;
   /** Most recent first. */
   chats: Chat[];
   createdAt: string;

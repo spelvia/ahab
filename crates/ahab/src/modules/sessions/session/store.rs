@@ -37,10 +37,13 @@ pub trait SessionRepository: Send + Sync {
 const COLUMNS: &str = "id, project_id, kind, title, folder_id, pinned_at, \
     archived_at, created_at, updated_at";
 
-/// A session with its place (`session_positions`), as [`to_session`] reads it.
+/// A session with its place (`session_positions`) and whether Ahab archived
+/// it by itself (`auto_archived_sessions`), as [`to_session`] reads it.
 const SELECTED: &str = "id, project_id, kind, title, folder_id, pinned_at, \
-    archived_at, created_at, updated_at, position FROM sessions \
-    LEFT JOIN session_positions ON session_positions.session_id = sessions.id";
+    archived_at, created_at, updated_at, position, \
+    auto_archived_sessions.session_id AS auto_archived FROM sessions \
+    LEFT JOIN session_positions ON session_positions.session_id = sessions.id \
+    LEFT JOIN auto_archived_sessions ON auto_archived_sessions.session_id = sessions.id";
 
 const FOLDER_COLUMNS: &str = "id, project_id, name, created_at, updated_at";
 
@@ -68,6 +71,7 @@ fn to_session(row: &AnyRow) -> Result<Session, RepoError> {
         folder_id: row.opt_uuid("folder_id")?,
         pinned_at: row.opt_time("pinned_at")?,
         archived_at: row.opt_time("archived_at")?,
+        auto_archived: row.value::<Option<String>>("auto_archived")?.is_some(),
         created_at: row.time("created_at")?,
         updated_at: row.time("updated_at")?,
         position: row.value::<Option<i64>>("position")?,
@@ -89,6 +93,26 @@ fn to_folder(row: &AnyRow) -> Result<Folder, RepoError> {
 }
 
 impl DbSessionRepository {
+    /// Notes whether Ahab archived the session by itself: only while it is
+    /// archived.
+    async fn note_auto_archived(&self, session: &Session) -> Result<(), RepoError> {
+        if session.auto_archived && session.archived_at.is_some() {
+            sqlx::query(
+                "INSERT INTO auto_archived_sessions (session_id) VALUES ($1) \
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(session.id.to_string())
+            .execute(&self.db)
+            .await?;
+        } else {
+            sqlx::query("DELETE FROM auto_archived_sessions WHERE session_id = $1")
+                .bind(session.id.to_string())
+                .execute(&self.db)
+                .await?;
+        }
+        Ok(())
+    }
+
     /// Writes where a folder sits and whether it is pinned.
     async fn place(&self, folder: &Folder) -> Result<(), RepoError> {
         sqlx::query("DELETE FROM session_folder_places WHERE folder_id = $1")
@@ -150,6 +174,9 @@ impl SessionRepository for DbSessionRepository {
         .bind(to_unix_micros(session.updated_at))
         .execute(&self.db)
         .await?;
+        if session.auto_archived {
+            self.note_auto_archived(session).await?;
+        }
         Ok(())
     }
 
@@ -171,7 +198,8 @@ impl SessionRepository for DbSessionRepository {
         changed_one(
             result.rows_affected(),
             format_args!("session {}", session.id),
-        )
+        )?;
+        self.note_auto_archived(session).await
     }
 
     async fn mark_named(&self, id: Uuid) -> Result<(), RepoError> {

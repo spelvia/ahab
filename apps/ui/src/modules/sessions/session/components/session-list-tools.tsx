@@ -21,16 +21,19 @@ import { toast, toastError } from "@/shared/ui/toast";
 import { ViewOptions } from "@/shared/ui/view-options";
 
 const SORTS: SessionSort[] = ["activity", "created", "name", "manual"];
-const GROUPINGS: SessionGrouping[] = ["folders", "none", "status", "agent", "day"];
+const GROUPINGS: SessionGrouping[] = ["folders", "none", "status", "agent", "day", "task"];
 
 /** How the Sessions view orders and groups its sessions (kept on this device). */
 export function ListOptions({
 	sort,
 	group,
+	byTask = false,
 	onChange,
 }: {
 	sort: SessionSort;
 	group: SessionGrouping;
+	/** Whether sessions can be grouped by task (Tasks is on). */
+	byTask?: boolean;
 	onChange: (view: { sort: SessionSort; group: SessionGrouping }) => void;
 }) {
 	const { t } = useTranslation("sessions");
@@ -52,7 +55,7 @@ export function ListOptions({
 					title: t("sessionList.view.groupBy"),
 					value: group,
 					initial: "folders",
-					options: GROUPINGS.map((option) => ({
+					options: GROUPINGS.filter((option) => byTask || option !== "task").map((option) => ({
 						value: option,
 						label: t(`sessionList.view.group.${option}`),
 					})),

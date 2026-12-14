@@ -21,3 +21,4 @@ export {
 	useSessionIndex,
 } from "@/modules/tasks/session/components/task-sessions";
 export { AskAgentButton, TaskDock } from "@/modules/tasks/session/components/task-dock";
+export { useSessionTasks } from "@/modules/tasks/session/hooks";

@@ -160,6 +160,47 @@ describe("SessionList", () => {
 		expect(screen.getByRole("region", { name: "Folder Auth rewrite" })).toBeInTheDocument();
 	});
 
+	it("groups by task only while tasks are known, and opens a heading's task", async () => {
+		localStorage.clear();
+		mockServer.use(
+			getListSessionFoldersMockHandler({ items: [] }),
+			getListSessionsMockHandler({
+				items: [
+					session("a", "Fixing", { state: "idle" }),
+					session("b", "Loose", { state: "idle" }),
+				],
+			}),
+		);
+		const login = { id: "t7", number: 7, title: "Fix login" };
+		const opened: unknown[] = [];
+		const { unmount } = renderWithQuery(<SessionList project="p" onOpen={() => {}} />);
+		await screen.findByText("Fixing");
+		await userEvent.click(screen.getByRole("button", { name: "Sort and group sessions" }));
+		await screen.findByRole("menuitemradio", { name: "Status" });
+		expect(screen.queryByRole("menuitemradio", { name: "Task" })).not.toBeInTheDocument();
+		unmount();
+
+		renderWithQuery(
+			<SessionList
+				project="p"
+				onOpen={() => {}}
+				taskOf={(item) => (item.id === "a" ? login : undefined)}
+				onOpenTask={(task) => opened.push(task)}
+			/>,
+		);
+		await screen.findByText("Fixing");
+		await userEvent.click(screen.getByRole("button", { name: "Sort and group sessions" }));
+		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Task" }));
+		const task = screen.getByRole("region", { name: "#7 Fix login" });
+		expect(within(task).getByText("Fixing")).toBeInTheDocument();
+		expect(
+			within(screen.getByRole("region", { name: "No task" })).getByText("Loose"),
+		).toBeInTheDocument();
+		await userEvent.click(within(task).getByRole("button", { name: "#7 Fix login" }));
+		expect(opened).toEqual([login]);
+		localStorage.clear();
+	});
+
 	it("lists pinned sessions first, then folders, then the rest; archived ones apart", async () => {
 		mockServer.use(
 			getListSessionFoldersMockHandler({ items: [folder] }),
@@ -190,6 +231,31 @@ describe("SessionList", () => {
 		expect(screen.queryByText("Filed work")).not.toBeInTheDocument();
 		await userEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
 		expect(screen.getByText("Old work")).toBeInTheDocument();
+	});
+
+	it("marks the sessions Ahab archived by itself", async () => {
+		mockServer.use(
+			getListSessionFoldersMockHandler({ items: [] }),
+			getListSessionsMockHandler({
+				items: [
+					session("d", "By hand", { state: "ended", archivedAt: "2026-11-14T11:00:00Z" }),
+					session("e", "Left alone", {
+						state: "ended",
+						archivedAt: "2026-11-14T11:00:00Z",
+						autoArchived: true,
+					}),
+				],
+			}),
+		);
+		renderWithQuery(<SessionList project="p" onOpen={() => {}} />);
+
+		await userEvent.click(await screen.findByRole("button", { name: "Archived (2)" }));
+		const left = screen.getByText("Left alone").closest("button");
+		expect(left).toHaveAttribute("title", expect.stringContaining("Archived automatically"));
+		expect(within(left as HTMLElement).getByText("auto-archived")).toBeInTheDocument();
+		const byHand = screen.getByText("By hand").closest("button");
+		expect(byHand).not.toHaveAttribute("title");
+		expect(within(byHand as HTMLElement).getByText("archived")).toBeInTheDocument();
 	});
 
 	it("archives an idle session at once, and offers to undo it", async () => {

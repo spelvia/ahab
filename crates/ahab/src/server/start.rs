@@ -48,7 +48,7 @@ use crate::modules::sessions::chat::store::{
 use crate::modules::sessions::session::store::DbSessionRepository;
 use crate::modules::sessions::terminal::store::DbTerminalRepository;
 use crate::modules::sessions::{
-    AttachmentService, ChatService, ImportService, SessionService, TerminalService,
+    ArchiveService, AttachmentService, ChatService, ImportService, SessionService, TerminalService,
 };
 use crate::modules::tasks::TaskService;
 use crate::modules::tasks::task::store::DbTaskRepository;
@@ -200,6 +200,14 @@ pub fn build_state_with(
         Arc::clone(&presence),
         Arc::clone(&clock),
     ));
+    let archiving = Arc::new(ArchiveService::new(
+        Arc::clone(&sessions),
+        Arc::clone(&chats),
+        Arc::clone(&terminals),
+        Arc::clone(&projects),
+        Arc::clone(&core_settings),
+        Arc::clone(&clock),
+    ));
     let plugins = Arc::new(PluginService::new(
         Arc::new(DbPluginRepository::new(db.clone())),
         Arc::clone(&machines),
@@ -322,6 +330,7 @@ pub fn build_state_with(
         metrics,
         sessions,
         chats,
+        archiving,
         task_references: Arc::new(crate::modules::tasks::ReferenceService::new(
             Arc::new(crate::modules::tasks::integration::store::DbReferences(
                 db.clone(),
@@ -648,6 +657,7 @@ pub async fn listen(
             presence: Arc::clone(&state.presence),
         });
     state.terminals.spawn_background(Arc::clone(&state.chats));
+    state.archiving.spawn_background();
     state.plugin_host.spawn_background();
     state.problems.spawn_background();
     Ok(Started {

@@ -152,6 +152,51 @@ describe("sorting and grouping sessions", () => {
 		]);
 	});
 
+	it("groups by task: the latest worked in first, sessions without one last", () => {
+		const fix = { id: "t1", number: 1, title: "Fix login" };
+		const docs = { id: "t2", number: 2, title: "Docs" };
+		const tasks = new Map([
+			["a", fix],
+			["c", fix],
+			["d", docs],
+		]);
+		const more = [
+			...list,
+			session("d", {
+				title: "delta",
+				updatedAt: "2026-11-23T11:00:00",
+				createdAt: "2026-11-04T00:00:00Z",
+			}),
+			session("e", {
+				title: "epsilon",
+				updatedAt: "2026-11-23T11:30:00",
+				createdAt: "2026-11-05T00:00:00Z",
+			}),
+		];
+		const groups = sessionGroups(
+			more,
+			"task",
+			"activity",
+			(_grouping, key, task) => (task ? `#${task.number} ${task.title}` : key),
+			now,
+			(item) => tasks.get(item.id),
+		);
+		// Docs' session is newer than any of Fix login's; "No task" stays last
+		// though its sessions are the newest.
+		expect(ids(groups)).toEqual([
+			["task:t2", ["d"]],
+			["task:t1", ["a", "c"]],
+			["none", ["e", "b"]],
+		]);
+		expect(groups.map((group) => group.label)).toEqual(["#2 Docs", "#1 Fix login", "none"]);
+		expect(groups[1]?.task).toEqual(fix);
+		expect(groups[2]?.task).toBeUndefined();
+		// Without tasks, everything is under "No task".
+		expect(ids(sessionGroups(list, "task", "name", label, now))).toEqual([
+			["none", ["a", "b", "c"]],
+		]);
+	});
+
 	it("selects a range in either direction", () => {
 		const listed = ["a", "b", "c", "d"];
 		expect(selectRange(listed, "b", "d")).toEqual(["b", "c", "d"]);

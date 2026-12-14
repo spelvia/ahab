@@ -14,9 +14,9 @@ import {
 } from "@/shared/api/generated/tasks-task/tasks-task";
 import { toastRefusal } from "@/shared/ui/toast";
 
-/** A project's tasks (not deleted), by status and in order. */
-export function useTasks(projectId: string) {
-	return useListTasks(projectId);
+/** A project's tasks (not deleted), by status and in order; none fetched while not `enabled`. */
+export function useTasks(projectId: string, enabled = true) {
+	return useListTasks(projectId, { query: { enabled } });
 }
 
 /** Adds a task to a project; it shows on the board at once. */

@@ -118,6 +118,7 @@ async fn insert_rows(db: &Db) -> Rows {
         folder_id,
         pinned_at: None,
         archived_at: None,
+        auto_archived: false,
         created_at: AT,
         updated_at: AT,
         position: None,

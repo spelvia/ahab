@@ -5,6 +5,7 @@ import {
 	agentsTogether,
 	treeAgents,
 	rollUpAgents,
+	sessionTasks,
 	worstOf,
 	type AgentState,
 } from "@/modules/tasks/session/model";
@@ -140,5 +141,35 @@ describe("treeAgents", () => {
 
 	it("is empty with no agents", () => {
 		expect(treeAgents("t1", [task(2, 1)], new Map(), stateOf)).toEqual([]);
+	});
+});
+
+describe("sessionTasks", () => {
+	it("lists a session under the task it works on, then the oldest", () => {
+		const tasks = [task(1), task(2), task(3, 2)];
+		const found = sessionTasks(
+			[
+				// Refining #1, working on #2: under #2.
+				{ taskId: "t1", sessionId: "a", purpose: "refine" },
+				{ taskId: "t2", sessionId: "a", purpose: "work" },
+				// Working on both: the oldest, #1.
+				{ taskId: "t2", sessionId: "b", purpose: "work" },
+				{ taskId: "t1", sessionId: "b", purpose: "work" },
+				// Only refining: still under it.
+				{ taskId: "t2", sessionId: "c", purpose: "refine" },
+				// A sub-task's session: under the sub-task.
+				{ taskId: "t3", sessionId: "d", purpose: "work" },
+				// A deleted task's: under none.
+				{ taskId: "gone", sessionId: "e", purpose: "work" },
+			],
+			tasks,
+		);
+		expect(Object.fromEntries([...found].map(([id, item]) => [id, item.number]))).toEqual({
+			a: 2,
+			b: 1,
+			c: 2,
+			d: 3,
+		});
+		expect(found.get("a")).toEqual({ id: "t2", number: 2, title: "Task 2" });
 	});
 });

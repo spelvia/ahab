@@ -1,5 +1,6 @@
 //! Sessions.
 
+mod archive;
 mod chat;
 mod folders;
 mod import;

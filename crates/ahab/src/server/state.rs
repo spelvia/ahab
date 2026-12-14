@@ -12,7 +12,7 @@ use crate::modules::projects::{
 };
 use crate::modules::reviews::ReviewService;
 use crate::modules::sessions::{
-    AttachmentService, ChatService, ImportService, SessionService, TerminalService,
+    ArchiveService, AttachmentService, ChatService, ImportService, SessionService, TerminalService,
 };
 use crate::modules::tasks::ReferenceService;
 use crate::modules::tasks::{CycleService, OrganizationService, TaskService};
@@ -49,6 +49,8 @@ pub struct AppState {
     pub reviews: Arc<ReviewService>,
     pub sessions: Arc<SessionService>,
     pub chats: Arc<ChatService>,
+    /// Archiving sessions, by hand or after a while without activity.
+    pub archiving: Arc<ArchiveService>,
     /// Tasks: each project's work, in cycles and the Backlog.
     pub tasks: Arc<TaskService>,
     pub task_cycles: Arc<CycleService>,

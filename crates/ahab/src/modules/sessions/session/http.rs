@@ -272,10 +272,7 @@ pub async fn archive_session(
     State(state): State<AppState>,
     PathParams(id): PathParams<Uuid>,
 ) -> Result<Json<SessionDto>, ApiError> {
-    state.sessions.get(id).await?;
-    state.chats.end_session(id).await?;
-    state.terminals.end_session(id).await?;
-    state.sessions.archive(id).await?;
+    state.archiving.archive(id, false).await?;
     Ok(Json(session_dto(&state, id).await?))
 }
 

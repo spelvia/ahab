@@ -194,8 +194,21 @@ export function folderWithin(folders: SessionFolder[], id: string, ancestor: str
 /** How sessions are ordered; `manual`: as dragged (sessions never placed first, newest first). */
 export type SessionSort = "activity" | "created" | "name" | "manual";
 
-/** How the Sessions view groups sessions: by their folders, or by something they have. */
-export type SessionGrouping = "folders" | "none" | "status" | "agent" | "day";
+/**
+ * How the Sessions view groups sessions: by their folders, or by something
+ * they have. `task` only while Tasks is on.
+ */
+export type SessionGrouping = "folders" | "none" | "status" | "agent" | "day" | "task";
+
+/**
+ * The task a session is listed under when grouped by task. Sessions know no
+ * tasks: the app finds each session's (see the tasks module's `sessionTasks`).
+ */
+export interface SessionTask {
+	id: string;
+	number: number;
+	title: string;
+}
 
 /** Latest activity first, newest first, by title, or as placed by hand. */
 function sessionOrder(sort: SessionSort): (a: Session, b: Session) => number {
@@ -223,29 +236,44 @@ export interface SessionGroup {
 	key: string;
 	label: string;
 	sessions: Session[];
+	/** Grouped by task: the heading's task (none for sessions without one). */
+	task?: SessionTask;
 }
+
+/** The heading of sessions without a task, when grouped by task. */
+const NO_TASK = "none";
 
 /** The four states, in the order they matter: needing you first. */
 const STATE_ORDER = ["needsYou", "working", "idle", "ended"];
 
 /**
  * Sessions under headings (their state, their agent, the day of their latest
- * activity), each heading's in `sort` order and the headings in a fixed one.
- * `label` names a heading's key.
+ * activity, their task), each heading's in `sort` order and the headings in a
+ * fixed one; by task, the task worked in most recently first and sessions
+ * without one ({@link NO_TASK}) last. `label` names a heading's key;
+ * `taskOf` gives each session's task.
  */
 export function sessionGroups(
 	sessions: Session[],
 	grouping: Exclude<SessionGrouping, "folders">,
 	sort: SessionSort,
-	label: (grouping: "status" | "agent" | "day", key: string) => string,
+	label: (grouping: "status" | "agent" | "day" | "task", key: string, task?: SessionTask) => string,
 	now = new Date(),
+	taskOf: (session: Session) => SessionTask | undefined = () => undefined,
 ): SessionGroup[] {
 	const ordered = sessions.toSorted(sessionOrder(sort));
 	if (grouping === "none") return [{ key: "all", label: "", sessions: ordered }];
+	const tasks = new Map<string, SessionTask>();
 	const keyOf = (session: Session): string => {
 		if (grouping === "status") return session.state;
 		if (grouping === "agent")
 			return session.kind === "terminal" ? "terminal" : (session.chats.at(-1)?.agent ?? "none");
+		if (grouping === "task") {
+			const task = taskOf(session);
+			if (!task) return NO_TASK;
+			tasks.set(`task:${task.id}`, task);
+			return `task:${task.id}`;
+		}
 		return dayOf(lastActive(session), now);
 	};
 	const groups = new Map<string, Session[]>();
@@ -259,11 +287,34 @@ export function sessionGroups(
 			return at === -1 ? STATE_ORDER.length : at;
 		}
 		if (grouping === "day") return DAYS.indexOf(key as (typeof DAYS)[number]);
+		if (grouping === "task") return key === NO_TASK ? 1 : 0;
 		return 0;
 	};
+	// By task: the heading worked in most recently first.
+	const latest = (items: Session[]) =>
+		grouping === "task"
+			? items.reduce((at, item) => (lastActive(item) > at ? lastActive(item) : at), "")
+			: "";
 	return [...groups.entries()]
-		.map(([key, items]) => ({ key, label: label(grouping, key), sessions: items }))
-		.toSorted((a, b) => rank(a.key) - rank(b.key) || a.label.localeCompare(b.label));
+		.map(([key, items]): SessionGroup & { latest: string } => {
+			const task = tasks.get(key);
+			return {
+				key,
+				label: label(grouping, key, task),
+				sessions: items,
+				task,
+				latest: latest(items),
+			};
+		})
+		.toSorted(
+			(a, b) =>
+				rank(a.key) - rank(b.key) ||
+				b.latest.localeCompare(a.latest) ||
+				a.label.localeCompare(b.label),
+		)
+		.map(({ key, label: name, sessions: items, task }) =>
+			task ? { key, label: name, sessions: items, task } : { key, label: name, sessions: items },
+		);
 }
 
 const DAYS = ["today", "yesterday", "week", "month", "older"] as const;

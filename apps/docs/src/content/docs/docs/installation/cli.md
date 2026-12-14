@@ -282,6 +282,16 @@ working) and moves it to **Archived** at the end of the list, where it can be
 unarchived or deleted for good. Right after archiving, **Undo** brings it
 back.
 
+Ahab also archives sessions left alone: by default, a session with no
+activity (a message, an agent's turn or question, a rename, a terminal
+opened) for 7 days is archived, its chats and terminals ended, and it is
+marked **auto-archived** in the list. Pinned sessions and sessions still at
+work (an agent working or waiting for you, a terminal running) are never
+archived this way. Ahab checks a minute after it starts and then every hour.
+Set how many days under Settings → Features → Sessions → **Archiving**
+(`autoArchiveDays`, 0 to turn it off), and per project in the project's
+settings.
+
 ### Terminals
 
 A terminal is a session too: **+ → New terminal**, the palette's _New

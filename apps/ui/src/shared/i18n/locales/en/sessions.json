@@ -367,6 +367,7 @@
 	},
 	"state": {
 		"archived": "archived",
+		"autoArchived": "auto-archived",
 		"running": "running",
 		"exitedWith": "exited {{code}}",
 		"exited": "exited",
@@ -382,6 +383,7 @@
 		"showArchived_one": "Archived ({{count}})",
 		"showArchived_other": "Archived ({{count}})",
 		"archived": "Archived sessions",
+		"autoArchivedTitle": "Archived automatically after a while without activity. Change how long under Settings → Features → Sessions.",
 		"folder": "Folder {{name}}",
 		"folderActions": "Folder {{name}} actions",
 		"newAgentHere": "New agent session here",
@@ -414,8 +416,12 @@
 				"none": "Nothing",
 				"status": "Status",
 				"agent": "Agent",
-				"day": "Day"
+				"day": "Day",
+				"task": "Task"
 			},
+			"taskHeading": "#{{number}} {{title}}",
+			"noTask": "No task",
+			"openTask": "Open the task",
 			"days": {
 				"today": "Today",
 				"yesterday": "Yesterday",

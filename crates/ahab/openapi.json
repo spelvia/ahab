@@ -23499,6 +23499,10 @@
             "format": "date-time",
             "description": "When it was archived; archived sessions run nothing."
           },
+          "autoArchived": {
+            "type": "boolean",
+            "description": "Ahab archived it by itself after a while without activity (the\nsessions setting `autoArchiveDays`), not someone by hand. Absent\nwhen not, and from servers before it was added."
+          },
           "chats": {
             "type": "array",
             "items": {
