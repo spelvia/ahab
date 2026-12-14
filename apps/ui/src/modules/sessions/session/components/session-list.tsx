@@ -415,8 +415,11 @@ export function SessionList({
 								group={grouping}
 								byTask={Boolean(taskOf)}
 								onChange={(next) => {
-									setView(next);
-									rememberSessionListView(next);
+									// Only the sort changed: the saved grouping stays (Task, while
+									// Tasks is off and folders show instead).
+									const kept = next.group === grouping ? { ...next, group: view.group } : next;
+									setView(kept);
+									rememberSessionListView(kept);
 								}}
 							/>
 						</div>

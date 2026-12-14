@@ -182,7 +182,8 @@ impl SessionService {
         Ok(())
     }
 
-    /// Renames, pins or files a session. Only renaming counts as activity.
+    /// Renames, pins or files a session. Only renaming and unpinning count
+    /// as activity.
     pub async fn change(&self, id: Uuid, change: Change<'_>) -> Result<Session, ServiceError> {
         let mut session = self.get(id).await?;
         let now = self.clock.now();
@@ -201,6 +202,11 @@ impl SessionService {
             session.folder_id = folder;
         }
         if let Some(pinned) = change.pinned {
+            // Unpinning is activity: a session kept pinned for long is not
+            // archived for being left alone the moment it is unpinned.
+            if !pinned && session.pinned_at.is_some() {
+                session.updated_at = now;
+            }
             session.pinned_at = match (pinned, session.pinned_at) {
                 (true, Some(at)) => Some(at),
                 (true, None) => Some(now),
@@ -261,6 +267,9 @@ impl SessionService {
         if session.archived_at.is_some() {
             session.archived_at = None;
             session.auto_archived = false;
+            // Bringing it back is activity: it is not archived again for
+            // being left alone before.
+            session.updated_at = self.clock.now();
             self.repo.update(&session).await?;
             self.announce(session.project_id, session.id);
         }

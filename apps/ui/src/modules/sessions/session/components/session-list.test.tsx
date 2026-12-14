@@ -11,6 +11,7 @@ import {
 	getListSessionFoldersMockHandler,
 	getListSessionsMockHandler,
 } from "@/shared/api/generated/sessions-session/sessions-session.msw";
+import { rememberSessionListView, sessionListView } from "@/shared/preferences/store";
 import { Toaster } from "@/shared/ui/toast";
 import { mockServer } from "@/testing/mock-server";
 import { renderWithQuery } from "@/testing/render";
@@ -198,6 +199,22 @@ describe("SessionList", () => {
 		).toBeInTheDocument();
 		await userEvent.click(within(task).getByRole("button", { name: "#7 Fix login" }));
 		expect(opened).toEqual([login]);
+		localStorage.clear();
+	});
+
+	it("keeps grouping by task while Tasks is off and only the sort changes", async () => {
+		localStorage.clear();
+		rememberSessionListView({ sort: "activity", group: "task" });
+		mockServer.use(
+			getListSessionFoldersMockHandler({ items: [folder] }),
+			getListSessionsMockHandler({ items: [session("a", "Filed", { folderId: "f1" })] }),
+		);
+		renderWithQuery(<SessionList project="p" onOpen={() => {}} />);
+		// Folders show instead.
+		expect(await screen.findByRole("region", { name: "Folder Auth rewrite" })).toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Sort and group sessions" }));
+		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Name" }));
+		expect(sessionListView()).toEqual({ sort: "name", group: "task" });
 		localStorage.clear();
 	});
 
