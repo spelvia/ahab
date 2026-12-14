@@ -101,3 +101,47 @@ describe("a review comment sent to a chat", () => {
 		]);
 	});
 });
+
+describe("a task given to an agent", () => {
+	it("reads back as its number, title, purpose and ID, the body hidden", () => {
+		// As the server's `a_task_says_its_number_title_purpose_and_id_then_its_body` renders it.
+		const message =
+			"Mind the tests.\n\nContext: task #22 “Fix the join now”, to work on (ID 0190f5a3-7c1e-7d2a-9b4f-2a1c3d4e5f60)\n```markdown\nWork on task #22. Use the ahab tasks CLI to read and update it.\n\nFix the join\n```";
+		const { text, references } = splitReferences(message);
+		expect(text).toBe("Mind the tests.");
+		expect(references).toEqual([
+			{
+				kind: "task",
+				stale: false,
+				taskNumber: 22,
+				label: "Fix the join now",
+				taskId: "0190f5a3-7c1e-7d2a-9b4f-2a1c3d4e5f60",
+				taskPurpose: "work",
+				text: "Work on task #22. Use the ahab tasks CLI to read and update it.\n\nFix the join",
+			},
+		]);
+	});
+
+	it("reads a task sent alone, its purpose unsaid", () => {
+		const { text, references } = splitReferences(
+			"Context: task #3 “A “quoted” title” (ID 0190f5a3-7c1e-7d2a-9b4f-2a1c3d4e5f60)\n```markdown\nRefine it\n```",
+		);
+		expect(text).toBe("");
+		expect(references).toEqual([
+			{
+				kind: "task",
+				stale: false,
+				taskNumber: 3,
+				label: "A “quoted” title",
+				taskId: "0190f5a3-7c1e-7d2a-9b4f-2a1c3d4e5f60",
+				text: "Refine it",
+			},
+		]);
+	});
+
+	it("leaves the old plain-text task brief as text", () => {
+		const old =
+			"Work on task #22. Use ahab tasks to read and update it.\n\nFix the join\n\nDetails";
+		expect(splitReferences(old)).toEqual({ text: old, references: [] });
+	});
+});

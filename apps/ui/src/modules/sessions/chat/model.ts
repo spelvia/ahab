@@ -1178,6 +1178,23 @@ export function shownAnswers(
 	});
 }
 
+/** A model's description in a model picker: the agent's, then its context window, when known. */
+export function modelDescription(model: {
+	description: string;
+	contextWindow?: number | null;
+}): string | undefined {
+	return (
+		[
+			model.description,
+			model.contextWindow
+				? t("sessions:startForm.contextWindow", { tokens: tokens(model.contextWindow) })
+				: undefined,
+		]
+			.filter(Boolean)
+			.join(" ") || undefined
+	);
+}
+
 /** A reasoning effort's name for people: "xhigh" → "Extra high". */
 export function effortLabel(effort: string): string {
 	if (isKnownEffort(effort)) return t(`sessions:effort.${effort}`);

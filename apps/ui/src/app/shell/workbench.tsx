@@ -364,6 +364,8 @@ export function WorkbenchPage({
 		},
 		[data, navigate],
 	);
+	// A task's chip in a chat: the task, as its address shows it.
+	const openTaskByNumber = useCallback((number: number) => showTask(number, true), [showTask]);
 	useEffect(() => {
 		// Back on a phone already left the task's address.
 		if (!taskNumber) pushedTask.current = false;
@@ -1087,6 +1089,7 @@ export function WorkbenchPage({
 				openSessions={openSessions}
 				onShowSession={showSessionWindow}
 				onNewSessionWith={newSessionWith}
+				onOpenTask={tasksReady ? openTaskByNumber : undefined}
 			>
 				<ReviewContext.Provider value={project && on.git ? reviewPicker : null}>
 					<div className="bg-background flex h-svh flex-col overflow-hidden">
@@ -1397,6 +1400,7 @@ function ChatScope({
 	openSessions: string[];
 	onShowSession: (session: { id: string; title: string }, beside?: boolean) => void;
 	onNewSessionWith: (draftKey: string) => void;
+	onOpenTask?: (number: number) => void;
 	children: React.ReactNode;
 }) {
 	if (!projectId) return children;

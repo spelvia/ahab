@@ -1,5 +1,7 @@
 import { preview, ReferenceChip } from "@/modules/sessions/reference/components/reference-chip";
 import type { SentReference } from "@/modules/sessions/reference/model";
+import { useChatContext } from "@/shared/chat-context/context";
+import { purposeNote } from "@/shared/chat-context/model";
 import { linesLabel } from "@/shared/editor/model";
 import { i18n, useTranslation } from "@/shared/i18n";
 
@@ -24,6 +26,11 @@ function label(reference: SentReference): string {
 			return reference.label
 				? i18n.t("sessions:references.historyFrom", { label: reference.label })
 				: i18n.t("sessions:references.history");
+		case "task":
+			return i18n.t("sessions:references.task", {
+				number: reference.taskNumber ?? "?",
+				title: reference.label ?? "",
+			});
 		case "other":
 			return reference.label ?? path;
 		default:
@@ -40,6 +47,7 @@ export function SentReferences({
 	onOpenFile?: (path: string, line?: number) => void;
 }) {
 	const { t } = useTranslation("sessions");
+	const openTask = useChatContext()?.openTask;
 	if (references.length === 0) return null;
 	return (
 		<ul
@@ -54,11 +62,16 @@ export function SentReferences({
 						label={label(reference)}
 						path={reference.path}
 						stale={reference.stale}
+						note={purposeNote(reference.taskPurpose)}
 						title={preview(reference.text)}
 						onOpen={
-							reference.path && onOpenFile
-								? () => onOpenFile(reference.path ?? "", reference.startLine)
-								: undefined
+							reference.kind === "task"
+								? reference.taskNumber !== undefined && openTask
+									? () => openTask(reference.taskNumber ?? 0)
+									: undefined
+								: reference.path && onOpenFile
+									? () => onOpenFile(reference.path ?? "", reference.startLine)
+									: undefined
 						}
 					/>
 				</li>

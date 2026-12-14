@@ -251,6 +251,13 @@ export interface FastMode {
  * A model an agent offers.
  */
 export interface AgentModel {
+  /**
+     * How many tokens its context holds, as the agent says or, else, as
+     * Ahab knows the model (by its ID); absent when unknown.
+     * @minimum 0
+     * @nullable
+     */
+  contextWindow?: number | null;
   /** @nullable */
   defaultEffort?: string | null;
   description: string;
@@ -1389,6 +1396,20 @@ export const ContextReferenceKind = {
   searchResults: 'searchResults',
   chatHistory: 'chatHistory',
   reviewComment: 'reviewComment',
+  task: 'task',
+  other: 'other',
+} as const;
+
+/**
+ * What an agent is to do with a task reference's task.
+ */
+export type ContextReferenceTaskPurpose = typeof ContextReferenceTaskPurpose[keyof typeof ContextReferenceTaskPurpose];
+
+
+export const ContextReferenceTaskPurpose = {
+  work: 'work',
+  refine: 'refine',
+  plan: 'plan',
   other: 'other',
 } as const;
 
@@ -1425,6 +1446,18 @@ export interface ContextReference {
      * @nullable
      */
   startLine?: number | null;
+  /**
+     * The task, for a task reference.
+     * @nullable
+     */
+  taskId?: string | null;
+  /**
+     * The task's number in its project, for a task reference.
+     * @minimum 0
+     * @nullable
+     */
+  taskNumber?: number | null;
+  taskPurpose?: ContextReferenceTaskPurpose | null;
   /** The text as it was seen; empty for a whole file. */
   text?: string;
   /**

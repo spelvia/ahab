@@ -19,6 +19,7 @@ export function ChatContextProvider({
 	openSessions,
 	onShowSession,
 	onNewSessionWith,
+	onOpenTask,
 	children,
 }: {
 	projectId: string;
@@ -28,6 +29,8 @@ export function ChatContextProvider({
 	onShowSession: (session: { id: string; title: string }, beside?: boolean) => void;
 	/** Opens a New session window whose composer holds the draft under `draftKey`. */
 	onNewSessionWith: (draftKey: string) => void;
+	/** Opens a task by its number (a task's chip); absent while Tasks is off. */
+	onOpenTask?: (number: number) => void;
 	children: React.ReactNode;
 }) {
 	const { t } = useTranslation(["sessions", "common"]);
@@ -89,8 +92,9 @@ export function ChatContextProvider({
 			},
 			show: (chosen, beside) =>
 				onShowSession({ id: chosen.sessionId, title: chosen.title }, beside),
+			openTask: onOpenTask,
 		};
-	}, [usableId, targetTitle, addTo, onNewSessionWith, onShowSession]);
+	}, [usableId, targetTitle, addTo, onNewSessionWith, onShowSession, onOpenTask]);
 
 	const what = choosing
 		? choosing.length === 1 && choosing[0]

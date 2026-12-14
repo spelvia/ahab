@@ -41,6 +41,27 @@ it("shows the context, the tokens spent and the session cost in Session usage", 
 	expect(panel).toHaveTextContent("Session cost$0.4218");
 });
 
+it("falls back to the model's window when the agent reports none, as an estimate", async () => {
+	phone(false);
+	changeAppearance({ showCost: false, showTokens: false });
+	render(<SessionUsageMeter context={{ used: 100_000, window: null }} modelWindow={400_000} />);
+	const trigger = screen.getByRole("button", { name: "Session usage: context about 25% full" });
+	await userEvent.click(trigger);
+	const panel = screen.getByRole("dialog", { name: "Session usage" });
+	expect(panel).toHaveTextContent("100,000 of 400,000 tokens");
+	expect(panel).toHaveTextContent("the agent does not report its own");
+});
+
+it("prefers the window the agent reports", async () => {
+	phone(false);
+	changeAppearance({ showCost: false, showTokens: false });
+	render(<SessionUsageMeter context={context} modelWindow={400_000} />);
+	await userEvent.click(screen.getByRole("button", { name: "Session usage: context 25% full" }));
+	const panel = screen.getByRole("dialog", { name: "Session usage" });
+	expect(panel).toHaveTextContent("50,000 of 200,000 tokens");
+	expect(panel).not.toHaveTextContent("does not report");
+});
+
 it("hides the cost and the tokens spent as Settings → Agent editor says", async () => {
 	phone(false);
 	changeAppearance({ showCost: false, showTokens: false });

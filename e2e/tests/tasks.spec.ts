@@ -616,17 +616,22 @@ test("CLI changes and a linked session appear live on the task card", async ({ p
 		await page.request.post(`/api/v1/terminals/${session.terminal.id}/kill`);
 		await expect(row.getByTitle(session.title)).toHaveText(/exit/i);
 		await page.goto(`/p/${project}/s/${session.id}`);
-		await page.getByRole("button", { name: "Linked tasks", exact: true }).click();
-		const linked = page.getByRole("dialog");
+		// Its linked task shows beside its tab, as a chip; Tasks lists, links and unlinks them.
+		await expect(page.getByRole("button", { name: `Open #${ref} ${title}` })).toHaveText(`#${ref}`);
+		await page.getByRole("button", { name: "Tasks: 1 linked", exact: true }).click();
+		const linked = page.getByRole("dialog", { name: "Tasks" });
 		await linked.getByRole("button", { name: `Unlink ${title}` }).click();
 		await expect(linked.getByRole("button", { name: `Unlink ${title}` })).toHaveCount(0);
+		await expect(page.getByRole("button", { name: `Open #${ref} ${title}` })).toHaveCount(0);
 		await linked.getByRole("button", { name: "Link a task" }).click();
 		await page
 			.getByRole("listbox", { name: "Link a task" })
 			.getByRole("option", { name: `#${ref} ${title}` })
 			.click();
 		await expect(linked.getByRole("button", { name: `Unlink ${title}` })).toBeVisible();
-		await linked.getByRole("button", { name: "Close", exact: true }).click();
+		await expect(page.getByRole("listbox", { name: "Link a task" })).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		await expect(linked).toHaveCount(0);
 		await openTasks(page);
 		await expect(row.getByTitle(session.title)).toHaveText(/exit/i);
 		await cli("delete", ref);
@@ -1221,11 +1226,14 @@ test("sub-tasks: fast entry, paste, a tree at any depth, Move under, and deletin
 	await page.getByRole("button", { name: "Undo", exact: true }).click();
 	await expect(details.getByRole("button", { name: "Show the sub-tasks of #3" })).toHaveCount(0);
 
-	// The session's first message lists them, at every depth.
+	// The task the session starts with lists them, at every depth.
 	await details.getByRole("button", { name: "Start agent", exact: true }).click();
-	// In a tab for the new agent, the task's brief ready to send.
-	const message = details.getByRole("textbox", { name: "Message", exact: true });
-	await expect(message).toHaveValue(
+	// In a tab for the new agent, the task as a chip ready to send (its brief on hover).
+	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+	await expect(
+		details.getByRole("list", { name: "Context for the agent" }).locator("li > [title]"),
+	).toHaveAttribute(
+		"title",
 		/\[x\] #2 Confirm the backup\n {2}\[ \] #5 Copy the dump\n {4}\[ \] #6 Checksum it/,
 	);
 	await details.getByRole("button", { name: "Close the new agent" }).click();
@@ -1925,8 +1933,10 @@ test("agents: a task's and its sub-tasks' sessions, rolled up to the cycle and N
 		"aria-selected",
 		"true",
 	);
-	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
-		/Work on task #1/,
+	// The task goes as a chip, to work on; the message is the person's to write.
+	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+	await expect(details.getByRole("list", { name: "Context for the agent" })).toContainText(
+		`#${top.number} Ship the agentsWork`,
 	);
 	await expect(details.getByText("This agent can't edit tasks yet")).toBeVisible();
 	await expect(details.getByRole("button", { name: "Widen the panel" })).toBeVisible();
@@ -1957,7 +1967,7 @@ test("refining in the chat dock, working in tabs: its own keys, Start work, a sh
 	const make = async (title: string, extra: Record<string, unknown> = {}) =>
 		(await (
 			await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title, ...extra } })
-		).json()) as { id: string; number: number };
+		).json()) as { id: string; number: number; title: string };
 	const top = await make("Refine the dock");
 	const sub = await make("Keep its keys", { parentId: top.id });
 	await page.route(
@@ -2042,8 +2052,9 @@ test("refining in the chat dock, working in tabs: its own keys, Start work, a sh
 		"aria-selected",
 		"true",
 	);
-	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
-		/Work on task #/,
+	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+	await expect(details.getByRole("list", { name: "Context for the agent" })).toContainText(
+		`#${top.number}`,
 	);
 	await expect(dock).toHaveCount(0);
 	// The task's own actions, Ask an agent and ⋯, are on its Overview only.

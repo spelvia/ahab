@@ -9,6 +9,16 @@
 //! ```
 //! ````
 //!
+//! A task (`Kind::Task`) is said by its number, title, purpose and ID, and
+//! its body (what the agent is to do, and the task as written) follows:
+//!
+//! ````text
+//! Context: task #22 “Fix the join”, to work on (ID 0190…)
+//! ```markdown
+//! Work on task #22. …
+//! ```
+//! ````
+//!
 //! The web app reads this back to show the references as chips
 //! (`apps/ui/src/modules/sessions/reference/model.ts`); the two change together.
 
@@ -35,7 +45,37 @@ pub enum Kind {
     ChatHistory,
     /// A comment on lines of a diff (`label`), with those lines (`text`).
     ReviewComment,
+    /// A task (its title the `label`), with what the agent is to do of it (`text`).
+    Task,
     Other,
+}
+
+/// What an agent is to do with a task it is given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskPurpose {
+    Work,
+    Refine,
+    Plan,
+}
+
+impl TaskPurpose {
+    /// How a heading says it, after the title.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Work => "to work on",
+            Self::Refine => "to refine",
+            Self::Plan => "to plan",
+        }
+    }
+}
+
+/// The task a `Kind::Task` reference is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskRef {
+    pub id: uuid::Uuid,
+    pub number: u32,
+    /// None: not said (a purpose from a newer web app).
+    pub purpose: Option<TaskPurpose>,
 }
 
 /// One reference, ready to render.
@@ -50,6 +90,8 @@ pub struct Reference {
     pub language: Option<String>,
     /// Its file changed since it was selected.
     pub stale: bool,
+    /// The task, for `Kind::Task`.
+    pub task: Option<TaskRef>,
 }
 
 /// Whether a message may carry `references`.
@@ -85,6 +127,9 @@ pub fn check(references: &[Reference]) -> Result<(), DomainError> {
                 .is_none_or(|path| path.trim().is_empty())
         {
             return invalid("A reference to a file needs its path.".to_owned());
+        }
+        if reference.kind == Kind::Task && reference.task.is_none() {
+            return invalid("A reference to a task needs its ID and number.".to_owned());
         }
     }
     if total > MAX_TOTAL_BYTES {
@@ -150,6 +195,23 @@ pub fn heading(reference: &Reference) -> String {
             Some(label) if !label.is_empty() => format!("chat history from {label}"),
             _ => "chat history".to_owned(),
         },
+        Kind::Task => {
+            let title = label.unwrap_or_default();
+            match &reference.task {
+                Some(task) => {
+                    let purpose = task
+                        .purpose
+                        .map(|purpose| format!(", {}", purpose.words()))
+                        .unwrap_or_default();
+                    format!(
+                        "task #{} \u{201c}{title}\u{201d}{purpose} (ID {})",
+                        task.number, task.id
+                    )
+                }
+                None if !title.is_empty() => format!("a task: \u{201c}{title}\u{201d}"),
+                None => "a task".to_owned(),
+            }
+        }
         Kind::Other => label
             .filter(|label| !label.is_empty())
             .or_else(|| (!path.is_empty()).then(|| path.clone()))
@@ -222,7 +284,7 @@ pub fn render(reference: &Reference) -> String {
         })
         .or_else(|| match reference.kind {
             Kind::DiffHunk | Kind::ReviewComment => Some("diff".to_owned()),
-            Kind::ChatHistory => Some("markdown".to_owned()),
+            Kind::ChatHistory | Kind::Task => Some("markdown".to_owned()),
             Kind::TerminalOutput | Kind::SearchResults | Kind::Other => Some("text".to_owned()),
             Kind::Lines | Kind::File => reference.path.as_deref().and_then(language),
         })
@@ -255,6 +317,7 @@ mod tests {
             label: None,
             language: None,
             stale: false,
+            task: None,
         }
     }
 
@@ -268,6 +331,7 @@ mod tests {
             label: Some("Rename this\nbefore merging".to_owned()),
             language: None,
             stale: false,
+            task: None,
         };
         assert_eq!(
             render(&comment),
@@ -367,5 +431,66 @@ mod tests {
         assert!(check(&[pathless]).is_err());
         assert_eq!(language("src/main.rs").as_deref(), Some("rust"));
         assert_eq!(language("Makefile"), None);
+    }
+
+    #[test]
+    fn a_task_says_its_number_title_purpose_and_id_then_its_body() {
+        let id = uuid::Uuid::parse_str("0190f5a3-7c1e-7d2a-9b4f-2a1c3d4e5f60").unwrap();
+        let task = Reference {
+            kind: Kind::Task,
+            path: None,
+            lines: None,
+            text:
+                "Work on task #22. Use the ahab tasks CLI to read and update it.\n\nFix the join\n"
+                    .to_owned(),
+            label: Some("Fix the join\nnow".to_owned()),
+            language: None,
+            stale: false,
+            task: Some(TaskRef {
+                id,
+                number: 22,
+                purpose: Some(TaskPurpose::Work),
+            }),
+        };
+        assert_eq!(
+            render(&task),
+            "Context: task #22 \u{201c}Fix the join now\u{201d}, to work on (ID 0190f5a3-7c1e-7d2a-9b4f-2a1c3d4e5f60)\n```markdown\nWork on task #22. Use the ahab tasks CLI to read and update it.\n\nFix the join\n```"
+        );
+        let refine = Reference {
+            task: Some(TaskRef {
+                id,
+                number: 3,
+                purpose: Some(TaskPurpose::Refine),
+            }),
+            ..task.clone()
+        };
+        assert!(
+            heading(&refine)
+                .starts_with("Context: task #3 \u{201c}Fix the join now\u{201d}, to refine (ID ")
+        );
+        let plan = Reference {
+            task: Some(TaskRef {
+                id,
+                number: 3,
+                purpose: Some(TaskPurpose::Plan),
+            }),
+            ..task.clone()
+        };
+        assert!(heading(&plan).contains(", to plan (ID "));
+        let unsaid = Reference {
+            task: Some(TaskRef {
+                id,
+                number: 3,
+                purpose: None,
+            }),
+            ..task.clone()
+        };
+        assert_eq!(
+            heading(&unsaid),
+            "Context: task #3 \u{201c}Fix the join now\u{201d} (ID 0190f5a3-7c1e-7d2a-9b4f-2a1c3d4e5f60)"
+        );
+        assert!(check(std::slice::from_ref(&task)).is_ok());
+        let without = Reference { task: None, ..task };
+        assert!(check(&[without]).is_err());
     }
 }

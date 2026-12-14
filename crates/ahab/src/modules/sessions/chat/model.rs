@@ -779,11 +779,99 @@ pub fn parse_catalog(catalog: &Value) -> Vec<ModelDto> {
                                 .and_then(Value::as_bool)
                                 .unwrap_or(false),
                         }),
+                    // The agent's own word first (a newer Stubb's), else what Ahab knows.
+                    context_window: model
+                        .get("contextWindow")
+                        .and_then(Value::as_u64)
+                        .filter(|tokens| *tokens > 0)
+                        .or_else(|| known_context_window(&text(model, "id"))),
                 })
                 .filter(|model| !model.id.is_empty())
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Models whose context window Ahab knows, in tokens, by name: what a
+/// provider documents for each, for agents that do not say (ACP agents).
+/// Only names whose window is certain; a name's dated, `-latest` or
+/// `-preview` versions, or `@` and `[…]` suffixes, are the same model.
+const CONTEXT_WINDOWS: &[(&str, u64)] = &[
+    // Anthropic: 200K tokens each.
+    ("claude-3-haiku", 200_000),
+    ("claude-3-sonnet", 200_000),
+    ("claude-3-opus", 200_000),
+    ("claude-3-5-haiku", 200_000),
+    ("claude-3-5-sonnet", 200_000),
+    ("claude-3-7-sonnet", 200_000),
+    ("claude-sonnet-4", 200_000),
+    ("claude-sonnet-4-5", 200_000),
+    ("claude-opus-4", 200_000),
+    ("claude-opus-4-1", 200_000),
+    ("claude-opus-4-5", 200_000),
+    ("claude-haiku-4-5", 200_000),
+    // OpenAI.
+    ("gpt-4o", 128_000),
+    ("gpt-4o-mini", 128_000),
+    ("gpt-4.1", 1_047_576),
+    ("gpt-4.1-mini", 1_047_576),
+    ("gpt-4.1-nano", 1_047_576),
+    ("o3", 200_000),
+    ("o3-mini", 200_000),
+    ("o3-pro", 200_000),
+    ("o4-mini", 200_000),
+    ("gpt-5", 400_000),
+    ("gpt-5-mini", 400_000),
+    ("gpt-5-nano", 400_000),
+    ("gpt-5-pro", 400_000),
+    ("gpt-5-codex", 400_000),
+    ("gpt-5.1", 400_000),
+    ("gpt-5.1-codex", 400_000),
+    ("gpt-5.1-codex-mini", 400_000),
+    ("gpt-5.1-codex-max", 400_000),
+    ("gpt-5.2", 400_000),
+    // Google.
+    ("gemini-2.0-flash", 1_048_576),
+    ("gemini-2.5-pro", 1_048_576),
+    ("gemini-2.5-flash", 1_048_576),
+    ("gemini-2.5-flash-lite", 1_048_576),
+    ("gemini-3-pro", 1_048_576),
+];
+
+/// Whether `rest`, after a model's name, still names that model: nothing,
+/// a date, `-latest`, `-preview…`, or an `@…`, `[…]` or `:…` suffix.
+fn same_model(rest: &str) -> bool {
+    if rest.is_empty() || rest.starts_with(['@', '[', ':']) {
+        return true;
+    }
+    let Some(rest) = rest.strip_prefix('-') else {
+        return false;
+    };
+    // `20250929` or `2024-08-06`.
+    let lengths: Vec<usize> = rest.split('-').map(str::len).collect();
+    let date = rest.chars().all(|c| c.is_ascii_digit() || c == '-')
+        && (lengths == [8] || lengths == [4, 2, 2]);
+    date || rest == "latest" || rest.starts_with("preview")
+}
+
+/// A model's context window in tokens, when Ahab knows it from its ID:
+/// `claude-sonnet-4-5-20250929`, `anthropic/claude-opus-4-1`,
+/// `gpt-5-codex/high`, `sonnet[1m]` (Claude Code's 1M-token context).
+/// None for a model it does not know.
+pub fn known_context_window(id: &str) -> Option<u64> {
+    let id = id.trim().to_ascii_lowercase();
+    if id.ends_with("[1m]") {
+        return Some(1_000_000);
+    }
+    // Providers prefix IDs (`anthropic/…`), agents add an effort (`…/high`).
+    id.split('/').find_map(|part| {
+        CONTEXT_WINDOWS
+            .iter()
+            .filter(|(name, _)| part.strip_prefix(name).is_some_and(same_model))
+            // The longest name: `gpt-5-codex` before `gpt-5`.
+            .max_by_key(|(name, _)| name.len())
+            .map(|(_, tokens)| *tokens)
+    })
 }
 
 /// Ahab's mode for the Claude Code permission mode a plan is approved
@@ -955,6 +1043,51 @@ fn answers(questions: &Value, answer: &AnswerDto) -> Result<Vec<stubb::request::
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn known_models_have_their_context_window() {
+        use super::known_context_window as window;
+        assert_eq!(window("claude-sonnet-4-5-20250929"), Some(200_000));
+        assert_eq!(window("anthropic/claude-opus-4-1"), Some(200_000));
+        assert_eq!(window("claude-3-5-sonnet-latest"), Some(200_000));
+        assert_eq!(window("claude-sonnet-4@20250514"), Some(200_000));
+        assert_eq!(window("sonnet[1m]"), Some(1_000_000));
+        assert_eq!(window("claude-sonnet-4-5[1m]"), Some(1_000_000));
+        assert_eq!(window("gpt-5-codex/high"), Some(400_000));
+        assert_eq!(window("openai/gpt-5.1-codex-max"), Some(400_000));
+        assert_eq!(window("GPT-4.1-mini"), Some(1_047_576));
+        assert_eq!(window("gpt-4o-2024-08-06"), Some(128_000));
+        assert_eq!(window("o4-mini"), Some(200_000));
+        assert_eq!(window("gemini-2.5-pro"), Some(1_048_576));
+        assert_eq!(window("gemini-2.5-flash-preview-05-20"), Some(1_048_576));
+        assert_eq!(window("google/gemini-3-pro-preview"), Some(1_048_576));
+        // Unknown, or only like a known one: no window.
+        for id in [
+            "",
+            "default",
+            "opus",
+            "claude-opus-4-6",
+            "claude-opus-4-6-20260101",
+            "gpt-5.2-codex",
+            "gpt-50",
+            "o3x",
+            "gemini-2.5-pro-max",
+            "mistral-large",
+        ] {
+            assert_eq!(window(id), None, "{id}");
+        }
+    }
+
+    #[test]
+    fn a_catalog_s_own_context_window_comes_first() {
+        let models = super::parse_catalog(&serde_json::json!({"models": [
+            {"id": "gpt-5-codex", "label": "GPT-5 Codex", "contextWindow": 272_000},
+            {"id": "gpt-5-codex", "label": "GPT-5 Codex"},
+            {"id": "local-model", "label": "Local"},
+        ]}));
+        let windows: Vec<_> = models.iter().map(|model| model.context_window).collect();
+        assert_eq!(windows, [Some(272_000), Some(400_000), None]);
+    }
+
     #[test]
     fn an_edited_queued_message_keeps_its_context() {
         let context = "<file path=\"a.rs\">x</file>";

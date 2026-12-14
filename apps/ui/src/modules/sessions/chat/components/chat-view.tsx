@@ -84,6 +84,7 @@ import {
 	railTurns,
 	turnStarts,
 	workedFor,
+	modelDescription,
 } from "@/modules/sessions/chat/model";
 import { useConversation } from "@/modules/sessions/chat/stream";
 import { draftStore, touchChatTarget } from "@/modules/sessions/reference";
@@ -255,6 +256,10 @@ export function ChatView({
 	const effortId = next ? next.effort : (chatModel.data?.effort ?? data?.effort);
 	const modelList = models.data?.items ?? [];
 	const current = modelList.find((item) => item.id === modelId);
+	// The model it runs now: its window, where the agent reports none.
+	const running = modelList.find(
+		(item) => item.id === (chatModel.data?.model ?? data?.model ?? undefined),
+	);
 	const modelLabel = current?.label ?? modelId;
 	const effort = effortId ? effortLabel(effortId) : undefined;
 	// Only the chat's own agent's models: the provider never changes (Pi's is its own).
@@ -1054,7 +1059,7 @@ export function ChatView({
 													options={modelList.map((item) => ({
 														value: item.id,
 														label: item.label,
-														description: item.description || undefined,
+														description: modelDescription(item),
 													}))}
 													onChange={(id) => {
 														const picked = modelList.find((item) => item.id === id);
@@ -1152,6 +1157,7 @@ export function ChatView({
 												context={conversation.context}
 												compacting={conversation.compacting !== undefined}
 												spend={usage}
+												modelWindow={running?.contextWindow}
 											/>
 										</>
 									}

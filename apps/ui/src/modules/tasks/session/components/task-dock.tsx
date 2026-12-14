@@ -26,12 +26,14 @@ import {
 	TaskWorkContext,
 	agentLook,
 	hasTaskTools,
-	taskContext,
 	useMinute,
 	useSessionIndex,
+	useTaskChip,
 } from "@/modules/tasks/session/components/task-sessions";
 import { useTasks } from "@/modules/tasks/task";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
+
+const EMPTY_TASKS: Task[] = [];
 import { useChatContext } from "@/shared/chat-context/context";
 import { ago } from "@/shared/format";
 import { useTranslation } from "@/shared/i18n";
@@ -458,16 +460,17 @@ function DockStart({ task, onStarted }: { task: Task; onStarted: (sessionId: str
 	const { t } = useTranslation("tasks");
 	const project = useProject(task.projectId);
 	const create = useCreateSession();
-	const all = useTasks(task.projectId).data?.items;
+	const all = useTasks(task.projectId).data?.items ?? EMPTY_TASKS;
+	const draftKey = `tasks:${task.projectId}:${task.id}:dock`;
+	useTaskChip(draftKey, task, "refine", all);
 	if (!project.data) return null;
-	const context = taskContext(t("sessions.refinePrompt", { number: task.number }), task, all ?? []);
 	return (
 		<div data-dock-chat={NEW} className="p-2">
 			<StartForm
 				autoFocus={false}
 				placeholder={t("dock.ask")}
 				agentNote={(agent) => (hasTaskTools(agent) ? undefined : t("agents.noTaskTools"))}
-				draftKey={`tasks:${task.projectId}:${task.id}:dock`}
+				draftKey={draftKey}
 				clearReferencesOnStart
 				projectId={task.projectId}
 				machineId={project.data.machineId}
@@ -480,7 +483,7 @@ function DockStart({ task, onStarted }: { task: Task; onStarted: (sessionId: str
 						.mutateAsync({
 							project: task.projectId,
 							data: {
-								chat: { ...chat, message: `${context}\n\n${chat.message}` },
+								chat,
 								taskId: task.id,
 								taskPurpose: "refine",
 								title: task.title,
