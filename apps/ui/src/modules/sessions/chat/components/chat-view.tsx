@@ -62,7 +62,7 @@ import { TaskLog } from "@/modules/sessions/chat/components/task-log";
 import { toolTarget } from "@/modules/sessions/chat/components/tool-detail";
 import { TurnRail } from "@/modules/sessions/chat/components/turn-rail";
 import { WorkingLine } from "@/modules/sessions/chat/components/working-line";
-import { useSideWorkStops, useWantedMessage } from "@/modules/sessions/chat/hooks";
+import { useFollowEnd, useSideWorkStops, useWantedMessage } from "@/modules/sessions/chat/hooks";
 import {
 	agentConversation,
 	agentName as nameOfAgent,
@@ -141,7 +141,6 @@ export function ChatView({
 	const session = useChat(chatId);
 	const conversation = useConversation(chatId);
 	const usage = useChatUsage(chatId, conversation.accounting?.turn);
-	const wanted = useWantedMessage(chatId);
 	const supportsSubmissions = session.data?.messageSubmissions === true;
 	const send = useSendMessage(chatId, supportsSubmissions);
 	// What was sent shows as "sending" until its echo, matched by submission ID, arrives.
@@ -263,8 +262,17 @@ export function ChatView({
 				fast: change.fast ?? fastNow ?? null,
 			},
 		});
-	// Follows the end of the conversation (see below).
-	const following = useRef(true);
+	// Follows the end of the conversation; shown again, it lands there.
+	const wanted = useWantedMessage(chatId);
+	const {
+		followingRef,
+		readingRef,
+		readUpRef,
+		scrollerRef,
+		ref: followRef,
+		land,
+		scrolled,
+	} = useFollowEnd(() => Boolean(wanted));
 	// The subagents shown, from the chat's own agent down:
 	// empty shows the chat; each step shows that subagent's conversation.
 	const [trail, setTrail] = useState<{ chatId: string; agents: string[] }>({
@@ -273,7 +281,7 @@ export function ChatView({
 	});
 	const path = trail.chatId === chatId ? trail.agents : [];
 	const goTo = (agents: string[]) => {
-		following.current = true;
+		followingRef.current = true;
 		setTrail({ chatId, agents });
 	};
 	const viewing = path.at(-1);
@@ -342,22 +350,24 @@ export function ChatView({
 	// Only the reader scrolling up (a wheel, a swipe, keys, the scroll bar)
 	// stops following: content changing under it, or the browser moving
 	// it, does not. Back at the bottom, it follows again.
-	const reading = useRef(false);
 	// Scrolled up: a button brings it back down.
 	const [away, setAway] = useState(false);
-	const scroller = useRef<HTMLDivElement>(null);
-	const toBottom = useCallback((smooth = false) => {
-		following.current = true;
-		const view = scroller.current;
-		if (view)
-			view.scrollTo({
-				top: view.scrollHeight,
-				behavior:
-					smooth && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-						? "smooth"
-						: "auto",
-			});
-	}, []);
+	const toBottom = useCallback(
+		(smooth = false) => {
+			followingRef.current = true;
+			readUpRef.current = false;
+			const view = scrollerRef.current;
+			if (view)
+				view.scrollTo({
+					top: view.scrollHeight,
+					behavior:
+						smooth && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+							? "smooth"
+							: "auto",
+				});
+		},
+		[followingRef, readUpRef, scrollerRef],
+	);
 	const sendAgain = send.mutateAsync;
 	const historicalPending = useRef(false);
 	const resendHistorical = useCallback(
@@ -381,8 +391,8 @@ export function ChatView({
 	);
 	useEffect(() => {
 		if (!wanted) return;
-		following.current = false;
-	}, [wanted]);
+		followingRef.current = false;
+	}, [wanted, followingRef]);
 	const loadForSearch = useEffectEvent((seq: number) => {
 		void conversation.loadOlder(seq);
 	});
@@ -393,43 +403,33 @@ export function ChatView({
 	const anchor = useRef<{ row: HTMLElement; top: number }>(null);
 	const paging = useRef(false);
 	const previousTop = useRef(0);
-	const readUp = useRef(false);
 	const touchTop = useRef<number | undefined>(undefined);
 	const firstEntry = conversation.entries[0]?.key;
 
-	// Followed from when the view is mounted, each time: it can be mounted
-	// again as the chat loads, and the new one is followed in its turn.
-	const scrollerRef = useCallback((box: HTMLDivElement | null) => {
-		scroller.current = box;
-		if (!box || typeof ResizeObserver === "undefined") return;
-		const stick = () => {
-			if (following.current) box.scrollTop = box.scrollHeight;
-		};
-		const observer = new ResizeObserver(stick);
-		// The content growing, and the view itself shrinking (the composer
-		// growing, the window).
-		if (box.firstElementChild) observer.observe(box.firstElementChild);
-		observer.observe(box);
-		stick();
-		return () => observer.disconnect();
-	}, []);
 	const newest = conversation.entries.at(-1)?.key;
+	// The conversation's first rows arrived: it opens at its end.
+	const opened = useRef<string>(undefined);
 	useLayoutEffect(() => {
-		const view = scroller.current;
-		if (newest && view && following.current && !wanted) {
+		if (!newest || opened.current === chatId) return;
+		opened.current = chatId;
+		if (!wanted) land();
+	}, [newest, wanted, land, chatId]);
+	useLayoutEffect(() => {
+		const view = scrollerRef.current;
+		if (newest && view && followingRef.current && !wanted) {
 			view.scrollTo({ top: view.scrollHeight, behavior: "instant" });
 		}
-	}, [newest, wanted]);
+	}, [newest, wanted, scrollerRef, followingRef]);
 	useLayoutEffect(() => {
 		const saved = anchor.current;
 		anchor.current = null;
-		const view = scroller.current;
+		const view = scrollerRef.current;
 		if (saved?.row.isConnected && view) {
 			view.scrollBy({ top: saved.row.getBoundingClientRect().top - saved.top });
 		}
 		// An earlier page prepends rows. Leave the reader on the same message.
 		// oxlint-disable-next-line react/exhaustive-effect-dependencies
-	}, [firstEntry]);
+	}, [firstEntry, scrollerRef]);
 	const loadedTurns = useMemo(() => turnStarts(entries), [entries]);
 	const allTurns = useChatTurns(chatId, loadedTurns.at(-1)?.seq);
 	const turns = useMemo(() => railTurns(allTurns, loadedTurns), [allTurns, loadedTurns]);
@@ -446,7 +446,7 @@ export function ChatView({
 	const seenRequests = useRef<Set<string> | null>(null);
 	const pendingCard = (id?: string) => {
 		const cards = [
-			...(scroller.current?.querySelectorAll<HTMLElement>("[data-request][data-pending]") ?? []),
+			...(scrollerRef.current?.querySelectorAll<HTMLElement>("[data-request][data-pending]") ?? []),
 		];
 		return id ? cards.find((card) => card.dataset.request === id) : cards[0];
 	};
@@ -472,7 +472,7 @@ export function ChatView({
 					active instanceof HTMLSelectElement);
 			// Compact, it leaves the focus where it is unless it is already in the chat.
 			const outside = compact && !card.closest("[data-chat-dock]")?.contains(active);
-			if (!typingElsewhere && !outside) card.focus({ preventScroll: !following.current });
+			if (!typingElsewhere && !outside) card.focus({ preventScroll: !followingRef.current });
 		});
 	});
 	const loaded = Boolean(data);
@@ -494,8 +494,8 @@ export function ChatView({
 	const loadOlder = async () => {
 		if (paging.current || conversation.loadingOlder || !hasOlder) return;
 		paging.current = true;
-		following.current = false;
-		const view = scroller.current;
+		followingRef.current = false;
+		const view = scrollerRef.current;
 		if (view) {
 			const edge = view.getBoundingClientRect().top;
 			const held = [...view.querySelectorAll<HTMLElement>("[data-entry]")].find(
@@ -629,7 +629,7 @@ export function ChatView({
 							) : null}
 							{/* Compact, the turn rail would crowd the edge: there is no room for it. */}
 							{viewing || compact ? null : (
-								<TurnRail chatId={chatId} turns={turns} scroller={scroller} />
+								<TurnRail chatId={chatId} turns={turns} scroller={scrollerRef} />
 							)}
 							{/* Compact, its menu floats in the corner rather than taking a row. */}
 							<div
@@ -672,16 +672,16 @@ export function ChatView({
 								</DropdownMenu>
 							</div>
 							<div
-								ref={scrollerRef}
+								ref={followRef}
 								data-chat-scroll
 								tabIndex={0}
 								className="min-h-0 flex-1 overflow-auto"
 								onWheel={(event) => {
 									if (event.deltaY < 0) {
-										following.current = false;
-										readUp.current = true;
+										followingRef.current = false;
+										readUpRef.current = true;
 										if (!viewing && event.currentTarget.scrollTop <= 160) {
-											readUp.current = false;
+											readUpRef.current = false;
 											void loadOlder();
 										}
 									}
@@ -690,7 +690,7 @@ export function ChatView({
 									touchTop.current = event.touches[0]?.clientY;
 								}}
 								onTouchMove={(event) => {
-									reading.current = true;
+									readingRef.current = true;
 									const y = event.touches[0]?.clientY;
 									if (
 										!viewing &&
@@ -704,22 +704,22 @@ export function ChatView({
 									}
 								}}
 								onTouchEnd={() => {
-									reading.current = false;
+									readingRef.current = false;
 									touchTop.current = undefined;
 								}}
 								onPointerDown={(event) => {
 									// On the scroll bar (the scroller itself, not its content).
-									if (event.target === event.currentTarget) reading.current = true;
+									if (event.target === event.currentTarget) readingRef.current = true;
 								}}
 								onPointerUp={() => {
-									reading.current = false;
+									readingRef.current = false;
 								}}
 								onKeyDown={(event) => {
 									if (["ArrowUp", "PageUp", "Home"].includes(event.key)) {
-										following.current = false;
-										readUp.current = true;
+										followingRef.current = false;
+										readUpRef.current = true;
 										if (!viewing && event.currentTarget.scrollTop <= 160) {
-											readUp.current = false;
+											readUpRef.current = false;
 											void loadOlder();
 										}
 									}
@@ -732,15 +732,12 @@ export function ChatView({
 										!viewing &&
 										movedUp &&
 										view.scrollTop <= 160 &&
-										(readUp.current || reading.current)
+										(readUpRef.current || readingRef.current)
 									) {
-										readUp.current = false;
+										readUpRef.current = false;
 										void loadOlder();
 									}
-									const below = view.scrollHeight - view.scrollTop - view.clientHeight;
-									if (below < 80 && !paging.current) following.current = true;
-									else if (reading.current || readUp.current) following.current = false;
-									setAway(below > 200);
+									setAway(scrolled(view, paging.current) > 200);
 								}}
 							>
 								<div

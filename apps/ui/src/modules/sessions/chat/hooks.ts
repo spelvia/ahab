@@ -3,6 +3,7 @@ import {
 	useCallback,
 	useEffect,
 	useEffectEvent,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -164,4 +165,102 @@ export function useSideWorkStops(chatId: string, statusOf: (id: string) => strin
 		[chatId, put, stopWork],
 	);
 	return { stops: shown, stop };
+}
+
+/** Within this of the end, a conversation is at its end and follows it. */
+const AT_END_PX = 80;
+
+/**
+ * Following the end of a scrolled conversation: whatever changes its height
+ * (text streaming in, a row laid out late) keeps it at the end, unless the
+ * reader scrolled up to read. Back at the end, it follows again.
+ *
+ * Shown again (another tab or window was in front, another project), it
+ * lands at the end: hidden, its scroll position was lost, and what was read
+ * before is no longer where the reader looks. `hold` keeps it where it is
+ * instead (a search is about to show a message).
+ */
+export function useFollowEnd(hold: () => boolean) {
+	const following = useRef(true);
+	// The reader's touch or pointer on the scroll bar, scrolling now.
+	const reading = useRef(false);
+	// The reader scrolled up (a wheel, keys): until back at the end.
+	const readUp = useRef(false);
+	const scroller = useRef<HTMLDivElement | null>(null);
+	// What `hold` says now, for the observer to ask.
+	const holdRef = useRef(hold);
+	useLayoutEffect(() => {
+		holdRef.current = hold;
+	});
+	/** Follows again, and goes to the end, there still as late rows settle. */
+	const land = useCallback(() => {
+		following.current = true;
+		readUp.current = false;
+		reading.current = false;
+		const box = scroller.current;
+		if (!box) return;
+		const stick = () => {
+			if (following.current && box.isConnected) box.scrollTop = box.scrollHeight;
+		};
+		stick();
+		requestAnimationFrame(() => {
+			stick();
+			requestAnimationFrame(stick);
+		});
+	}, []);
+	// Followed from when the view is mounted, each time: it can be mounted
+	// again as the chat loads, and the new one is followed in its turn.
+	const ref = useCallback(
+		(box: HTMLDivElement | null) => {
+			scroller.current = box;
+			if (!box) return;
+			const stick = () => {
+				if (following.current) box.scrollTop = box.scrollHeight;
+			};
+			const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(stick);
+			// The content growing, and the view itself shrinking (the composer
+			// growing, the window).
+			if (box.firstElementChild) resized?.observe(box.firstElementChild);
+			resized?.observe(box);
+			// Shown, after being hidden (or for the first time): to the end.
+			let shown = false;
+			const seen =
+				typeof IntersectionObserver === "undefined"
+					? undefined
+					: new IntersectionObserver((records) => {
+							const now = records.at(-1)?.isIntersecting ?? shown;
+							if (now && !shown && !holdRef.current()) land();
+							shown = now;
+						});
+			seen?.observe(box);
+			stick();
+			return () => {
+				resized?.disconnect();
+				seen?.disconnect();
+			};
+		},
+		[land],
+	);
+	/**
+	 * After the view scrolled: at the end, it follows again; scrolled up by
+	 * the reader, it stops. Content moving under it does not stop it.
+	 * Returns how far from the end it is.
+	 */
+	const scrolled = useCallback((view: HTMLElement, paging = false) => {
+		const below = view.scrollHeight - view.scrollTop - view.clientHeight;
+		if (below < AT_END_PX && !paging) {
+			following.current = true;
+			readUp.current = false;
+		} else if (reading.current || readUp.current) following.current = false;
+		return below;
+	}, []);
+	return {
+		followingRef: following,
+		readingRef: reading,
+		readUpRef: readUp,
+		scrollerRef: scroller,
+		ref,
+		land,
+		scrolled,
+	};
 }

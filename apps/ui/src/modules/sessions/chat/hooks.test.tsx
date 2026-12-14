@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { PropsWithChildren } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { STOP_WAIT_MS, useSideWorkStops } from "@/modules/sessions/chat/hooks";
+import { STOP_WAIT_MS, useFollowEnd, useSideWorkStops } from "@/modules/sessions/chat/hooks";
 import { stopOutcome } from "@/modules/sessions/chat/model";
 import { mockServer } from "@/testing/mock-server";
 
@@ -81,4 +81,127 @@ it("gives up waiting after a while, so it can be stopped again", async () => {
 	);
 	act(() => vi.advanceTimersByTime(STOP_WAIT_MS));
 	expect(hook.result.current.stops.a).toEqual({ phase: "timedOut" });
+});
+
+/** A conversation's scrolled view, following its end. */
+function View({ hold = false }: { hold?: boolean }) {
+	const { ref, followingRef, readUpRef, scrolled } = useFollowEnd(() => hold);
+	return (
+		<div
+			ref={ref}
+			data-testid="view"
+			onWheel={() => {
+				followingRef.current = false;
+				readUpRef.current = true;
+			}}
+			onScroll={(event) => scrolled(event.currentTarget)}
+		>
+			<div />
+		</div>
+	);
+}
+
+describe("following the end of a conversation", () => {
+	// jsdom lays nothing out: the view's sizes, and its observers, are the test's.
+	let resized: (() => void) | undefined;
+	let seen: ((shown: boolean) => void) | undefined;
+	beforeEach(() => {
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(callback: () => void) {
+					resized = callback;
+				}
+				observe() {}
+				disconnect() {}
+			},
+		);
+		vi.stubGlobal(
+			"IntersectionObserver",
+			class {
+				constructor(callback: (records: { isIntersecting: boolean }[]) => void) {
+					seen = (shown) => callback([{ isIntersecting: shown }]);
+				}
+				observe() {}
+				disconnect() {}
+			},
+		);
+		vi.stubGlobal("requestAnimationFrame", (frame: () => void) => {
+			frame();
+			return 0;
+		});
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	function mountView(hold = false) {
+		const shown = render(<View hold={hold} />);
+		const view = shown.getByTestId("view");
+		let height = 1000;
+		Object.defineProperty(view, "scrollHeight", { get: () => height });
+		Object.defineProperty(view, "clientHeight", { get: () => 200 });
+		return {
+			view,
+			grow: (by: number) => {
+				height += by;
+				act(() => resized?.());
+			},
+			scrollTo: (top: number) => {
+				view.scrollTop = top;
+				act(() => view.dispatchEvent(new Event("scroll")));
+			},
+			readUp: (top: number) => {
+				act(() => view.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true })));
+				view.scrollTop = top;
+				act(() => view.dispatchEvent(new Event("scroll")));
+			},
+			show: (now: boolean) => act(() => seen?.(now)),
+		};
+	}
+
+	it("opens at the end and stays there as the content grows", () => {
+		const chat = mountView();
+		chat.show(true);
+		expect(chat.view.scrollTop).toBe(1000);
+		chat.grow(300);
+		expect(chat.view.scrollTop).toBe(1300);
+	});
+
+	it("stays where the reader scrolled up to, as the content grows", () => {
+		const chat = mountView();
+		chat.show(true);
+		chat.readUp(200);
+		chat.grow(300);
+		expect(chat.view.scrollTop).toBe(200);
+	});
+
+	it("follows again once the reader is back at the end, whatever moves it later", () => {
+		const chat = mountView();
+		chat.show(true);
+		chat.readUp(200);
+		chat.scrollTo(800);
+		// A row laid out late moves the view up a little: not the reader.
+		chat.scrollTo(500);
+		chat.grow(300);
+		expect(chat.view.scrollTop).toBe(1300);
+	});
+
+	it("lands at the end when shown again, even scrolled up before", () => {
+		const chat = mountView();
+		chat.show(true);
+		chat.readUp(200);
+		chat.show(false);
+		// Hidden, its scroll position is lost.
+		chat.view.scrollTop = 0;
+		chat.show(true);
+		expect(chat.view.scrollTop).toBe(1000);
+		chat.grow(300);
+		expect(chat.view.scrollTop).toBe(1300);
+	});
+
+	it("stays put when shown while a search is about to show a message", () => {
+		const chat = mountView(true);
+		chat.view.scrollTop = 0;
+		chat.show(true);
+		expect(chat.view.scrollTop).toBe(0);
+	});
 });
