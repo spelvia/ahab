@@ -266,7 +266,7 @@ export function rememberFileTreeSort(sort: FileTreeSort) {
 /** How the Sessions view lists sessions, on this device. */
 export interface SessionListView {
 	sort: "activity" | "created" | "name" | "manual";
-	group: "folders" | "none" | "status" | "agent" | "day";
+	group: "folders" | "none" | "status" | "agent" | "day" | "task";
 }
 
 export function sessionListView(): SessionListView {

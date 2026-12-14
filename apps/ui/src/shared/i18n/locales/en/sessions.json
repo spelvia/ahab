@@ -416,8 +416,12 @@
 				"none": "Nothing",
 				"status": "Status",
 				"agent": "Agent",
-				"day": "Day"
+				"day": "Day",
+				"task": "Task"
 			},
+			"taskHeading": "#{{number}} {{title}}",
+			"noTask": "No task",
+			"openTask": "Open the task",
 			"days": {
 				"today": "Today",
 				"yesterday": "Yesterday",

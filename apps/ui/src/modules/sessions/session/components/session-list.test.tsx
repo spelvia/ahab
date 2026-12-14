@@ -160,6 +160,47 @@ describe("SessionList", () => {
 		expect(screen.getByRole("region", { name: "Folder Auth rewrite" })).toBeInTheDocument();
 	});
 
+	it("groups by task only while tasks are known, and opens a heading's task", async () => {
+		localStorage.clear();
+		mockServer.use(
+			getListSessionFoldersMockHandler({ items: [] }),
+			getListSessionsMockHandler({
+				items: [
+					session("a", "Fixing", { state: "idle" }),
+					session("b", "Loose", { state: "idle" }),
+				],
+			}),
+		);
+		const login = { id: "t7", number: 7, title: "Fix login" };
+		const opened: unknown[] = [];
+		const { unmount } = renderWithQuery(<SessionList project="p" onOpen={() => {}} />);
+		await screen.findByText("Fixing");
+		await userEvent.click(screen.getByRole("button", { name: "Sort and group sessions" }));
+		await screen.findByRole("menuitemradio", { name: "Status" });
+		expect(screen.queryByRole("menuitemradio", { name: "Task" })).not.toBeInTheDocument();
+		unmount();
+
+		renderWithQuery(
+			<SessionList
+				project="p"
+				onOpen={() => {}}
+				taskOf={(item) => (item.id === "a" ? login : undefined)}
+				onOpenTask={(task) => opened.push(task)}
+			/>,
+		);
+		await screen.findByText("Fixing");
+		await userEvent.click(screen.getByRole("button", { name: "Sort and group sessions" }));
+		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Task" }));
+		const task = screen.getByRole("region", { name: "#7 Fix login" });
+		expect(within(task).getByText("Fixing")).toBeInTheDocument();
+		expect(
+			within(screen.getByRole("region", { name: "No task" })).getByText("Loose"),
+		).toBeInTheDocument();
+		await userEvent.click(within(task).getByRole("button", { name: "#7 Fix login" }));
+		expect(opened).toEqual([login]);
+		localStorage.clear();
+	});
+
 	it("lists pinned sessions first, then folders, then the rest; archived ones apart", async () => {
 		mockServer.use(
 			getListSessionFoldersMockHandler({ items: [folder] }),

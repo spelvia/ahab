@@ -77,6 +77,7 @@ import {
 	useStartTerminal,
 	useWaitingSessions,
 } from "@/modules/sessions";
+import { useSessionTasks } from "@/modules/tasks";
 import { RepositoryPin } from "@/modules/tools";
 import { problemCode } from "@/shared/api/fetch";
 import type { Session, SessionFolder } from "@/shared/api/generated/ahab.schemas";
@@ -196,6 +197,8 @@ export function WorkbenchPage({
 	const data = projectQuery.data;
 	const session = sessionId ? openSession.data : undefined;
 	const project = data;
+	// Each session's task, for the Sessions view to group by while Tasks is on.
+	const taskOf = useSessionTasks(data?.id ?? "", tasksReady && Boolean(data));
 	// Reviews asking something of you: comments to send, questions open.
 	const waitingReviews = useWaitingReviews(on.git ? project?.id : undefined);
 	// A task's address on a phone opens it in the Tasks tab, full screen.
@@ -877,6 +880,8 @@ export function WorkbenchPage({
 						onNewIn={(what, folder) =>
 							what === "terminal" ? newTerminalIn(folder) : newSessionIn(folder)
 						}
+						taskOf={tasksReady ? taskOf : undefined}
+						onOpenTask={(task) => showTask(task.number, phone)}
 					/>
 				) : null}
 			</div>
