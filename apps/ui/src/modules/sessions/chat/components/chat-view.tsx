@@ -4,7 +4,6 @@ import {
 	ArrowDown,
 	ArrowLeft,
 	Brain,
-	ChevronRight,
 	Copy,
 	GitFork,
 	MoreHorizontal,
@@ -12,6 +11,7 @@ import {
 	Sparkles,
 } from "lucide-react";
 import {
+	type KeyboardEvent,
 	type ReactNode,
 	useCallback,
 	useEffect,
@@ -58,11 +58,17 @@ import { ModePicker } from "@/modules/sessions/chat/components/mode-picker";
 import { stepsOf } from "@/modules/sessions/chat/components/plan-progress";
 import { QueueList } from "@/modules/sessions/chat/components/queue-list";
 import { RequestCard } from "@/modules/sessions/chat/components/request-card";
+import { SubagentHeader } from "@/modules/sessions/chat/components/subagent-header";
 import { TaskLog } from "@/modules/sessions/chat/components/task-log";
 import { toolTarget } from "@/modules/sessions/chat/components/tool-detail";
 import { TurnRail } from "@/modules/sessions/chat/components/turn-rail";
 import { WorkingLine } from "@/modules/sessions/chat/components/working-line";
-import { useFollowEnd, useSideWorkStops, useWantedMessage } from "@/modules/sessions/chat/hooks";
+import {
+	useFollowEnd,
+	useSideWorkStops,
+	useSubagentTrail,
+	useWantedMessage,
+} from "@/modules/sessions/chat/hooks";
 import {
 	agentConversation,
 	agentName as nameOfAgent,
@@ -274,16 +280,16 @@ export function ChatView({
 		land,
 		scrolled,
 	} = useFollowEnd(() => Boolean(wanted));
-	// The subagents shown, from the chat's own agent down:
-	// empty shows the chat; each step shows that subagent's conversation.
-	const [trail, setTrail] = useState<{ chatId: string; agents: string[] }>({
-		chatId,
-		agents: [],
-	});
-	const path = trail.chatId === chatId ? trail.agents : [];
-	const goTo = (agents: string[]) => {
-		followingRef.current = true;
-		setTrail({ chatId, agents });
+	// The subagents shown, from the chat's own agent down: empty shows the
+	// chat; each step shows that subagent's conversation. Kept by chat, so a
+	// chat shown again is where it was left.
+	const [path, setTrail] = useSubagentTrail(chatId);
+	// Moved by the reader (not shown again): the focus goes with it.
+	const moved = useRef(false);
+	const goTo = (agents: readonly string[]) => {
+		moved.current = true;
+		setTrail(agents);
+		land();
 	};
 	const viewing = path.at(-1);
 	const history = useAgentHistory(chatId, viewing);
@@ -297,6 +303,16 @@ export function ChatView({
 		agent ? nameOfAgent(agent) : t("activity.subagent");
 	const byId = new Map(observed(conversation.observation).agents.map((agent) => [agent.id, agent]));
 	const children = childAgents(conversation.observation, viewing);
+	// The subagent shown and the others its parent started: either side of it.
+	const siblings = viewing ? childAgents(conversation.observation, path.at(-2)) : [];
+	const subagentHeading = useRef<HTMLHeadingElement>(null);
+	useEffect(() => {
+		if (!moved.current) return;
+		moved.current = false;
+		// Into a subagent, its name is read; back in the chat, its conversation has the focus.
+		if (viewing) subagentHeading.current?.focus();
+		else scrollerRef.current?.focus({ preventScroll: true });
+	}, [viewing, scrollerRef]);
 	const tasks = observed(conversation.observation).tasks;
 	const [taskId, setTaskId] = useState<string>();
 	const sideWork = new Map<string, { id: string; type: "agent" | "task"; label: string }[]>();
@@ -514,6 +530,16 @@ export function ChatView({
 		}
 	};
 
+	// In a subagent, Escape or Alt+Left goes back out of it, one level.
+	const backKey = (event: KeyboardEvent<HTMLElement>) =>
+		Boolean(viewing) &&
+		((event.key === "Escape" && !event.altKey) ||
+			(event.key === "ArrowLeft" &&
+				event.altKey &&
+				!event.metaKey &&
+				!event.ctrlKey &&
+				!event.shiftKey));
+
 	if (session.isError && !data)
 		return (
 			<p className="text-muted-foreground p-6 text-sm">
@@ -540,16 +566,11 @@ export function ChatView({
 						<div
 							className="relative flex min-h-0 flex-1 flex-col"
 							onKeyDown={(event) => {
-								if (
-									event.defaultPrevented ||
-									event.nativeEvent.isComposing ||
-									(event.target instanceof Element &&
-										event.target.closest(
-											"input,textarea,[contenteditable=true],[role=dialog],[data-request]",
-										))
-								)
-									return;
-								if (
+								if (ownKey(event)) return;
+								if (backKey(event)) {
+									event.preventDefault();
+									goTo(path.slice(0, -1));
+								} else if (
 									event.key === "Escape" &&
 									working &&
 									!viewing &&
@@ -581,52 +602,16 @@ export function ChatView({
 								reconnect={conversation.reconnect}
 							/>
 							{viewing ? (
-								<nav
-									aria-label={t("subagent.breadcrumb")}
-									className="bg-background/90 border-border flex h-10 shrink-0 items-center gap-1 border-b px-3 text-xs backdrop-blur"
-								>
-									<button
-										type="button"
-										aria-label={t("subagent.back", {
-											name:
-												path.length > 1
-													? nameOfAgentOr(byId.get(path.at(-2) ?? ""))
-													: t("subagent.chat"),
-										})}
-										onClick={() => goTo(path.slice(0, -1))}
-										className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-7 shrink-0 place-items-center rounded-md"
-									>
-										<ArrowLeft className="size-4" />
-									</button>
-									<button
-										type="button"
-										onClick={() => goTo([])}
-										className="text-muted-foreground hover:text-foreground shrink-0 rounded px-1 py-0.5"
-									>
-										{t("subagent.chat")}
-									</button>
-									{path.map((id, index) => (
-										<span key={id} className="flex min-w-0 items-center gap-1">
-											<ChevronRight
-												className="text-muted-foreground size-3.5 shrink-0"
-												aria-hidden
-											/>
-											{index === path.length - 1 ? (
-												<span className="text-heading truncate font-medium" aria-current="page">
-													{nameOfAgentOr(byId.get(id))}
-												</span>
-											) : (
-												<button
-													type="button"
-													onClick={() => goTo(path.slice(0, index + 1))}
-													className="text-muted-foreground hover:text-foreground truncate rounded px-1 py-0.5"
-												>
-													{nameOfAgentOr(byId.get(id))}
-												</button>
-											)}
-										</span>
-									))}
-								</nav>
+								<SubagentHeader
+									agent={byId.get(viewing)}
+									parent={byId.get(path.at(-2) ?? "")}
+									nested={path.length > 1}
+									siblings={siblings}
+									headingRef={subagentHeading}
+									onBack={() => goTo(path.slice(0, -1))}
+									onMain={() => goTo([])}
+									onSibling={(agent) => goTo([...path.slice(0, -1), agent.id])}
+								/>
 							) : null}
 							{/* Compact, the turn rail would crowd the edge: there is no room for it. */}
 							{viewing || compact ? null : (
@@ -898,6 +883,12 @@ export function ChatView({
 							) : null}
 						</div>
 						<div
+							onKeyDown={(event) => {
+								// Below the conversation too (a chip, Back to main chat).
+								if (ownKey(event) || !backKey(event)) return;
+								event.preventDefault();
+								goTo(path.slice(0, -1));
+							}}
 							className={cn(
 								"mx-auto w-full max-w-3xl shrink-0",
 								compact
@@ -979,9 +970,15 @@ export function ChatView({
 								</div>
 							) : null}
 							{viewing ? (
-								<p className="text-muted-foreground border-border rounded-lg border border-dashed px-3 py-2 text-xs">
-									{t("subagent.readOnly")}
-								</p>
+								<div className="border-primary/40 bg-primary/5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2">
+									<p className="text-muted-foreground min-w-0 flex-1 text-sm">
+										{t("subagent.readOnly")}
+									</p>
+									<Button size="sm" onClick={() => goTo([])}>
+										<ArrowLeft aria-hidden />
+										{t("subagent.backToChat")}
+									</Button>
+								</div>
 							) : writable ? (
 								<Composer
 									projectId={data?.projectId}
@@ -1200,6 +1197,20 @@ export function ChatView({
 				</ChatFileActions>
 			</ChatRoot>
 		</ChatCompact>
+	);
+}
+
+/** A key something focused takes for itself: typing, a menu, a dialog, a request. */
+function ownKey(event: KeyboardEvent<HTMLElement>) {
+	return (
+		event.defaultPrevented ||
+		event.nativeEvent.isComposing ||
+		(event.target instanceof Element &&
+			Boolean(
+				event.target.closest(
+					"input,textarea,[contenteditable=true],[role=dialog],[role=menu],[role=listbox],[data-request]",
+				),
+			))
 	);
 }
 

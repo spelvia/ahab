@@ -264,3 +264,31 @@ export function useFollowEnd(hold: () => boolean) {
 		scrolled,
 	};
 }
+
+/**
+ * Which subagents a chat shows, from its own agent down, by chat: kept
+ * while the app runs, so a chat shown again (another tab or window was in
+ * front) is where it was left.
+ */
+const trails = new Map<string, readonly string[]>();
+const trailListeners = new Set<() => void>();
+const MAIN: readonly string[] = [];
+
+function subscribeTrails(listener: () => void) {
+	trailListeners.add(listener);
+	return () => trailListeners.delete(listener);
+}
+
+/** The subagents `chatId` shows (empty: its own conversation), and a way to change them. */
+export function useSubagentTrail(chatId: string) {
+	const trail = useSyncExternalStore(subscribeTrails, () => trails.get(chatId) ?? MAIN);
+	const setTrail = useCallback(
+		(agents: readonly string[]) => {
+			if (agents.length) trails.set(chatId, agents);
+			else trails.delete(chatId);
+			for (const listener of trailListeners) listener();
+		},
+		[chatId],
+	);
+	return [trail, setTrail] as const;
+}

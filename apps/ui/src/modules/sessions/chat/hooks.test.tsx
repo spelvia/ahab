@@ -4,7 +4,12 @@ import { http, HttpResponse } from "msw";
 import type { PropsWithChildren } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { STOP_WAIT_MS, useFollowEnd, useSideWorkStops } from "@/modules/sessions/chat/hooks";
+import {
+	STOP_WAIT_MS,
+	useFollowEnd,
+	useSideWorkStops,
+	useSubagentTrail,
+} from "@/modules/sessions/chat/hooks";
 import { stopOutcome } from "@/modules/sessions/chat/model";
 import { mockServer } from "@/testing/mock-server";
 
@@ -204,4 +209,16 @@ describe("following the end of a conversation", () => {
 		chat.show(true);
 		expect(chat.view.scrollTop).toBe(0);
 	});
+});
+
+it("keeps the subagents a chat shows, by chat, after it is mounted again", () => {
+	const first = renderHook(() => useSubagentTrail("chat-1"));
+	act(() => first.result.current[1](["a", "b"]));
+	first.unmount();
+	expect(renderHook(() => useSubagentTrail("chat-1")).result.current[0]).toEqual(["a", "b"]);
+	const other = renderHook(() => useSubagentTrail("chat-2"));
+	expect(other.result.current[0]).toEqual([]);
+	const again = renderHook(() => useSubagentTrail("chat-1"));
+	act(() => again.result.current[1]([]));
+	expect(again.result.current[0]).toEqual([]);
 });

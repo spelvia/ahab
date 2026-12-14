@@ -208,6 +208,15 @@ While some still run, the finished ones are behind **Show finished**.
 provider supports that action. The native receipt reports whether the provider
 accepted the request. The item's status shows what happened afterwards.
 
+A subagent's conversation shows under a header with its name, what it was
+asked and its status (running, done, failed). It takes no messages: in place of
+the composer, a bar says so. **Back to main chat** (in the header and in that
+bar) returns to the chat; **Back to …** returns to the subagent that started
+it, and **Esc** or **Alt+←** goes back one level. **‹** and **›** step
+through the other subagents its parent started. Each chat stays on the
+subagent you left it on while you switch tabs, windows or projects (until
+the page reloads).
+
 ### What the agent gets
 
 Each reference goes after your message as text the agent can read: what

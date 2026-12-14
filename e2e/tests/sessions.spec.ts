@@ -266,3 +266,93 @@ test("side work sums up in one line above the composer, each part a click away",
 	await expect(list).toHaveCount(0);
 	await expect(page.getByText("Explorer read the parser.")).toBeVisible();
 });
+
+test("inside a subagent: which one, its siblings, and the way back by button or key", async ({
+	page,
+}) => {
+	const project = await openProject(page);
+	const observation = {
+		agents: [
+			{
+				id: "a1",
+				parent: { type: "unknown" },
+				name: "Explorer",
+				status: "running",
+				description: "Find the parser's tests",
+			},
+			{ id: "a2", parent: { type: "unknown" }, name: "Reviewer", status: "failed" },
+		],
+		tasks: [],
+	};
+	await stubSessions(
+		page,
+		project,
+		[
+			fakeSession(project, "s-sub", "Fix the parser"),
+			fakeSession(project, "s-other", "Write the docs"),
+		],
+		{
+			observation,
+			histories: { a1: "Explorer read the parser.", a2: "Reviewer found nothing." },
+		},
+	);
+	await page.goto(`/p/${project}`);
+	const session = (title: string) =>
+		page
+			.getByRole("list", { name: "Sessions" })
+			.getByRole("button", { name: new RegExp(`^${title} Claude Code`) });
+	await session("Fix the parser").dblclick();
+	const bar = page.getByRole("group", { name: "Plan and side work" }).first();
+	await bar.getByRole("button", { name: /^2 subagents/ }).click();
+	await page
+		.getByRole("dialog", { name: "Subagents" })
+		.getByRole("button", { name: /^Explorer/ })
+		.click();
+
+	// Its name, what it was asked and how it stands; its name has the focus.
+	const header = page.getByRole("region", { name: "Subagent Explorer" });
+	await expect(header.getByRole("heading", { name: "Explorer" })).toBeFocused();
+	await expect(header).toContainText("running");
+	await expect(header).toContainText("Find the parser's tests");
+	await expect(page.getByText("Explorer read the parser.")).toBeVisible();
+	// No composer: a bar says why, with the way back.
+	await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+	await expect(page.getByText("it takes no messages")).toBeVisible();
+
+	// Its sibling, a click away.
+	await header.getByRole("button", { name: "Next subagent: Reviewer" }).click();
+	const reviewer = page.getByRole("region", { name: "Subagent Reviewer" });
+	await expect(reviewer).toContainText("failed");
+	await expect(reviewer).toContainText("2 of 2");
+	await expect(page.getByText("Reviewer found nothing.")).toBeVisible();
+
+	// Another window in front and back: still in the subagent.
+	await session("Write the docs").dblclick();
+	await expect(page.getByText("Write the docs: answer 40.")).toBeVisible();
+	await session("Fix the parser").click();
+	await expect(reviewer).toBeVisible();
+
+	// Escape goes back to the chat.
+	await reviewer.getByRole("heading", { name: "Reviewer" }).focus();
+	await page.keyboard.press("Escape");
+	await expect(reviewer).toHaveCount(0);
+	await expect(page.getByText("Fix the parser: answer 40.")).toBeVisible();
+
+	// So does Alt+Left, and the buttons.
+	await bar.getByRole("button", { name: /^2 subagents/ }).click();
+	await page
+		.getByRole("dialog", { name: "Subagents" })
+		.getByRole("button", { name: /^Explorer/ })
+		.click();
+	await expect(header).toBeVisible();
+	await page.keyboard.press("Alt+ArrowLeft");
+	await expect(header).toHaveCount(0);
+	await bar.getByRole("button", { name: /^2 subagents/ }).click();
+	await page
+		.getByRole("dialog", { name: "Subagents" })
+		.getByRole("button", { name: /^Explorer/ })
+		.click();
+	await page.getByRole("button", { name: "Back to main chat" }).last().click();
+	await expect(header).toHaveCount(0);
+	await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+});

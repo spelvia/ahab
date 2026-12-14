@@ -713,10 +713,16 @@
 		}
 	},
 	"subagent": {
-		"breadcrumb": "Subagents",
-		"chat": "Chat",
+		"header": "Subagent {{name}}",
+		"backToChat": "Back to main chat",
 		"back": "Back to {{name}}",
-		"readOnly": "A subagent's conversation: it takes no messages.",
+		"backHint": "Esc or Alt+← goes back one level",
+		"previous": "Previous subagent: {{name}}",
+		"next": "Next subagent: {{name}}",
+		"noPrevious": "No previous subagent",
+		"noNext": "No next subagent",
+		"position": "{{index}} of {{count}}",
+		"readOnly": "You are reading a subagent's conversation; it takes no messages.",
 		"loading": "Loading its conversation…",
 		"unsupported": "This agent does not keep its subagents' conversations; only what happens from now on shows.",
 		"empty": "Nothing yet."
