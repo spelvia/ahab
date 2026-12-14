@@ -17,7 +17,11 @@ export type ReferenceKind =
 	| "terminalOutput"
 	| "searchResults"
 	| "chatHistory"
-	| "reviewComment";
+	| "reviewComment"
+	| "task";
+
+/** What an agent is to do with a task it is given. */
+export type TaskPurpose = "work" | "refine" | "plan";
 
 /** One piece of context, as a composer holds it. */
 export interface ContextReference {
@@ -34,8 +38,12 @@ export interface ContextReference {
 	text: string;
 	/** The file's version when it was selected. */
 	version?: string | null;
-	/** A terminal's title, a search's query, a chat's title. */
+	/** A terminal's title, a search's query, a chat's title, a task's title. */
 	label?: string;
+	/** The task, for a task. */
+	taskId?: string;
+	taskNumber?: number;
+	taskPurpose?: TaskPurpose;
 }
 
 let counter = 0;
@@ -69,6 +77,31 @@ export function fileReference(projectId: string, path: string): ContextReference
 	return { id: referenceId(), kind: "file", projectId, path, text: "" };
 }
 
+/**
+ * A task, given to an agent as a chip rather than as words in its message:
+ * `text` is what the agent reads of it (what to do, the task as written).
+ */
+export function taskReference(
+	task: { id: string; number: number; title: string },
+	purpose: TaskPurpose,
+	text: string,
+): ContextReference {
+	return {
+		id: referenceId(),
+		kind: "task",
+		text,
+		label: task.title,
+		taskId: task.id,
+		taskNumber: task.number,
+		taskPurpose: purpose,
+	};
+}
+
+/** What a task's chip says it is given for: "Work", "Refine", "Plan". */
+export function purposeNote(purpose: TaskPurpose | undefined): string | undefined {
+	return purpose ? t(`chatContext.purpose.${purpose}`) : undefined;
+}
+
 /** How a reference shows on its chip. */
 export function referenceLabel(reference: ContextReference): string {
 	const path = reference.path ?? "";
@@ -97,6 +130,11 @@ export function referenceLabel(reference: ContextReference): string {
 				: t("chatContext.references.chatHistory");
 		case "reviewComment":
 			return t("chatContext.references.review", { lines });
+		case "task":
+			return t("chatContext.references.task", {
+				number: reference.taskNumber ?? "?",
+				title: reference.label ?? "",
+			});
 	}
 }
 
@@ -134,6 +172,13 @@ export function toWire(reference: ContextReference): WireReference {
 		text: reference.text,
 		version: reference.version ?? null,
 		label: reference.label ?? null,
+		...(reference.kind === "task"
+			? {
+					taskId: reference.taskId ?? null,
+					taskNumber: reference.taskNumber ?? null,
+					taskPurpose: reference.taskPurpose ?? null,
+				}
+			: {}),
 	};
 }
 

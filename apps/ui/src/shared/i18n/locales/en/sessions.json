@@ -555,7 +555,8 @@
 		"searchFor": "Search: {{label}}",
 		"search": "Search results",
 		"historyFrom": "Chat history: {{label}}",
-		"history": "Chat history"
+		"history": "Chat history",
+		"task": "#{{number}} {{title}}"
 	},
 	"sessionSearch": {
 		"label": "Search sessions",

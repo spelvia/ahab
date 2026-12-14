@@ -17602,6 +17602,35 @@
             "example": 40,
             "minimum": 0
           },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The task, for a task reference."
+          },
+          "taskNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The task's number in its project, for a task reference.",
+            "example": 22,
+            "minimum": 0
+          },
+          "taskPurpose": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContextReferenceTaskPurpose",
+                "description": "What the agent is to do with the task, for a task reference."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "type": "string",
             "description": "The text as it was seen; empty for a whole file."
@@ -17626,6 +17655,17 @@
           "searchResults",
           "chatHistory",
           "reviewComment",
+          "task",
+          "other"
+        ]
+      },
+      "ContextReferenceTaskPurpose": {
+        "type": "string",
+        "description": "What an agent is to do with a task reference's task.",
+        "enum": [
+          "work",
+          "refine",
+          "plan",
           "other"
         ]
       },

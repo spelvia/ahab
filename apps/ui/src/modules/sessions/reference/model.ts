@@ -6,7 +6,7 @@
  * reads them back to show chips instead of the raw blocks.
  */
 
-import type { ReferenceKind } from "@/shared/chat-context/model";
+import type { ReferenceKind, TaskPurpose } from "@/shared/chat-context/model";
 
 const PREFIX = "Context: ";
 const STALE = " (changed on disk since it was selected)";
@@ -22,7 +22,17 @@ export interface SentReference {
 	stale: boolean;
 	/** The text as it was sent, when it was. */
 	text?: string;
+	/** The task, for a task. */
+	taskId?: string;
+	taskNumber?: number;
+	taskPurpose?: TaskPurpose;
 }
+
+const PURPOSES: Record<string, TaskPurpose> = {
+	"to work on": "work",
+	"to refine": "refine",
+	"to plan": "plan",
+};
 
 /** A message's own text, and the references after it. */
 export function splitReferences(message: string): { text: string; references: SentReference[] } {
@@ -88,6 +98,18 @@ function lines(text: string): { path: string; startLine?: number; endLine?: numb
 function meaning(line: string): SentReference {
 	const stale = line.endsWith(STALE);
 	const what = stale ? line.slice(0, -STALE.length) : line;
+	// `task #22 “Fix the join”, to work on (ID 0190…)`
+	const task =
+		/^task #(\d+) “(.*)”(?:, (to work on|to refine|to plan))? \(ID ([0-9a-fA-F-]+)\)$/u.exec(what);
+	if (task?.[1] !== undefined)
+		return {
+			kind: "task",
+			stale,
+			taskNumber: Number(task[1]),
+			label: task[2],
+			taskId: task[4],
+			...(task[3] ? { taskPurpose: PURPOSES[task[3]] } : {}),
+		};
 	if (what.startsWith("the diff of "))
 		return { kind: "diffHunk", stale, ...lines(what.slice("the diff of ".length)) };
 	// `a review comment on src/x.ts, lines 3–5: “Rename it”`

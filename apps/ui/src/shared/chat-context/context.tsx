@@ -22,6 +22,8 @@ export interface ChatContextValue {
 	startNew: (references: ContextReference[]) => void;
 	/** Brings a session's window forward, opening it if needed; `beside`: in a tile of its own. */
 	show: (session: ChatTarget, beside?: boolean) => void;
+	/** Opens a task by its number in the project (a task's chip); absent while Tasks is off. */
+	openTask?: (number: number) => void;
 }
 
 export const ChatContext = createContext<ChatContextValue | null>(null);

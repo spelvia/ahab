@@ -202,6 +202,14 @@ with agent** inside a task to work on its definition. Under **Settings →
 Features → Tasks**, you can manage labels for the whole server. Labels in
 the **Type** group give quick creation an optional type picker.
 
+Starting an agent on a task (**Start agent**, **Ask an agent**, **Start
+work**) puts the task in the composer as a chip, `#22 Title` with what it is
+for (Work, Refine or Plan), as a file or an image would be: the message is
+yours to write, or send the chip alone. The agent gets what to do with the
+task (using the `ahab tasks` command line), its title, description and
+sub-tasks. In the conversation your message shows the chip, and clicking it
+opens the task.
+
 ## Work across your machines
 
 Connect a laptop, server or VM and see which agents are installed and ready

@@ -4,7 +4,9 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::modules::sessions::reference::model::{Kind, Reference};
+use uuid::Uuid;
+
+use crate::modules::sessions::reference::model::{Kind, Reference, TaskPurpose, TaskRef};
 
 /// What a reference holds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -28,7 +30,27 @@ pub enum ReferenceKindDto {
     /// A comment on lines of a diff (`label`), with those lines (`text`),
     /// as in a review.
     ReviewComment,
+    /// A task (`taskId`, `taskNumber`, `taskPurpose`; its title the
+    /// `label`), with what the agent is to do of it (`text`): how starting
+    /// an agent from a task gives it the task.
+    Task,
     /// A kind from a newer web app: sent as its label and text.
+    #[serde(other)]
+    Other,
+}
+
+/// What an agent is to do with a task reference's task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ContextReferenceTaskPurpose)]
+pub enum ReferenceTaskPurposeDto {
+    /// Work on it.
+    Work,
+    /// Refine it: its description, its sub-tasks.
+    Refine,
+    /// Plan the work it holds.
+    Plan,
+    /// A purpose from a newer web app: not said.
     #[serde(other)]
     Other,
 }
@@ -67,6 +89,16 @@ pub struct ReferenceDto {
     #[serde(default)]
     #[schema(example = "rust")]
     pub language: Option<String>,
+    /// The task, for a task reference.
+    #[serde(default)]
+    pub task_id: Option<Uuid>,
+    /// The task's number in its project, for a task reference.
+    #[serde(default)]
+    #[schema(example = 22)]
+    pub task_number: Option<u32>,
+    /// What the agent is to do with the task, for a task reference.
+    #[serde(default)]
+    pub task_purpose: Option<ReferenceTaskPurposeDto>,
 }
 
 impl ReferenceDto {
@@ -81,6 +113,7 @@ impl ReferenceDto {
                 ReferenceKindDto::SearchResults => Kind::SearchResults,
                 ReferenceKindDto::ChatHistory => Kind::ChatHistory,
                 ReferenceKindDto::ReviewComment => Kind::ReviewComment,
+                ReferenceKindDto::Task => Kind::Task,
                 ReferenceKindDto::Other => Kind::Other,
             },
             path: self.path.clone(),
@@ -93,6 +126,19 @@ impl ReferenceDto {
             label: self.label.clone(),
             language: self.language.clone(),
             stale,
+            task: match (self.task_id, self.task_number) {
+                (Some(id), Some(number)) => Some(TaskRef {
+                    id,
+                    number,
+                    purpose: match self.task_purpose {
+                        Some(ReferenceTaskPurposeDto::Work) => Some(TaskPurpose::Work),
+                        Some(ReferenceTaskPurposeDto::Refine) => Some(TaskPurpose::Refine),
+                        Some(ReferenceTaskPurposeDto::Plan) => Some(TaskPurpose::Plan),
+                        Some(ReferenceTaskPurposeDto::Other) | None => None,
+                    },
+                }),
+                _ => None,
+            },
         }
     }
 }
@@ -109,5 +155,18 @@ mod tests {
         let lines: ReferenceDto = serde_json::from_str(r#"{"path":"a.rs","startLine":3}"#).unwrap();
         assert_eq!(lines.kind, ReferenceKindDto::Lines);
         assert_eq!(lines.to_model(false).lines, Some((3, 3)));
+    }
+
+    #[test]
+    fn a_task_reference_reads_its_task() {
+        let reference: ReferenceDto = serde_json::from_str(
+            r#"{"kind":"task","text":"Work on it","label":"Fix","taskId":"0190f5a3-7c1e-7d2a-9b4f-2a1c3d4e5f60","taskNumber":22,"taskPurpose":"someday"}"#,
+        )
+        .unwrap();
+        assert_eq!(reference.kind, ReferenceKindDto::Task);
+        assert_eq!(reference.task_purpose, Some(ReferenceTaskPurposeDto::Other));
+        let task = reference.to_model(false).task.unwrap();
+        assert_eq!(task.number, 22);
+        assert_eq!(task.purpose, None);
     }
 }

@@ -1925,8 +1925,10 @@ test("agents: a task's and its sub-tasks' sessions, rolled up to the cycle and N
 		"aria-selected",
 		"true",
 	);
-	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
-		/Work on task #1/,
+	// The task goes as a chip, to work on; the message is the person's to write.
+	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+	await expect(details.getByRole("list", { name: "Context for the agent" })).toContainText(
+		`#${top.number} Ship the agentsWork`,
 	);
 	await expect(details.getByText("This agent can't edit tasks yet")).toBeVisible();
 	await expect(details.getByRole("button", { name: "Widen the panel" })).toBeVisible();
@@ -1957,7 +1959,7 @@ test("refining in the chat dock, working in tabs: its own keys, Start work, a sh
 	const make = async (title: string, extra: Record<string, unknown> = {}) =>
 		(await (
 			await page.request.post(`/api/v1/projects/${project}/tasks`, { data: { title, ...extra } })
-		).json()) as { id: string; number: number };
+		).json()) as { id: string; number: number; title: string };
 	const top = await make("Refine the dock");
 	const sub = await make("Keep its keys", { parentId: top.id });
 	await page.route(
@@ -2042,8 +2044,9 @@ test("refining in the chat dock, working in tabs: its own keys, Start work, a sh
 		"aria-selected",
 		"true",
 	);
-	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
-		/Work on task #/,
+	await expect(details.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+	await expect(details.getByRole("list", { name: "Context for the agent" })).toContainText(
+		`#${top.number}`,
 	);
 	await expect(dock).toHaveCount(0);
 	// The task's own actions, Ask an agent and ⋯, are on its Overview only.

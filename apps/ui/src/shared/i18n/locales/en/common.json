@@ -92,7 +92,13 @@
 			"searchResults": "Search results",
 			"history": "Chat history: {{label}}",
 			"chatHistory": "Chat history",
-			"review": "Comment on {{lines}}"
+			"review": "Comment on {{lines}}",
+			"task": "#{{number}} {{title}}"
+		},
+		"purpose": {
+			"work": "Work",
+			"refine": "Refine",
+			"plan": "Plan"
 		}
 	},
 	"editor": {

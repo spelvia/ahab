@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { FileDiff, MessagesSquare, Search, SquareTerminal, X } from "lucide-react";
+import { FileDiff, MessagesSquare, Search, SquareKanban, SquareTerminal, X } from "lucide-react";
 
 import { useTranslation } from "@/shared/i18n";
 import { FileIcon } from "@/shared/ui/file-icon";
@@ -11,6 +11,7 @@ export function ReferenceChip({
 	path,
 	title,
 	stale,
+	note,
 	onOpen,
 	onRemove,
 }: {
@@ -20,6 +21,8 @@ export function ReferenceChip({
 	/** More, on hover: the first lines of the text. */
 	title?: string;
 	stale?: boolean;
+	/** A word after the label: what a task is given for. */
+	note?: string;
 	onOpen?: () => void;
 	onRemove?: () => void;
 }) {
@@ -33,13 +36,20 @@ export function ReferenceChip({
 			<Search className="size-3.5 shrink-0" />
 		) : kind === "chatHistory" ? (
 			<MessagesSquare className="size-3.5 shrink-0" />
+		) : kind === "task" ? (
+			<SquareKanban className="size-3.5 shrink-0" />
 		) : (
 			<FileIcon path={path ?? label} className="size-3.5 shrink-0" />
 		);
 	const body = (
 		<>
 			{icon}
-			<span className="truncate font-mono text-[0.7188rem]">{label}</span>
+			<span className={cn("truncate text-[0.7188rem]", kind !== "task" && "font-mono")}>
+				{label}
+			</span>
+			{note ? (
+				<span className="text-muted-foreground shrink-0 text-[0.6562rem]">{note}</span>
+			) : null}
 			{stale ? (
 				<span className="text-warning shrink-0 text-[0.6562rem]" title={t("references.staleTitle")}>
 					{t("references.stale")}

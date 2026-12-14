@@ -30,6 +30,7 @@ import { AgentIcon } from "@/modules/machines";
 import { SettingsFields, useSettings } from "@/modules/platform";
 import { useProject } from "@/modules/projects";
 import {
+	draftStore,
 	SessionView,
 	StartForm,
 	lastActive,
@@ -68,6 +69,7 @@ import {
 } from "@/modules/tasks/task";
 import type { Session, Task } from "@/shared/api/generated/ahab.schemas";
 import { useChatContext } from "@/shared/chat-context/context";
+import { type TaskPurpose, taskReference } from "@/shared/chat-context/model";
 import { ago, agoInWords } from "@/shared/format";
 import { i18n, useTranslation } from "@/shared/i18n";
 import type { TaskGitTab } from "@/shared/preferences/store";
@@ -202,10 +204,63 @@ export const TaskWorkContext = createContext<{
 } | null>(null);
 
 /** What an agent is told of a task as its session starts: `intro`, then the task. */
-export function taskContext(intro: string, task: Task, all: readonly Task[]): string {
+function taskContext(intro: string, task: Task, all: readonly Task[]): string {
 	return [intro, task.title, task.description, subtaskOutline(task, all).join("\n")]
 		.filter(Boolean)
 		.join("\n\n");
+}
+
+/** What an agent given a task for `purpose` is told to do first. */
+function purposeIntro(purpose: TaskPurpose, task: Task): string {
+	const number = task.number;
+	switch (purpose) {
+		case "work":
+			return i18n.t("tasks:sessions.workPrompt", { number });
+		case "refine":
+			return i18n.t("tasks:sessions.refinePrompt", { number });
+		case "plan":
+			return i18n.t("tasks:sessions.planTaskPrompt", { number });
+	}
+}
+
+/**
+ * The task as a chip in the composer under `draftKey`, as a file or an image
+ * would be: the agent reads what to do and the task as written, the person
+ * only adds what else to say. Put there as the composer shows (replacing
+ * another task's), and kept up to date with the task while it stays there.
+ */
+export function useTaskChip(
+	draftKey: string,
+	task: Task | undefined,
+	purpose: TaskPurpose,
+	all: readonly Task[],
+) {
+	const text = task ? taskContext(purposeIntro(purpose, task), task, all) : undefined;
+	const seeded = useRef<string | undefined>(undefined);
+	const id = task?.id;
+	const number = task?.number;
+	const title = task?.title;
+	useEffect(() => {
+		if (!id || number === undefined || title === undefined || text === undefined) return;
+		const held = draftStore.get(draftKey).filter((item) => item.kind === "task");
+		const current = held.find(
+			(item) =>
+				item.taskId === id &&
+				item.taskPurpose === purpose &&
+				item.text === text &&
+				item.label === title,
+		);
+		const first = seeded.current !== draftKey;
+		seeded.current = draftKey;
+		// Taken out since it was put there: left out.
+		if (!first && held.length === 0) return;
+		if (current && held.length === 1) return;
+		draftStore.remove(
+			draftKey,
+			held.map((item) => item.id),
+		);
+		draftStore.add(draftKey, [taskReference({ id, number, title }, purpose, text)]);
+	}, [draftKey, id, number, title, purpose, text]);
 }
 
 export function useSessionIndex() {
@@ -368,7 +423,10 @@ function AgentPanel({
 	const project = useProject(projectId);
 	const create = useCreateSession();
 	const sayStarted = useStartedToast(projectId);
-	const all = useTasks(projectId).data?.items;
+	const all = useTasks(projectId).data?.items ?? EMPTY_TASKS;
+	const draftKey = `tasks:${projectId}:${task?.id ?? "board"}:${mode}`;
+	const purpose: TaskPurpose = mode === "refine" ? "refine" : mode === "plan" ? "plan" : "work";
+	useTaskChip(draftKey, active ? undefined : task, purpose, all);
 	if (project.isError) return <p role="alert">{project.error.message}</p>;
 	if (!project.data) return null;
 	if (active)
@@ -377,25 +435,18 @@ function AgentPanel({
 				<SessionView project={project.data} sessionId={active} compact={compact} />
 			</div>
 		);
-	const context = task
-		? taskContext(
-				t(mode === "refine" ? "sessions.refinePrompt" : "sessions.workPrompt", {
-					number: task.number,
-				}),
-				task,
-				all ?? [],
-			)
-		: t("sessions.planPrompt");
 	return (
 		<StartForm
 			agentNote={(agent) => (hasTaskTools(agent) ? undefined : t("agents.noTaskTools"))}
-			draftKey={`tasks:${projectId}:${task?.id ?? "board"}:${mode}`}
+			draftKey={draftKey}
 			clearReferencesOnStart
 			projectId={projectId}
 			machineId={project.data.machineId}
 			machineName={project.data.machineName}
 			offline={project.data.availability !== "available"}
-			initialMessage={context}
+			// The task goes as its chip; planning the board, as words to edit.
+			initialMessage={task ? undefined : t("sessions.planPrompt")}
+			placeholder={task ? t("sessions.taskPlaceholder") : undefined}
 			pending={create.isPending}
 			error={create.error?.message}
 			onStart={(chat) =>
