@@ -216,3 +216,70 @@ async fn the_server_and_each_project_set_how_long() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
 }
+
+#[tokio::test]
+async fn bringing_a_session_back_or_unpinning_it_counts_as_activity() {
+    let server = TestServer::start().await;
+    let project = server.stored_project("app").await;
+    let back = session(&server, &project, "Back", 30).await;
+    let pinned = session(&server, &project, "Pinned", 30).await;
+    let (status, body) = server
+        .patch(
+            &format!("/sessions/{}", pinned.id),
+            json!({ "pinned": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(server.state.archiving.sweep().await.unwrap(), 1);
+    assert_eq!(get(&server, &back).await["autoArchived"], true);
+
+    // Brought back and unpinned: not archived again by the next sweep…
+    let (status, body) = server
+        .post(&format!("/sessions/{}/unarchive", back.id), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = server
+        .patch(
+            &format!("/sessions/{}", pinned.id),
+            json!({ "pinned": false }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    server.clock.advance(Duration::days(6));
+    assert_eq!(server.state.archiving.sweep().await.unwrap(), 0);
+    assert!(get(&server, &back).await["archivedAt"].is_null());
+    assert!(get(&server, &pinned).await["archivedAt"].is_null());
+
+    // …only once left alone that long again.
+    server.clock.advance(Duration::days(2));
+    assert_eq!(server.state.archiving.sweep().await.unwrap(), 2);
+}
+
+#[tokio::test]
+async fn a_session_taken_up_again_meanwhile_is_left_alone() {
+    let server = TestServer::start().await;
+    let project = server.stored_project("app").await;
+    let old = session(&server, &project, "Old", 30).await;
+    // Its agent started working after the sweep judged it.
+    chat(&server, &old, ChatStatus::Working).await;
+    assert!(
+        !server
+            .state
+            .archiving
+            .archive_if_due(old.id, 7)
+            .await
+            .unwrap()
+    );
+    assert!(get(&server, &old).await["archivedAt"].is_null());
+    // Unlike a session still left alone.
+    let idle = session(&server, &project, "Idle", 30).await;
+    assert!(
+        server
+            .state
+            .archiving
+            .archive_if_due(idle.id, 7)
+            .await
+            .unwrap()
+    );
+    assert_eq!(get(&server, &idle).await["autoArchived"], true);
+}

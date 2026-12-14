@@ -284,7 +284,7 @@ back.
 
 Ahab also archives sessions left alone: by default, a session with no
 activity (a message, an agent's turn or question, a rename, a terminal
-opened) for 7 days is archived, its chats and terminals ended, and it is
+opened, unarchiving or unpinning it) for 7 days is archived, its chats and terminals ended, and it is
 marked **auto-archived** in the list. Pinned sessions and sessions still at
 work (an agent working or waiting for you, a terminal running) are never
 archived this way. Ahab checks a minute after it starts and then every hour.

@@ -101,13 +101,36 @@ impl ArchiveService {
         let mut archived = 0;
         for (session, chats) in self.sessions.list(project).await? {
             let theirs = terminals.get(&session.id).map_or(&[][..], Vec::as_slice);
-            if model::due(&session, &chats, theirs, now, days) {
-                self.archive(session.id, true).await?;
-                tracing::info!(session = %session.id, %project, days, "archived a session without activity");
-                archived += 1;
+            if !model::due(&session, &chats, theirs, now, days) {
+                continue;
+            }
+            match self.archive_if_due(session.id, days).await {
+                Ok(true) => {
+                    tracing::info!(session = %session.id, %project, days, "archived a session without activity");
+                    archived += 1;
+                }
+                Ok(false) => {}
+                // One session failing leaves the others to be swept.
+                Err(error) => {
+                    tracing::warn!(session = %session.id, %project, %error, "cannot archive a session without activity");
+                }
             }
         }
         Ok(archived)
+    }
+
+    /// Archives a session automatically if it is still due: read again
+    /// just before, as archiving the ones before it (each waiting on its
+    /// machine) takes time in which someone may have taken it up again.
+    /// Whether it was archived.
+    pub async fn archive_if_due(&self, id: Uuid, days: i64) -> Result<bool, ServiceError> {
+        let (session, chats) = self.sessions.with_chats(id).await?;
+        let terminals = self.terminals.of_session(id).await?;
+        if !model::due(&session, &chats, &terminals, self.clock.now(), days) {
+            return Ok(false);
+        }
+        self.archive(id, true).await?;
+        Ok(true)
     }
 
     /// Sweeps a minute after the server starts and then every hour, for as
