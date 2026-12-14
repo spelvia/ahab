@@ -2440,3 +2440,86 @@ async fn an_agent_summarises_a_review_and_answers_its_questions() {
         .unwrap();
     assert_eq!(denied.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn a_prompt_is_improved_by_the_chats_agent_without_touching_the_chat() {
+    let setup = Setup::with_capabilities(Some(ahab::daemon::dispatch::METHODS)).await;
+    let id = setup.start().await;
+    let (status, improved) = setup
+        .post(
+            &format!("/chats/{id}/prompt-improvements"),
+            json!({ "text": "fix login test", "draft": "pls fix login test thx",
+                    "instruction": " make it clearer " }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{improved}");
+    assert_eq!(improved, json!({ "text": "Fix the flaky login test." }));
+    let asked = setup.daemon.asked_for("chats.improvePrompt");
+    assert_eq!(asked.len(), 1);
+    let params = &asked[0];
+    assert_eq!(params["project"], setup.project);
+    assert_eq!(params["agent"], "claude-code");
+    // The chat's own model and effort.
+    let chat = setup.get(&format!("/chats/{id}")).await;
+    assert_eq!(params["model"], chat["model"]);
+    assert_eq!(params["effort"], chat["effort"]);
+    let message = params["message"].as_str().unwrap();
+    assert!(message.contains("fix login test"), "{message}");
+    assert!(message.contains("pls fix login test thx"), "{message}");
+    assert!(
+        message.ends_with("How to rewrite it: make it clearer"),
+        "{message}"
+    );
+    assert!(
+        params["instructions"]
+            .as_str()
+            .is_some_and(|text| text.contains("rewrite"))
+    );
+    // Nothing was sent to the chat, and nothing kept in it.
+    assert!(setup.daemon.asked_for("chats.send").is_empty());
+    let events = setup.get(&format!("/chats/{id}/events")).await;
+    assert_eq!(events["items"], json!([]));
+
+    let (status, problem) = setup
+        .post(
+            &format!("/chats/{id}/prompt-improvements"),
+            json!({ "text": "  " }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{problem}");
+}
+
+#[tokio::test]
+async fn a_first_message_is_improved_with_the_agent_chosen_for_it() {
+    let setup = Setup::with_capabilities(Some(ahab::daemon::dispatch::METHODS)).await;
+    let path = format!("/projects/{}/prompt-improvements", setup.project);
+    let (status, problem) = setup.post(&path, json!({ "text": "fix it" })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{problem}");
+    let (status, improved) = setup
+        .post(
+            &path,
+            json!({ "text": "fix it", "agent": "codex", "model": "gpt-5", "effort": "" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{improved}");
+    assert_eq!(improved["text"], "Fix the flaky login test.");
+    let asked = setup.daemon.asked_for("chats.improvePrompt");
+    assert_eq!(asked[0]["agent"], "codex");
+    assert_eq!(asked[0]["model"], "gpt-5");
+    assert_eq!(asked[0]["effort"], Value::Null);
+}
+
+#[tokio::test]
+async fn an_older_daemon_is_not_asked_to_improve_a_prompt() {
+    let setup = Setup::new().await;
+    let id = setup.start().await;
+    let (status, problem) = setup
+        .post(
+            &format!("/chats/{id}/prompt-improvements"),
+            json!({ "text": "fix it" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{problem}");
+    assert_eq!(problem["code"], "machine_outdated");
+    assert!(setup.daemon.asked_for("chats.improvePrompt").is_empty());
+}

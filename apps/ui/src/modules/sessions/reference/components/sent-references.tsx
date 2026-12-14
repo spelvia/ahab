@@ -2,6 +2,7 @@ import { preview, ReferenceChip } from "@/modules/sessions/reference/components/
 import type { SentReference } from "@/modules/sessions/reference/model";
 import { useChatContext } from "@/shared/chat-context/context";
 import { purposeNote } from "@/shared/chat-context/model";
+import { QUOTE_AGENT, QUOTE_USER } from "@/shared/chat-context/model";
 import { linesLabel } from "@/shared/editor/model";
 import { i18n, useTranslation } from "@/shared/i18n";
 
@@ -31,6 +32,12 @@ function label(reference: SentReference): string {
 				number: reference.taskNumber ?? "?",
 				title: reference.label ?? "",
 			});
+		case "chatQuote":
+			return reference.label === QUOTE_AGENT
+				? i18n.t("sessions:references.quoteAgent")
+				: reference.label === QUOTE_USER
+					? i18n.t("sessions:references.quoteUser")
+					: i18n.t("sessions:references.quote");
 		case "other":
 			return reference.label ?? path;
 		default:

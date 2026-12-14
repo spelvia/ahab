@@ -1397,6 +1397,7 @@ export const ContextReferenceKind = {
   chatHistory: 'chatHistory',
   reviewComment: 'reviewComment',
   task: 'task',
+  chatQuote: 'chatQuote',
   other: 'other',
 } as const;
 
@@ -1426,7 +1427,8 @@ export interface ContextReference {
   kind?: ContextReferenceKind;
   /**
      * What it is, for terminal output (the terminal's title), search
-     * results (the query) and chat history (the chat's title).
+     * results (the query), chat history (the chat's title) and a chat
+     * quote (who said it).
      * @nullable
      */
   label?: string | null;
@@ -2726,6 +2728,13 @@ export interface ImportableSessions {
 }
 
 /**
+ * The rewritten text, to put in place of what was sent.
+ */
+export interface ImprovedPrompt {
+  text: string;
+}
+
+/**
  * Where a plugin was installed from.
  */
 export type PluginSource = typeof PluginSource[keyof typeof PluginSource];
@@ -3892,6 +3901,40 @@ export interface ProjectList {
 export interface ProjectOrder {
   /** Projects' IDs, first first; projects left out come after, by name. */
   ids: string[];
+}
+
+/**
+ * A draft prompt, or the part of it selected, for the agent to rewrite.
+ */
+export interface PromptImprovement {
+  /**
+     * The agent that rewrites it (a project's; a chat's is its own agent).
+     * @nullable
+     */
+  agent?: string | null;
+  /**
+     * The whole message, when `text` is only a part of it: the agent reads
+     * it for context and rewrites only `text`.
+     * @nullable
+     */
+  draft?: string | null;
+  /**
+     * Its reasoning effort; else the model's default (a chat uses its own).
+     * @nullable
+     */
+  effort?: string | null;
+  /**
+     * How to rewrite it, in a few words ("make it more concise").
+     * @nullable
+     */
+  instruction?: string | null;
+  /**
+     * Its model; else the agent's default (a chat uses its own).
+     * @nullable
+     */
+  model?: string | null;
+  /** What to rewrite: the whole message, or the part selected in it. */
+  text: string;
 }
 
 /**

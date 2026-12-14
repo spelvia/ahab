@@ -41,9 +41,11 @@ import type {
   ChatUsage,
   ForkChat,
   GetTaskOutputParams,
+  ImprovedPrompt,
   ListEventsParams,
   ListModelsParams,
   Problem,
+  PromptImprovement,
   QueueOrder,
   QueuedEdit,
   SaveAgentDefaults,
@@ -1499,7 +1501,85 @@ export function useGetChatModes<TData = Awaited<ReturnType<typeof getChatModes>>
 
 
 
-export const getReorderQueueUrl = (id: string,) => {
+export const getImproveChatPromptUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/chats/${id}/prompt-improvements`
+}
+
+/**
+ * @summary Rewrites a draft prompt, or the part of it in `text`, with the chat's
+agent, model and effort. The chat is not touched: the agent is asked once,
+read-only, and only the new text comes back.
+ */
+export const improveChatPrompt = async (id: string,
+    promptImprovement: PromptImprovement, options?: Parameters<typeof apiFetch>[1]): Promise<ImprovedPrompt> => {
+
+  return apiFetch<ImprovedPrompt>(getImproveChatPromptUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(promptImprovement)
+  }
+);}
+
+
+
+
+
+export const getImproveChatPromptMutationKey = () => ['improveChatPrompt'] as const;
+
+export const getImproveChatPromptMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof improveChatPrompt>>, TError,ImproveChatPromptMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof improveChatPrompt>>, TError,ImproveChatPromptMutationVariables, TContext> => {
+
+const mutationKey = getImproveChatPromptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof improveChatPrompt>>, ImproveChatPromptMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  improveChatPrompt(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImproveChatPromptMutationResult = NonNullable<Awaited<ReturnType<typeof improveChatPrompt>>>
+    export type ImproveChatPromptMutationBody = PromptImprovement
+    export type ImproveChatPromptMutationError = ErrorType<Problem>
+    export type ImproveChatPromptMutationVariables = {id: string;data: PromptImprovement}
+
+    /**
+ * @summary Rewrites a draft prompt, or the part of it in `text`, with the chat's
+agent, model and effort. The chat is not touched: the agent is asked once,
+read-only, and only the new text comes back.
+ */
+export const useImproveChatPrompt = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof improveChatPrompt>>, TError,ImproveChatPromptMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof improveChatPrompt>>,
+        TError,
+        ImproveChatPromptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImproveChatPromptMutationOptions(options), queryClient);
+    }
+    export const getReorderQueueUrl = (id: string,) => {
 
 
 
@@ -2503,7 +2583,83 @@ export function useListProjectCommands<TData = Awaited<ReturnType<typeof listPro
 
 
 
-export const getSearchSessionsUrl = (project: string,
+export const getImproveProjectPromptUrl = (project: string,) => {
+
+
+
+
+  return `/api/v1/projects/${project}/prompt-improvements`
+}
+
+/**
+ * @summary Rewrites a draft prompt with `agent` (required here), before any chat:
+a session's first message.
+ */
+export const improveProjectPrompt = async (project: string,
+    promptImprovement: PromptImprovement, options?: Parameters<typeof apiFetch>[1]): Promise<ImprovedPrompt> => {
+
+  return apiFetch<ImprovedPrompt>(getImproveProjectPromptUrl(project),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(promptImprovement)
+  }
+);}
+
+
+
+
+
+export const getImproveProjectPromptMutationKey = () => ['improveProjectPrompt'] as const;
+
+export const getImproveProjectPromptMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof improveProjectPrompt>>, TError,ImproveProjectPromptMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof improveProjectPrompt>>, TError,ImproveProjectPromptMutationVariables, TContext> => {
+
+const mutationKey = getImproveProjectPromptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof improveProjectPrompt>>, ImproveProjectPromptMutationVariables> = (props) => {
+          const {project,data} = props ?? {};
+
+          return  improveProjectPrompt(project,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImproveProjectPromptMutationResult = NonNullable<Awaited<ReturnType<typeof improveProjectPrompt>>>
+    export type ImproveProjectPromptMutationBody = PromptImprovement
+    export type ImproveProjectPromptMutationError = ErrorType<Problem>
+    export type ImproveProjectPromptMutationVariables = {project: string;data: PromptImprovement}
+
+    /**
+ * @summary Rewrites a draft prompt with `agent` (required here), before any chat:
+a session's first message.
+ */
+export const useImproveProjectPrompt = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof improveProjectPrompt>>, TError,ImproveProjectPromptMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof improveProjectPrompt>>,
+        TError,
+        ImproveProjectPromptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImproveProjectPromptMutationOptions(options), queryClient);
+    }
+    export const getSearchSessionsUrl = (project: string,
     params: SearchSessionsParams,) => {
   const normalizedParams = new URLSearchParams();
 

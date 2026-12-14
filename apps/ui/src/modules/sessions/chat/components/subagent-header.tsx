@@ -4,6 +4,7 @@ import { type Ref } from "react";
 import { Status } from "@/modules/sessions/chat/components/activity-bar";
 import { agentName, type ObservedAgent } from "@/modules/sessions/chat/model";
 import { formatNumber, useTranslation } from "@/shared/i18n";
+import { mac } from "@/shared/platform";
 import { Button } from "@/shared/ui/button";
 
 /**
@@ -50,7 +51,7 @@ export function SubagentHeader({
 				<Button
 					size="sm"
 					onClick={onMain}
-					title={t("subagent.backHint")}
+					title={t("subagent.backHint", { key: mac ? "⌥←" : "Alt+←" })}
 					aria-keyshortcuts={nested ? undefined : "Escape Alt+ArrowLeft"}
 				>
 					<ArrowLeft aria-hidden />
@@ -61,7 +62,7 @@ export function SubagentHeader({
 						size="sm"
 						variant="ghost"
 						onClick={onBack}
-						title={t("subagent.backHint")}
+						title={t("subagent.backHint", { key: mac ? "⌥←" : "Alt+←" })}
 						aria-keyshortcuts="Escape Alt+ArrowLeft"
 						className="min-w-0"
 					>

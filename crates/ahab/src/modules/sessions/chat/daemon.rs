@@ -45,6 +45,9 @@ fn observation_error(error: &stubb::Error, what: &str) -> DaemonError {
 
 const PROVIDER_WARM: Duration = Duration::from_mins(5);
 
+/// How long one prompt improvement may take, the agent's start included.
+pub const IMPROVE_TIMEOUT: Duration = Duration::from_mins(1);
+
 struct CachedProvider {
     provider: Arc<dyn Provider>,
     unused_since: Option<Instant>,
@@ -305,6 +308,93 @@ impl ChatHost {
             return Err(error);
         }
         Ok(started)
+    }
+
+    /// Asks `agent` once, in `cwd` and read-only, and answers with the text
+    /// of its last message: how a draft prompt is rewritten. It is not a
+    /// chat: nothing is attached or forwarded to the server, its requests
+    /// are declined, and the session closes after its one turn (or after
+    /// [`IMPROVE_TIMEOUT`]). The agent still keeps the conversation in its
+    /// own history (Stubb has no ephemeral session), so it can show among
+    /// its stored sessions.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the agent, its model and what it is asked, from the server"
+    )]
+    pub async fn improve_prompt(
+        &self,
+        agent: &str,
+        added: Option<&AddedLaunch>,
+        cwd: PathBuf,
+        model: Option<String>,
+        effort: Option<String>,
+        message: String,
+        instructions: Option<String>,
+    ) -> Result<String, DaemonError> {
+        let (provider, harness) = self.chat_provider(agent, added, &[]).await?;
+        let deadline = tokio::time::Instant::now() + IMPROVE_TIMEOUT;
+        let late = || {
+            fail(
+                "agent_timeout",
+                "The agent took too long to improve the prompt.",
+            )
+        };
+        let session = tokio::time::timeout_at(
+            deadline,
+            provider.start_session(Spec {
+                settings: Settings {
+                    model,
+                    effort,
+                    append_system_prompt: instructions,
+                    forward_requests: false,
+                    ..settings_for(harness, &cwd, true, None)
+                },
+                cwd,
+            }),
+        )
+        .await
+        .map_err(|_| late())?
+        .map_err(|error| stubb_error(&error))?;
+        let mut events = session.subscribe();
+        let answer = async {
+            session
+                .send(stubb::turn::Input::text(message))
+                .await
+                .map_err(|error| stubb_error(&error))?;
+            let mut last = None;
+            loop {
+                match events.recv().await {
+                    Ok(Event::ItemEnd {
+                        item: stubb::turn::Item::AgentMessage { text, .. },
+                        ..
+                    }) => last = Some(text),
+                    Ok(Event::TurnEnd { turn }) => {
+                        return if turn.status == stubb::turn::Status::Completed {
+                            last.ok_or_else(|| fail("agent_error", "The agent answered nothing."))
+                        } else {
+                            Err(fail(
+                                "agent_error",
+                                turn.error
+                                    .unwrap_or_else(|| "The agent did not finish.".to_owned()),
+                            ))
+                        };
+                    }
+                    Ok(Event::Closed { .. })
+                    | Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                        return Err(fail("agent_error", "The agent stopped."));
+                    }
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                }
+            }
+        };
+        let answer = tokio::time::timeout_at(deadline, answer)
+            .await
+            .unwrap_or_else(|_| Err(late()));
+        // Closed in every case, a late answer too: no turn goes on unseen.
+        if let Err(error) = session.close().await {
+            tracing::debug!(%error, "cannot close a prompt improvement's session");
+        }
+        answer
     }
 
     /// Keeps a running agent session as chat `id` and forwards its events,

@@ -1,5 +1,13 @@
 import { cn } from "cn";
-import { FileDiff, MessagesSquare, Search, SquareKanban, SquareTerminal, X } from "lucide-react";
+import {
+	FileDiff,
+	MessagesSquare,
+	Search,
+	SquareKanban,
+	SquareTerminal,
+	TextQuote,
+	X,
+} from "lucide-react";
 
 import { useTranslation } from "@/shared/i18n";
 import { FileIcon } from "@/shared/ui/file-icon";
@@ -38,6 +46,8 @@ export function ReferenceChip({
 			<MessagesSquare className="size-3.5 shrink-0" />
 		) : kind === "task" ? (
 			<SquareKanban className="size-3.5 shrink-0" />
+		) : kind === "chatQuote" ? (
+			<TextQuote className="size-3.5 shrink-0" />
 		) : (
 			<FileIcon path={path ?? label} className="size-3.5 shrink-0" />
 		);

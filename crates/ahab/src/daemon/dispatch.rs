@@ -34,8 +34,8 @@ use crate::modules::projects::search::daemon::{self as search, Indexes};
 use crate::modules::sessions::attachment::api::{AttachmentData, GetAttachment, PutAttachment};
 use crate::modules::sessions::attachment::daemon::{self as attachments, Attachments};
 use crate::modules::sessions::chat::api::{
-    AgentHistoryRequest, CatalogRequest, ChangeMode, Control, Decide, ForkChatRequest, LiveChats,
-    ResumeChat, StartChat, TaskOutputRequest,
+    AgentHistoryRequest, CatalogRequest, ChangeMode, Control, Decide, ForkChatRequest,
+    ImprovePrompt, ImprovedPromptDto, LiveChats, ResumeChat, StartChat, TaskOutputRequest,
 };
 use crate::modules::sessions::chat::daemon::{ChatHost, Emit};
 use crate::modules::sessions::terminal::daemon::{
@@ -246,6 +246,7 @@ pub const METHODS: &[&str] = &[
     "chats.agentHistory",
     "chats.stored",
     "chats.storedTurns",
+    "chats.improvePrompt",
     "ahab.update",
     "ahab.updateStatus",
     "chats.mode",
@@ -711,6 +712,27 @@ pub async fn handle(
                 .await
                 .map_err(WireError::from)?;
             to_value(started)
+        }
+        "chats.improvePrompt" => {
+            let params: ImprovePrompt = parse(params)?;
+            let (cwd, _) = state
+                .grants
+                .project(params.project)
+                .map_err(WireError::from)?;
+            let text = state
+                .chats
+                .improve_prompt(
+                    &params.agent,
+                    params.added.as_ref(),
+                    cwd,
+                    params.model,
+                    params.effort,
+                    params.message,
+                    params.instructions,
+                )
+                .await
+                .map_err(WireError::from)?;
+            to_value(ImprovedPromptDto { text })
         }
         "chats.fork" => {
             let params: ForkChatRequest = parse(params)?;

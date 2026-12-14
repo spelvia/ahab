@@ -1426,3 +1426,10 @@ export function addTurnChange(
 		removed: (before?.removed ?? 0) + removed,
 	});
 }
+
+/** What Improve prompt asks to rewrite: the text, the whole draft when it is a part, and how. */
+export interface ImproveRequest {
+	text: string;
+	draft?: string;
+	instruction?: string;
+}

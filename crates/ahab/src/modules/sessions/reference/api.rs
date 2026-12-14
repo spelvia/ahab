@@ -34,6 +34,9 @@ pub enum ReferenceKindDto {
     /// `label`), with what the agent is to do of it (`text`): how starting
     /// an agent from a task gives it the task.
     Task,
+    /// Text quoted from this chat's transcript (`text`), with who said it
+    /// (`label`: `the agent` or `the user`).
+    ChatQuote,
     /// A kind from a newer web app: sent as its label and text.
     #[serde(other)]
     Other,
@@ -82,7 +85,8 @@ pub struct ReferenceDto {
     #[serde(default)]
     pub version: Option<String>,
     /// What it is, for terminal output (the terminal's title), search
-    /// results (the query) and chat history (the chat's title).
+    /// results (the query), chat history (the chat's title) and a chat
+    /// quote (who said it).
     #[serde(default)]
     pub label: Option<String>,
     /// The code block's language, when known.
@@ -114,6 +118,7 @@ impl ReferenceDto {
                 ReferenceKindDto::ChatHistory => Kind::ChatHistory,
                 ReferenceKindDto::ReviewComment => Kind::ReviewComment,
                 ReferenceKindDto::Task => Kind::Task,
+                ReferenceKindDto::ChatQuote => Kind::ChatQuote,
                 ReferenceKindDto::Other => Kind::Other,
             },
             path: self.path.clone(),
@@ -155,6 +160,15 @@ mod tests {
         let lines: ReferenceDto = serde_json::from_str(r#"{"path":"a.rs","startLine":3}"#).unwrap();
         assert_eq!(lines.kind, ReferenceKindDto::Lines);
         assert_eq!(lines.to_model(false).lines, Some((3, 3)));
+        let quote: ReferenceDto =
+            serde_json::from_str(r#"{"kind":"chatQuote","text":"Use a pool","label":"the agent"}"#)
+                .unwrap();
+        assert_eq!(quote.kind, ReferenceKindDto::ChatQuote);
+        assert_eq!(quote.to_model(false).kind, Kind::ChatQuote);
+        assert_eq!(
+            serde_json::to_value(quote.kind).unwrap(),
+            serde_json::json!("chatQuote")
+        );
     }
 
     #[test]

@@ -43,7 +43,9 @@ import type {
   ChatUsage,
   FastMode,
   ForkChat,
+  ImprovedPrompt,
   NextChatModel,
+  PromptImprovement,
   QueueOrder,
   QueuedEdit,
   SaveAgentDefaults,
@@ -89,6 +91,8 @@ export const getSetChatModelResponseMock = (overrideResponse: Partial<Extract<Ch
 
 export const getGetChatModesResponseMock = (overrideResponse: Partial<Extract<SessionModes, object>> = {}): SessionModes => ({available: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({description: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), id: faker.string.alpha({length: {min: 10, max: 20}}), name: faker.string.alpha({length: {min: 10, max: 20}})})), current: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
+export const getImproveChatPromptResponseMock = (overrideResponse: Partial<Extract<ImprovedPrompt, object>> = {}): ImprovedPrompt => ({text: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
+
 export const getStopChatWorkResponseMock = (overrideResponse: Partial<Extract<ChatStopReceipt, object>> = {}): ChatStopReceipt => ({disposition: faker.string.alpha({length: {min: 10, max: 20}}), message: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), ...overrideResponse})
 
 export const getGetTaskOutputResponseMock = (overrideResponse: Partial<Extract<TaskOutput, object>> = {}): TaskOutput => ({availability: faker.string.alpha({length: {min: 10, max: 20}}), eof: faker.datatype.boolean(), nextCursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), taskId: faker.string.alpha({length: {min: 10, max: 20}}), text: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
@@ -102,6 +106,8 @@ export const getListModelsResponseFastModeMock = (overrideResponse: Partial<Fast
 export const getListModelsResponseMock = (overrideResponse: Partial<Extract<AgentModels, object>> = {}): AgentModels => ({fetchedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({contextWindow: 200000, defaultEffort: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), description: faker.string.alpha({length: {min: 10, max: 20}}), efforts: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({description: faker.string.alpha({length: {min: 10, max: 20}}), id: "high"})), fast: faker.helpers.arrayElement([{...getListModelsResponseFastModeMock()},null,]), id: faker.string.alpha({length: {min: 10, max: 20}}), isDefault: faker.datatype.boolean(), label: faker.string.alpha({length: {min: 10, max: 20}})})), refreshing: faker.datatype.boolean(), ...overrideResponse})
 
 export const getListProjectCommandsResponseMock = (overrideResponse?: AgentCommand[]): AgentCommand[] => (overrideResponse ?? Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({arguments: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({description: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), name: faker.string.alpha({length: {min: 10, max: 20}}), required: faker.datatype.boolean()})), null]), description: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), kind: faker.helpers.arrayElement(Object.values(CommandKind)), name: faker.string.alpha({length: {min: 10, max: 20}}), server: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])})))
+
+export const getImproveProjectPromptResponseMock = (overrideResponse: Partial<Extract<ImprovedPrompt, object>> = {}): ImprovedPrompt => ({text: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
 export const getSearchSessionsResponseMock = (overrideResponse: Partial<Extract<SessionSearch, object>> = {}): SessionSearch => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({at: faker.date.past().toISOString().slice(0, 19) + 'Z', chatId: faker.helpers.arrayElement([faker.string.uuid(), null]), match: faker.helpers.arrayElement(Object.values(SessionSearchMatch)), projectId: faker.string.uuid(), seq: faker.helpers.arrayElement([faker.number.int(), null]), sessionId: faker.string.uuid(), sessionTitle: faker.string.alpha({length: {min: 10, max: 20}}), snippet: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
 
@@ -298,6 +304,18 @@ export const getGetChatModesMockHandler = (overrideResponse?: SessionModes | ((i
   }, options)
 }
 
+export const getImproveChatPromptMockHandler = (overrideResponse?: ImprovedPrompt | ((info: Parameters<HttpResponseResolver<{ id: string }, PromptImprovement>>[0]) => Promise<ImprovedPrompt> | ImprovedPrompt), options?: RequestHandlerOptions) => {
+  return http.post<{ id: string }, PromptImprovement>('*/api/v1/chats/:id/prompt-improvements', async (info: Parameters<HttpResponseResolver<{ id: string }, PromptImprovement>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getImproveChatPromptResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getReorderQueueMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ id: string }, QueueOrder>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
   return http.put<{ id: string }, QueueOrder>('*/api/v1/chats/:id/queue', async (info: Parameters<HttpResponseResolver<{ id: string }, QueueOrder>>[0]) => {
   if (typeof overrideResponse === 'function') {await overrideResponse(info); }
@@ -420,6 +438,18 @@ export const getListProjectCommandsMockHandler = (overrideResponse?: AgentComman
   }, options)
 }
 
+export const getImproveProjectPromptMockHandler = (overrideResponse?: ImprovedPrompt | ((info: Parameters<HttpResponseResolver<{ project: string }, PromptImprovement>>[0]) => Promise<ImprovedPrompt> | ImprovedPrompt), options?: RequestHandlerOptions) => {
+  return http.post<{ project: string }, PromptImprovement>('*/api/v1/projects/:project/prompt-improvements', async (info: Parameters<HttpResponseResolver<{ project: string }, PromptImprovement>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getImproveProjectPromptResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getSearchSessionsMockHandler = (overrideResponse?: SessionSearch | ((info: Parameters<HttpResponseResolver<{ project: string }>>[0]) => Promise<SessionSearch> | SessionSearch), options?: RequestHandlerOptions) => {
   return http.get<{ project: string }>('*/api/v1/projects/:project/session-search', async (info: Parameters<HttpResponseResolver<{ project: string }>>[0]) => {
 
@@ -484,6 +514,7 @@ export const getSessionsChatMock = () => [
   getGetChatModelMockHandler(),
   getSetChatModelMockHandler(),
   getGetChatModesMockHandler(),
+  getImproveChatPromptMockHandler(),
   getReorderQueueMockHandler(),
   getUnqueueMessageMockHandler(),
   getEditQueuedMessageMockHandler(),
@@ -495,6 +526,7 @@ export const getSessionsChatMock = () => [
   getGetChatUsageMockHandler(),
   getListModelsMockHandler(),
   getListProjectCommandsMockHandler(),
+  getImproveProjectPromptMockHandler(),
   getSearchSessionsMockHandler(),
   getListChatsMockHandler(),
   getStartChatMockHandler(),

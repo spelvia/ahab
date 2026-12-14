@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ChatRoot } from "@/modules/sessions/chat/components/chat-root";
 import { ConversationView } from "@/modules/sessions/chat/components/conversation";
 import type { Entry } from "@/modules/sessions/chat/model";
+import type { ContextReference } from "@/shared/chat-context/model";
 import { renderWithQuery } from "@/testing/render";
 
 afterEach(async () => {
@@ -338,4 +339,60 @@ it("shows a skill the agent loaded, and Claude Code's Skill tool kept before ski
 	expect(loaded).toHaveAttribute("aria-expanded", "false");
 	await userEvent.click(loaded);
 	expect(screen.getByText(/Run the checks first/)).toBeInTheDocument();
+});
+
+function select(text: string) {
+	const node = screen.getByText(text).firstChild;
+	if (!node) throw new Error("no text");
+	const range = document.createRange();
+	range.setStart(node, 4);
+	range.setEnd(node, text.length);
+	const selection = document.getSelection();
+	selection?.removeAllRanges();
+	selection?.addRange(range);
+	act(() => {
+		document.dispatchEvent(new Event("selectionchange"));
+	});
+}
+
+it("puts text selected in the transcript in the composer as a quote, with who said it", async () => {
+	const entries: Entry[] = [
+		{
+			key: "item:u1",
+			kind: "item",
+			done: true,
+			streamed: "",
+			item: { id: "u1", type: "userMessage", content: [{ type: "text", text: "Make it fast" }] },
+		},
+		{
+			key: "item:a1",
+			kind: "item",
+			done: true,
+			streamed: "",
+			item: { id: "a1", type: "agentMessage", text: "Use a connection pool." },
+		},
+	];
+	const onAddContext = vi.fn<(references: ContextReference[]) => void>();
+	renderWithQuery(
+		<div>
+			<ConversationView entries={entries} onAddContext={onAddContext} />
+			<div data-chat-composer>
+				<textarea aria-label="message" />
+			</div>
+		</div>,
+	);
+	select("Use a connection pool.");
+	await userEvent.click(await screen.findByRole("button", { name: "Ask about this" }));
+	expect(onAddContext).toHaveBeenCalledWith([
+		expect.objectContaining({ kind: "chatQuote", text: "a connection pool.", label: "the agent" }),
+	]);
+	expect(screen.getByLabelText("message")).toHaveFocus();
+	expect(screen.queryByRole("button", { name: "Ask about this" })).toBeNull();
+
+	select("Make it fast");
+	await screen.findByRole("button", { name: "Ask about this" });
+	await userEvent.keyboard("{Control>}l{/Control}");
+	expect(onAddContext).toHaveBeenLastCalledWith([
+		expect.objectContaining({ kind: "chatQuote", text: "it fast", label: "the user" }),
+	]);
 });

@@ -265,6 +265,10 @@
 		"announce": "{{agent}} needs your answer: {{summary}}"
 	},
 	"conversation": {
+		"quote": {
+			"add": "Ask about this",
+			"title": "Add the selected text to this chat's message, to ask about it ({{key}})"
+		},
 		"turnFailed": "The turn failed.",
 		"turnFailedWith": "The turn failed: {{error}}",
 		"compacting": "Compacting context…",
@@ -296,6 +300,27 @@
 		"modeUnavailable": "The agent no longer offers the mode {{mode}}, so it continued in {{current}}.",
 		"modeUnavailableDefault": "The agent no longer offers the mode {{mode}}, so it continued in its current mode.",
 		"skill": "Skill"
+	},
+	"improve": {
+		"button": "Improve prompt",
+		"buttonTitle": "Improve prompt: the agent rewrites the message, or the selected part",
+		"selection": "Improve selection",
+		"title": "Improve the message",
+		"titlePart": "Improve the selected text",
+		"instruction": "How to improve it",
+		"instructionPlaceholder": "Optional: how (e.g. make it more concise)",
+		"run": "Improve",
+		"running": "The agent is rewriting it…",
+		"cancel": "Cancel",
+		"close": "Close",
+		"failed": "The prompt could not be improved: {{reason}}",
+		"retry": "Try again",
+		"again": "Try again",
+		"before": "Before",
+		"after": "After",
+		"accept": "Accept",
+		"discard": "Discard",
+		"outdated": "Update Ahab on this machine to improve prompts."
 	},
 	"composer": {
 		"commands": "Agent commands",
@@ -563,6 +588,9 @@
 		"search": "Search results",
 		"historyFrom": "Chat history: {{label}}",
 		"history": "Chat history",
+		"quoteAgent": "Quote from the agent",
+		"quoteUser": "Quote from you",
+		"quote": "Quote",
 		"task": "#{{number}} {{title}}"
 	},
 	"sessionSearch": {
@@ -683,6 +711,9 @@
 		"plan": "Plan {{done}}/{{total}}",
 		"planLabel_one": "Plan: {{done}} of {{total}} step done. Show the steps",
 		"planLabel_other": "Plan: {{done}} of {{total}} steps done. Show the steps",
+		"planNowLabel_one": "Plan: {{done}} of {{total}} step done, now: {{step}}. Show the steps",
+		"planNowLabel_other": "Plan: {{done}} of {{total}} steps done, now: {{step}}. Show the steps",
+		"stopProblem": "{{label}}. A stop did not go through",
 		"showList": "{{summary}}. Show the list",
 		"agentsTitle": "Subagents",
 		"tasksTitle": "Background tasks",
@@ -726,7 +757,7 @@
 		"header": "Subagent {{name}}",
 		"backToChat": "Back to main chat",
 		"back": "Back to {{name}}",
-		"backHint": "Esc or Alt+← goes back one level",
+		"backHint": "Esc or {{key}} goes back one level",
 		"previous": "Previous subagent: {{name}}",
 		"next": "Next subagent: {{name}}",
 		"noPrevious": "No previous subagent",

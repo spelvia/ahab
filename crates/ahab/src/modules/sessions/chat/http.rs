@@ -20,13 +20,16 @@ use uuid::Uuid;
 use crate::modules::sessions::chat::api::{
     AgentHistoryDto, AnswerDto, ChatDto, ChatListDto, ChatModelDto, ChatStopReceipt,
     ChatStopTarget, ChatTurnDto, ChatTurnsDto, ChatUsageDto, DefaultsDto, DefaultsListDto,
-    EditedFilesDto, EventDto, EventListDto, ForkChatDto, MessageDto, ModelListDto, NextModelDto,
-    QueueOrderDto, QueuedEditDto, SaveDefaultsDto, SessionSearchDto, SetModeDto, SetModelDto,
-    StartChatDto, TaskOutputDto, TaskOutputQuery, UpdateChatDto,
+    EditedFilesDto, EventDto, EventListDto, ForkChatDto, ImprovedPromptDto, MessageDto,
+    ModelListDto, NextModelDto, PromptImprovementDto, QueueOrderDto, QueuedEditDto,
+    SaveDefaultsDto, SessionSearchDto, SetModeDto, SetModelDto, StartChatDto, TaskOutputDto,
+    TaskOutputQuery, UpdateChatDto,
 };
+use crate::modules::sessions::chat::model::PromptImprovement;
 use crate::server::error::{ApiError, Problem};
 use crate::server::extract::{JsonBody, PathParams, QueryParams};
 use crate::server::state::AppState;
+use crate::shared::error::{FieldError, ServiceError};
 
 /// Events per page.
 const PAGE: u64 = 500;
@@ -129,6 +132,72 @@ pub async fn fork_chat(
 ) -> Result<(StatusCode, Json<ChatDto>), ApiError> {
     let chat = state.chats.fork(id, body.seq, body.new_session).await?;
     Ok((StatusCode::CREATED, Json(ChatDto::from(&chat))))
+}
+
+/// Rewrites a draft prompt, or the part of it in `text`, with the chat's
+/// agent, model and effort. The chat is not touched: the agent is asked once,
+/// read-only, and only the new text comes back.
+#[utoipa::path(post, path = "/api/v1/chats/{id}/prompt-improvements", tag = "sessions.chat",
+    params(("id" = Uuid, Path)), request_body = PromptImprovementDto,
+    responses(
+        (status = 200, description = "The rewritten text", body = ImprovedPromptDto),
+        (status = 409, description = "The machine's Ahab is too old (`machine_outdated`) or the agent failed (`prompt_improvement_failed`)", body = Problem),
+        (status = 503, description = "The machine is offline (`machine_offline`) or the agent took too long (`prompt_improvement_timeout`)", body = Problem),
+    ))]
+pub async fn improve_chat_prompt(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+    JsonBody(body): JsonBody<PromptImprovementDto>,
+) -> Result<Json<ImprovedPromptDto>, ApiError> {
+    let request = PromptImprovement::new(
+        &body.text,
+        body.draft.as_deref(),
+        body.instruction.as_deref(),
+    )
+    .map_err(ServiceError::from)?;
+    let text = state.chats.improve_prompt_in_chat(id, &request).await?;
+    Ok(Json(ImprovedPromptDto { text }))
+}
+
+/// Rewrites a draft prompt with `agent` (required here), before any chat:
+/// a session's first message.
+#[utoipa::path(post, path = "/api/v1/projects/{project}/prompt-improvements", tag = "sessions.chat",
+    params(("project" = Uuid, Path)), request_body = PromptImprovementDto,
+    responses(
+        (status = 200, description = "The rewritten text", body = ImprovedPromptDto),
+        (status = 409, description = "The machine's Ahab is too old (`machine_outdated`) or the agent failed (`prompt_improvement_failed`)", body = Problem),
+        (status = 503, description = "The machine is offline (`machine_offline`) or the agent took too long (`prompt_improvement_timeout`)", body = Problem),
+    ))]
+pub async fn improve_project_prompt(
+    State(state): State<AppState>,
+    PathParams(project): PathParams<Uuid>,
+    JsonBody(body): JsonBody<PromptImprovementDto>,
+) -> Result<Json<ImprovedPromptDto>, ApiError> {
+    let request = PromptImprovement::new(
+        &body.text,
+        body.draft.as_deref(),
+        body.instruction.as_deref(),
+    )
+    .map_err(ServiceError::from)?;
+    let agent = body
+        .agent
+        .as_deref()
+        .map(str::trim)
+        .filter(|agent| !agent.is_empty())
+        .ok_or_else(|| {
+            ServiceError::Invalid(vec![FieldError::new("agent", "Choose the agent.")])
+        })?;
+    let text = state
+        .chats
+        .improve_prompt_in_project(
+            project,
+            agent,
+            body.model.as_deref(),
+            body.effort.as_deref(),
+            &request,
+        )
+        .await?;
+    Ok(Json(ImprovedPromptDto { text }))
 }
 
 /// Stop one background task or subagent in a live session.
@@ -849,6 +918,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_models))
         .routes(routes!(get_chat, update_chat, remove_chat))
         .routes(routes!(fork_chat))
+        .routes(routes!(improve_chat_prompt))
+        .routes(routes!(improve_project_prompt))
         .routes(routes!(list_chat_commands))
         .routes(routes!(get_chat_modes))
         .routes(routes!(get_chat_usage))

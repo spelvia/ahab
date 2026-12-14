@@ -10,6 +10,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 
+import { useMachines } from "@/modules/machines";
 import { useStopWork } from "@/modules/sessions/chat/api";
 import { active, type StopState, stopOutcome } from "@/modules/sessions/chat/model";
 import { t } from "@/shared/i18n";
@@ -77,6 +78,11 @@ export function useSideWorkStops(chatId: string, statusOf: (id: string) => strin
 	const [stops, setStops] = useState<Readonly<Record<string, StopState>>>({});
 	const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 	const names = useRef(new Map<string, string>());
+	// Read by the timers, which outlive a render.
+	const latest = useRef(stops);
+	useEffect(() => {
+		latest.current = stops;
+	}, [stops]);
 	const put = useCallback((id: string, state: StopState | undefined) => {
 		const timer = timers.current.get(id);
 		if (timer) clearTimeout(timer);
@@ -86,6 +92,9 @@ export function useSideWorkStops(chatId: string, statusOf: (id: string) => strin
 				id,
 				setTimeout(() => {
 					timers.current.delete(id);
+					// Said where it is seen, not only in the list behind the chip.
+					if (latest.current[id]?.phase === "stopping")
+						toast(t("sessions:activity.stop.timedOut", { name: names.current.get(id) ?? "" }));
 					setStops((all) =>
 						all[id]?.phase === "stopping" ? { ...all, [id]: { phase: "timedOut" } } : all,
 					);
@@ -143,9 +152,14 @@ export function useSideWorkStops(chatId: string, statusOf: (id: string) => strin
 			stopWork({ id: chatId, data: { type, id } }).then(
 				(receipt) => {
 					const outcome = stopOutcome(receipt.disposition);
-					if (outcome === "rejected")
+					if (outcome === "rejected") {
 						put(id, { phase: "failed", message: receipt.message ?? undefined });
-					else if (outcome === "stopping")
+						toast(
+							receipt.message
+								? t("sessions:activity.stop.rejectedBecause", { name, message: receipt.message })
+								: t("sessions:activity.stop.rejected", { name }),
+						);
+					} else if (outcome === "stopping")
 						put(id, { phase: "stopping", unconfirmed: receipt.disposition === "unconfirmed" });
 					else {
 						put(id, undefined);
@@ -159,7 +173,10 @@ export function useSideWorkStops(chatId: string, statusOf: (id: string) => strin
 						);
 					}
 				},
-				(error: Error) => put(id, { phase: "failed", message: error.message }),
+				(error: Error) => {
+					put(id, { phase: "failed", message: error.message });
+					toast(t("sessions:activity.stop.rejectedBecause", { name, message: error.message }));
+				},
 			);
 		},
 		[chatId, put, stopWork],
@@ -279,8 +296,13 @@ function subscribeTrails(listener: () => void) {
 	return () => trailListeners.delete(listener);
 }
 
-/** The subagents `chatId` shows (empty: its own conversation), and a way to change them. */
-export function useSubagentTrail(chatId: string) {
+/**
+ * The subagents `chatId` shows (empty: its own conversation), and a way to
+ * change them. `known` are the subagents observed now (`undefined` until the
+ * observation loads): once it has, a trail kept from before is cut at the
+ * first subagent no longer there, so a chat shown again never reopens on one.
+ */
+export function useSubagentTrail(chatId: string, known?: ReadonlySet<string>) {
 	const trail = useSyncExternalStore(subscribeTrails, () => trails.get(chatId) ?? MAIN);
 	const setTrail = useCallback(
 		(agents: readonly string[]) => {
@@ -290,5 +312,28 @@ export function useSubagentTrail(chatId: string) {
 		},
 		[chatId],
 	);
+	// Checked once per showing: a subagent that leaves the observation while
+	// it is shown stays shown.
+	const checked = useRef<string | null>(null);
+	useEffect(() => {
+		if (!known || checked.current === chatId) return;
+		checked.current = chatId;
+		const kept = trails.get(chatId) ?? MAIN;
+		const gone = kept.findIndex((id) => !known.has(id));
+		if (gone !== -1) setTrail(kept.slice(0, gone));
+	}, [chatId, known, setTrail]);
 	return [trail, setTrail] as const;
+}
+
+/**
+ * Why Improve prompt cannot run on `machine`, when its daemon is an older
+ * Ahab without it; `undefined` when it can (or while that is unknown: the
+ * server then answers `machine_outdated` itself).
+ */
+export function useImproveUnavailable(machine: string | undefined): string | undefined {
+	const machines = useMachines();
+	const found = machines.data?.items.find((item) => item.id === machine);
+	return found?.missingMethods?.includes("chats.improvePrompt")
+		? t("sessions:improve.outdated")
+		: undefined;
 }

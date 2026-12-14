@@ -17,7 +17,10 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
 export interface PromptEditorHandle {
 	focus: () => void;
-	replaceRange: (from: number, to: number) => void;
+	/** Puts `insert` (else nothing) in place of `from`–`to`, undoably, the cursor after it. */
+	replaceRange: (from: number, to: number, insert?: string) => void;
+	/** The main selection, as offsets into the text. */
+	selection: () => { from: number; to: number } | undefined;
 }
 
 const theme = EditorView.theme({
@@ -47,6 +50,8 @@ export const PromptEditor = forwardRef<
 		value: string;
 		onChange: (value: string) => void;
 		onCursor?: (position: number | null) => void;
+		/** The selected range, `null` when nothing is selected. */
+		onSelection?: (range: { from: number; to: number } | null) => void;
 		/** Enter, from any mode (`alt`: with Alt held); Ctrl/⌘+Enter only, unless `enterSends`. */
 		onSubmit: (alt: boolean) => void;
 		/** Enter alone sends (not on touch screens, where it is a new line). */
@@ -63,6 +68,7 @@ export const PromptEditor = forwardRef<
 		value,
 		onChange,
 		onCursor,
+		onSelection,
 		onSubmit,
 		onPasteFiles,
 		placeholder,
@@ -76,16 +82,23 @@ export const PromptEditor = forwardRef<
 	const host = useRef<HTMLDivElement>(null);
 	const view = useRef<EditorView | null>(null);
 	// Read by the editor's handlers, which outlive a render.
-	const latest = useRef({ onChange, onSubmit, onPasteFiles, onCursor });
-	latest.current = { onChange, onSubmit, onPasteFiles, onCursor };
+	const latest = useRef({ onChange, onSubmit, onPasteFiles, onCursor, onSelection });
+	latest.current = { onChange, onSubmit, onPasteFiles, onCursor, onSelection };
 	const config = useRef({ placeholder: new Compartment(), editable: new Compartment() });
 
 	useImperativeHandle(
 		ref,
 		() => ({
 			focus: () => view.current?.focus(),
-			replaceRange: (from: number, to: number) =>
-				view.current?.dispatch({ changes: { from, to, insert: "" }, selection: { anchor: from } }),
+			replaceRange: (from: number, to: number, insert = "") =>
+				view.current?.dispatch({
+					changes: { from, to, insert },
+					selection: { anchor: from + insert.length },
+				}),
+			selection: () => {
+				const main = view.current?.state.selection.main;
+				return main ? { from: main.from, to: main.to } : undefined;
+			},
 		}),
 		[],
 	);
@@ -109,10 +122,11 @@ export const PromptEditor = forwardRef<
 					Prec.highest(keymap.of([{ key: "Shift-Enter", run: insertNewline }])),
 					keymap.of([...defaultKeymap, ...historyKeymap]),
 					EditorView.updateListener.of((update) => {
-						if (update.docChanged || update.selectionSet)
-							latest.current.onCursor?.(
-								update.state.selection.main.empty ? update.state.selection.main.head : null,
-							);
+						if (update.docChanged || update.selectionSet) {
+							const main = update.state.selection.main;
+							latest.current.onCursor?.(main.empty ? main.head : null);
+							latest.current.onSelection?.(main.empty ? null : { from: main.from, to: main.to });
+						}
 						if (update.docChanged) latest.current.onChange(update.state.doc.toString());
 					}),
 					EditorView.domEventHandlers({

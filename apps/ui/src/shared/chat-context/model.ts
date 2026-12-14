@@ -18,7 +18,8 @@ export type ReferenceKind =
 	| "searchResults"
 	| "chatHistory"
 	| "reviewComment"
-	| "task";
+	| "task"
+	| "chatQuote";
 
 /** What an agent is to do with a task it is given. */
 export type TaskPurpose = "work" | "refine" | "plan";
@@ -38,7 +39,7 @@ export interface ContextReference {
 	text: string;
 	/** The file's version when it was selected. */
 	version?: string | null;
-	/** A terminal's title, a search's query, a chat's title, a task's title. */
+	/** A terminal's title, a search's query, a chat's title, a task's title, who said a quote. */
 	label?: string;
 	/** The task, for a task. */
 	taskId?: string;
@@ -135,7 +136,27 @@ export function referenceLabel(reference: ContextReference): string {
 				number: reference.taskNumber ?? "?",
 				title: reference.label ?? "",
 			});
+		case "chatQuote":
+			return reference.label === QUOTE_AGENT
+				? t("chatContext.references.quoteAgent")
+				: reference.label === QUOTE_USER
+					? t("chatContext.references.quoteUser")
+					: t("chatContext.references.quote");
 	}
+}
+
+/** Who said a quoted text, as the agent reads it (the server writes it in English). */
+export const QUOTE_AGENT = "the agent";
+export const QUOTE_USER = "the user";
+
+/** Text selected in a chat's transcript, with who said it. */
+export function chatQuote(text: string, by?: "agent" | "user"): ContextReference {
+	return {
+		id: referenceId(),
+		kind: "chatQuote",
+		text,
+		label: by === "agent" ? QUOTE_AGENT : by === "user" ? QUOTE_USER : undefined,
+	};
 }
 
 /**

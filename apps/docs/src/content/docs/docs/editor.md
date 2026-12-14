@@ -179,12 +179,46 @@ The same works for:
 | Terminal output | select text in a terminal; the button appears at its bottom right                      |
 | Search results  | the button beside the result count in the Search view                                  |
 
+### Asking about the conversation
+
+Select text in a chat's conversation (the agent's answer or your own
+message) and **Ask about this** appears under the selection. Click it, or
+press **⌘L** (Ctrl+L), to add the text to that chat's composer as a
+**quote** chip (**Quote from the agent** or **Quote from you**); the
+cursor moves to the message box so you can write your question. It always
+goes to the chat you selected it in. The agent receives it as
+`Context: a quote from the agent in this chat` followed by the text.
+
 ### In the composer
 
 Context shows as **chips** above the message (`src/join.rs:40–58 ×`);
 nothing is sent until you send. Remove a chip with its ×, click it to open
 the file at those lines. Chips belong to the session, not the window:
 they are kept in this browser until sent, also when the window closes.
+
+### Improving a prompt
+
+**Improve prompt** (the sparkle button in the composer's toolbar, or
+**⇧⌘E**, Ctrl+Shift+E) asks the chat's agent, with its model, to rewrite
+your message before you send it. Select part of the message first to
+rewrite only that part (**Improve selection** also appears above the
+toolbar while text is selected); the agent reads the rest for context. It
+works in the New session form too, with the agent and model chosen there.
+
+- Optionally say how ("make it more concise"), then **Improve**. **Cancel**
+  (or Esc) stops waiting; the agent has a minute.
+- The rewrite shows beside the original: **Accept** puts it in place of the
+  message or the selection (**⌘Z** brings the original back), **Discard**
+  leaves the message as it was, **Try again** asks once more.
+- Nothing is sent to the chat and nothing shows in its conversation. The
+  agent runs read-only in the project's folder and is told not to use tools.
+  Pi has no read-only mode, so there the instruction alone keeps it from
+  acting.
+- The agent keeps the exchange in its own history (Stubb, which Ahab drives
+  agents with, cannot start a session that is not stored), so it can show
+  among the agent's past sessions, and among those Ahab offers to import.
+- It needs the same Ahab on the project's machine: with an older one the
+  button is disabled and says to update it.
 
 ### Opening files from a conversation
 
@@ -203,6 +237,8 @@ Above the composer, one line of chips sums up the agent's plan while it works
 tasks (**1 background task running**); finished ones count as finished. Nothing
 opens by itself: click a chip (on a phone, tap it for a sheet) to list its
 steps, subagents or tasks, and choose one to follow its log or conversation.
+A stop that fails or gets no answer from the agent is said in a toast, and its
+chip shows a warning dot until it is resolved.
 While some still run, the finished ones are behind **Show finished**.
 **Stop** acts on a task or subagent in the list when its
 provider supports that action. The native receipt reports whether the provider
@@ -212,7 +248,9 @@ A subagent's conversation shows under a header with its name, what it was
 asked and its status (running, done, failed). It takes no messages: in place of
 the composer, a bar says so. **Back to main chat** (in the header and in that
 bar) returns to the chat; **Back to …** returns to the subagent that started
-it, and **Esc** or **Alt+←** goes back one level. **‹** and **›** step
+it, and **Esc** or **Alt+←** (⌥← on a Mac) goes back one level. An Esc that
+goes back never also stops the agent's turn, even held down: back in the
+chat, press Esc again to stop it. **‹** and **›** step
 through the other subagents its parent started. Each chat stays on the
 subagent you left it on while you switch tabs, windows or projects (until
 the page reloads).
@@ -383,6 +421,7 @@ ahab settings unset editor editableByDefault --project <project>
 | ⌘F         | Find (and replace, while editing)        |
 | ⌃G         | Go to line                               |
 | ⌘L / ⇧⌘L   | Add to the target chat / choose the chat |
+| ⇧⌘E        | Improve prompt (in a composer)           |
 | ⌘E         | Edit, or stop editing                    |
 | ⌘S         | Save                                     |
 | ⇧⌘O        | Outline                                  |

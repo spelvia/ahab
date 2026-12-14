@@ -93,6 +93,9 @@
 			"history": "Chat history: {{label}}",
 			"chatHistory": "Chat history",
 			"review": "Comment on {{lines}}",
+			"quoteAgent": "Quote from the agent",
+			"quoteUser": "Quote from you",
+			"quote": "Quote",
 			"task": "#{{number}} {{title}}"
 		},
 		"purpose": {

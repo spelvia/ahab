@@ -125,6 +125,10 @@ function meaning(line: string): SentReference {
 	if (what === "chat history") return { kind: "chatHistory", stale };
 	if (what.startsWith("chat history from "))
 		return { kind: "chatHistory", stale, label: what.slice("chat history from ".length) };
+	if (what === "a quote from this chat") return { kind: "chatQuote", stale };
+	// `a quote from the agent in this chat`
+	const quote = /^a quote from (.*) in this chat$/su.exec(what);
+	if (quote?.[1] !== undefined) return { kind: "chatQuote", stale, label: quote[1] };
 	if (what.endsWith(" (the whole file)"))
 		return { kind: "file", stale, path: what.slice(0, -" (the whole file)".length) };
 	return { kind: "lines", stale, ...lines(what) };

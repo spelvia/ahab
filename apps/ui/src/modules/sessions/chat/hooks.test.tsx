@@ -11,7 +11,10 @@ import {
 	useSubagentTrail,
 } from "@/modules/sessions/chat/hooks";
 import { stopOutcome } from "@/modules/sessions/chat/model";
+import { toast } from "@/shared/ui/toast";
 import { mockServer } from "@/testing/mock-server";
+
+vi.mock("@/shared/ui/toast", () => ({ toast: vi.fn<(message: string) => void>() }));
 
 afterEach(() => vi.useRealTimers());
 
@@ -69,6 +72,8 @@ it("keeps each accepted stop stopping until its agent reports it, separately", a
 		b: { phase: "failed", message: "It is busy" },
 		c: { phase: "stopping", unconfirmed: true },
 	});
+	// A stop that failed is said, not only shown in the closed list.
+	expect(toast).toHaveBeenCalledWith("The agent would not stop npm test: It is busy");
 	// The agent reports a stopped: only it settles.
 	hook.rerender({ now: { ...statuses, a: "stopped" } });
 	expect(hook.result.current.stops.a).toBeUndefined();
@@ -86,6 +91,9 @@ it("gives up waiting after a while, so it can be stopped again", async () => {
 	);
 	act(() => vi.advanceTimersByTime(STOP_WAIT_MS));
 	expect(hook.result.current.stops.a).toEqual({ phase: "timedOut" });
+	expect(toast).toHaveBeenCalledWith(
+		"Explorer still runs: the agent has not reported it stopped. Stop it again, or wait.",
+	);
 });
 
 /** A conversation's scrolled view, following its end. */
@@ -221,4 +229,21 @@ it("keeps the subagents a chat shows, by chat, after it is mounted again", () =>
 	const again = renderHook(() => useSubagentTrail("chat-1"));
 	act(() => again.result.current[1]([]));
 	expect(again.result.current[0]).toEqual([]);
+});
+
+it("cuts a kept trail at a subagent no longer observed, once the observation loads", () => {
+	const first = renderHook(() => useSubagentTrail("chat-3"));
+	act(() => first.result.current[1](["a", "gone", "c"]));
+	first.unmount();
+	const again = renderHook(({ known }) => useSubagentTrail("chat-3", known), {
+		initialProps: { known: undefined as ReadonlySet<string> | undefined },
+	});
+	// Not loaded yet: kept as it was.
+	expect(again.result.current[0]).toEqual(["a", "gone", "c"]);
+	again.rerender({ known: new Set(["a", "c"]) });
+	expect(again.result.current[0]).toEqual(["a"]);
+	// Later changes to what is observed leave the subagent shown alone.
+	act(() => again.result.current[1](["a", "c"]));
+	again.rerender({ known: new Set(["a"]) });
+	expect(again.result.current[0]).toEqual(["a", "c"]);
 });

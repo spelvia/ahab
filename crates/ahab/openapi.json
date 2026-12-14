@@ -845,6 +845,68 @@
         }
       }
     },
+    "/api/v1/chats/{id}/prompt-improvements": {
+      "post": {
+        "tags": [
+          "sessions.chat"
+        ],
+        "summary": "Rewrites a draft prompt, or the part of it in `text`, with the chat's\nagent, model and effort. The chat is not touched: the agent is asked once,\nread-only, and only the new text comes back.",
+        "operationId": "improve_chat_prompt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptImprovement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The rewritten text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovedPrompt"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The machine's Ahab is too old (`machine_outdated`) or the agent failed (`prompt_improvement_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The machine is offline (`machine_offline`) or the agent took too long (`prompt_improvement_timeout`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chats/{id}/queue": {
       "put": {
         "tags": [
@@ -10572,6 +10634,68 @@
         }
       }
     },
+    "/api/v1/projects/{project}/prompt-improvements": {
+      "post": {
+        "tags": [
+          "sessions.chat"
+        ],
+        "summary": "Rewrites a draft prompt with `agent` (required here), before any chat:\na session's first message.",
+        "operationId": "improve_project_prompt",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptImprovement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The rewritten text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovedPrompt"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The machine's Ahab is too old (`machine_outdated`) or the agent failed (`prompt_improvement_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The machine is offline (`machine_offline`) or the agent took too long (`prompt_improvement_timeout`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project}/reviews": {
       "get": {
         "tags": [
@@ -17584,7 +17708,7 @@
               "string",
               "null"
             ],
-            "description": "What it is, for terminal output (the terminal's title), search\nresults (the query) and chat history (the chat's title)."
+            "description": "What it is, for terminal output (the terminal's title), search\nresults (the query), chat history (the chat's title) and a chat\nquote (who said it)."
           },
           "language": {
             "type": [
@@ -17666,6 +17790,7 @@
           "chatHistory",
           "reviewComment",
           "task",
+          "chatQuote",
           "other"
         ]
       },
@@ -20005,6 +20130,18 @@
           }
         }
       },
+      "ImprovedPrompt": {
+        "type": "object",
+        "description": "The rewritten text, to put in place of what was sent.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "InstallPlugin": {
         "type": "object",
         "description": "What to install.",
@@ -22286,6 +22423,55 @@
           },
           "required": {
             "type": "boolean"
+          }
+        }
+      },
+      "PromptImprovement": {
+        "type": "object",
+        "description": "A draft prompt, or the part of it selected, for the agent to rewrite.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent that rewrites it (a project's; a chat's is its own agent).",
+            "example": "claude-code"
+          },
+          "draft": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The whole message, when `text` is only a part of it: the agent reads\nit for context and rewrites only `text`."
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its reasoning effort; else the model's default (a chat uses its own)."
+          },
+          "instruction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How to rewrite it, in a few words (\"make it more concise\")."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its model; else the agent's default (a chat uses its own)."
+          },
+          "text": {
+            "type": "string",
+            "description": "What to rewrite: the whole message, or the part selected in it."
           }
         }
       },

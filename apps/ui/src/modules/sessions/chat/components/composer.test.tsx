@@ -1,9 +1,10 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 
 import { Composer } from "@/modules/sessions/chat/components/composer";
+import type { ImproveRequest } from "@/modules/sessions/chat/model";
 import { mockServer } from "@/testing/mock-server";
 import { renderWithQuery } from "@/testing/render";
 
@@ -186,4 +187,76 @@ it("shows the agent's settings in the toolbar on wider screens", () => {
 	);
 	expect(screen.getByRole("button", { name: "Model picker" })).toBeInTheDocument();
 	expect(screen.queryByRole("button", { name: /Agent settings/ })).not.toBeInTheDocument();
+});
+
+it("improves the selected part of the message, to accept in place or discard", async () => {
+	const run = vi
+		.fn<(request: ImproveRequest, signal: AbortSignal) => Promise<string>>()
+		.mockResolvedValue("the flaky login test");
+	renderWithQuery(<Composer placeholder="Draft" onSend={vi.fn<() => void>()} improve={{ run }} />);
+	const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+	await userEvent.type(box, "Fix login thing now");
+	box.setSelectionRange(4, 15);
+	fireEvent.select(box);
+	await userEvent.click(screen.getByRole("button", { name: "Improve selection" }));
+	await userEvent.type(
+		screen.getByRole("textbox", { name: "How to improve it" }),
+		"clearer{Enter}",
+	);
+	expect(run).toHaveBeenCalledWith(
+		{ text: "login thing", draft: "Fix login thing now", instruction: "clearer" },
+		expect.any(AbortSignal),
+	);
+	expect(await screen.findByText("the flaky login test")).toBeInTheDocument();
+	await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+	expect(box).toHaveValue("Fix the flaky login test now");
+	expect(screen.queryByRole("region", { name: "Improve the selected text" })).toBeNull();
+
+	// The whole message, by its shortcut; discarded, it stays as it was.
+	run.mockResolvedValueOnce("Something else");
+	box.setSelectionRange(0, 0);
+	fireEvent.select(box);
+	await userEvent.keyboard("{Control>}{Shift>}E{/Shift}{/Control}");
+	await userEvent.click(screen.getByRole("button", { name: "Improve" }));
+	expect(run).toHaveBeenLastCalledWith(
+		{ text: "Fix the flaky login test now" },
+		expect.any(AbortSignal),
+	);
+	await screen.findByText("Something else");
+	await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+	expect(box).toHaveValue("Fix the flaky login test now");
+});
+
+it("shows why the agent could not improve it, and can stop waiting", async () => {
+	const run = vi
+		.fn<(request: ImproveRequest, signal: AbortSignal) => Promise<string>>()
+		.mockRejectedValueOnce(new Error("The agent took too long."))
+		.mockImplementationOnce(() => new Promise<string>(() => {}));
+	renderWithQuery(<Composer placeholder="Draft" onSend={vi.fn<() => void>()} improve={{ run }} />);
+	await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "Fix it");
+	await userEvent.click(screen.getByRole("button", { name: "Improve prompt" }));
+	await userEvent.click(screen.getByRole("button", { name: "Improve" }));
+	expect(await screen.findByRole("alert")).toHaveTextContent(
+		"The prompt could not be improved: The agent took too long.",
+	);
+	await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+	await screen.findByText("The agent is rewriting it…");
+	const signal = run.mock.calls.at(-1)?.[1];
+	await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+	expect(signal?.aborted).toBe(true);
+	expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Fix it");
+});
+
+it("disables Improve prompt with the reason when the machine cannot", () => {
+	renderWithQuery(
+		<Composer
+			placeholder="Draft"
+			initialMessage="Fix it"
+			onSend={vi.fn<() => void>()}
+			improve={{ run: vi.fn<() => Promise<string>>(), unavailable: "Update Ahab." }}
+		/>,
+	);
+	const button = screen.getByRole("button", { name: "Improve prompt" });
+	expect(button).toBeDisabled();
+	expect(button).toHaveAttribute("title", "Update Ahab.");
 });

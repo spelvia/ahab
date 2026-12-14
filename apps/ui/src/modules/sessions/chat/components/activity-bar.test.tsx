@@ -106,7 +106,10 @@ it("sums the side work up in one line of chips, each opening its list", async ()
 	const bar = screen.getByRole("group", { name: "Plan and side work" });
 	expect(bar).toHaveTextContent("Plan 1/3");
 	expect(
-		screen.getByRole("button", { name: "Plan: 1 of 3 steps done. Show the steps" }),
+		// The step under way is said too: phones do not show it.
+		screen.getByRole("button", {
+			name: "Plan: 1 of 3 steps done, now: Fix the bug. Show the steps",
+		}),
 	).toBeInTheDocument();
 	// Finished work is a count; nothing opens by itself, even while working.
 	expect(
@@ -140,4 +143,19 @@ it("shows nothing when there is no plan and no side work", () => {
 		/>,
 	);
 	expect(container).toBeEmptyDOMElement();
+});
+
+it("marks the chip while a stop in its list did not go through", () => {
+	render(
+		<ActivityBar
+			agents={[]}
+			tasks={[task]}
+			stops={{ t: { phase: "failed", message: "no" } }}
+			onOpenAgent={vi.fn<() => void>()}
+			onOpenTask={vi.fn<() => void>()}
+		/>,
+	);
+	expect(
+		screen.getByRole("button", { name: /Show the list\. A stop did not go through$/ }),
+	).toBeInTheDocument();
 });

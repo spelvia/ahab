@@ -12,6 +12,7 @@ import {
 	Plug,
 	ShieldOff,
 	SquareTerminal,
+	TextQuote,
 	Wrench,
 } from "lucide-react";
 import {
@@ -64,8 +65,9 @@ import {
 import { SentReferences, splitReferences } from "@/modules/sessions/reference";
 import { useAppearance } from "@/shared/appearance";
 import { AfterTurn } from "@/shared/chat-context/after-turn";
-import type { ContextReference } from "@/shared/chat-context/model";
+import { chatQuote, type ContextReference } from "@/shared/chat-context/model";
 import { useTranslation } from "@/shared/i18n";
+import { mac } from "@/shared/platform";
 import { Button } from "@/shared/ui/button";
 import { CopyButton } from "@/shared/ui/copy-button";
 import { Markdown } from "@/shared/ui/markdown";
@@ -231,98 +233,226 @@ export function ConversationView({
 	const { t } = useTranslation("sessions");
 	return (
 		<ResendMessage value={onResend}>
-			<ol ref={list} className="chat-transcript flex flex-col">
-				{rows.map((group, index) => {
-					const entry = group[group.length - 1]!;
-					return (
-						<TranscriptRow
-							key={entry.key}
-							entry={entry}
-							observe={observe}
-							recent={rows.length - index <= 24}
-						>
-							{group.length > 1 ? (
-								<Fold
-									icon={<Wrench />}
-									title={t("tools.readFiles", { count: group.length })}
-									defaultOpen={look.expandOtherTools}
-								>
-									{group.map((read) => (
-										<div key={read.key} data-seq={read.kind === "item" ? read.seq : undefined}>
-											<EntryView entry={read} onOpenFile={onOpenFile} projectId={projectId} />
-										</div>
-									))}
-								</Fold>
-							) : (
-								<EntryView
-									entry={entry}
-									projectId={projectId}
-									onOpenFile={onOpenFile}
-									chatId={requests?.chatId}
-									agent={requests?.agent}
-									pending={
-										entry.kind === "request" &&
-										!entry.outcome &&
-										Boolean(requests?.open.has(entry.request.id))
-									}
-									call={entry.kind === "request" ? requestCall(entry.request, calls) : undefined}
-								/>
-							)}
-							{entry.kind === "turnEnd" && onResend && turnDetails.get(entry.key)?.message && (
-								<Button
-									size="sm"
-									variant="ghost"
-									onClick={() => {
-										const original = splitAttachments(turnDetails.get(entry.key)?.message ?? "");
-										void onResend(
-											original.text,
-											original.files.map((file) => file.id),
-										).catch(() => {});
-									}}
-								>
-									{t("tools.retryTurn")}
-								</Button>
-							)}
-							{entry.kind === "item" &&
-								entry.item.type === "toolCall" &&
-								sideWork?.get(entry.item.id)?.map((action) => (
-									<button
-										type="button"
-										key={action.type + ":" + action.id}
-										className="text-muted-foreground hover:text-foreground ml-8 text-xs hover:underline"
-										onClick={() => onOpenRelated?.(action.type, action.id)}
+			<div className="relative">
+				<ol ref={list} className="chat-transcript flex flex-col">
+					{rows.map((group, index) => {
+						const entry = group[group.length - 1]!;
+						return (
+							<TranscriptRow
+								key={entry.key}
+								entry={entry}
+								observe={observe}
+								recent={rows.length - index <= 24}
+							>
+								{group.length > 1 ? (
+									<Fold
+										icon={<Wrench />}
+										title={t("tools.readFiles", { count: group.length })}
+										defaultOpen={look.expandOtherTools}
 									>
-										{action.label}
-									</button>
-								))}
-							{chatId
-								? finishedByEntry.get(entry.key)?.map((turn) => (
-										<div key={turn.turn} className="mt-2 flex flex-col gap-2">
-											<AfterTurn
-												chatId={chatId}
-												turnId={turn.turn}
-												projectId={projectId}
-												onAddContext={onAddContext}
-												onOpenFile={onOpenFile}
-											/>
-											<TurnChanges
-												changes={turnDetails.get(entry.key)?.changes ?? []}
-												onOpenFile={onOpenFile}
-											/>
-											<TurnFooter
-												answer={turn.answer}
-												durationMs={turn.durationMs}
-												endedAt={turn.endedAt}
-												forkOptions={forkOptions ? forkOptions.bind(null, turn.after) : undefined}
-											/>
-										</div>
-									))
-								: null}
-						</TranscriptRow>
-					);
-				})}
-			</ol>
+										{group.map((read) => (
+											<div key={read.key} data-seq={read.kind === "item" ? read.seq : undefined}>
+												<EntryView entry={read} onOpenFile={onOpenFile} projectId={projectId} />
+											</div>
+										))}
+									</Fold>
+								) : (
+									<EntryView
+										entry={entry}
+										projectId={projectId}
+										onOpenFile={onOpenFile}
+										chatId={requests?.chatId}
+										agent={requests?.agent}
+										pending={
+											entry.kind === "request" &&
+											!entry.outcome &&
+											Boolean(requests?.open.has(entry.request.id))
+										}
+										call={entry.kind === "request" ? requestCall(entry.request, calls) : undefined}
+									/>
+								)}
+								{entry.kind === "turnEnd" && onResend && turnDetails.get(entry.key)?.message && (
+									<Button
+										size="sm"
+										variant="ghost"
+										onClick={() => {
+											const original = splitAttachments(turnDetails.get(entry.key)?.message ?? "");
+											void onResend(
+												original.text,
+												original.files.map((file) => file.id),
+											).catch(() => {});
+										}}
+									>
+										{t("tools.retryTurn")}
+									</Button>
+								)}
+								{entry.kind === "item" &&
+									entry.item.type === "toolCall" &&
+									sideWork?.get(entry.item.id)?.map((action) => (
+										<button
+											type="button"
+											key={action.type + ":" + action.id}
+											className="text-muted-foreground hover:text-foreground ml-8 text-xs hover:underline"
+											onClick={() => onOpenRelated?.(action.type, action.id)}
+										>
+											{action.label}
+										</button>
+									))}
+								{chatId
+									? finishedByEntry.get(entry.key)?.map((turn) => (
+											<div key={turn.turn} className="mt-2 flex flex-col gap-2">
+												<AfterTurn
+													chatId={chatId}
+													turnId={turn.turn}
+													projectId={projectId}
+													onAddContext={onAddContext}
+													onOpenFile={onOpenFile}
+												/>
+												<TurnChanges
+													changes={turnDetails.get(entry.key)?.changes ?? []}
+													onOpenFile={onOpenFile}
+												/>
+												<TurnFooter
+													answer={turn.answer}
+													durationMs={turn.durationMs}
+													endedAt={turn.endedAt}
+													forkOptions={forkOptions ? forkOptions.bind(null, turn.after) : undefined}
+												/>
+											</div>
+										))
+									: null}
+							</TranscriptRow>
+						);
+					})}
+				</ol>
+				{onAddContext ? <QuoteSelection list={list} onAddContext={onAddContext} /> : null}
+			</div>
 		</ResendMessage>
+	);
+}
+
+/** Text selected in the transcript: what, who said it, and where it ends (in the list's box). */
+interface Selected {
+	text: string;
+	by?: "agent" | "user";
+	top: number;
+	left: number;
+}
+
+/** Who said what `node` is part of: the user in their messages, else the agent. */
+function speaker(node: Node): "agent" | "user" {
+	const element = node instanceof Element ? node : node.parentElement;
+	return element?.closest("li[data-kind]")?.getAttribute("data-kind") === "userMessage"
+		? "user"
+		: "agent";
+}
+
+/** What is selected inside `list`, if anything. */
+export function transcriptSelection(list: HTMLElement): Selected | null {
+	const selection = list.ownerDocument.getSelection();
+	if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+	const range = selection.getRangeAt(0);
+	if (!list.contains(range.startContainer) || !list.contains(range.endContainer)) return null;
+	const text = selection.toString().trim();
+	if (!text) return null;
+	// The rows it starts and ends in say who said it; both must agree.
+	const first = speaker(range.startContainer);
+	const by = first === speaker(range.endContainer) ? first : undefined;
+	// jsdom has no layout for ranges.
+	const box =
+		typeof range.getBoundingClientRect === "function"
+			? range.getBoundingClientRect()
+			: list.getBoundingClientRect();
+	const outer = list.getBoundingClientRect();
+	return {
+		text,
+		by,
+		top: box.bottom - outer.top + 4,
+		left: Math.max(0, Math.min(box.right - outer.left, outer.width) - 4),
+	};
+}
+
+/**
+ * Over text selected in the transcript, one button (or ⌘/Ctrl+L) puts it in
+ * this chat's composer as a quote, with who said it, and moves there to ask
+ * about it.
+ */
+function QuoteSelection({
+	list,
+	onAddContext,
+}: {
+	list: React.RefObject<HTMLOListElement | null>;
+	onAddContext: (references: ContextReference[]) => void;
+}) {
+	const { t } = useTranslation("sessions");
+	const [selected, setSelected] = useState<Selected | null>(null);
+	useEffect(() => {
+		let frame = 0;
+		const read = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => {
+				const element = list.current;
+				setSelected(element ? transcriptSelection(element) : null);
+			});
+		};
+		document.addEventListener("selectionchange", read);
+		return () => {
+			cancelAnimationFrame(frame);
+			document.removeEventListener("selectionchange", read);
+		};
+	}, [list]);
+	const add = () => {
+		const element = list.current;
+		const now = element ? transcriptSelection(element) : null;
+		if (!element || !now) return;
+		onAddContext([chatQuote(now.text, now.by)]);
+		element.ownerDocument.getSelection()?.removeAllRanges();
+		setSelected(null);
+		// The composer shares an ancestor with the transcript: write the question there.
+		for (let at = element.parentElement; at; at = at.parentElement) {
+			const field = at.querySelector<HTMLElement>(
+				"[data-chat-composer] textarea,[data-chat-composer] [contenteditable=true]",
+			);
+			if (field) {
+				field.focus();
+				break;
+			}
+		}
+	};
+	const shortcut = useEffectEvent(add);
+	useEffect(() => {
+		if (!selected) return;
+		const key = (event: KeyboardEvent) => {
+			if (
+				event.key.toLowerCase() === "l" &&
+				(mac ? event.metaKey : event.ctrlKey) &&
+				!event.shiftKey &&
+				!event.altKey
+			) {
+				event.preventDefault();
+				event.stopPropagation();
+				shortcut();
+			}
+		};
+		document.addEventListener("keydown", key, true);
+		return () => document.removeEventListener("keydown", key, true);
+	}, [selected]);
+	if (!selected) return null;
+	const label = t("conversation.quote.add");
+	return (
+		<button
+			type="button"
+			data-quote-selection
+			style={{ top: selected.top, left: selected.left }}
+			title={t("conversation.quote.title", { key: mac ? "⌘L" : "Ctrl+L" })}
+			// Clicking keeps the selection (it is read again on click).
+			onMouseDown={(event) => event.preventDefault()}
+			onClick={add}
+			className="bg-popover text-popover-foreground border-border hover:bg-accent focus-visible:ring-ring absolute z-20 flex -translate-x-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs shadow-md outline-none focus-visible:ring-2"
+		>
+			<TextQuote className="size-3.5 shrink-0" aria-hidden />
+			{label}
+		</button>
 	);
 }
 

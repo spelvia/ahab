@@ -47,6 +47,8 @@ pub enum Kind {
     ReviewComment,
     /// A task (its title the `label`), with what the agent is to do of it (`text`).
     Task,
+    /// Text quoted from this chat (`text`), with who said it (`label`).
+    ChatQuote,
     Other,
 }
 
@@ -212,6 +214,10 @@ pub fn heading(reference: &Reference) -> String {
                 None => "a task".to_owned(),
             }
         }
+        Kind::ChatQuote => match label {
+            Some(label) if !label.is_empty() => format!("a quote from {label} in this chat"),
+            _ => "a quote from this chat".to_owned(),
+        },
         Kind::Other => label
             .filter(|label| !label.is_empty())
             .or_else(|| (!path.is_empty()).then(|| path.clone()))
@@ -285,7 +291,9 @@ pub fn render(reference: &Reference) -> String {
         .or_else(|| match reference.kind {
             Kind::DiffHunk | Kind::ReviewComment => Some("diff".to_owned()),
             Kind::ChatHistory | Kind::Task => Some("markdown".to_owned()),
-            Kind::TerminalOutput | Kind::SearchResults | Kind::Other => Some("text".to_owned()),
+            Kind::TerminalOutput | Kind::SearchResults | Kind::ChatQuote | Kind::Other => {
+                Some("text".to_owned())
+            }
             Kind::Lines | Kind::File => reference.path.as_deref().and_then(language),
         })
         .unwrap_or_default();
@@ -406,6 +414,23 @@ mod tests {
             render(&history),
             "Context: chat history from Fix the join\n```markdown\n## You\n\nHi\n```"
         );
+        let quote = Reference {
+            kind: Kind::ChatQuote,
+            label: Some("the agent".to_owned()),
+            text: "Use a pool.".to_owned(),
+            ..history
+        };
+        assert_eq!(
+            render(&quote),
+            "Context: a quote from the agent in this chat\n```text\nUse a pool.\n```"
+        );
+        let unattributed = Reference {
+            label: None,
+            ..quote
+        };
+        assert_eq!(heading(&unattributed), "Context: a quote from this chat");
+        // Like terminal output, a quote needs no path.
+        assert!(check(&[unattributed]).is_ok());
     }
 
     #[test]

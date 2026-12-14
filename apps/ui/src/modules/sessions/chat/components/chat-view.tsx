@@ -42,6 +42,7 @@ import {
 	useUnqueueMessage,
 	useReorderQueue,
 	useEditQueuedMessage,
+	improveInChat,
 } from "@/modules/sessions/chat/api";
 import { ActivityBar } from "@/modules/sessions/chat/components/activity-bar";
 import { PlanMeter, SessionUsageMeter } from "@/modules/sessions/chat/components/chat-meters";
@@ -65,6 +66,7 @@ import { TurnRail } from "@/modules/sessions/chat/components/turn-rail";
 import { WorkingLine } from "@/modules/sessions/chat/components/working-line";
 import {
 	useFollowEnd,
+	useImproveUnavailable,
 	useSideWorkStops,
 	useSubagentTrail,
 	useWantedMessage,
@@ -188,6 +190,7 @@ export function ChatView({
 	const remember = useRememberChoice();
 	const end = useRef<HTMLDivElement>(null);
 	const data = session.data;
+	const improveUnavailable = useImproveUnavailable(data?.machineId);
 	// Fork: a new chat, with any agent and model, that starts from this
 	// conversation's history up to a finished turn (as Paseo does). The
 	// history goes as context with its first message.
@@ -288,7 +291,14 @@ export function ChatView({
 	// The subagents shown, from the chat's own agent down: empty shows the
 	// chat; each step shows that subagent's conversation. Kept by chat, so a
 	// chat shown again is where it was left.
-	const [path, setTrail] = useSubagentTrail(chatId);
+	const observedIds = useMemo(
+		() =>
+			conversation.observation
+				? new Set(observed(conversation.observation).agents.map((agent) => agent.id))
+				: undefined,
+		[conversation.observation],
+	);
+	const [path, setTrail] = useSubagentTrail(chatId, observedIds);
 	// Moved by the reader (not shown again): the focus goes with it.
 	const moved = useRef(false);
 	const goTo = (agents: readonly string[]) => {
@@ -535,6 +545,16 @@ export function ChatView({
 		}
 	};
 
+	// An Escape that went back out of a subagent never also stops the chat's
+	// turn: stopping takes a fresh press, after that one was let go.
+	const escapedBack = useRef(false);
+	useEffect(() => {
+		const release = (event: globalThis.KeyboardEvent) => {
+			if (event.key === "Escape") escapedBack.current = false;
+		};
+		window.addEventListener("keyup", release, true);
+		return () => window.removeEventListener("keyup", release, true);
+	}, []);
 	// In a subagent, Escape or Alt+Left goes back out of it, one level.
 	const backKey = (event: KeyboardEvent<HTMLElement>) =>
 		Boolean(viewing) &&
@@ -574,9 +594,12 @@ export function ChatView({
 								if (ownKey(event)) return;
 								if (backKey(event)) {
 									event.preventDefault();
+									if (event.key === "Escape") escapedBack.current = true;
 									goTo(path.slice(0, -1));
 								} else if (
 									event.key === "Escape" &&
+									!event.repeat &&
+									!escapedBack.current &&
 									working &&
 									!viewing &&
 									!open.size &&
@@ -999,6 +1022,10 @@ export function ChatView({
 									}
 									working={working}
 									pending={send.isPending}
+									improve={{
+										run: (request, signal) => improveInChat(chatId, request, signal),
+										unavailable: improveUnavailable,
+									}}
 									draftKey={sessionId}
 									messageDraftKey={chatId}
 									onOpenFile={onOpenFile}

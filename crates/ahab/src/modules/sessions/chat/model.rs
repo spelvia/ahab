@@ -1041,6 +1041,139 @@ fn answers(questions: &Value, answer: &AnswerDto) -> Result<Vec<stubb::request::
         .collect()
 }
 
+/// The daemon method that asks an agent, once, to rewrite a prompt.
+pub const IMPROVE_PROMPT: &str = "chats.improvePrompt";
+/// The most text one improvement rewrites, in bytes.
+pub const MAX_IMPROVE_BYTES: usize = 32 * 1024;
+/// The most of the rest of the draft sent with it, in bytes.
+pub const MAX_IMPROVE_CONTEXT_BYTES: usize = 64 * 1024;
+/// The most a person's own instruction for it says, in characters.
+pub const MAX_IMPROVE_INSTRUCTION_CHARS: usize = 500;
+
+/// What the agent is told, in its system prompt, when it only rewrites a
+/// prompt: it answers with the new text and nothing else.
+pub const IMPROVE_INSTRUCTIONS: &str = "You are helping someone write a prompt for a coding agent. \
+You do not do the task the prompt describes: you only rewrite the prompt. \
+Make it clear, specific and well structured; keep its intent, language, facts, file names, \
+code and constraints; do not invent requirements. Do not use tools, read or change files. \
+Reply with the rewritten text only: no preface, no explanation, no quotes and no code fence around it.";
+
+/// A request to rewrite a draft prompt, or part of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptImprovement {
+    /// What to rewrite: the whole draft, or the part selected in it.
+    pub text: String,
+    /// The whole draft, when `text` is only a part of it.
+    pub draft: Option<String>,
+    /// How to rewrite it ("make it more concise").
+    pub instruction: Option<String>,
+}
+
+impl PromptImprovement {
+    /// Checks its sizes, trimming the instruction; an empty draft or
+    /// instruction counts as none.
+    pub fn new(
+        text: &str,
+        draft: Option<&str>,
+        instruction: Option<&str>,
+    ) -> Result<Self, DomainError> {
+        let invalid = |field: &'static str, message: String| {
+            Err(DomainError::Invalid(vec![FieldError::new(field, message)]))
+        };
+        if text.trim().is_empty() {
+            return invalid("text", "Write the prompt to improve.".to_owned());
+        }
+        if text.len() > MAX_IMPROVE_BYTES {
+            return invalid(
+                "text",
+                format!("Improve at most {} KiB at once.", MAX_IMPROVE_BYTES / 1024),
+            );
+        }
+        let draft = draft.filter(|draft| !draft.trim().is_empty() && *draft != text);
+        if draft.is_some_and(|draft| draft.len() > MAX_IMPROVE_CONTEXT_BYTES) {
+            return invalid(
+                "draft",
+                format!(
+                    "The message is too long to improve a part of it (at most {} KiB).",
+                    MAX_IMPROVE_CONTEXT_BYTES / 1024
+                ),
+            );
+        }
+        let instruction = instruction.map(str::trim).filter(|value| !value.is_empty());
+        if instruction.is_some_and(|value| value.chars().count() > MAX_IMPROVE_INSTRUCTION_CHARS) {
+            return invalid(
+                "instruction",
+                format!("Say how in at most {MAX_IMPROVE_INSTRUCTION_CHARS} characters."),
+            );
+        }
+        Ok(Self {
+            text: text.to_owned(),
+            draft: draft.map(str::to_owned),
+            instruction: instruction.map(str::to_owned),
+        })
+    }
+
+    /// The message the agent receives.
+    pub fn message(&self) -> String {
+        let fenced = |text: &str| {
+            let fence = fence_for(text);
+            format!(
+                "{fence}text\n{}\n{fence}",
+                text.strip_suffix('\n').unwrap_or(text)
+            )
+        };
+        let mut message = match &self.draft {
+            Some(draft) => format!(
+                "Rewrite this part of my prompt so it reads well in place. \
+                 Reply with the new version of the part only.\n\nThe part:\n{}\n\nThe whole prompt, for context:\n{}",
+                fenced(&self.text),
+                fenced(draft)
+            ),
+            None => format!("Rewrite this prompt.\n\n{}", fenced(&self.text)),
+        };
+        if let Some(instruction) = &self.instruction {
+            message.push_str(&format!("\n\nHow to rewrite it: {instruction}"));
+        }
+        message
+    }
+}
+
+/// A fence longer than any run of backticks in `text`.
+fn fence_for(text: &str) -> String {
+    let mut longest = 0;
+    let mut run = 0;
+    for c in text.chars() {
+        if c == '`' {
+            run += 1;
+            longest = longest.max(run);
+        } else {
+            run = 0;
+        }
+    }
+    "`".repeat((longest + 1).max(3))
+}
+
+/// The rewritten text from the agent's answer: without a code fence it put
+/// around all of it, trimmed; `None` when it said nothing.
+pub fn improved_text(answer: &str) -> Option<String> {
+    let trimmed = answer.trim();
+    let unfenced = (|| {
+        let first = trimmed.lines().next()?;
+        let ticks = first.chars().take_while(|&c| c == '`').count();
+        if ticks < 3 {
+            return None;
+        }
+        let fence = &first[..ticks];
+        let body = trimmed.strip_prefix(first)?.strip_prefix('\n')?;
+        let body = body.strip_suffix(fence)?;
+        // Only one block: the closing fence is the last line.
+        (!body.lines().any(|line| line.trim_end() == fence)).then_some(body)
+    })()
+    .unwrap_or(trimmed)
+    .trim();
+    (!unfenced.is_empty()).then(|| unfenced.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1309,6 +1442,47 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_prompt_improvement_says_what_to_rewrite_and_how() {
+        let whole = PromptImprovement::new("fix the bug", None, Some("  shorter ")).unwrap();
+        assert_eq!(
+            whole.message(),
+            "Rewrite this prompt.\n\n```text\nfix the bug\n```\n\nHow to rewrite it: shorter"
+        );
+        let part =
+            PromptImprovement::new("the bug", Some("fix the bug in `a`"), Some(" ")).unwrap();
+        assert_eq!(part.instruction, None);
+        let message = part.message();
+        assert!(message.starts_with("Rewrite this part of my prompt"));
+        assert!(message.contains("The part:\n```text\nthe bug\n```"));
+        assert!(
+            message.contains("The whole prompt, for context:\n```text\nfix the bug in `a`\n```")
+        );
+        // A draft that is the text itself is no context.
+        assert_eq!(
+            PromptImprovement::new("same", Some("same"), None)
+                .unwrap()
+                .draft,
+            None
+        );
+        assert!(PromptImprovement::new("  ", None, None).is_err());
+        assert!(PromptImprovement::new(&"x".repeat(MAX_IMPROVE_BYTES + 1), None, None).is_err());
+        assert!(PromptImprovement::new("x", None, Some(&"y".repeat(501))).is_err());
+    }
+
+    #[test]
+    fn the_improved_text_loses_a_fence_around_it() {
+        assert_eq!(
+            improved_text("```text\nFix the bug.\n```\n").as_deref(),
+            Some("Fix the bug.")
+        );
+        assert_eq!(improved_text("  Fix it.  ").as_deref(), Some("Fix it."));
+        let two = "```sh\na\n```\nthen\n```sh\nb\n```";
+        assert_eq!(improved_text(two).as_deref(), Some(two));
+        assert_eq!(improved_text(" \n "), None);
+        assert_eq!(improved_text("```\n\n```"), None);
+    }
 
     fn session() -> Chat {
         let now = OffsetDateTime::now_utc();

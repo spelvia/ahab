@@ -78,6 +78,7 @@ function Chip({
 	label,
 	title,
 	busy,
+	warning = false,
 	open,
 	onOpenChange,
 	children,
@@ -90,14 +91,17 @@ function Chip({
 	/** Its list's heading. */
 	title: string;
 	busy: boolean;
+	/** A stop in its list failed, timed out or is unconfirmed. */
+	warning?: boolean;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	children: ReactNode;
 }) {
+	const { t } = useTranslation("sessions");
 	return (
 		<PopoverSheet
 			title={title}
-			label={label}
+			label={warning ? t("activity.stopProblem", { label }) : label}
 			open={open}
 			onOpenChange={onOpenChange}
 			align="start"
@@ -105,13 +109,16 @@ function Chip({
 			triggerClassName={cn(
 				"border-border bg-card/60 text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground flex h-7 max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2",
 				busy && "border-success/40",
+				warning && "border-warning/60",
 			)}
 			contentClassName="w-80 max-w-[calc(100vw-1rem)] p-0"
 			trigger={
 				<>
 					{icon}
 					<span className="min-w-0 truncate">{summary}</span>
-					{busy ? (
+					{warning ? (
+						<span className="bg-warning size-1.5 shrink-0 rounded-full" aria-hidden />
+					) : busy ? (
 						<span
 							className="bg-success size-1.5 shrink-0 rounded-full motion-safe:animate-pulse"
 							aria-hidden
@@ -125,6 +132,15 @@ function Chip({
 			</p>
 			<div className="max-h-[min(24rem,60vh)] overflow-auto text-xs">{children}</div>
 		</PopoverSheet>
+	);
+}
+
+/** A stop that did not go through: failed, timed out, or not confirmed. */
+function troubled(state: StopState | undefined): boolean {
+	return (
+		state?.phase === "failed" ||
+		state?.phase === "timedOut" ||
+		(state?.phase === "stopping" && Boolean(state.unconfirmed))
 	);
 }
 
@@ -146,7 +162,12 @@ function PlanChip({ steps }: { steps: Step[] }) {
 					) : null}
 				</>
 			}
-			label={t("activity.planLabel", { ...counts, count: steps.length })}
+			// On phones the step is not shown: it is said.
+			label={
+				now
+					? t("activity.planNowLabel", { ...counts, count: steps.length, step: now })
+					: t("activity.planLabel", { ...counts, count: steps.length })
+			}
 			title={t("conversation.plan")}
 			busy={false}
 			open={open}
@@ -184,6 +205,7 @@ function AgentsChip({
 			label={t("activity.showList", { summary })}
 			title={t("activity.agentsTitle")}
 			busy={busy > 0}
+			warning={agents.some((agent) => troubled(stops?.[agent.id]))}
 			open={open}
 			onOpenChange={setOpen}
 		>
@@ -226,6 +248,7 @@ function TasksChip({
 			label={t("activity.showList", { summary })}
 			title={t("activity.tasksTitle")}
 			busy={busy > 0}
+			warning={tasks.some((task) => troubled(stops?.[task.id]))}
 			open={open}
 			onOpenChange={setOpen}
 		>

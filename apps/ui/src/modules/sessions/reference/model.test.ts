@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { splitReferences } from "@/modules/sessions/reference/model";
+import {
+	chatQuote,
+	QUOTE_AGENT,
+	QUOTE_USER,
+	referenceLabel,
+	toWire,
+} from "@/shared/chat-context/model";
 
 describe("splitReferences", () => {
 	it("reads back what the server sends", () => {
@@ -143,5 +150,32 @@ describe("a task given to an agent", () => {
 		const old =
 			"Work on task #22. Use ahab tasks to read and update it.\n\nFix the join\n\nDetails";
 		expect(splitReferences(old)).toEqual({ text: old, references: [] });
+	});
+});
+
+describe("a quote from the chat", () => {
+	it("reads back as who said it and what", () => {
+		// As `crates/ahab/src/modules/sessions/reference/model.rs` renders it.
+		const message =
+			"Why this?\n\nContext: a quote from the agent in this chat\n```text\nUse a pool.\n```\n\nContext: a quote from the user in this chat\n```text\nKeep it short\n```\n\nContext: a quote from this chat\n```text\nx\n```";
+		const { text, references } = splitReferences(message);
+		expect(text).toBe("Why this?");
+		expect(references).toEqual([
+			{ kind: "chatQuote", stale: false, label: QUOTE_AGENT, text: "Use a pool." },
+			{ kind: "chatQuote", stale: false, label: QUOTE_USER, text: "Keep it short" },
+			{ kind: "chatQuote", stale: false, text: "x" },
+		]);
+	});
+
+	it("goes to the API as its kind, text and speaker", () => {
+		const quote = chatQuote("Use a pool.", "agent");
+		expect(toWire(quote)).toMatchObject({
+			kind: "chatQuote",
+			text: "Use a pool.",
+			label: QUOTE_AGENT,
+			path: null,
+		});
+		expect(referenceLabel(quote)).toBe("Quote from the agent");
+		expect(referenceLabel(chatQuote("Hi", "user"))).toBe("Quote from you");
 	});
 });
