@@ -128,8 +128,8 @@ export function StartForm({
 
 	const [fast, setFast] = useState<boolean>();
 
+	const improveUnavailable = useImproveUnavailable(machineId, agent);
 	/** Every choice becomes the agent's default at once. */
-	const improveUnavailable = useImproveUnavailable(machineId);
 	const choose = (change: { model?: string; effort?: string; mode?: string }) => {
 		if (!agent) return;
 		remember(agent, { model: model?.id, effort, mode, ...change });

@@ -1058,6 +1058,20 @@ Make it clear, specific and well structured; keep its intent, language, facts, f
 code and constraints; do not invent requirements. Do not use tools, read or change files. \
 Reply with the rewritten text only: no preface, no explanation, no quotes and no code fence around it.";
 
+/// Whether `agent` can improve prompts: only where read-only is enforced
+/// (Claude Code's plan mode, Codex's read-only sandbox). Pi has no
+/// permission modes and an added (ACP) agent's are its own, so neither is.
+pub fn improves_prompts(agent: &str) -> bool {
+    matches!(
+        crate::modules::machines::harness(agent),
+        Some(Harness::Claude | Harness::Codex)
+    )
+}
+
+/// Why `agent` cannot improve prompts (see [`improves_prompts`]).
+pub const IMPROVE_UNSUPPORTED: &str =
+    "Only Claude Code and Codex improve prompts: they can be held to read-only.";
+
 /// A request to rewrite a draft prompt, or part of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptImprovement {
@@ -1469,6 +1483,14 @@ mod tests {
         assert!(PromptImprovement::new("  ", None, None).is_err());
         assert!(PromptImprovement::new(&"x".repeat(MAX_IMPROVE_BYTES + 1), None, None).is_err());
         assert!(PromptImprovement::new("x", None, Some(&"y".repeat(501))).is_err());
+    }
+
+    #[test]
+    fn only_agents_held_to_read_only_improve_prompts() {
+        assert!(improves_prompts("claude-code"));
+        assert!(improves_prompts("codex"));
+        assert!(!improves_prompts("pi"));
+        assert!(!improves_prompts("acp:gemini"));
     }
 
     #[test]

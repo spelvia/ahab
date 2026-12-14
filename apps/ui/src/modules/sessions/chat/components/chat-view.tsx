@@ -190,7 +190,7 @@ export function ChatView({
 	const remember = useRememberChoice();
 	const end = useRef<HTMLDivElement>(null);
 	const data = session.data;
-	const improveUnavailable = useImproveUnavailable(data?.machineId);
+	const improveUnavailable = useImproveUnavailable(data?.machineId, data?.agent);
 	// Fork: a new chat, with any agent and model, that starts from this
 	// conversation's history up to a finished turn (as Paseo does). The
 	// history goes as context with its first message.

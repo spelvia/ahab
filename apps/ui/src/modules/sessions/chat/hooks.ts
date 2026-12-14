@@ -12,7 +12,12 @@ import {
 
 import { useMachines } from "@/modules/machines";
 import { useStopWork } from "@/modules/sessions/chat/api";
-import { active, type StopState, stopOutcome } from "@/modules/sessions/chat/model";
+import {
+	active,
+	improvesPrompts,
+	type StopState,
+	stopOutcome,
+} from "@/modules/sessions/chat/model";
 import { t } from "@/shared/i18n";
 import { toast } from "@/shared/ui/toast";
 
@@ -326,12 +331,17 @@ export function useSubagentTrail(chatId: string, known?: ReadonlySet<string>) {
 }
 
 /**
- * Why Improve prompt cannot run on `machine`, when its daemon is an older
- * Ahab without it; `undefined` when it can (or while that is unknown: the
- * server then answers `machine_outdated` itself).
+ * Why Improve prompt cannot run with `agent` on `machine`: an agent that
+ * cannot be held to read-only (only Claude Code and Codex can), or a daemon
+ * that is an older Ahab without it; `undefined` when it can (or while that
+ * is unknown: the server then refuses with its own error).
  */
-export function useImproveUnavailable(machine: string | undefined): string | undefined {
+export function useImproveUnavailable(
+	machine: string | undefined,
+	agent: string | undefined,
+): string | undefined {
 	const machines = useMachines();
+	if (agent && !improvesPrompts(agent)) return t("sessions:improve.unsupported");
 	const found = machines.data?.items.find((item) => item.id === machine);
 	return found?.missingMethods?.includes("chats.improvePrompt")
 		? t("sessions:improve.outdated")

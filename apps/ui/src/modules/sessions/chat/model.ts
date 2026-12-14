@@ -1433,3 +1433,11 @@ export interface ImproveRequest {
 	draft?: string;
 	instruction?: string;
 }
+
+/**
+ * Whether `agent` can improve prompts: only those Ahab holds to read-only
+ * (Claude Code's plan mode, Codex's read-only sandbox), as the server says.
+ */
+export function improvesPrompts(agent: string): boolean {
+	return agent === "claude-code" || agent === "codex";
+}

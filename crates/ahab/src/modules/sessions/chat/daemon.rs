@@ -331,6 +331,13 @@ impl ChatHost {
         message: String,
         instructions: Option<String>,
     ) -> Result<String, DaemonError> {
+        // Read-only must hold: only where Stubb enforces it.
+        if !super::model::improves_prompts(agent) {
+            return Err(fail(
+                "agent_not_supported",
+                super::model::IMPROVE_UNSUPPORTED,
+            ));
+        }
         let (provider, harness) = self.chat_provider(agent, added, &[]).await?;
         let deadline = tokio::time::Instant::now() + IMPROVE_TIMEOUT;
         let late = || {

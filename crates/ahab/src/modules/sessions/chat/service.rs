@@ -47,6 +47,10 @@ fn improvement_error(code: &str, message: &str) -> Option<ServiceError> {
             code: "agent_not_ready",
             message,
         }),
+        "agent_not_supported" => Some(ServiceError::Conflict {
+            code: "agent_not_supported",
+            message,
+        }),
         "agent_timeout" => Some(ServiceError::Unavailable {
             code: "prompt_improvement_timeout",
             message,
@@ -1263,6 +1267,12 @@ impl ChatService {
         effort: Option<&str>,
         request: &model::PromptImprovement,
     ) -> Result<String, ServiceError> {
+        if !model::improves_prompts(agent) {
+            return Err(ServiceError::Conflict {
+                code: "agent_not_supported",
+                message: model::IMPROVE_UNSUPPORTED.to_owned(),
+            });
+        }
         self.check_available(project)?;
         if !self
             .presence

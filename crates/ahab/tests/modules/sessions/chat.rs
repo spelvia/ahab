@@ -2507,6 +2507,14 @@ async fn a_first_message_is_improved_with_the_agent_chosen_for_it() {
     assert_eq!(asked[0]["agent"], "codex");
     assert_eq!(asked[0]["model"], "gpt-5");
     assert_eq!(asked[0]["effort"], Value::Null);
+
+    // Pi cannot be held to read-only: it is not asked.
+    let (status, problem) = setup
+        .post(&path, json!({ "text": "fix it", "agent": "pi" }))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{problem}");
+    assert_eq!(problem["code"], "agent_not_supported");
+    assert_eq!(setup.daemon.asked_for("chats.improvePrompt").len(), 1);
 }
 
 #[tokio::test]

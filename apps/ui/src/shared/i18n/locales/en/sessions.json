@@ -320,7 +320,8 @@
 		"after": "After",
 		"accept": "Accept",
 		"discard": "Discard",
-		"outdated": "Update Ahab on this machine to improve prompts."
+		"outdated": "Update Ahab on this machine to improve prompts.",
+		"unsupported": "Only Claude Code and Codex can improve prompts: Ahab can hold them to read-only."
 	},
 	"composer": {
 		"commands": "Agent commands",

@@ -212,8 +212,9 @@ works in the New session form too, with the agent and model chosen there.
   leaves the message as it was, **Try again** asks once more.
 - Nothing is sent to the chat and nothing shows in its conversation. The
   agent runs read-only in the project's folder and is told not to use tools.
-  Pi has no read-only mode, so there the instruction alone keeps it from
-  acting.
+- Only **Claude Code** and **Codex** improve prompts, because Ahab can hold
+  them to read-only. With Pi or an added agent the button is disabled and
+  says so.
 - The agent keeps the exchange in its own history (Stubb, which Ahab drives
   agents with, cannot start a session that is not stored), so it can show
   among the agent's past sessions, and among those Ahab offers to import.
