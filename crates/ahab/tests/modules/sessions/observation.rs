@@ -365,3 +365,78 @@ async fn a_chat_opened_while_its_machine_is_offline_is_rebuilt_once_it_is_back()
     read_until(&mut response, "explorer").await;
     assert_eq!(daemon.asked_for("chats.storedSideWork").len(), 1);
 }
+
+#[tokio::test]
+async fn a_chat_whose_subagents_or_tasks_still_work_counts_as_working_after_its_turn() {
+    let server = TestServer::start().await;
+    let key = MachineKey::from_secret([7; 32]);
+    let machine = server.local_machine(&key, "atlas").await;
+    let daemon =
+        FakeDaemon::connect_with(&server, &key, Some(ahab::daemon::dispatch::METHODS)).await;
+    server.online(&machine).await;
+    let (_, project) = server
+        .post(
+            "/projects",
+            json!({ "name": "app", "machine": "atlas", "path": "/work/app" }),
+        )
+        .await;
+    let project = project["id"].as_str().unwrap().to_owned();
+    let (_, session) = server
+        .post(
+            &format!("/projects/{project}/sessions"),
+            json!({ "chat": { "agent": "claude-code", "message": "Fix it" } }),
+        )
+        .await;
+    let session_id = session["id"].as_str().unwrap().to_owned();
+    let chat = session["chats"][0]["id"].as_str().unwrap().to_owned();
+    daemon.send(
+        1,
+        &chat,
+        Some(1),
+        json!({ "type": "turnStart", "turnId": "t1" }),
+    );
+    daemon.send(
+        2,
+        &chat,
+        Some(2),
+        json!({ "type": "turnEnd", "turnId": "t1", "status": "completed" }),
+    );
+    let picture = |status: &str| {
+        json!({ "type": "observation", "rootAgentId": "root",
+            "agents": [{ "id": "root", "parent": { "type": "root" }, "status": "running" }],
+            "tasks": [{ "id": "cmd", "kind": { "type": "command", "command": "pnpm dev" },
+                        "status": status, "background": true }] })
+    };
+    let state_of = || async {
+        let (_, session) = server.get(&format!("/sessions/{session_id}")).await;
+        (
+            session["state"].as_str().unwrap().to_owned(),
+            session["chats"][0]["sideWork"].clone(),
+        )
+    };
+    let until = |wanted: &'static str| async move {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let (state, side_work) = state_of().await;
+            if state == wanted {
+                return side_work;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "never {wanted}: {state}"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+
+    // Its turn over: idle.
+    assert_eq!(until("idle").await, serde_json::Value::Null);
+    // A background task still runs: working (in the background).
+    daemon.send(0, &chat, None, picture("running"));
+    assert_eq!(until("working").await, true);
+    let (_, chats) = server.get(&format!("/chats/{chat}")).await;
+    assert_eq!(chats["sideWork"], true);
+    // Done: idle again.
+    daemon.send(0, &chat, None, picture("completed"));
+    assert_eq!(until("idle").await, serde_json::Value::Null);
+}

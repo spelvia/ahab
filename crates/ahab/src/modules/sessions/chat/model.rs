@@ -49,6 +49,10 @@ pub struct Chat {
     /// `updated_at`, its agent stopping, resuming or switching mode leaves
     /// it. `None` for chats that did nothing since this was recorded.
     pub active_at: Option<OffsetDateTime>,
+    /// Its agent's subagents or background tasks are still at work, its
+    /// own turn over or not (live chats only; not kept, see
+    /// [`SessionService::side_work`](crate::modules::sessions::session::service::SessionService)).
+    pub side_work: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1529,6 +1533,7 @@ mod tests {
             updated_at: now,
             closed_at: None,
             active_at: Some(now),
+            side_work: false,
         }
     }
 

@@ -84,6 +84,13 @@ export function partState(part: Part): { dot: string; label: string; waiting: bo
 			label: i18n.t("sessions:state.working"),
 			waiting: false,
 		};
+	// Its turn over, its subagents or background tasks still at work.
+	if (chat.sideWork)
+		return {
+			dot: "border-2 border-success animate-pulse",
+			label: i18n.t("sessions:state.workingInBackground"),
+			waiting: false,
+		};
 	return { dot: "border border-success", label: i18n.t("sessions:state.idle"), waiting: false };
 }
 

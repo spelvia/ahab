@@ -3,7 +3,7 @@
 //! saved layouts.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
@@ -13,6 +13,7 @@ use crate::modules::sessions::chat::store::ChatRepository;
 use crate::modules::sessions::session::model::{self, Folder, Session, SessionKind, TaskPurpose};
 use crate::modules::sessions::session::store::SessionRepository;
 use crate::shared::error::ServiceError;
+use crate::shared::sync::lock;
 use crate::shared::time::Clock;
 
 /// The feature that initiated a session can reserve its association before the
@@ -39,6 +40,10 @@ pub struct SessionService {
     chats: Arc<dyn ChatRepository>,
     projects: Arc<ProjectService>,
     clock: Arc<dyn Clock>,
+    /// Live chats whose agent's subagents or background tasks are at work
+    /// now, as their observations tell (see [`Chat::side_work`]): in memory
+    /// only, like the observations, and set on the chats read here.
+    side_work: Mutex<HashSet<Uuid>>,
 }
 
 fn not_found() -> ServiceError {
@@ -76,6 +81,26 @@ impl SessionService {
             chats,
             projects,
             clock,
+            side_work: Mutex::new(HashSet::new()),
+        }
+    }
+
+    /// Notes whether `chat`'s subagents or background tasks are at work;
+    /// whether that changed.
+    pub(crate) fn set_side_work(&self, chat: Uuid, active: bool) -> bool {
+        let mut side_work = lock(&self.side_work);
+        if active {
+            side_work.insert(chat)
+        } else {
+            side_work.remove(&chat)
+        }
+    }
+
+    /// Sets [`Chat::side_work`] on chats read from the store.
+    pub(crate) fn mark_side_work(&self, chats: &mut [Chat]) {
+        let side_work = lock(&self.side_work);
+        for chat in chats {
+            chat.side_work = side_work.contains(&chat.id);
         }
     }
 
@@ -87,7 +112,9 @@ impl SessionService {
     pub async fn list(&self, project: Uuid) -> Result<Vec<(Session, Vec<Chat>)>, ServiceError> {
         let sessions = self.repo.list_for_project(project).await?;
         let mut chats: HashMap<Uuid, Vec<Chat>> = HashMap::new();
-        for chat in self.chats.list_for_project(project).await? {
+        let mut all = self.chats.list_for_project(project).await?;
+        self.mark_side_work(&mut all);
+        for chat in all {
             chats.entry(chat.session_id).or_default().push(chat);
         }
         let mut list: Vec<(Session, Vec<Chat>)> = sessions
@@ -104,7 +131,8 @@ impl SessionService {
     /// One session with its chats.
     pub async fn with_chats(&self, id: Uuid) -> Result<(Session, Vec<Chat>), ServiceError> {
         let session = self.get(id).await?;
-        let chats = self.chats.list_for_session(id).await?;
+        let mut chats = self.chats.list_for_session(id).await?;
+        self.mark_side_work(&mut chats);
         Ok((session, chats))
     }
 

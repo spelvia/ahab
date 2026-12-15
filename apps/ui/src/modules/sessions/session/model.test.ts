@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
 	folderWithin,
 	moveInOrder,
+	partState,
 	selectRange,
 	sessionGroups,
 	sessionTree,
 } from "@/modules/sessions/session/model";
-import type { Session, SessionFolder } from "@/shared/api/generated/ahab.schemas";
+import type { Chat, Session, SessionFolder } from "@/shared/api/generated/ahab.schemas";
 
 const folder = (
 	id: string,
@@ -226,5 +227,36 @@ describe("ordering sessions by hand", () => {
 		expect(moveInOrder(list, "d", "b", false)).toEqual(["a", "d", "b", "c"]);
 		expect(moveInOrder(list, "b", "b", false)).toEqual(list);
 		expect(moveInOrder(list, "x", "b", false)).toEqual(list);
+	});
+});
+
+const chat = (change: Partial<Chat> = {}): Chat => ({
+	id: "c",
+	sessionId: "s",
+	projectId: "p",
+	machineId: "m",
+	agent: "claude-code",
+	title: "Fix it",
+	model: null,
+	effort: null,
+	mode: null,
+	state: "live",
+	status: "idle",
+	unrestricted: false,
+	resumable: true,
+	openRequests: [],
+	closeReason: null,
+	createdAt: "2026-11-19T09:00:00Z",
+	updatedAt: "2026-11-19T09:00:00Z",
+	...change,
+});
+const state = (c: Chat) =>
+	partState({ key: `chat:${c.id}`, kind: "chat", chat: c, createdAt: c.createdAt }).label;
+
+describe("a chat's state in its tab", () => {
+	it("works in the background while its subagents or tasks do, its turn over", () => {
+		expect(state(chat())).toBe("idle");
+		expect(state(chat({ sideWork: true }))).toBe("working in the background");
+		expect(state(chat({ sideWork: true, status: "working" }))).toBe("working");
 	});
 });

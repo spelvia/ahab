@@ -1085,6 +1085,11 @@ export interface Chat {
   resumable: boolean;
   /** The session it is in. */
   sessionId: string;
+  /**
+     * Its agent's subagents or background tasks are still at work (its
+     * own turn may be over): it counts as working. Absent when not.
+     */
+  sideWork?: boolean;
   state: ChatState;
   status: ChatStatus;
   title: string;

@@ -348,6 +348,7 @@ fn to_session(row: &AnyRow) -> Result<Chat, RepoError> {
         updated_at: row.time("updated_at")?,
         closed_at: row.opt_time("closed_at")?,
         active_at: row.opt_time("active_at")?,
+        side_work: false,
     })
 }
 

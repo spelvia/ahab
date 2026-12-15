@@ -17169,6 +17169,10 @@
             "format": "uuid",
             "description": "The session it is in."
           },
+          "sideWork": {
+            "type": "boolean",
+            "description": "Its agent's subagents or background tasks are still at work (its\nown turn may be over): it counts as working. Absent when not."
+          },
           "state": {
             "$ref": "#/components/schemas/ChatState"
           },

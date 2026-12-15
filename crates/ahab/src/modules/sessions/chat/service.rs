@@ -180,6 +180,31 @@ struct Observations {
 /// Statuses of a subagent or task still at work (as the web app reads them).
 const AT_WORK: [&str; 5] = ["pending", "running", "waiting", "paused", "stopping"];
 
+/// Whether an observation has subagents (not the chat's own agent) or
+/// tasks (not housekeeping) still at work, as the web app lists them.
+fn at_work(observation: &Value) -> bool {
+    let busy = |item: &Value| {
+        item.get("status")
+            .and_then(Value::as_str)
+            .is_some_and(|status| AT_WORK.contains(&status))
+    };
+    let items = |list: &str| {
+        observation
+            .get(list)
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    };
+    let root = observation.get("rootAgentId").and_then(Value::as_str);
+    items("agents").iter().any(|agent| {
+        busy(agent)
+            && agent.pointer("/parent/type").and_then(Value::as_str) != Some("root")
+            && agent.get("id").and_then(Value::as_str) != root
+    }) || items("tasks")
+        .iter()
+        .any(|task| busy(task) && task.get("ambient").and_then(Value::as_bool) != Some(true))
+}
+
 /// A stopped chat's observation: what was still at work is interrupted,
 /// and nothing can be stopped any more.
 fn interrupted(mut observation: Value) -> Value {
@@ -707,20 +732,24 @@ impl ChatService {
 
     /// Notes a live chat's latest observation, and keeps it a moment later
     /// when it changed (the latest then, once, however often it changes).
-    fn note_observation(&self, chat: Uuid, event: &Value) {
+    /// Whether its subagents or tasks started or stopped being at work, so
+    /// the chat counts as working or not (see [`Chat::side_work`]).
+    fn note_observation(&self, chat: Uuid, event: &Value) -> bool {
         if event.get("type").and_then(Value::as_str) != Some("observation") {
-            return;
+            return false;
         }
-        {
+        let side_work = {
             let mut observations = lock(&self.observations);
             if observations.latest.get(&chat) == Some(event) {
-                return;
+                return false;
             }
             observations.latest.insert(chat, event.clone());
+            let side_work = self.sessions.set_side_work(chat, at_work(event));
             if !observations.saving.insert(chat) {
-                return;
+                return side_work;
             }
-        }
+            side_work
+        };
         let observations = Arc::clone(&self.observations);
         let writes = Arc::clone(&self.observation_writes);
         let repo = Arc::clone(&self.repo);
@@ -741,6 +770,7 @@ impl ChatService {
                 tracing::warn!(%chat, %error, "could not keep the chat's observation");
             }
         });
+        side_work
     }
 
     /// A chat stopped: its last picture is kept, and told, with the work
@@ -906,7 +936,10 @@ impl ChatService {
     }
 
     pub async fn get(&self, id: Uuid) -> Result<Chat, ServiceError> {
-        self.repo.get(id).await?.ok_or_else(not_found)
+        let mut chat = self.repo.get(id).await?.ok_or_else(not_found)?;
+        self.sessions
+            .mark_side_work(std::slice::from_mut(&mut chat));
+        Ok(chat)
     }
 
     pub async fn fork(&self, id: Uuid, seq: i64, new_session: bool) -> Result<Chat, ServiceError> {
@@ -1071,7 +1104,9 @@ impl ChatService {
     /// A session's chats, most recently changed first.
     pub async fn list(&self, session: Uuid) -> Result<Vec<Chat>, ServiceError> {
         self.sessions.get(session).await?;
-        Ok(self.repo.list_for_session(session).await?)
+        let mut chats = self.repo.list_for_session(session).await?;
+        self.sessions.mark_side_work(&mut chats);
+        Ok(chats)
     }
 
     /// A session's kept events after `after`, at most `limit`.
@@ -1390,6 +1425,7 @@ impl ChatService {
             updated_at: now,
             closed_at: None,
             active_at: Some(now),
+            side_work: false,
         };
         let message = &self.compose(project.id, message, references).await?;
         self.repo.insert(&session).await?;
@@ -2093,6 +2129,7 @@ impl ChatService {
 
     fn forget_live_chat(&self, id: Uuid) {
         lock(&self.machines).remove(&id);
+        self.sessions.set_side_work(id, false);
         self.keep_stopped_observation(id);
         lock(&self.next).remove(&id);
     }
@@ -2200,7 +2237,11 @@ impl ChatService {
         let known = lock(&self.machines).get(&data.chat).copied();
         if data.seq.is_none() && known.is_some() {
             if known == Some(event.machine) {
-                self.note_observation(data.chat, &data.event);
+                if self.note_observation(data.chat, &data.event)
+                    && let Ok(Some(chat)) = self.repo.get(data.chat).await
+                {
+                    self.announce(&chat);
+                }
                 let _ = self.live.send(Arc::new(LiveEvent {
                     chat: data.chat,
                     seq: None,
@@ -2217,7 +2258,9 @@ impl ChatService {
         }
         if session.state == ChatState::Live {
             lock(&self.machines).insert(session.id, session.machine_id);
-            self.note_observation(data.chat, &data.event);
+            if self.note_observation(data.chat, &data.event) {
+                self.announce(&session);
+            }
         }
         // A switch's stop is kept as what it is: the model changing.
         let switched = (data.event.get("type").and_then(Value::as_str) == Some("closed"))

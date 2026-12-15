@@ -615,6 +615,7 @@ mod tests {
             updated_at: now,
             closed_at: None,
             active_at: None,
+            side_work: false,
         };
         let facts = ChatFacts {
             place: ChatPlace {

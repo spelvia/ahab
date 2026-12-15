@@ -398,6 +398,7 @@
 		"exited": "exited",
 		"needsYou": "needs you",
 		"working": "working",
+		"workingInBackground": "working in the background",
 		"idle": "idle",
 		"ended": "ended"
 	},

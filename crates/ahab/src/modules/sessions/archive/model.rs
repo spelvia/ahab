@@ -22,8 +22,8 @@ pub fn active_at(session: &Session, chats: &[Chat], terminals: &[Terminal]) -> O
 }
 
 /// Whether archiving would stop an agent or a terminal at work: a chat
-/// working or waiting for an answer, or a terminal running (as the web
-/// app's `isBusy`).
+/// working (its subagents or background tasks too) or waiting for an
+/// answer, or a terminal running (as the web app's `isBusy`).
 pub fn busy(chats: &[Chat], terminals: &[Terminal]) -> bool {
     terminals
         .iter()
@@ -101,6 +101,7 @@ mod tests {
             updated_at: at,
             closed_at: None,
             active_at: Some(at),
+            side_work: false,
         }
     }
 
@@ -133,5 +134,9 @@ mod tests {
         let mut waiting = chat(ChatStatus::Idle, 30);
         waiting.open_requests = vec![serde_json::json!({ "id": "r" })];
         assert!(!due(&session(30), &[waiting], &[], NOW, 7));
+        // Its turn over, its subagents or background tasks at work.
+        let mut background = chat(ChatStatus::Idle, 30);
+        background.side_work = true;
+        assert!(!due(&session(30), &[background], &[], NOW, 7));
     }
 }

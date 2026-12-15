@@ -533,6 +533,10 @@ pub struct ChatDto {
     pub updated_at: OffsetDateTime,
     #[serde(default, with = "crate::shared::time::rfc3339::option")]
     pub closed_at: Option<OffsetDateTime>,
+    /// Its agent's subagents or background tasks are still at work (its
+    /// own turn may be over): it counts as working. Absent when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub side_work: bool,
 }
 
 impl From<&Chat> for ChatDto {
@@ -564,6 +568,7 @@ impl From<&Chat> for ChatDto {
             created_at: session.created_at,
             updated_at: session.updated_at,
             closed_at: session.closed_at,
+            side_work: session.side_work,
         }
     }
 }

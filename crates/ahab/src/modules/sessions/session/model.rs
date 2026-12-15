@@ -132,10 +132,13 @@ pub fn state(chats: &[Chat]) -> SessionState {
         if !chat.open_requests.is_empty() {
             return SessionState::NeedsYou;
         }
+        // Subagents or background tasks at work count as working, the
+        // chat's own turn over or not.
         state = match (state, chat.status) {
             (_, ChatStatus::Working | ChatStatus::Starting) | (SessionState::Working, _) => {
                 SessionState::Working
             }
+            _ if chat.side_work => SessionState::Working,
             _ => SessionState::Idle,
         };
     }
@@ -213,6 +216,7 @@ mod tests {
             updated_at: now,
             closed_at: None,
             active_at: Some(now),
+            side_work: false,
         }
     }
 
@@ -231,6 +235,12 @@ mod tests {
             state(&[chat(Live, Working, false), chat(Live, Idle, true)]),
             SessionState::NeedsYou
         );
+        // Its turn over, its subagents or background tasks still at work.
+        let background = Chat {
+            side_work: true,
+            ..chat(Live, Idle, false)
+        };
+        assert_eq!(state(&[background]), SessionState::Working);
     }
 
     #[test]

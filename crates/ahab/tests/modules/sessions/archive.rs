@@ -69,6 +69,7 @@ async fn chat(server: &TestServer, session: &Session, status: ChatStatus) -> Cha
         updated_at: session.updated_at,
         closed_at: None,
         active_at: Some(session.updated_at),
+        side_work: false,
     };
     server.chats().insert(&chat).await.unwrap();
     chat
