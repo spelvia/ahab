@@ -7,7 +7,7 @@ import {
 	useSessionLinkUpdates,
 	useTaskSessionLinks,
 } from "@/modules/tasks/session/api";
-import { relatedTasks } from "@/modules/tasks/session/model";
+import { chipTasks, relatedTasks } from "@/modules/tasks/session/model";
 import { StatusIcon, TaskPropertyChip, useTasks, useTaskUpdates } from "@/modules/tasks/task";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
@@ -29,6 +29,7 @@ export function SessionTaskChips({
 	sessionId,
 	onOpen,
 	chips = true,
+	current,
 	triggerClassName,
 }: {
 	projectId: string;
@@ -36,6 +37,8 @@ export function SessionTaskChips({
 	onOpen?: (task: Task) => void;
 	/** The chips beside the button; without, the button alone (a phone's header). */
 	chips?: boolean;
+	/** The task it shows in (a task's agent tab): no chip, and marked in the list. */
+	current?: string;
 	triggerClassName?: string;
 }) {
 	const { t } = useTranslation("tasks");
@@ -45,8 +48,7 @@ export function SessionTaskChips({
 	const links = useTaskSessionLinks(projectId);
 	const [open, setOpen] = useState(false);
 	const related = relatedTasks(sessionId, links.data ?? [], tasks);
-	const shown = chips ? related.linked.slice(0, SHOWN) : [];
-	const more = related.linked.length - shown.length;
+	const { shown, more } = chipTasks(related.linked, current, chips ? SHOWN : 0);
 	const label = related.linked.length
 		? t("sessionTasks.label", { count: related.linked.length })
 		: t("sessionTasks.title");
@@ -89,6 +91,7 @@ export function SessionTaskChips({
 					sessionId={sessionId}
 					tasks={tasks}
 					related={related}
+					current={current}
 					error={links.error?.message}
 					ready={Boolean(links.data)}
 					onOpen={
@@ -110,6 +113,7 @@ function SessionTaskList({
 	sessionId,
 	tasks,
 	related,
+	current,
 	error,
 	ready,
 	onOpen,
@@ -118,6 +122,7 @@ function SessionTaskList({
 	sessionId: string;
 	tasks: readonly Task[];
 	related: ReturnType<typeof relatedTasks>;
+	current?: string;
 	error?: string;
 	ready: boolean;
 	onOpen?: (task: Task) => void;
@@ -172,7 +177,11 @@ function SessionTaskList({
 					{t("sessionTasks.linked")}
 				</h3>
 				{related.linked.length ? (
-					<ul className="grid gap-0.5">{related.linked.map((task) => row(task))}</ul>
+					<ul className="grid gap-0.5">
+						{related.linked.map((task) =>
+							row(task, task.id === current ? t("sessionTasks.current") : undefined),
+						)}
+					</ul>
 				) : (
 					<p className="text-muted-foreground px-2 py-1 text-sm">{t("sessionTasks.none")}</p>
 				)}

@@ -232,3 +232,17 @@ export function relatedTasks(
 	];
 	return { linked, sameParent };
 }
+
+/**
+ * The linked tasks shown as chips, at most `max`: those other than
+ * `current` (the task the session shows in); `more` counts the rest.
+ */
+export function chipTasks(
+	linked: readonly Task[],
+	current: string | undefined,
+	max: number,
+): { shown: Task[]; more: number } {
+	const others = linked.filter((task) => task.id !== current);
+	const shown = others.slice(0, max);
+	return { shown, more: others.length - shown.length };
+}

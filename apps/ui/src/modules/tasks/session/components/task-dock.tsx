@@ -23,6 +23,7 @@ import {
 import {
 	EMPTY_AGENTS,
 	TaskDockContext,
+	TaskSessionPane,
 	TaskWorkContext,
 	agentLook,
 	hasTaskTools,
@@ -308,6 +309,7 @@ export function TaskDock({
 					chatId={current.session.chats[0].id}
 					sessionId={current.session.id}
 					projectId={task.projectId}
+					taskId={task.id}
 				/>
 			) : (
 				<DockStart task={task} onStarted={show} />
@@ -437,20 +439,27 @@ export function AskAgentButton({
 	);
 }
 
-/** One chat, as a session window shows it, made compact. */
+/** The session, as its window shows it, made compact; without the app's pane, its first chat. */
 function DockChat({
 	chatId,
 	sessionId,
 	projectId,
+	taskId,
 }: {
 	chatId: string;
 	sessionId: string;
 	projectId: string;
+	taskId: string;
 }) {
 	const project = useProject(projectId);
+	const pane = useContext(TaskSessionPane);
 	return (
 		<div data-dock-chat={sessionId} className="h-full">
-			<ChatView compact chatId={chatId} sessionId={sessionId} root={project.data?.path} />
+			{pane ? (
+				pane({ sessionId, taskId, compact: true, active: false })
+			) : (
+				<ChatView compact chatId={chatId} sessionId={sessionId} root={project.data?.path} />
+			)}
 		</div>
 	);
 }

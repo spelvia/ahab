@@ -191,6 +191,23 @@ export const TaskDockContext = createContext<{
 	needsYou: boolean;
 } | null>(null);
 
+/**
+ * A session inside a task (an agent tab, the dock) as its own window shows
+ * it: its chats and terminals, which of them shows, its linked tasks (but
+ * `taskId`, the task it is in) and its actions. Provided by the app, which
+ * composes the session window too; without it, the session's view alone.
+ */
+export const TaskSessionPane = createContext<
+	| ((session: {
+			sessionId: string;
+			taskId?: string;
+			compact?: boolean;
+			/** Shown in front: where context goes, as a window in front is. */
+			active?: boolean;
+	  }) => ReactNode)
+	| null
+>(null);
+
 /** The task panel's work tabs: an agent working on the task, in full, beside its Overview. */
 export const TaskWorkContext = createContext<{
 	/** Show a session working on the task (or one under it) in a tab. */
@@ -418,6 +435,7 @@ function AgentPanel({
 }) {
 	const { t } = useTranslation("tasks");
 	const [active, setActive] = useState(sessionId);
+	const pane = useContext(TaskSessionPane);
 	const project = useProject(projectId);
 	const create = useCreateSession();
 	const sayStarted = useStartedToast(projectId);
@@ -430,7 +448,11 @@ function AgentPanel({
 	if (active)
 		return (
 			<div className={className}>
-				<SessionView project={project.data} sessionId={active} compact={compact} />
+				{pane ? (
+					pane({ sessionId: active, taskId: task?.id, compact, active: true })
+				) : (
+					<SessionView project={project.data} sessionId={active} compact={compact} />
+				)}
 			</div>
 		);
 	return (

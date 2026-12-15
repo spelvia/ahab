@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { FrontSessionTasks, SessionPane } from "@/app/shell/session-pane";
 import { WindowTab } from "@/app/shell/window-tabs";
 import { AgentsHome } from "@/modules/machines";
 import { useFeatureFlags } from "@/modules/platform";
@@ -33,15 +34,8 @@ import {
 	useProjects,
 } from "@/modules/projects";
 import { CompareView } from "@/modules/reviews";
-import {
-	ImportPreview,
-	NewSession,
-	type PreviewedSession,
-	SessionView,
-	touchChatTarget,
-	useSession,
-} from "@/modules/sessions";
-import { lastTasksWidth, SessionTaskChips, TasksWindow } from "@/modules/tasks";
+import { ImportPreview, NewSession, type PreviewedSession } from "@/modules/sessions";
+import { lastTasksWidth, TasksWindow } from "@/modules/tasks";
 import type { Session, SessionFolder, Project } from "@/shared/api/generated/ahab.schemas";
 import { i18n, useTranslation } from "@/shared/i18n";
 import {
@@ -137,28 +131,15 @@ export function newSessionTab(folder?: SessionFolder, draftKey?: string): Tab {
  * context target).
  */
 function SessionPanel({ api, containerApi, params }: IDockviewPanelProps<{ sessionId: string }>) {
-	const session = useSession(params.sessionId);
-	const { project, phone, terminals, onOpenFile, onOpenFileDiff } = useContext(Workbench);
-	const chatIn =
-		session.data && session.data.chats.length > 0 && !session.data.archivedAt
-			? session.data.projectId
-			: undefined;
+	const [active, setActive] = useState(api.isActive);
 	useEffect(() => {
-		if (!chatIn) return;
-		if (api.isActive) touchChatTarget(chatIn, params.sessionId);
-		const watching = api.onDidActiveChange((event) => {
-			if (event.isActive) touchChatTarget(chatIn, params.sessionId);
-		});
+		const watching = api.onDidActiveChange((event) => setActive(event.isActive));
 		return () => watching.dispose();
-	}, [api, chatIn, params.sessionId]);
+	}, [api]);
 	return (
-		<SessionView
+		<SessionPane
 			sessionId={params.sessionId}
-			project={project}
-			phone={phone}
-			terminals={terminals}
-			onOpenFile={onOpenFile}
-			onOpenFileDiff={onOpenFileDiff}
+			active={active}
 			onGone={() => api.close()}
 			onActivity={() => {
 				const panel = containerApi.getPanel(api.id);
@@ -494,31 +475,6 @@ function GroupActions({ activePanel }: IDockviewHeaderActionsProps) {
 			{typeof sessionId === "string" ? <FrontSessionTasks sessionId={sessionId} /> : null}
 			<AddWindow />
 		</div>
-	);
-}
-
-/** A session's linked tasks, beside its tab: chips and the Tasks button. */
-export function FrontSessionTasks({
-	sessionId,
-	chips = true,
-	triggerClassName,
-}: {
-	sessionId: string;
-	chips?: boolean;
-	triggerClassName?: string;
-}) {
-	const session = useSession(sessionId);
-	const tasksOn = useFeatureFlags()("tasks", false);
-	const { onShowTask } = useContext(Workbench);
-	if (!session.data || !tasksOn) return null;
-	return (
-		<SessionTaskChips
-			projectId={session.data.projectId}
-			sessionId={sessionId}
-			chips={chips}
-			triggerClassName={triggerClassName}
-			onOpen={onShowTask ? (task) => onShowTask(task.number, true) : undefined}
-		/>
 	);
 }
 

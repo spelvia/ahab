@@ -9,6 +9,7 @@ export {
 	TaskSessionProvider,
 	TaskSessionSettings,
 	StartAgentDialog,
+	TaskSessionPane,
 	TaskWork,
 	TaskWorkContext,
 	TaskWorkTabs,

@@ -140,7 +140,12 @@ session's window shows its linked tasks at the end of its tab bar: the first
 two as chips (`#28`, the title on hover; a click opens the task), the rest
 counted on the **Tasks** button (in the header, on a phone). **Tasks** lists the
 linked tasks and, under **Same parent**, a linked sub-task's parent and its
-other sub-tasks, to open, link or unlink; **Link a task** links another. Git lists the task's own
+other sub-tasks, to open, link or unlink; **Link a task** links another. An
+agent's tab in a task's panel (and its chat docked under the details) shows
+the session as its window does, with a row above it for what the window's
+tab and tab bar hold: which of its chats and terminals shows (and **+** for
+another), the context waiting in its composer, its linked tasks (the task
+itself is no chip, and **This task** in the list) and its **⋯** actions. Git lists the task's own
 branches, then each sub-task's under its number and title, and the commits
 linked to the task itself, each with the files and lines it changed (a
 sub-task's commits show in that sub-task): agents link the branch they work on, and a sub-task's share of a

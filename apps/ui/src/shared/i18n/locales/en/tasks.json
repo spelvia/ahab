@@ -183,6 +183,7 @@
 		"linked": "Linked",
 		"sameParent": "Same parent",
 		"parent": "Parent",
+		"current": "This task",
 		"none": "No task is linked to this session.",
 		"link": "Link {{name}}"
 	},

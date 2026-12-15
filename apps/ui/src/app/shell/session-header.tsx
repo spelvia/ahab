@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { FrontSessionTasks } from "@/app/shell/workbench-tiles";
+import { FrontSessionTasks } from "@/app/shell/session-pane";
 import { AgentIcon, MachineStatusDot } from "@/modules/machines";
 import { NotificationBell } from "@/modules/notifications";
 import type { OpenTab } from "@/modules/projects";

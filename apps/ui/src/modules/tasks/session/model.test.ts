@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	agentState,
 	agentsTogether,
+	chipTasks,
 	treeAgents,
 	relatedTasks,
 	rollUpAgents,
@@ -202,5 +203,20 @@ describe("relatedTasks", () => {
 			sameParent: [],
 		});
 		expect(relatedTasks("s9", [link("t1")], tasks)).toEqual({ linked: [], sameParent: [] });
+	});
+});
+
+describe("chipTasks", () => {
+	it("leaves out the current task and counts what does not fit", () => {
+		const linked = [task(1), task(2), task(3), task(4)];
+		const chips = chipTasks(linked, "t2", 2);
+		expect(chips.shown.map((item) => item.number)).toEqual([1, 3]);
+		expect(chips.more).toBe(1);
+	});
+
+	it("shows them all without a current task, up to the limit", () => {
+		const linked = [task(1), task(2)];
+		expect(chipTasks(linked, undefined, 2)).toEqual({ shown: linked, more: 0 });
+		expect(chipTasks(linked, "t1", 0)).toEqual({ shown: [], more: 1 });
 	});
 });
