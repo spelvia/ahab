@@ -801,7 +801,7 @@ pub fn parse_catalog(catalog: &Value) -> Vec<ModelDto> {
 /// Only names whose window is certain; a name's dated, `-latest` or
 /// `-preview` versions, or `@` and `[…]` suffixes, are the same model.
 const CONTEXT_WINDOWS: &[(&str, u64)] = &[
-    // Anthropic: 200K tokens each.
+    // Anthropic: 200K tokens each, to Opus 4.5 and Haiku 4.5.
     ("claude-3-haiku", 200_000),
     ("claude-3-sonnet", 200_000),
     ("claude-3-opus", 200_000),
@@ -814,6 +814,24 @@ const CONTEXT_WINDOWS: &[(&str, u64)] = &[
     ("claude-opus-4-1", 200_000),
     ("claude-opus-4-5", 200_000),
     ("claude-haiku-4-5", 200_000),
+    // Anthropic: 1M tokens each, from Opus 4.6 and Sonnet 4.6. Claude
+    // Code's aliases (`opus`, `sonnet`, `haiku`, `fable`, `default`) stay
+    // unknown: which model each is depends on the Claude Code version and
+    // account.
+    ("claude-opus-4-6", 1_000_000),
+    ("claude-opus-4-7", 1_000_000),
+    ("claude-opus-4-8", 1_000_000),
+    ("claude-opus-5", 1_000_000),
+    ("claude-opus-5-5", 1_000_000),
+    ("claude-sonnet-4-6", 1_000_000),
+    ("claude-sonnet-5", 1_000_000),
+    ("claude-sonnet-5-5", 1_000_000),
+    ("claude-haiku-5-5", 1_000_000),
+    ("claude-mythos-5-1", 1_000_000),
+    ("claude-mythos-5-2", 1_000_000),
+    ("claude-fable-5", 1_000_000),
+    ("claude-fable-5-1", 1_000_000),
+    ("claude-fable-5-2", 1_000_000),
     // OpenAI.
     ("gpt-4o", 128_000),
     ("gpt-4o-mini", 128_000),
@@ -1211,13 +1229,38 @@ mod tests {
         assert_eq!(window("gemini-2.5-pro"), Some(1_048_576));
         assert_eq!(window("gemini-2.5-flash-preview-05-20"), Some(1_048_576));
         assert_eq!(window("google/gemini-3-pro-preview"), Some(1_048_576));
-        // Unknown, or only like a known one: no window.
+        // Current Claude models: 1M tokens, Haiku 4.5 still 200K.
+        for id in [
+            "claude-fable-5-2",
+            "claude-fable-5-1",
+            "claude-fable-5",
+            "claude-mythos-5-2",
+            "claude-mythos-5-1",
+            "claude-opus-5-5",
+            "claude-opus-5",
+            "anthropic/claude-opus-4-8",
+            "claude-opus-4-7",
+            "claude-opus-4-6-20260101",
+            "claude-sonnet-5-5",
+            "claude-sonnet-5@20261001",
+            "claude-sonnet-4-6",
+            "claude-haiku-5-5",
+        ] {
+            assert_eq!(window(id), Some(1_000_000), "{id}");
+        }
+        assert_eq!(window("claude-haiku-4-5-20251001"), Some(200_000));
+        // Unknown, or only like a known one: no window. Claude Code's
+        // aliases name whichever model it picks.
         for id in [
             "",
             "default",
             "opus",
-            "claude-opus-4-6",
-            "claude-opus-4-6-20260101",
+            "sonnet",
+            "haiku",
+            "fable",
+            "claude-opus-5-6",
+            "claude-opus-5-5-5",
+            "claude-fable-5-3",
             "gpt-5.2-codex",
             "gpt-50",
             "o3x",
