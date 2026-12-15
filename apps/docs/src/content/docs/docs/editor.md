@@ -243,6 +243,10 @@ chip shows a warning dot until it is resolved.
 Each list has the running ones on top and the rest (done, failed, stopped)
 under **Completed**, folded while some still run and open when none do; it
 stays as you leave it for each chat until the page reloads.
+A chat's subagents and tasks stay listed after it stops, and after the
+server restarts; what was still at work when it stopped shows as
+**interrupted**. Their conversations and output are read from the agent's
+own session on the machine, so they open while the machine is online.
 **Stop** acts on a task or subagent in the list when its
 provider supports that action. The native receipt reports whether the provider
 accepted the request. The item's status shows what happened afterwards.

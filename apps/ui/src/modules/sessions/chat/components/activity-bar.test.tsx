@@ -208,3 +208,34 @@ it("opens Completed when nothing works any more", () => {
 	);
 	expect(screen.getAllByText("npm test")).toHaveLength(2);
 });
+
+it("still lists a stopped chat's subagents and tasks, interrupted, and opens them", async () => {
+	const openAgent = vi.fn<(agent: ObservedAgent) => void>();
+	const openTask = vi.fn<(task: ObservedTask) => void>();
+	const stopped = { ...agent, status: "interrupted" };
+	const log = { ...task, status: "interrupted", background: true };
+	render(
+		<ActivityBar
+			chatId="stopped-chat"
+			agents={[stopped]}
+			tasks={[log]}
+			onOpenAgent={openAgent}
+			onOpenTask={openTask}
+		/>,
+	);
+	await userEvent.click(
+		screen.getByRole("button", { name: "1 subagent, finished. Show the list" }),
+	);
+	// Nothing at work: Completed is open, and nothing can be stopped.
+	expect(screen.getByRole("button", { name: "Completed (1)" })).toHaveAttribute(
+		"aria-expanded",
+		"true",
+	);
+	expect(screen.getByText("interrupted")).toBeInTheDocument();
+	expect(screen.queryByRole("button", { name: /^Stop/ })).not.toBeInTheDocument();
+	await userEvent.click(screen.getByTitle("Show Explorer's conversation"));
+	expect(openAgent).toHaveBeenCalledWith(stopped);
+	await userEvent.click(screen.getByRole("button", { name: /background task.*Show the list/ }));
+	await userEvent.click(screen.getByText("npm test"));
+	expect(openTask).toHaveBeenCalledWith(log);
+});

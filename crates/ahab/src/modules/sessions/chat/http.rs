@@ -827,7 +827,7 @@ async fn stream(
                 let Ok(queue) = sessions.queue_event(id).await else {
                     return;
                 };
-                for current in sessions.observation(id).into_iter().chain([queue]) {
+                for current in sessions.observation(id).await.into_iter().chain([queue]) {
                     let data =
                         json!({ "seq": null, "event": current, "at": stamp(crate::shared::time::now()) })
                             .to_string();

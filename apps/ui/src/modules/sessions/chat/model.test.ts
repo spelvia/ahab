@@ -641,7 +641,7 @@ describe("turns", () => {
 });
 
 describe("subagents and background tasks", () => {
-	it("keep the latest picture, without the chat's own agent or housekeeping, until it stops", () => {
+	it("keep the latest picture, without the chat's own agent or housekeeping, after it stops too", () => {
 		let conversation = [
 			{
 				seq: null,
@@ -684,7 +684,7 @@ describe("subagents and background tasks", () => {
 			seq: 9,
 			event: { type: "closed", reason: { type: "agent" } },
 		});
-		expect(conversation.observation).toBeUndefined();
+		expect(observed(conversation.observation).agents.map((agent) => agent.id)).toEqual(["sub"]);
 	});
 });
 

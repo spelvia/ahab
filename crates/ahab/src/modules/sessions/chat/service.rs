@@ -106,9 +106,13 @@ pub struct ChatService {
     /// `modelChanged`, and tells no one it stopped.
     switching: Mutex<HashMap<Uuid, NextModel>>,
     /// Each live chat's latest picture of its subagents and background tasks
-    /// (Stubb's observation, from its daemon): never kept, sent to whoever
-    /// watches the chat, and forgotten when the chat stops.
-    observations: Mutex<HashMap<Uuid, Value>>,
+    /// (Stubb's observation, from its daemon), sent to whoever watches the
+    /// chat. Kept too, a moment after it changes (see [`OBSERVATION_SAVE`]),
+    /// and once more when the chat stops, its unfinished work interrupted.
+    observations: Arc<Mutex<Observations>>,
+    /// Held while a picture is written, so a late save never replaces the
+    /// stopped chat's last one.
+    observation_writes: Arc<tokio::sync::Mutex<()>>,
     /// Submissions given to each chat's agent, to tag the user messages it
     /// echoes with their IDs (see [`model::Echoes`]).
     echoes: Mutex<HashMap<Uuid, model::Echoes>>,
@@ -159,6 +163,43 @@ async fn read_models(
 }
 
 /// What the daemon's answers to task output and subagent reads mean.
+/// How long after a chat's observation changes it is kept: the latest
+/// then, so a busy chat's many pictures are written once.
+const OBSERVATION_SAVE: Duration = Duration::from_secs(2);
+
+/// Live chats' latest observations, and which have a save on its way.
+#[derive(Default)]
+struct Observations {
+    latest: HashMap<Uuid, Value>,
+    saving: HashSet<Uuid>,
+}
+
+/// Statuses of a subagent or task still at work (as the web app reads them).
+const AT_WORK: [&str; 5] = ["pending", "running", "waiting", "paused", "stopping"];
+
+/// A stopped chat's observation: what was still at work is interrupted,
+/// and nothing can be stopped any more.
+fn interrupted(mut observation: Value) -> Value {
+    for list in ["agents", "tasks"] {
+        if let Some(items) = observation.get_mut(list).and_then(Value::as_array_mut) {
+            for item in items {
+                if item
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .is_some_and(|status| AT_WORK.contains(&status))
+                {
+                    item["status"] = json!("interrupted");
+                }
+            }
+        }
+    }
+    if let Some(fields) = observation.as_object_mut() {
+        fields.insert("canStopAgent".into(), json!(false));
+        fields.insert("canStopTask".into(), json!(false));
+    }
+    observation
+}
+
 fn observation_error(code: &str, message: &str) -> Option<ServiceError> {
     match code {
         "command_unavailable" => Some(ServiceError::Conflict {
@@ -283,7 +324,8 @@ impl ChatService {
             next: Mutex::new(HashMap::new()),
             switching: Mutex::new(HashMap::new()),
             echoes: Mutex::new(HashMap::new()),
-            observations: Mutex::new(HashMap::new()),
+            observations: Arc::new(Mutex::new(Observations::default())),
+            observation_writes: Arc::new(tokio::sync::Mutex::new(())),
             queue_updates: tokio::sync::Mutex::new(()),
             drain,
             drained: Mutex::new(Some(drained)),
@@ -527,22 +569,86 @@ impl ChatService {
         Ok(())
     }
 
-    /// A chat's latest subagents and background tasks, if its agent tells them.
-    pub fn observation(&self, chat: Uuid) -> Option<Value> {
-        lock(&self.observations).get(&chat).cloned()
+    /// A chat's latest subagents and background tasks, if its agent tells
+    /// them: a live chat's as it last told, else as kept (work it had not
+    /// finished when it stopped shows as interrupted).
+    pub async fn observation(&self, chat: Uuid) -> Option<Value> {
+        if let Some(latest) = lock(&self.observations).latest.get(&chat).cloned() {
+            return Some(latest);
+        }
+        let kept = match self.repo.observation(chat).await {
+            Ok(kept) => kept?,
+            Err(error) => {
+                tracing::warn!(%chat, %error, "could not read the chat's kept observation");
+                return None;
+            }
+        };
+        let live =
+            matches!(self.repo.get(chat).await, Ok(Some(found)) if found.state == ChatState::Live);
+        Some(if live { kept } else { interrupted(kept) })
     }
 
-    /// Keeps a chat's latest observation, or forgets it when the chat stops.
+    /// Notes a live chat's latest observation, and keeps it a moment later
+    /// when it changed (the latest then, once, however often it changes).
     fn note_observation(&self, chat: Uuid, event: &Value) {
-        match event.get("type").and_then(Value::as_str) {
-            Some("observation") => {
-                lock(&self.observations).insert(chat, event.clone());
-            }
-            Some("closed") => {
-                lock(&self.observations).remove(&chat);
-            }
-            _ => {}
+        if event.get("type").and_then(Value::as_str) != Some("observation") {
+            return;
         }
+        {
+            let mut observations = lock(&self.observations);
+            if observations.latest.get(&chat) == Some(event) {
+                return;
+            }
+            observations.latest.insert(chat, event.clone());
+            if !observations.saving.insert(chat) {
+                return;
+            }
+        }
+        let observations = Arc::clone(&self.observations);
+        let writes = Arc::clone(&self.observation_writes);
+        let repo = Arc::clone(&self.repo);
+        let clock = Arc::clone(&self.clock);
+        tokio::spawn(async move {
+            tokio::time::sleep(OBSERVATION_SAVE).await;
+            let _writing = writes.lock().await;
+            let latest = {
+                let mut observations = lock(&observations);
+                observations.saving.remove(&chat);
+                observations.latest.get(&chat).cloned()
+            };
+            // Stopped meanwhile: its last picture is kept as it stopped.
+            let Some(latest) = latest else {
+                return;
+            };
+            if let Err(error) = repo.save_observation(chat, &latest, clock.now()).await {
+                tracing::warn!(%chat, %error, "could not keep the chat's observation");
+            }
+        });
+    }
+
+    /// A chat stopped: its last picture is kept, and told, with the work
+    /// still under way marked interrupted. None kept here (the server
+    /// restarted since): what was kept is shown interrupted when read.
+    fn keep_stopped_observation(&self, chat: Uuid) {
+        let Some(latest) = lock(&self.observations).latest.remove(&chat) else {
+            return;
+        };
+        let stopped = interrupted(latest);
+        let writes = Arc::clone(&self.observation_writes);
+        let repo = Arc::clone(&self.repo);
+        let clock = Arc::clone(&self.clock);
+        let live = self.live.clone();
+        tokio::spawn(async move {
+            let _writing = writes.lock().await;
+            if let Err(error) = repo.save_observation(chat, &stopped, clock.now()).await {
+                tracing::warn!(%chat, %error, "could not keep the stopped chat's observation");
+            }
+            let _ = live.send(Arc::new(LiveEvent {
+                chat,
+                seq: None,
+                event: stopped,
+            }));
+        });
     }
 
     /// The model and effort a live chat goes on with at its next message,
@@ -1870,7 +1976,7 @@ impl ChatService {
 
     fn forget_live_chat(&self, id: Uuid) {
         lock(&self.machines).remove(&id);
-        lock(&self.observations).remove(&id);
+        self.keep_stopped_observation(id);
         lock(&self.next).remove(&id);
     }
 

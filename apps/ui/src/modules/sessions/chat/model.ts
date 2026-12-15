@@ -652,10 +652,11 @@ export function apply(conversation: Conversation, { seq, event, at }: StreamEven
 		case "closed": {
 			// The chat's state shows it ended; the conversation gets no note.
 			// A compaction it never finished ended with it.
+			// Its subagents and tasks stay listed: the server sends them
+			// again, what was at work interrupted.
 			const open = conversation.compacting;
 			return {
 				...conversation,
-				observation: undefined,
 				working: false,
 				compacting: undefined,
 				entries: open

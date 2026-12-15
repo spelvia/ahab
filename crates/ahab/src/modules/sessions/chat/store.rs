@@ -22,6 +22,8 @@ pub const OPEN_REQUESTS_FORMAT: i32 = 1;
 /// The format of the models kept (`agent_models.models_format`).
 pub const MODELS_FORMAT: i32 = 1;
 const SUBMISSION_ATTACHMENTS_FORMAT: i32 = 1;
+/// The format of a chat's kept observation (`chat_observations.observation_format`).
+pub const OBSERVATION_FORMAT: i32 = 1;
 
 /// One stored event of a session.
 ///
@@ -135,6 +137,16 @@ pub trait ChatRepository: Send + Sync {
     /// A chat's fast mode, if one was chosen (else the provider's default).
     async fn fast(&self, chat: Uuid) -> Result<Option<bool>, RepoError>;
     async fn set_fast(&self, chat: Uuid, fast: Option<bool>) -> Result<(), RepoError>;
+    /// A chat's latest subagents and background tasks, as last kept; none
+    /// when never kept or kept in a format this Ahab does not read.
+    async fn observation(&self, chat: Uuid) -> Result<Option<Value>, RepoError>;
+    /// Keeps a chat's latest subagents and background tasks, replacing the last.
+    async fn save_observation(
+        &self,
+        chat: Uuid,
+        observation: &Value,
+        at: OffsetDateTime,
+    ) -> Result<(), RepoError>;
     /// Files a chat, and its searchable messages, in another session.
     async fn move_to(&self, chat: Uuid, session: Uuid) -> Result<(), RepoError>;
     /// Stores an event once; whether it was new.
@@ -629,6 +641,46 @@ impl ChatRepository for DbChatRepository {
         .await?;
         row.map(|row| row.value::<i64>("fast").map(|fast| fast != 0))
             .transpose()
+    }
+
+    async fn observation(&self, chat: Uuid) -> Result<Option<Value>, RepoError> {
+        let row = sqlx::query(
+            "SELECT observation, observation_format FROM chat_observations WHERE chat_id = $1",
+        )
+        .bind(chat.to_string())
+        .fetch_optional(&self.db)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        // A newer Ahab's picture is not misread: it is as if none was kept.
+        let format = row.format("observation")?;
+        if format != OBSERVATION_FORMAT {
+            tracing::debug!(%chat, format, "kept observation in an unknown format");
+            return Ok(None);
+        }
+        row.json("observation").map(Some)
+    }
+
+    async fn save_observation(
+        &self,
+        chat: Uuid,
+        observation: &Value,
+        at: OffsetDateTime,
+    ) -> Result<(), RepoError> {
+        sqlx::query(
+            "INSERT INTO chat_observations (chat_id, observation, observation_format, updated_at) \
+             SELECT $1, $2, $3, $4 WHERE EXISTS (SELECT 1 FROM chats WHERE id = $1) \
+             ON CONFLICT (chat_id) DO UPDATE SET observation = excluded.observation, \
+             observation_format = excluded.observation_format, updated_at = excluded.updated_at",
+        )
+        .bind(chat.to_string())
+        .bind(json_text(observation)?)
+        .bind(OBSERVATION_FORMAT)
+        .bind(to_unix_micros(at))
+        .execute(&self.db)
+        .await?;
+        Ok(())
     }
 
     async fn set_fast(&self, chat: Uuid, fast: Option<bool>) -> Result<(), RepoError> {

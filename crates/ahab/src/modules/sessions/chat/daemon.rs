@@ -1110,7 +1110,7 @@ const OBSERVE_SETTLE: std::time::Duration = std::time::Duration::from_millis(300
 /// Follows a chat's subagents and background tasks (Stubb's observation),
 /// where its agent tells them: after any change, the whole picture (every
 /// agent and task, with its state) goes to the server as a live-only
-/// `observation` event; never kept, the latest replaces the last.
+/// `observation` event; the latest replaces the last (the server keeps it).
 fn observe(id: Uuid, session: &stubb::Session, emit: Emit) {
     // Subscribed before the first snapshot, as Stubb asks.
     let Ok(mut records) = session.subscribe_records() else {
