@@ -761,8 +761,9 @@
 		"empty": "Nothing yet."
 	},
 	"taskLog": {
-		"showCommand": "Show the full command",
-		"title": "Task output",
+		"title": "Background task",
+		"describe": "The task's output.",
+		"describeCommand": "The command it runs and its output.",
 		"loading": "Loading its output…",
 		"empty": "No output yet.",
 		"partial": "Its earlier output was not kept.",

@@ -3,14 +3,20 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { readTaskOutput } from "@/modules/sessions/chat/api";
 import { Status, taskWhat } from "@/modules/sessions/chat/components/activity-bar";
-import { shellSummary } from "@/modules/sessions/chat/components/command-text";
 import { TerminalLog } from "@/modules/sessions/chat/components/terminal-output";
 import { FullCommand } from "@/modules/sessions/chat/components/tool-detail";
 import { active, type ObservedTask } from "@/modules/sessions/chat/model";
 import { problemCode } from "@/shared/api/fetch";
 import { useTranslation } from "@/shared/i18n";
 import { CopyButton } from "@/shared/ui/copy-button";
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import {
+	Dialog,
+	DialogBody,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/shared/ui/dialog";
 
 /** The most output kept on screen; older text is dropped from the top. */
 const MAX_TEXT = 2_000_000;
@@ -57,28 +63,17 @@ export function TaskLog({
 				<DialogContent size="xl">
 					<DialogHeader>
 						<DialogTitle className="flex min-w-0 items-center gap-3 text-sm">
-							<span className="min-w-0 flex-1 truncate font-mono">
-								{(task.kind.type === "command"
-									? shellSummary(task.kind.command)
-									: taskWhat(task)) || t("taskLog.title")}
+							<span className="min-w-0 flex-1 truncate">
+								{taskTitle(task) || t("taskLog.title")}
 							</span>
 							<span className="text-xs font-normal">
 								<Status status={task.status} />
 							</span>
 						</DialogTitle>
-						{task.description && task.kind.type === "command" ? (
-							<p className="text-muted-foreground text-xs">{task.description}</p>
-						) : null}
-						{task.kind.type === "command" ? (
-							<details className="text-xs">
-								<summary className="text-muted-foreground cursor-pointer">
-									{t("taskLog.showCommand")}
-								</summary>
-								<div className="mt-1.5">
-									<FullCommand command={task.kind.command} />
-								</div>
-							</details>
-						) : null}
+						<DialogDescription className="sr-only">
+							{t(task.kind.type === "command" ? "taskLog.describeCommand" : "taskLog.describe")}
+						</DialogDescription>
+						{task.kind.type === "command" ? <FullCommand command={task.kind.command} /> : null}
 					</DialogHeader>
 					<DialogBody className="flex min-h-0 flex-1 flex-col p-0">
 						<Output key={`${chatId}:${task.id}`} chatId={chatId} task={task} />
@@ -87,6 +82,15 @@ export function TaskLog({
 			) : null}
 		</Dialog>
 	);
+}
+
+/**
+ * What a task's dialog is called: what it was asked to do when it says so,
+ * else what it is (a command is in its own block, not repeated here).
+ */
+function taskTitle(task: ObservedTask): string {
+	if (task.description) return task.description;
+	return task.kind.type === "command" ? "" : taskWhat(task);
 }
 
 function Output({ chatId, task }: { chatId: string; task: ObservedTask }) {

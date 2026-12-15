@@ -65,25 +65,42 @@ describe("TaskLog", () => {
 		await waitFor(() => expect(read).toHaveBeenCalledTimes(16));
 	});
 
-	it("shows the whole command behind its one-line title", async () => {
+	it("shows the command once, in its block, under a short title", async () => {
 		vi.mocked(readTaskOutput).mockResolvedValue({
 			text: "",
 			eof: true,
 			availability: "complete",
 		} as never);
 		const command = "/bin/zsh -lc 'set -e\ncd app\npnpm test --filter ui'";
-		render(
+		const { rerender } = render(
 			<TaskLog
 				chatId="c"
 				task={{ id: "t", kind: { type: "command", command }, status: "running" }}
 				onClose={() => {}}
 			/>,
 		);
-		expect(screen.getByRole("heading")).toHaveTextContent("cd app …");
-		await userEvent.click(screen.getByText("Show the full command"));
+		const dialog = screen.getByRole("dialog", { name: /^Background task/ });
+		expect(dialog).toHaveAccessibleDescription("The command it runs and its output.");
+		expect(screen.getByRole("heading")).not.toHaveTextContent("pnpm");
+		expect(screen.queryByText("Show the full command")).not.toBeInTheDocument();
 		const full = screen.getByRole("region", { name: "Command" });
 		expect(full).toHaveTextContent("set -e");
 		expect(full).toHaveTextContent("pnpm test --filter ui");
 		expect(full).not.toHaveTextContent("zsh -lc");
+		expect(screen.getAllByText(/pnpm test --filter ui/)).toHaveLength(1);
+		expect(screen.getByRole("button", { name: /Copy.*command/i })).toBeInTheDocument();
+		rerender(
+			<TaskLog
+				chatId="c"
+				task={{
+					id: "t",
+					kind: { type: "command", command },
+					status: "completed",
+					description: "Run the UI tests",
+				}}
+				onClose={() => {}}
+			/>,
+		);
+		expect(screen.getByRole("heading")).toHaveTextContent("Run the UI tests");
 	});
 });
