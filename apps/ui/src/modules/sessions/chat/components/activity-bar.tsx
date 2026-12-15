@@ -55,7 +55,7 @@ export function ActivityBar({
 		<div
 			role="group"
 			aria-label={t("activity.bar")}
-			className="mb-1.5 flex h-8 min-w-0 items-center gap-1.5 overflow-x-auto"
+			className="mb-2.5 flex h-8 min-w-0 items-center gap-1.5 overflow-x-auto sm:mb-2"
 		>
 			{plan?.length ? <PlanChip steps={plan} /> : null}
 			{agents.length ? (
