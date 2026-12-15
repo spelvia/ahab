@@ -247,12 +247,11 @@ accepted the request. The item's status shows what happened afterwards.
 
 A subagent's conversation shows under a header with its name, what it was
 asked and its status (running, done, failed). It takes no messages: in place of
-the composer, a bar says so. **Back to main chat** (in the header and in that
-bar) returns to the chat; **Back to …** returns to the subagent that started
-it, and **Esc** or **Alt+←** (⌥← on a Mac) goes back one level. An Esc that
-goes back never also stops the agent's turn, even held down: back in the
-chat, press Esc again to stop it. **‹** and **›** step
-through the other subagents its parent started. Each chat stays on the
+the composer, a bar says so. **Back to main chat** in that bar returns to the
+chat; for a subagent started by another, **Back to …** beside it returns to
+that one, and **Esc** or **Alt+←** (⌥← on a Mac) goes back one level. An Esc
+that goes back never also stops the agent's turn, even held down: back in the
+chat, press Esc again to stop it. Each chat stays on the
 subagent you left it on while you switch tabs, windows or projects (until
 the page reloads).
 

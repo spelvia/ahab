@@ -31,7 +31,6 @@ import {
 	active,
 	observed,
 	historyUpTo,
-	transcript,
 	turnAnswer,
 	railTurns,
 	turnStarts,
@@ -610,7 +609,7 @@ describe("turns", () => {
 		expect(workedFor(3_725_000)).toBe("1h 2m");
 	});
 
-	it("copy the conversation, a turn's answer, and find where turns start", () => {
+	it("copy a turn's answer, and find where turns start", () => {
 		const { entries } = [
 			user("u1", "Fix it"),
 			said("a1", "Looking."),
@@ -618,9 +617,6 @@ describe("turns", () => {
 			user("u2", "Thanks"),
 			said("a3", "Welcome."),
 		].reduce(apply, empty);
-		expect(transcript(entries, "Claude Code", "You")).toBe(
-			"## You\n\nFix it\n\n## Claude Code\n\nLooking.\n\n## Claude Code\n\nFixed.\n\n## You\n\nThanks\n\n## Claude Code\n\nWelcome.\n",
-		);
 		expect(turnAnswer(entries, "item:a2")).toBe("Looking.\n\nFixed.");
 		expect(turnStarts(entries).map((start) => start.text)).toEqual(["Fix it", "Thanks"]);
 	});

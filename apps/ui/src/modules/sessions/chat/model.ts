@@ -1265,11 +1265,6 @@ export function workedFor(ms: number): string {
 	return `${s}s`;
 }
 
-/** The conversation as Markdown, to copy: your messages and the agent's answers, in order. */
-export function transcript(entries: Entry[], agent: string, you: string): string {
-	return `${messages(entries, agent, you).join("\n\n")}\n`;
-}
-
 /** The most a fork's chat history carries, in bytes: under the server's 256 KiB for one reference. */
 const HISTORY_BYTES = 250 * 1024;
 

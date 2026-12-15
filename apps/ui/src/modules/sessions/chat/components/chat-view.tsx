@@ -1,15 +1,5 @@
 import { cn } from "cn";
-import {
-	LoaderCircle,
-	ArrowDown,
-	ArrowLeft,
-	Brain,
-	Copy,
-	GitFork,
-	MoreHorizontal,
-	ShieldQuestion,
-	Sparkles,
-} from "lucide-react";
+import { LoaderCircle, ArrowDown, ArrowLeft, Brain, ShieldQuestion, Sparkles } from "lucide-react";
 import {
 	type KeyboardEvent,
 	type ReactNode,
@@ -82,7 +72,6 @@ import {
 	historyUpTo,
 	type Item,
 	requestSummary,
-	transcript,
 	railTurns,
 	turnStarts,
 	workedFor,
@@ -94,18 +83,9 @@ import { problemCode } from "@/shared/api/fetch";
 import { type ContextReference, referenceId, toWire } from "@/shared/chat-context/model";
 import { useStartReview } from "@/shared/chat-context/review";
 import { useTranslation } from "@/shared/i18n";
+import { mac } from "@/shared/platform";
 import { Button } from "@/shared/ui/button";
-import { copyText } from "@/shared/ui/clipboard";
 import { CopyButton } from "@/shared/ui/copy-button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSub,
-	DropdownMenuSubContent,
-	DropdownMenuSubTrigger,
-	DropdownMenuTrigger,
-} from "@/shared/ui/dropdown-menu";
 import { Picker } from "@/shared/ui/picker";
 import { toast, toastError } from "@/shared/ui/toast";
 
@@ -318,8 +298,6 @@ export function ChatView({
 		agent ? nameOfAgent(agent) : t("activity.subagent");
 	const byId = new Map(observed(conversation.observation).agents.map((agent) => [agent.id, agent]));
 	const children = childAgents(conversation.observation, viewing);
-	// The subagent shown and the others its parent started: either side of it.
-	const siblings = viewing ? childAgents(conversation.observation, path.at(-2)) : [];
 	const subagentHeading = useRef<HTMLHeadingElement>(null);
 	useEffect(() => {
 		if (!moved.current) return;
@@ -517,12 +495,6 @@ export function ChatView({
 		card.scrollIntoView({ block: "center", behavior: "smooth" });
 		card.focus({ preventScroll: true });
 	};
-	const copyConversation = async () => {
-		const messages = viewing ? entries : await entireConversation();
-		if (!messages) return;
-		const done = await copyText(transcript(messages, agentName, t("chatActions.you")));
-		toast(done ? t("chatActions.copied") : t("chatActions.failed"));
-	};
 	const loadOlder = async () => {
 		if (paging.current || conversation.loadingOlder || !hasOlder) return;
 		paging.current = true;
@@ -630,61 +602,12 @@ export function ChatView({
 								reconnect={conversation.reconnect}
 							/>
 							{viewing ? (
-								<SubagentHeader
-									agent={byId.get(viewing)}
-									parent={byId.get(path.at(-2) ?? "")}
-									nested={path.length > 1}
-									siblings={siblings}
-									headingRef={subagentHeading}
-									onBack={() => goTo(path.slice(0, -1))}
-									onMain={() => goTo([])}
-									onSibling={(agent) => goTo([...path.slice(0, -1), agent.id])}
-								/>
+								<SubagentHeader agent={byId.get(viewing)} headingRef={subagentHeading} />
 							) : null}
 							{/* Compact, the turn rail would crowd the edge: there is no room for it. */}
 							{viewing || compact ? null : (
 								<TurnRail chatId={chatId} turns={turns} scroller={scrollerRef} />
 							)}
-							{/* Compact, its menu floats in the corner rather than taking a row. */}
-							<div
-								className={
-									compact ? "absolute top-1 right-3 z-10" : "flex shrink-0 justify-end px-3 py-1"
-								}
-							>
-								<DropdownMenu>
-									<DropdownMenuTrigger
-										aria-label={t("chatActions.label")}
-										className="text-muted-foreground hover:text-foreground hover:bg-accent bg-background/80 focus-visible:ring-ring grid size-7 place-items-center rounded-md backdrop-blur outline-none focus-visible:ring-2"
-									>
-										<MoreHorizontal className="size-4" />
-									</DropdownMenuTrigger>
-									<DropdownMenuContent align="end">
-										{canFork && latest != null && (
-											<DropdownMenuSub>
-												<DropdownMenuSubTrigger>
-													<GitFork />
-													{t("turnFooter.fork")}
-												</DropdownMenuSubTrigger>
-												<DropdownMenuSubContent>
-													<DropdownMenuItem
-														disabled={archived}
-														onSelect={() => forkFrom(latest, false)}
-													>
-														{t("chatActions.forkChat")}
-													</DropdownMenuItem>
-													<DropdownMenuItem onSelect={() => forkFrom(latest, true)}>
-														{t("chatActions.forkSession")}
-													</DropdownMenuItem>
-												</DropdownMenuSubContent>
-											</DropdownMenuSub>
-										)}
-										<DropdownMenuItem disabled={entries.length === 0} onSelect={copyConversation}>
-											<Copy />
-											{t("chatActions.copy")}
-										</DropdownMenuItem>
-									</DropdownMenuContent>
-								</DropdownMenu>
-							</div>
 							<div
 								ref={followRef}
 								data-chat-scroll
@@ -1002,7 +925,30 @@ export function ChatView({
 									<p className="text-muted-foreground min-w-0 flex-1 text-sm">
 										{t("subagent.readOnly")}
 									</p>
-									<Button size="sm" onClick={() => goTo([])}>
+									{path.length > 1 ? (
+										<Button
+											size="sm"
+											variant="ghost"
+											onClick={() => goTo(path.slice(0, -1))}
+											title={t("subagent.backHint", { key: mac ? "⌥←" : "Alt+←" })}
+											aria-keyshortcuts="Escape Alt+ArrowLeft"
+											className="min-w-0"
+										>
+											<span className="truncate">
+												{t("subagent.back", { name: nameOfAgentOr(byId.get(path.at(-2) ?? "")) })}
+											</span>
+										</Button>
+									) : null}
+									<Button
+										size="sm"
+										onClick={() => goTo([])}
+										title={
+											path.length > 1
+												? undefined
+												: t("subagent.backHint", { key: mac ? "⌥←" : "Alt+←" })
+										}
+										aria-keyshortcuts={path.length > 1 ? undefined : "Escape Alt+ArrowLeft"}
+									>
 										<ArrowLeft aria-hidden />
 										{t("subagent.backToChat")}
 									</Button>
