@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { FrontSessionTasks } from "@/app/shell/session-pane";
+import { FrontSessionTasks, HeldContext } from "@/app/shell/session-pane";
 import { AgentIcon, useMachines } from "@/modules/machines";
 import { NotificationBell } from "@/modules/notifications";
 import type { OpenTab } from "@/modules/projects";
@@ -133,6 +133,7 @@ export function PhoneSessionHeader({
 					</p>
 				) : null}
 			</div>
+			<HeldContext sessionId={session.id} />
 			<SessionPartPicker
 				session={session}
 				terminals={terminals}

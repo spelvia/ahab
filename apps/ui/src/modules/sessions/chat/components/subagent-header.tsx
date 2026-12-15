@@ -40,9 +40,7 @@ export function SubagentHeader({
 					</span>
 				) : null}
 				{agent?.model ? (
-					<span className="text-muted-foreground hidden shrink-0 text-xs sm:inline">
-						{agent.model}
-					</span>
+					<span className="text-muted-foreground min-w-0 truncate text-xs">{agent.model}</span>
 				) : null}
 			</div>
 			{agent?.description ? (

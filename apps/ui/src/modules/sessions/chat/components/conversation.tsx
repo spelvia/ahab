@@ -401,9 +401,11 @@ function QuoteSelection({
 			document.removeEventListener("selectionchange", read);
 		};
 	}, [list]);
+	// A tap can clear the selection before its click: what was selected is
+	// what it asks about.
 	const add = () => {
 		const element = list.current;
-		const now = element ? transcriptSelection(element) : null;
+		const now = (element ? transcriptSelection(element) : null) ?? selected;
 		if (!element || !now) return;
 		onAddContext([chatQuote(now.text, now.by)]);
 		element.ownerDocument.getSelection()?.removeAllRanges();
@@ -445,8 +447,14 @@ function QuoteSelection({
 			data-quote-selection
 			style={{ top: selected.top, left: selected.left }}
 			title={t("conversation.quote.title", { key: mac ? "⌘L" : "Ctrl+L" })}
-			// Clicking keeps the selection (it is read again on click).
+			// Clicking keeps the selection (it is read again on click). A touch
+			// adds it at once: the tap would end the selection, and the button.
 			onMouseDown={(event) => event.preventDefault()}
+			onPointerDown={(event) => {
+				if (event.pointerType === "mouse") return;
+				event.preventDefault();
+				add();
+			}}
 			onClick={add}
 			className="bg-popover text-popover-foreground border-border hover:bg-accent focus-visible:ring-ring absolute z-20 flex -translate-x-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs shadow-md outline-none focus-visible:ring-2"
 		>

@@ -599,9 +599,9 @@ export function ChatView({
 							{viewing ? (
 								<SubagentHeader agent={byId.get(viewing)} headingRef={subagentHeading} />
 							) : null}
-							{/* Compact, the turn rail would crowd the edge: there is no room for it. */}
-							{viewing || compact ? null : (
-								<TurnRail chatId={chatId} turns={turns} scroller={scrollerRef} />
+							{/* Compact, the rail would crowd the edge: its turns are a list instead. */}
+							{viewing ? null : (
+								<TurnRail chatId={chatId} turns={turns} scroller={scrollerRef} compact={compact} />
 							)}
 							<div
 								ref={followRef}

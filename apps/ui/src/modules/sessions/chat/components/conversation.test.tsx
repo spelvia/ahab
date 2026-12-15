@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -395,4 +395,14 @@ it("puts text selected in the transcript in the composer as a quote, with who sa
 	expect(onAddContext).toHaveBeenLastCalledWith([
 		expect.objectContaining({ kind: "chatQuote", text: "it fast", label: "the user" }),
 	]);
+
+	// On a touch screen the tap ends the selection: it adds what was selected.
+	select("Use a connection pool.");
+	const button = await screen.findByRole("button", { name: "Ask about this" });
+	document.getSelection()?.removeAllRanges();
+	fireEvent.pointerDown(button, { pointerType: "touch" });
+	expect(onAddContext).toHaveBeenLastCalledWith([
+		expect.objectContaining({ kind: "chatQuote", text: "a connection pool.", label: "the agent" }),
+	]);
+	expect(onAddContext).toHaveBeenCalledTimes(3);
 });

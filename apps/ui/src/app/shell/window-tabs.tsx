@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
 
+import { HeldContext } from "@/app/shell/session-pane";
 import { absolutePath, fileTooltip, sessionTooltip } from "@/app/shell/tab-tooltip";
 import { Workbench } from "@/app/shell/workbench-tiles";
 import { isPreview, keepOpen, useUnsaved } from "@/modules/projects";
@@ -22,7 +23,6 @@ import {
 	SessionPartPicker,
 	sessionState,
 	TitleField,
-	useDraft,
 	useSession,
 	useSessionMenu,
 	shownTitle,
@@ -171,7 +171,6 @@ function TabFrame({
  * window; renamed elsewhere, the tab follows.
  */
 function SessionTab({ tab, session }: { tab: IDockviewPanelHeaderProps; session: Session }) {
-	const { t } = useTranslation("shell");
 	const { api } = tab;
 	const owner = useOwner(session.projectId);
 	const { terminals } = useContext(Workbench);
@@ -189,38 +188,11 @@ function SessionTab({ tab, session }: { tab: IDockviewPanelHeaderProps; session:
 		if (title !== api.title) api.setTitle(title);
 	}, [title, api]);
 	const state = sessionState(session);
-	// Context waiting in its composer: marked, briefly brighter when it grows.
-	const held = useDraft(session.id).length;
-	const [grew, setGrew] = useState(false);
-	const [seen, setSeen] = useState(held);
-	if (held !== seen) {
-		setSeen(held);
-		if (held > seen) setGrew(true);
-	}
-	useEffect(() => {
-		if (!grew) return;
-		const timer = setTimeout(() => setGrew(false), 2000);
-		return () => clearTimeout(timer);
-	}, [grew]);
 	const frame = (
 		<TabFrame
 			tab={tab}
 			tooltip={sessionTooltip(session, owner, title)}
-			trail={
-				held ? (
-					<span
-						title={t("tab.context", { count: held })}
-						aria-label={t("tab.context", { count: held })}
-						className={cn(
-							"text-muted-foreground mr-1 flex shrink-0 items-center gap-0.5 rounded px-1 text-[0.6562rem]",
-							grew && "bg-primary/20 text-primary animate-pulse",
-						)}
-					>
-						<MessageSquarePlus className="size-3" />
-						{held}
-					</span>
-				) : null
-			}
+			trail={<HeldContext sessionId={session.id} className="mr-1" />}
 			lead={
 				<span
 					className={cn("mr-1.5 size-2 shrink-0 rounded-full", state.dot)}
