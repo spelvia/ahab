@@ -348,7 +348,7 @@ function speaker(node: Node): "agent" | "user" {
 }
 
 /** What is selected inside `list`, if anything. */
-export function transcriptSelection(list: HTMLElement): Selected | null {
+function transcriptSelection(list: HTMLElement): Selected | null {
 	const selection = list.ownerDocument.getSelection();
 	if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
 	const range = selection.getRangeAt(0);
