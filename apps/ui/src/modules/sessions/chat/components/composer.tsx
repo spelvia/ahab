@@ -7,7 +7,6 @@ import {
 	LoaderCircle,
 	Paperclip,
 	SlidersHorizontal,
-	Sparkles,
 	Square,
 	Zap,
 } from "lucide-react";
@@ -25,14 +24,6 @@ import {
 import { type ChatDelivery, useChatSettings } from "@/modules/platform";
 import { useFileIndex, rank } from "@/modules/projects";
 import { type Attachments, AttachmentList } from "@/modules/sessions/attachment";
-import {
-	IMPROVE_KEY,
-	type ImprovePrompt,
-	type ImproveTarget,
-	isImproveKey,
-	placeOf,
-	PromptImprover,
-} from "@/modules/sessions/chat/components/prompt-improver";
 import { QueueList } from "@/modules/sessions/chat/components/queue-list";
 import type { QueuedMessage } from "@/modules/sessions/chat/model";
 import { draftStore, DraftReferences, useDraft } from "@/modules/sessions/reference";
@@ -84,7 +75,6 @@ export function Composer({
 	onSendNow,
 	onReorder,
 	onEditQueued,
-	improve,
 }: {
 	placeholder: string;
 	initialMessage?: string;
@@ -140,14 +130,8 @@ export function Composer({
 	onReorder?: (order: string[]) => void;
 	/** Changes a waiting message's text. */
 	onEditQueued?: (id: string, text: string) => Promise<unknown>;
-	/**
-	 * Improve prompt: the agent rewrites the message, or the part selected,
-	 * to accept or discard. `unavailable` says why it cannot (an older Ahab
-	 * on the machine): the button is disabled with it as its tooltip.
-	 */
-	improve?: { run: ImprovePrompt; unavailable?: string };
 }) {
-	const { t } = useTranslation(["sessions", "common"]);
+	const { t } = useTranslation("sessions");
 	const phone = usePhone();
 	const chat = useChatSettings();
 	const [text, setText] = useState(() =>
@@ -263,59 +247,7 @@ export function Composer({
 		setDismissed(true);
 		focusMessage();
 	};
-	const [improving, setImproving] = useState<ImproveTarget | null>(null);
-	const [selection, setSelection] = useState<{ from: number; to: number } | null>(null);
-	const canImprove = Boolean(improve && !improve.unavailable && !disabled);
-	/** The selection, else the whole message, to improve. */
-	const improveTarget = (): ImproveTarget | null => {
-		const range = chat.vim
-			? editor.current?.selection()
-			: box.current
-				? { from: box.current.selectionStart, to: box.current.selectionEnd }
-				: undefined;
-		if (range && range.to > range.from && text.slice(range.from, range.to).trim())
-			return { ...range, text: text.slice(range.from, range.to), draft: text };
-		return text.trim() ? { from: 0, to: text.length, text } : null;
-	};
-	const openImprover = () => {
-		if (!canImprove) return;
-		const target = improveTarget();
-		if (target) setImproving(target);
-	};
-	const acceptImproved = (improved: string) => {
-		const target = improving;
-		setImproving(null);
-		if (!target) return;
-		const from = placeOf(text, target.text, target.from);
-		if (from === undefined) return;
-		const to = from + target.text.length;
-		if (chat.vim) {
-			editor.current?.replaceRange(from, to, improved);
-			editor.current?.focus();
-			return;
-		}
-		const element = box.current;
-		if (!element) return;
-		element.focus();
-		element.setSelectionRange(from, to);
-		// As if typed, so the browser's own Undo (⌘Z) brings the original back.
-		if (!document.execCommand?.("insertText", false, improved)) {
-			element.setRangeText(improved, from, to, "end");
-			typed(element.value);
-		}
-	};
 	const captureKey = (event: KeyboardEvent<HTMLDivElement>) => {
-		if (
-			improve &&
-			isImproveKey(event) &&
-			!(event.target instanceof HTMLInputElement) &&
-			!event.nativeEvent.isComposing
-		) {
-			event.preventDefault();
-			event.stopPropagation();
-			openImprover();
-			return;
-		}
 		if (
 			(!picking && !filesOpen) ||
 			event.nativeEvent.isComposing ||
@@ -597,17 +529,6 @@ export function Composer({
 						))}
 					</fieldset>
 				)}
-				{improving && improve ? (
-					<PromptImprover
-						target={improving}
-						run={improve.run}
-						onAccept={acceptImproved}
-						onClose={() => {
-							setImproving(null);
-							focusMessage();
-						}}
-					/>
-				) : null}
 				{draftKey ? <DraftReferences draftKey={draftKey} onOpenFile={onOpenFile} /> : null}
 				{attachments ? <AttachmentList attachments={attachments} /> : null}
 				{chat.vim ? (
@@ -620,7 +541,6 @@ export function Composer({
 						disabled={disabled}
 						autoFocus={autoFocus}
 						onChange={typed}
-						onSelection={improve ? setSelection : undefined}
 						enterSends={!touch}
 						onSubmit={(alt) => void send(alt ? other : delivery)}
 						onPasteFiles={attachments?.enabled ? pasteFiles : undefined}
@@ -633,13 +553,13 @@ export function Composer({
 						autoFocus={autoFocus}
 						value={text}
 						disabled={disabled}
-						onSelect={(event) => {
-							const { selectionStart, selectionEnd } = event.currentTarget;
-							setCursor(selectionStart === selectionEnd ? selectionStart : null);
-							setSelection(
-								selectionEnd > selectionStart ? { from: selectionStart, to: selectionEnd } : null,
-							);
-						}}
+						onSelect={(event) =>
+							setCursor(
+								event.currentTarget.selectionStart === event.currentTarget.selectionEnd
+									? event.currentTarget.selectionStart
+									: null,
+							)
+						}
 						onChange={(event) => {
 							setCursor(event.target.selectionStart);
 							typed(event.target.value);
@@ -657,24 +577,6 @@ export function Composer({
 						className="placeholder:text-muted-foreground max-h-[40vh] min-h-12 w-full resize-none overflow-y-auto bg-transparent px-1.5 py-1 text-sm outline-none disabled:opacity-60 md:max-h-80"
 					/>
 				)}
-				{improve &&
-				canImprove &&
-				!improving &&
-				selection &&
-				text.slice(selection.from, selection.to).trim() ? (
-					<div className="flex justify-end px-1">
-						<button
-							type="button"
-							onMouseDown={(event) => event.preventDefault()}
-							onClick={openImprover}
-							title={t("common:withKey", { label: t("improve.selection"), key: IMPROVE_KEY })}
-							className="text-primary hover:bg-accent focus-visible:ring-ring flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs outline-none focus-visible:ring-2"
-						>
-							<Sparkles className="size-3.5" aria-hidden />
-							{t("improve.selection")}
-						</button>
-					</div>
-				) : null}
 				<div className="flex items-end gap-2">
 					<div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5 max-sm:flex-nowrap">
 						{attachments?.enabled ? (
@@ -700,22 +602,6 @@ export function Composer({
 									}}
 								/>
 							</>
-						) : null}
-						{improve ? (
-							<button
-								type="button"
-								onMouseDown={(event) => event.preventDefault()}
-								onClick={openImprover}
-								disabled={!canImprove || !text.trim() || Boolean(improving)}
-								aria-label={t("improve.button")}
-								title={
-									improve.unavailable ??
-									t("common:withKey", { label: t("improve.buttonTitle"), key: IMPROVE_KEY })
-								}
-								className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-11 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 disabled:opacity-40 sm:size-7"
-							>
-								<Sparkles className="size-4" />
-							</button>
 						) : null}
 						{settings && phone ? (
 							<AgentSettingsSheet summary={settingsSummary} icon={settingsIcon}>

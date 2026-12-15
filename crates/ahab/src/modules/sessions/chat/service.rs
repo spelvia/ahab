@@ -36,28 +36,6 @@ use crate::shared::time::Clock;
 /// Starting an agent can take a while (it loads, then reads the folder).
 const START_TIMEOUT: Duration = Duration::from_secs(90);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(30);
-/// A prompt improvement: the daemon's own limit (a minute), and the way there and back.
-const IMPROVE_TIMEOUT: Duration = Duration::from_secs(75);
-
-/// What a daemon's errors for a prompt improvement mean to the API.
-fn improvement_error(code: &str, message: &str) -> Option<ServiceError> {
-    let message = message.to_owned();
-    match code {
-        "agent_not_installed" | "agent_unknown" => Some(ServiceError::Conflict {
-            code: "agent_not_ready",
-            message,
-        }),
-        "agent_not_supported" => Some(ServiceError::Conflict {
-            code: "agent_not_supported",
-            message,
-        }),
-        "agent_timeout" => Some(ServiceError::Unavailable {
-            code: "prompt_improvement_timeout",
-            message,
-        }),
-        _ => None,
-    }
-}
 
 /// An event as clients watching live receive it: kept ones carry their
 /// number; streamed text has none.
@@ -1481,98 +1459,6 @@ impl ChatService {
                 Err(error)
             }
         }
-    }
-
-    /// Rewrites a draft prompt (or the part of it in `request.text`) with
-    /// chat `id`'s agent, model and effort: one read-only question in the
-    /// project's folder, answered without touching the chat.
-    pub async fn improve_prompt_in_chat(
-        &self,
-        id: Uuid,
-        request: &model::PromptImprovement,
-    ) -> Result<String, ServiceError> {
-        let chat = self.get(id).await?;
-        let project = self.projects.get(chat.project_id).await?;
-        self.improve_prompt(
-            &project,
-            &chat.agent,
-            chat.model.as_deref(),
-            chat.effort.as_deref(),
-            request,
-        )
-        .await
-    }
-
-    /// Rewrites a draft prompt with `agent` in `project`, before any chat
-    /// (the first message of a session).
-    pub async fn improve_prompt_in_project(
-        &self,
-        project: Uuid,
-        agent: &str,
-        model: Option<&str>,
-        effort: Option<&str>,
-        request: &model::PromptImprovement,
-    ) -> Result<String, ServiceError> {
-        let project = self.projects.get(project).await?;
-        self.improve_prompt(&project, agent, model, effort, request)
-            .await
-    }
-
-    async fn improve_prompt(
-        &self,
-        project: &Project,
-        agent: &str,
-        model: Option<&str>,
-        effort: Option<&str>,
-        request: &model::PromptImprovement,
-    ) -> Result<String, ServiceError> {
-        if !model::improves_prompts(agent) {
-            return Err(ServiceError::Conflict {
-                code: "agent_not_supported",
-                message: model::IMPROVE_UNSUPPORTED.to_owned(),
-            });
-        }
-        self.check_available(project)?;
-        if !self
-            .presence
-            .supports(project.machine_id, model::IMPROVE_PROMPT)
-        {
-            return Err(ServiceError::Conflict {
-                code: "machine_outdated",
-                message: "Update Ahab on this project's machine to improve prompts.".to_owned(),
-            });
-        }
-        let blank = |value: Option<&str>| {
-            value
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned)
-        };
-        // As `super::api::ImprovePrompt`, which the daemon reads.
-        let params = json!({
-            "project": project.id,
-            "agent": agent,
-            "added": self.agents.launch_for(project.machine_id, agent).await?,
-            "model": blank(model),
-            "effort": blank(effort),
-            "message": request.message(),
-            "instructions": model::IMPROVE_INSTRUCTIONS,
-        });
-        let answer: super::api::ImprovedPromptDto = self
-            .presence
-            .ask(
-                project.machine_id,
-                model::IMPROVE_PROMPT,
-                params,
-                IMPROVE_TIMEOUT,
-                improvement_error,
-                "prompt_improvement_failed",
-            )
-            .await?;
-        model::improved_text(&answer.text).ok_or_else(|| ServiceError::Conflict {
-            code: "prompt_improvement_failed",
-            message: "The agent answered with no text.".to_owned(),
-        })
     }
 
     fn check_available(&self, project: &Project) -> Result<(), ServiceError> {

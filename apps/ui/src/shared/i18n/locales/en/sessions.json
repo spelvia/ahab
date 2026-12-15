@@ -299,28 +299,6 @@
 		"modeUnavailableDefault": "The agent no longer offers the mode {{mode}}, so it continued in its current mode.",
 		"skill": "Skill"
 	},
-	"improve": {
-		"button": "Improve prompt",
-		"buttonTitle": "Improve prompt: the agent rewrites the message, or the selected part",
-		"selection": "Improve selection",
-		"title": "Improve the message",
-		"titlePart": "Improve the selected text",
-		"instruction": "How to improve it",
-		"instructionPlaceholder": "Optional: how (e.g. make it more concise)",
-		"run": "Improve",
-		"running": "The agent is rewriting it…",
-		"cancel": "Cancel",
-		"close": "Close",
-		"failed": "The prompt could not be improved: {{reason}}",
-		"retry": "Try again",
-		"again": "Try again",
-		"before": "Before",
-		"after": "After",
-		"accept": "Accept",
-		"discard": "Discard",
-		"outdated": "Update Ahab on this machine to improve prompts.",
-		"unsupported": "Only Claude Code and Codex can improve prompts: Ahab can hold them to read-only."
-	},
 	"composer": {
 		"commands": "Agent commands",
 		"entryHint": "{{message}}  / commands · @ files",

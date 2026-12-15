@@ -131,7 +131,6 @@ async fn a_daemon_without_capabilities_handles_the_protocol_1_methods() {
             "chats.stored",
             "chats.storedTurns",
             "chats.storedSideWork",
-            "chats.improvePrompt",
             "ahab.update",
             "ahab.updateStatus",
             "chats.decide",

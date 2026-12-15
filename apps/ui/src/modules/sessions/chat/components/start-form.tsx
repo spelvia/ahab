@@ -8,12 +8,10 @@ import {
 	useAgentDefaults,
 	useModels,
 	useRememberChoice,
-	improveInProject,
 } from "@/modules/sessions/chat/api";
 import { Composer } from "@/modules/sessions/chat/components/composer";
 import { FastToggle } from "@/modules/sessions/chat/components/fast-toggle";
 import { ModePicker } from "@/modules/sessions/chat/components/mode-picker";
-import { useImproveUnavailable } from "@/modules/sessions/chat/hooks";
 import {
 	defaultMode,
 	effortLabel,
@@ -128,7 +126,6 @@ export function StartForm({
 
 	const [fast, setFast] = useState<boolean>();
 
-	const improveUnavailable = useImproveUnavailable(machineId, agent);
 	/** Every choice becomes the agent's default at once. */
 	const choose = (change: { model?: string; effort?: string; mode?: string }) => {
 		if (!agent) return;
@@ -161,20 +158,6 @@ export function StartForm({
 				}
 				disabled={offline || !agent}
 				pending={pending}
-				improve={
-					agent && !offline
-						? {
-								run: (request, signal) =>
-									improveInProject(
-										projectId,
-										{ agent, ...(model && { model: model.id }), ...(effort && { effort }) },
-										request,
-										signal,
-									),
-								unavailable: improveUnavailable,
-							}
-						: undefined
-				}
 				draftKey={draftKey ?? `first:${projectId}`}
 				onOpenFile={onOpenFile}
 				onSend={async (message, attached, references, _delivery, command) => {

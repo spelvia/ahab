@@ -1013,61 +1013,6 @@ pub struct NextModelDto {
     pub fast: Option<bool>,
 }
 
-/// A draft prompt, or the part of it selected, for the agent to rewrite.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-#[schema(as = PromptImprovement)]
-pub struct PromptImprovementDto {
-    /// What to rewrite: the whole message, or the part selected in it.
-    pub text: String,
-    /// The whole message, when `text` is only a part of it: the agent reads
-    /// it for context and rewrites only `text`.
-    #[serde(default)]
-    pub draft: Option<String>,
-    /// How to rewrite it, in a few words ("make it more concise").
-    #[serde(default)]
-    pub instruction: Option<String>,
-    /// The agent that rewrites it (a project's; a chat's is its own agent).
-    #[serde(default)]
-    #[schema(example = "claude-code")]
-    pub agent: Option<String>,
-    /// Its model; else the agent's default (a chat uses its own).
-    #[serde(default)]
-    pub model: Option<String>,
-    /// Its reasoning effort; else the model's default (a chat uses its own).
-    #[serde(default)]
-    pub effort: Option<String>,
-}
-
-/// The rewritten text, to put in place of what was sent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-#[schema(as = ImprovedPrompt)]
-pub struct ImprovedPromptDto {
-    pub text: String,
-}
-
-/// `chats.improvePrompt`: one question to `agent` in `project`'s folder,
-/// read-only, whose answer is the rewritten prompt. No chat is kept.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImprovePrompt {
-    pub project: Uuid,
-    pub agent: String,
-    /// How to start an added (ACP) agent; absent for Stubb's own.
-    #[serde(default)]
-    pub added: Option<AddedLaunch>,
-    #[serde(default)]
-    pub model: Option<String>,
-    #[serde(default)]
-    pub effort: Option<String>,
-    /// What the agent is asked.
-    pub message: String,
-    /// Added to the agent's own system prompt.
-    #[serde(default)]
-    pub instructions: Option<String>,
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;

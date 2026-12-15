@@ -37,7 +37,6 @@ import {
 	workedFor,
 	tokens,
 	hasArrived,
-	improvesPrompts,
 } from "@/modules/sessions/chat/model";
 
 function run(events: [number | null, Record<string, unknown>][]): Conversation {
@@ -797,11 +796,4 @@ it("puts every turn on the rail, loaded or not, with a message just sent", () =>
 		{ seq: 52, text: "Third" },
 	]);
 	expect(railTurns(undefined, [{ seq: 7, text: "Only" }])).toEqual([{ seq: 7, text: "Only" }]);
-});
-
-it("improves prompts only with agents held to read-only", () => {
-	expect(improvesPrompts("claude-code")).toBe(true);
-	expect(improvesPrompts("codex")).toBe(true);
-	expect(improvesPrompts("pi")).toBe(false);
-	expect(improvesPrompts("acp:gemini")).toBe(false);
 });

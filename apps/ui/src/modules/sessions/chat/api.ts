@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { ImproveRequest, StreamEvent } from "@/modules/sessions/chat/model";
+import type { StreamEvent } from "@/modules/sessions/chat/model";
 import { ApiError } from "@/shared/api/fetch";
 import type {
 	AgentDefaults,
@@ -16,8 +16,6 @@ import {
 	getTaskOutput,
 	useGetChatModes,
 	useStopChatWork,
-	improveChatPrompt,
-	improveProjectPrompt,
 	listChatCommands,
 	listProjectCommands,
 	useGetAgentHistory,
@@ -203,24 +201,6 @@ function submissionId(): string {
 	bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
 	const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
-/** Rewrites a draft with chat `chat`'s agent and model; the new text. */
-export async function improveInChat(chat: string, request: ImproveRequest, signal: AbortSignal) {
-	// The daemon gives the agent a minute.
-	return (await improveChatPrompt(chat, request, { signal, timeoutMs: 90_000 })).text;
-}
-
-/** Rewrites a first message with the agent chosen for it; the new text. */
-export async function improveInProject(
-	project: string,
-	agent: { agent: string; model?: string; effort?: string },
-	request: ImproveRequest,
-	signal: AbortSignal,
-) {
-	return (
-		await improveProjectPrompt(project, { ...request, ...agent }, { signal, timeoutMs: 90_000 })
-	).text;
 }
 
 export function readChatCommands(chat: string, signal: AbortSignal) {

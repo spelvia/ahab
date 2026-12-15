@@ -32,7 +32,6 @@ import {
 	useUnqueueMessage,
 	useReorderQueue,
 	useEditQueuedMessage,
-	improveInChat,
 } from "@/modules/sessions/chat/api";
 import { ActivityBar } from "@/modules/sessions/chat/components/activity-bar";
 import { PlanMeter, SessionUsageMeter } from "@/modules/sessions/chat/components/chat-meters";
@@ -56,7 +55,6 @@ import { TurnRail } from "@/modules/sessions/chat/components/turn-rail";
 import { WorkingLine } from "@/modules/sessions/chat/components/working-line";
 import {
 	useFollowEnd,
-	useImproveUnavailable,
 	useSideWorkStops,
 	useSubagentTrail,
 	useWantedMessage,
@@ -168,7 +166,6 @@ export function ChatView({
 	const remember = useRememberChoice();
 	const end = useRef<HTMLDivElement>(null);
 	const data = session.data;
-	const improveUnavailable = useImproveUnavailable(data?.machineId, data?.agent);
 	// Fork: a new chat, with any agent and model, that starts from this
 	// conversation's history up to a finished turn (as Paseo does). The
 	// history goes as context with its first message.
@@ -967,10 +964,6 @@ export function ChatView({
 									}
 									working={working}
 									pending={send.isPending}
-									improve={{
-										run: (request, signal) => improveInChat(chatId, request, signal),
-										unavailable: improveUnavailable,
-									}}
 									draftKey={sessionId}
 									messageDraftKey={chatId}
 									onOpenFile={onOpenFile}

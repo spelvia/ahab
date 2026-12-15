@@ -1422,18 +1422,3 @@ export function addTurnChange(
 		removed: (before?.removed ?? 0) + removed,
 	});
 }
-
-/** What Improve prompt asks to rewrite: the text, the whole draft when it is a part, and how. */
-export interface ImproveRequest {
-	text: string;
-	draft?: string;
-	instruction?: string;
-}
-
-/**
- * Whether `agent` can improve prompts: only those Ahab holds to read-only
- * (Claude Code's plan mode, Codex's read-only sandbox), as the server says.
- */
-export function improvesPrompts(agent: string): boolean {
-	return agent === "claude-code" || agent === "codex";
-}

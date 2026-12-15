@@ -299,8 +299,6 @@ fn reply(method: &str, params: &Value, live: &[String], installed: &HashSet<Stri
                   "background": true, "output": "complete" },
             ],
         }),
-        // The agent's answer, fenced as agents sometimes do.
-        "chats.improvePrompt" => json!({ "text": "```text\nFix the flaky login test.\n```" }),
         // Claude Code keeps four sessions in the project's folder; one is the
         // chat Ahab started (`native-1`).
         "chats.stored" if params["agent"] == "claude-code" => json!({

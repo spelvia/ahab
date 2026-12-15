@@ -196,31 +196,6 @@ nothing is sent until you send. Remove a chip with its ×, click it to open
 the file at those lines. Chips belong to the session, not the window:
 they are kept in this browser until sent, also when the window closes.
 
-### Improving a prompt
-
-**Improve prompt** (the sparkle button in the composer's toolbar, or
-**⇧⌘E**, Ctrl+Shift+E) asks the chat's agent, with its model, to rewrite
-your message before you send it. Select part of the message first to
-rewrite only that part (**Improve selection** also appears above the
-toolbar while text is selected); the agent reads the rest for context. It
-works in the New session form too, with the agent and model chosen there.
-
-- Optionally say how ("make it more concise"), then **Improve**. **Cancel**
-  (or Esc) stops waiting; the agent has a minute.
-- The rewrite shows beside the original: **Accept** puts it in place of the
-  message or the selection (**⌘Z** brings the original back), **Discard**
-  leaves the message as it was, **Try again** asks once more.
-- Nothing is sent to the chat and nothing shows in its conversation. The
-  agent runs read-only in the project's folder and is told not to use tools.
-- Only **Claude Code** and **Codex** improve prompts, because Ahab can hold
-  them to read-only. With Pi or an added agent the button is disabled and
-  says so.
-- The agent keeps the exchange in its own history (Stubb, which Ahab drives
-  agents with, cannot start a session that is not stored), so it can show
-  among the agent's past sessions, and among those Ahab offers to import.
-- It needs the same Ahab on the project's machine: with an older one the
-  button is disabled and says to update it.
-
 ### Opening files from a conversation
 
 Expand a file change to open its source or select a line number. **Open diff**
@@ -430,7 +405,6 @@ ahab settings unset editor editableByDefault --project <project>
 | ⌘F         | Find (and replace, while editing)        |
 | ⌃G         | Go to line                               |
 | ⌘L / ⇧⌘L   | Add to the target chat / choose the chat |
-| ⇧⌘E        | Improve prompt (in a composer)           |
 | ⌘E         | Edit, or stop editing                    |
 | ⌘S         | Save                                     |
 | ⇧⌘O        | Outline                                  |
