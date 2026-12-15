@@ -12,7 +12,7 @@ import {
 import { useState } from "react";
 
 import { FrontSessionTasks } from "@/app/shell/session-pane";
-import { AgentIcon, MachineStatusDot } from "@/modules/machines";
+import { AgentIcon, useMachines } from "@/modules/machines";
 import { NotificationBell } from "@/modules/notifications";
 import type { OpenTab } from "@/modules/projects";
 import {
@@ -67,9 +67,9 @@ function Unarchive({ session }: { session: Session }) {
 
 /**
  * A session's header on a phone, in place of the app's: back to the list,
- * its title with the project and machine (and the machine's connection as
- * a dot), its tabs (in a sheet, with the project's status), the bell and
- * its actions.
+ * its title (and, when so, that it is archived or its machine offline),
+ * its tabs (in a sheet, with the project's status), the bell and its
+ * actions. The project and machine are not named: the status sheet has them.
  */
 export function PhoneSessionHeader({
 	session,
@@ -100,6 +100,8 @@ export function PhoneSessionHeader({
 	const [sheet, setSheet] = useState(false);
 	const state = sessionState(session);
 	const archived = Boolean(session.archivedAt);
+	const machine = useMachines().data?.items.find((item) => item.id === project?.machineId);
+	const offline = Boolean(project && machine && !machine.online && machine.state !== "pending");
 	return (
 		<header className="bg-muted/40 border-border box-content flex h-14 shrink-0 items-center gap-0.5 border-b px-1 pt-[env(safe-area-inset-top)]">
 			<button
@@ -119,19 +121,17 @@ export function PhoneSessionHeader({
 						<Title session={session} className="text-[0.9375rem]" />
 					</p>
 				)}
-				<p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-					{project ? <MachineStatusDot machineId={project.machineId} className="size-2" /> : null}
-					<span className="min-w-0 truncate">
-						{project
-							? t(archived ? "sessionHeader.archivedWhere" : "sessionHeader.where", {
-									project: project.name,
-									machine: project.machineName,
-								})
-							: archived
-								? t("sessionHeader.archived")
-								: ""}
-					</span>
-				</p>
+				{/* Only what needs saying: archived, or its machine offline (nothing else in a chat says so). */}
+				{archived || offline ? (
+					<p className="text-muted-foreground truncate text-xs">
+						{[
+							archived ? t("sessionHeader.isArchived") : null,
+							offline ? t("sessionHeader.offline", { machine: project?.machineName }) : null,
+						]
+							.filter(Boolean)
+							.join(" ")}
+					</p>
+				) : null}
 			</div>
 			<SessionPartPicker
 				session={session}

@@ -111,9 +111,7 @@
 	"sessionHeader": {
 		"rename": "Rename",
 		"unarchive": "Unarchive",
-		"where": "{{project}} · {{machine}}",
-		"archived": "Archived · ",
-		"archivedWhere": "Archived · {{project}} · {{machine}}",
+		"offline": "{{machine}} is offline.",
 		"tabs_one": "Tabs: {{count}} open",
 		"tabs_other": "Tabs: {{count}} open",
 		"actions": "Session actions",
