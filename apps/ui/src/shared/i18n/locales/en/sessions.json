@@ -3,8 +3,6 @@
 		"requestedLines": "Up to {{count}} lines",
 		"signIn": "Sign in to {{agent}} on this machine",
 		"machineAgents": "Open machine agent settings",
-		"showFinished": "Show finished ({{count}})",
-		"hideFinished": "Hide finished",
 		"resultLines": "{{count}} result lines",
 		"turnStarted": "{{agent}} started a turn.",
 		"turnEnded": "The turn ended.",
@@ -726,6 +724,8 @@
 		"openTask": "Show the task's output",
 		"subagent": "Subagent",
 		"background": "background",
+		"completed_one": "Completed ({{count}})",
+		"completed_other": "Completed ({{count}})",
 		"status": {
 			"pending": "waiting to start",
 			"running": "running",

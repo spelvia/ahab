@@ -240,7 +240,9 @@ opens by itself: click a chip (on a phone, tap it for a sheet) to list its
 steps, subagents or tasks, and choose one to follow its log or conversation.
 A stop that fails or gets no answer from the agent is said in a toast, and its
 chip shows a warning dot until it is resolved.
-While some still run, the finished ones are behind **Show finished**.
+Each list has the running ones on top and the rest (done, failed, stopped)
+under **Completed**, folded while some still run and open when none do; it
+stays as you leave it for each chat until the page reloads.
 **Stop** acts on a task or subagent in the list when its
 provider supports that action. The native receipt reports whether the provider
 accepted the request. The item's status shows what happened afterwards.

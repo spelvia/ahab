@@ -848,6 +848,7 @@ export function ChatView({
 							)}
 						>
 							<ActivityBar
+								chatId={chatId}
 								plan={working && steps?.length ? steps : undefined}
 								agents={children}
 								tasks={viewing ? [] : tasks}

@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { Bot, ChevronRight, ListTodo, SquareTerminal } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import { shellSummary, unwrapShell } from "@/modules/sessions/chat/components/command-text";
 import { PlanSteps, type Step } from "@/modules/sessions/chat/components/plan-progress";
@@ -31,7 +31,10 @@ export function ActivityBar({
 	onOpenTask,
 	onStopAgent,
 	onStopTask,
+	chatId,
 }: {
+	/** The chat whose side work it is: its lists' Completed stays as left. */
+	chatId?: string;
 	/** The plan the agent works through, while it works. */
 	plan?: Step[];
 	agents: readonly ObservedAgent[];
@@ -57,6 +60,7 @@ export function ActivityBar({
 			{plan?.length ? <PlanChip steps={plan} /> : null}
 			{agents.length ? (
 				<AgentsChip
+					chatId={chatId}
 					agents={agents}
 					activity={activity}
 					stops={stops}
@@ -65,7 +69,13 @@ export function ActivityBar({
 				/>
 			) : null}
 			{tasks.length ? (
-				<TasksChip tasks={tasks} stops={stops} onOpen={onOpenTask} onStop={onStopTask} />
+				<TasksChip
+					chatId={chatId}
+					tasks={tasks}
+					stops={stops}
+					onOpen={onOpenTask}
+					onStop={onStopTask}
+				/>
 			) : null}
 		</div>
 	);
@@ -180,12 +190,14 @@ function PlanChip({ steps }: { steps: Step[] }) {
 
 /** The subagents of the agent shown; choosing one shows its conversation. */
 function AgentsChip({
+	chatId,
 	agents,
 	activity,
 	stops,
 	onOpen,
 	onStop,
 }: {
+	chatId?: string;
 	agents: readonly ObservedAgent[];
 	activity?: (id: string) => string | undefined;
 	stops?: Readonly<Record<string, StopState>>;
@@ -210,6 +222,7 @@ function AgentsChip({
 			onOpenChange={setOpen}
 		>
 			<SubagentList
+				chatId={chatId}
 				agents={agents}
 				activity={activity}
 				stops={stops}
@@ -225,11 +238,13 @@ function AgentsChip({
 
 /** The background tasks; choosing one shows its output. */
 function TasksChip({
+	chatId,
 	tasks,
 	stops,
 	onOpen,
 	onStop,
 }: {
+	chatId?: string;
 	tasks: readonly ObservedTask[];
 	stops?: Readonly<Record<string, StopState>>;
 	onOpen: (task: ObservedTask) => void;
@@ -253,6 +268,7 @@ function TasksChip({
 			onOpenChange={setOpen}
 		>
 			<TaskList
+				chatId={chatId}
 				tasks={tasks}
 				stops={stops}
 				onStop={onStop}
@@ -265,13 +281,17 @@ function TasksChip({
 	);
 }
 
-/** Subagents, at work first; while some work, the finished ones a click away. */
+/**
+ * Subagents at work on top; the finished ones (failed and stopped too) under
+ * Completed, folded while some still work.
+ */
 export function SubagentList({
 	agents,
 	onOpen,
 	onStop,
 	activity,
 	stops,
+	chatId,
 }: {
 	activity?: (id: string) => string | undefined;
 	/** Stops one; `name` says which, for what it reports. */
@@ -280,77 +300,55 @@ export function SubagentList({
 	stops?: Readonly<Record<string, StopState>>;
 	agents: readonly ObservedAgent[];
 	onOpen: (agent: ObservedAgent) => void;
+	/** The chat they belong to: Completed stays open or folded for it. */
+	chatId?: string;
 }) {
 	const { t } = useTranslation("sessions");
-	const [history, setHistory] = useState(false);
-	const busy = agents.filter((agent) => active(agent.status)).length;
-	return (
-		<ul className="divide-border divide-y">
-			{agents
-				.filter((item) => !busy || history || active(item.status))
-				.map((agent) => (
-					<li key={agent.id} className="flex flex-wrap items-center">
-						<button
-							type="button"
-							onClick={() => onOpen(agent)}
-							title={t("activity.openAgent", { name: agentName(agent) })}
-							className={cn(
-								"hover:bg-accent focus-visible:bg-accent flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left outline-none",
-								!active(agent.status) && "opacity-60",
-							)}
-						>
-							<Bot className="text-muted-foreground mt-0.5 size-3.5 shrink-0" aria-hidden />
-							<span className="min-w-0 flex-1">
-								<span className="text-heading">{agentName(agent)}</span>
-								{agent.model ? (
-									<span className="text-muted-foreground"> · {agent.model}</span>
-								) : null}
-								{activity?.(agent.id) || agent.description ? (
-									<span className="text-muted-foreground block truncate">
-										{activity?.(agent.id) || agent.description}
-									</span>
-								) : null}
-							</span>
-							<Status status={agent.status} />
-							<ChevronRight
-								className="text-muted-foreground mt-0.5 size-3.5 shrink-0"
-								aria-hidden
-							/>
-						</button>
-						{onStop && active(agent.status) && (
-							<StopButton
-								label={t("activity.stop.agent", { name: agentName(agent) })}
-								state={stops?.[agent.id]}
-								stopping={agent.status === "stopping"}
-								onStop={() => onStop(agent.id, agentName(agent))}
-							/>
-						)}
-						<StopNotice state={stops?.[agent.id]} name={agentName(agent)} />
-					</li>
-				))}
-			{busy > 0 && agents.length > busy && (
-				<li>
-					<button
-						type="button"
-						className="text-muted-foreground hover:text-foreground px-3 py-2"
-						onClick={() => setHistory(!history)}
-					>
-						{t(history ? "tools.hideFinished" : "tools.showFinished", {
-							count: agents.length - busy,
-						})}
-					</button>
-				</li>
+	const row = (agent: ObservedAgent) => (
+		<li key={agent.id} className="flex flex-wrap items-center">
+			<button
+				type="button"
+				onClick={() => onOpen(agent)}
+				title={t("activity.openAgent", { name: agentName(agent) })}
+				className={cn(
+					"hover:bg-accent focus-visible:bg-accent flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left outline-none",
+					!active(agent.status) && "opacity-60",
+				)}
+			>
+				<Bot className="text-muted-foreground mt-0.5 size-3.5 shrink-0" aria-hidden />
+				<span className="min-w-0 flex-1">
+					<span className="text-heading">{agentName(agent)}</span>
+					{agent.model ? <span className="text-muted-foreground"> · {agent.model}</span> : null}
+					{activity?.(agent.id) || agent.description ? (
+						<span className="text-muted-foreground block truncate">
+							{activity?.(agent.id) || agent.description}
+						</span>
+					) : null}
+				</span>
+				<Status status={agent.status} />
+				<ChevronRight className="text-muted-foreground mt-0.5 size-3.5 shrink-0" aria-hidden />
+			</button>
+			{onStop && active(agent.status) && (
+				<StopButton
+					label={t("activity.stop.agent", { name: agentName(agent) })}
+					state={stops?.[agent.id]}
+					stopping={agent.status === "stopping"}
+					onStop={() => onStop(agent.id, agentName(agent))}
+				/>
 			)}
-		</ul>
+			<StopNotice state={stops?.[agent.id]} name={agentName(agent)} />
+		</li>
 	);
+	return <Split items={agents} row={row} remember={chatId && `${chatId}:agents`} />;
 }
 
-/** Tasks, such as background commands, at work first; choosing one shows its output. */
+/** Tasks, such as background commands, at work on top, then Completed; choosing one shows its output. */
 export function TaskList({
 	tasks,
 	onOpen,
 	onStop,
 	stops,
+	chatId,
 }: {
 	/** Stops one; `name` says which, for what it reports. */
 	onStop?: (id: string, name: string) => void;
@@ -358,73 +356,108 @@ export function TaskList({
 	stops?: Readonly<Record<string, StopState>>;
 	tasks: readonly ObservedTask[];
 	onOpen: (task: ObservedTask) => void;
+	/** The chat they belong to: Completed stays open or folded for it. */
+	chatId?: string;
 }) {
 	const { t } = useTranslation("sessions");
-	const [history, setHistory] = useState(false);
-	const busy = tasks.filter((task) => active(task.status)).length;
+	const row = (task: ObservedTask) => (
+		<li key={task.id} className="flex flex-wrap items-center">
+			<button
+				type="button"
+				onClick={() => onOpen(task)}
+				title={
+					task.kind.type === "command"
+						? unwrapShell(task.kind.command).script
+						: t("activity.openTask")
+				}
+				className={cn(
+					"hover:bg-accent focus-visible:bg-accent flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left outline-none",
+					!active(task.status) && "opacity-60",
+				)}
+			>
+				<SquareTerminal className="text-muted-foreground mt-0.5 size-3.5 shrink-0" aria-hidden />
+				<span className="min-w-0 flex-1">
+					<span className={cn("block truncate", task.kind.type === "command" && "font-mono")}>
+						{task.kind.type === "command" ? shellSummary(task.kind.command) : taskWhat(task)}
+					</span>
+					{task.description && task.kind.type === "command" ? (
+						<span className="text-muted-foreground block truncate">{task.description}</span>
+					) : null}
+				</span>
+				{task.background ? (
+					<span className="text-muted-foreground border-border shrink-0 rounded border px-1">
+						{t("activity.background")}
+					</span>
+				) : null}
+				<Status status={task.status} />
+			</button>
+			{onStop && active(task.status) && (
+				<StopButton
+					label={t("activity.stop.task", { name: shortName(taskWhat(task)) })}
+					state={stops?.[task.id]}
+					stopping={task.status === "stopping"}
+					onStop={() => onStop(task.id, shortName(taskWhat(task)))}
+				/>
+			)}
+			<StopNotice state={stops?.[task.id]} name={shortName(taskWhat(task))} />
+		</li>
+	);
+	return <Split items={tasks} row={row} remember={chatId && `${chatId}:tasks`} />;
+}
+
+/** Whether a chat's Completed is open, by chat and list, while the app runs. */
+const completedOpen = new Map<string, boolean>();
+
+/**
+ * Items at work, then a Completed disclosure with the rest: folded while
+ * any works, open when none does, until the reader says otherwise.
+ */
+function Split<Item extends { id: string; status: string }>({
+	items,
+	row,
+	remember,
+}: {
+	items: readonly Item[];
+	row: (item: Item) => ReactNode;
+	/** Where its open state is kept; not kept without one. */
+	remember?: string | false;
+}) {
+	const { t } = useTranslation("sessions");
+	const id = useId();
+	const working = items.filter((item) => active(item.status));
+	const done = items.filter((item) => !active(item.status));
+	const [chosen, setChosen] = useState(() => (remember ? completedOpen.get(remember) : undefined));
+	const open = chosen ?? working.length === 0;
+	const toggle = () => {
+		setChosen(!open);
+		if (remember) completedOpen.set(remember, !open);
+	};
 	return (
-		<ul className="divide-border divide-y">
-			{tasks
-				.filter((item) => !busy || history || active(item.status))
-				.map((task) => (
-					<li key={task.id} className="flex flex-wrap items-center">
-						<button
-							type="button"
-							onClick={() => onOpen(task)}
-							title={
-								task.kind.type === "command"
-									? unwrapShell(task.kind.command).script
-									: t("activity.openTask")
-							}
-							className={cn(
-								"hover:bg-accent focus-visible:bg-accent flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left outline-none",
-								!active(task.status) && "opacity-60",
-							)}
-						>
-							<SquareTerminal
-								className="text-muted-foreground mt-0.5 size-3.5 shrink-0"
-								aria-hidden
-							/>
-							<span className="min-w-0 flex-1">
-								<span className={cn("block truncate", task.kind.type === "command" && "font-mono")}>
-									{task.kind.type === "command" ? shellSummary(task.kind.command) : taskWhat(task)}
-								</span>
-								{task.description && task.kind.type === "command" ? (
-									<span className="text-muted-foreground block truncate">{task.description}</span>
-								) : null}
-							</span>
-							{task.background ? (
-								<span className="text-muted-foreground border-border shrink-0 rounded border px-1">
-									{t("activity.background")}
-								</span>
-							) : null}
-							<Status status={task.status} />
-						</button>
-						{onStop && active(task.status) && (
-							<StopButton
-								label={t("activity.stop.task", { name: shortName(taskWhat(task)) })}
-								state={stops?.[task.id]}
-								stopping={task.status === "stopping"}
-								onStop={() => onStop(task.id, shortName(taskWhat(task)))}
-							/>
-						)}
-						<StopNotice state={stops?.[task.id]} name={shortName(taskWhat(task))} />
-					</li>
-				))}
-			{busy > 0 && tasks.length > busy && (
-				<li>
+		<>
+			{working.length ? <ul className="divide-border divide-y">{working.map(row)}</ul> : null}
+			{done.length ? (
+				<div className={cn(working.length > 0 && "border-border border-t")}>
 					<button
 						type="button"
-						className="text-muted-foreground hover:text-foreground px-3 py-2"
-						onClick={() => setHistory(!history)}
+						aria-expanded={open}
+						aria-controls={id}
+						onClick={toggle}
+						className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:bg-accent flex w-full items-center gap-1.5 px-3 py-2 text-left font-medium outline-none"
 					>
-						{t(history ? "tools.hideFinished" : "tools.showFinished", {
-							count: tasks.length - busy,
-						})}
+						<ChevronRight
+							className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
+							aria-hidden
+						/>
+						{t("activity.completed", { count: done.length })}
 					</button>
-				</li>
-			)}
-		</ul>
+					{open ? (
+						<ul id={id} className="divide-border border-border divide-y border-t">
+							{done.map(row)}
+						</ul>
+					) : null}
+				</div>
+			) : null}
+		</>
 	);
 }
 

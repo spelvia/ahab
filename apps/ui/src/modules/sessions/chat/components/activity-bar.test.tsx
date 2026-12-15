@@ -124,9 +124,9 @@ it("sums the side work up in one line of chips, each opening its list", async ()
 	await userEvent.click(agents);
 	const list = screen.getByRole("dialog", { name: "Subagents" });
 	expect(list).toHaveTextContent("Explorer");
-	// The finished one waits behind its count while another works.
+	// The finished one waits under Completed, folded, while another works.
 	expect(list).not.toHaveTextContent("Reviewer");
-	await userEvent.click(screen.getByRole("button", { name: "Show finished (1)" }));
+	await userEvent.click(screen.getByRole("button", { name: "Completed (1)" }));
 	expect(list).toHaveTextContent("Reviewer");
 	await userEvent.click(screen.getByTitle("Show Explorer's conversation"));
 	expect(openAgent).toHaveBeenCalledWith(agent);
@@ -158,4 +158,53 @@ it("marks the chip while a stop in its list did not go through", () => {
 	expect(
 		screen.getByRole("button", { name: /Show the list\. A stop did not go through$/ }),
 	).toBeInTheDocument();
+});
+
+it("folds the finished under Completed while some work, and remembers it per chat", async () => {
+	const agents: ObservedAgent[] = [
+		agent,
+		{ ...agent, id: "b", name: "Reviewer", status: "failed" },
+		{ ...agent, id: "c", name: "Tester", status: "completed" },
+	];
+	const list = (chatId: string) => (
+		<SubagentList chatId={chatId} agents={agents} onOpen={vi.fn<() => void>()} />
+	);
+	const first = render(list("chat-1"));
+	const completed = screen.getByRole("button", { name: "Completed (2)" });
+	expect(completed).toHaveAttribute("aria-expanded", "false");
+	expect(screen.queryByText("Reviewer")).not.toBeInTheDocument();
+	completed.focus();
+	await userEvent.keyboard("{Enter}");
+	expect(completed).toHaveAttribute("aria-expanded", "true");
+	// Failed keeps its colour among the completed.
+	expect(screen.getByText("failed")).toHaveClass("text-destructive");
+	first.unmount();
+	const again = render(list("chat-1"));
+	expect(screen.getByRole("button", { name: "Completed (2)" })).toHaveAttribute(
+		"aria-expanded",
+		"true",
+	);
+	again.unmount();
+	render(list("chat-2"));
+	expect(screen.getByRole("button", { name: "Completed (2)" })).toHaveAttribute(
+		"aria-expanded",
+		"false",
+	);
+});
+
+it("opens Completed when nothing works any more", () => {
+	render(
+		<TaskList
+			tasks={[
+				{ ...task, status: "completed" },
+				{ ...task, id: "u", status: "stopped" },
+			]}
+			onOpen={vi.fn<() => void>()}
+		/>,
+	);
+	expect(screen.getByRole("button", { name: "Completed (2)" })).toHaveAttribute(
+		"aria-expanded",
+		"true",
+	);
+	expect(screen.getAllByText("npm test")).toHaveLength(2);
 });
