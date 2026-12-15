@@ -202,6 +202,15 @@ async fn registry_agents_found_installed_are_added_until_removed_by_hand() {
     let key = MachineKey::from_secret([5; 32]);
     let machine = server.local_machine(&key, "atlas").await;
     let daemon = FakeDaemon::connect(&server, &key).await;
+    // Connecting detects in the background: let it ask first, so it cannot
+    // ask last, after the agent is added, under a loaded test run.
+    for _ in 0..100 {
+        if !daemon.asked_for("agents.detect").is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(!daemon.asked_for("agents.detect").is_empty());
     daemon.install("acp:mistral-vibe");
     let refresh = format!("/machines/{}/agents/refresh", machine.id);
     let added_names = |statuses: &serde_json::Value| -> Vec<String> {
