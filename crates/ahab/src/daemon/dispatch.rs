@@ -35,7 +35,8 @@ use crate::modules::sessions::attachment::api::{AttachmentData, GetAttachment, P
 use crate::modules::sessions::attachment::daemon::{self as attachments, Attachments};
 use crate::modules::sessions::chat::api::{
     AgentHistoryRequest, CatalogRequest, ChangeMode, Control, Decide, ForkChatRequest,
-    ImprovePrompt, ImprovedPromptDto, LiveChats, ResumeChat, StartChat, TaskOutputRequest,
+    ImprovePrompt, ImprovedPromptDto, LiveChats, ResumeChat, StartChat, StoredSideWorkRequest,
+    TaskOutputRequest,
 };
 use crate::modules::sessions::chat::daemon::{ChatHost, Emit};
 use crate::modules::sessions::terminal::daemon::{
@@ -246,6 +247,7 @@ pub const METHODS: &[&str] = &[
     "chats.agentHistory",
     "chats.stored",
     "chats.storedTurns",
+    "chats.storedSideWork",
     "chats.improvePrompt",
     "ahab.update",
     "ahab.updateStatus",
@@ -788,6 +790,15 @@ pub async fn handle(
                 .await
                 .map_err(WireError::from)?;
             to_value(events)
+        }
+        "chats.storedSideWork" => {
+            let params: StoredSideWorkRequest = parse(params)?;
+            let work = state
+                .chats
+                .stored_side_work(&params.agent, &params.native_id)
+                .await
+                .map_err(WireError::from)?;
+            to_value(work)
         }
         "ahab.update" => {
             let params: crate::modules::platform::release::api::MachineUpdateRequest =

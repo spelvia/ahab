@@ -247,6 +247,9 @@ A chat's subagents and tasks stay listed after it stops, and after the
 server restarts; what was still at work when it stopped shows as
 **interrupted**. Their conversations and output are read from the agent's
 own session on the machine, so they open while the machine is online.
+A chat that stopped before Ahab kept them has them read once from the
+agent's stored session the first time it is opened with its machine online
+(Claude Code and Codex keep them; other agents show none).
 **Stop** acts on a task or subagent in the list when its
 provider supports that action. The native receipt reports whether the provider
 accepted the request. The item's status shows what happened afterwards.

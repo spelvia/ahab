@@ -217,3 +217,151 @@ async fn a_chats_subagents_and_tasks_are_kept_across_a_restart_and_go_with_the_c
     server.chats().delete(id).await.unwrap();
     assert!(server.chats().observation(id).await.unwrap().is_none());
 }
+
+/// Starts a chat on `project` and stops it before its agent told any
+/// subagents or tasks (as chats did before Ahab kept them).
+async fn stopped_chat(server: &TestServer, daemon: &FakeDaemon, project: &str, seq: u64) -> String {
+    let (_, session) = server
+        .post(
+            &format!("/projects/{project}/sessions"),
+            json!({ "chat": { "agent": "claude-code", "message": "Fix it" } }),
+        )
+        .await;
+    let chat = session["chats"][0]["id"].as_str().unwrap().to_owned();
+    let id: uuid::Uuid = chat.parse().unwrap();
+    daemon.send(
+        seq,
+        &chat,
+        Some(1),
+        json!({ "type": "closed", "reason": { "type": "agent" } }),
+    );
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while server.chats().get(id).await.unwrap().unwrap().state
+        == ahab::modules::sessions::chat::model::ChatState::Live
+    {
+        assert!(tokio::time::Instant::now() < deadline, "never stopped");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    chat
+}
+
+async fn kept_eventually(server: &TestServer, chat: &str) -> serde_json::Value {
+    let id = chat.parse().unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(kept) = server.chats().observation(id).await.unwrap() {
+            return kept;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "never kept");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+async fn watch(server: &TestServer, chat: &str) -> reqwest::Response {
+    server
+        .http()
+        .get(format!("{}/api/v1/chats/{chat}/stream", server.url))
+        .send()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_chat_stopped_before_any_was_kept_rebuilds_them_from_its_stored_session_once() {
+    let server = TestServer::start().await;
+    let key = MachineKey::from_secret([7; 32]);
+    let machine = server.local_machine(&key, "atlas").await;
+    let daemon =
+        FakeDaemon::connect_with(&server, &key, Some(ahab::daemon::dispatch::METHODS)).await;
+    server.online(&machine).await;
+    let (_, project) = server
+        .post(
+            "/projects",
+            json!({ "name": "app", "machine": "atlas", "path": "/work/app" }),
+        )
+        .await;
+    let project = project["id"].as_str().unwrap().to_owned();
+    let chat = stopped_chat(&server, &daemon, &project, 1).await;
+
+    // Opened: read from the agent's stored session, told, and kept.
+    let mut response = watch(&server, &chat).await;
+    let text = read_until(&mut response, "explorer").await;
+    drop(response);
+    let told = latest_observation(&text);
+    assert_eq!(told["rootAgentId"], "native-1");
+    assert_eq!(told["agents"][1]["status"], "interrupted");
+    assert_eq!(told["agents"][1]["origin"]["itemId"], "call-1");
+    assert_eq!(told["agents"][0]["status"], "completed");
+    assert_eq!(told["tasks"][0]["status"], "completed");
+    assert_eq!(told["canStopTask"], false);
+    assert_eq!(kept_eventually(&server, &chat).await, told);
+    let asked = daemon.asked_for("chats.storedSideWork");
+    assert_eq!(
+        asked,
+        [json!({ "agent": "claude-code", "nativeId": "native-1" })]
+    );
+
+    // Opened again: as kept, the machine not asked again.
+    let mut response = watch(&server, &chat).await;
+    let text = read_until(&mut response, "\"queue\"").await;
+    assert_eq!(latest_observation(&text)["agents"][1]["name"], "explorer");
+    assert_eq!(daemon.asked_for("chats.storedSideWork").len(), 1);
+
+    // An agent that cannot tell them: nothing, kept so it is asked once.
+    daemon.refuse("chats.storedSideWork", "unsupported");
+    let other = stopped_chat(&server, &daemon, &project, 2).await;
+    let mut response = watch(&server, &other).await;
+    read_until(&mut response, "\"queue\"").await;
+    drop(response);
+    let kept = kept_eventually(&server, &other).await;
+    assert_eq!(kept["agents"], json!([]));
+    assert_eq!(kept["tasks"], json!([]));
+    let mut response = watch(&server, &other).await;
+    read_until(&mut response, "\"queue\"").await;
+    assert_eq!(daemon.asked_for("chats.storedSideWork").len(), 2);
+}
+
+#[tokio::test]
+async fn a_chat_opened_while_its_machine_is_offline_is_rebuilt_once_it_is_back() {
+    let server = TestServer::start().await;
+    let key = MachineKey::from_secret([7; 32]);
+    let machine = server.local_machine(&key, "atlas").await;
+    let daemon =
+        FakeDaemon::connect_with(&server, &key, Some(ahab::daemon::dispatch::METHODS)).await;
+    server.online(&machine).await;
+    let (_, project) = server
+        .post(
+            "/projects",
+            json!({ "name": "app", "machine": "atlas", "path": "/work/app" }),
+        )
+        .await;
+    let project = project["id"].as_str().unwrap().to_owned();
+    let chat = stopped_chat(&server, &daemon, &project, 1).await;
+    daemon.disconnect();
+    let id = machine.id;
+    server
+        .eventually("the daemon is offline", |state| {
+            !state.presence.is_online(id)
+        })
+        .await;
+
+    let mut response = watch(&server, &chat).await;
+    read_until(&mut response, "\"queue\"").await;
+    drop(response);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(
+        server
+            .chats()
+            .observation(chat.parse().unwrap())
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    let daemon =
+        FakeDaemon::connect_with(&server, &key, Some(ahab::daemon::dispatch::METHODS)).await;
+    server.online(&machine).await;
+    let mut response = watch(&server, &chat).await;
+    read_until(&mut response, "explorer").await;
+    assert_eq!(daemon.asked_for("chats.storedSideWork").len(), 1);
+}

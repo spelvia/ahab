@@ -124,6 +124,15 @@ pub struct AgentHistoryRequest {
     pub subagent: String,
 }
 
+/// `chats.storedSideWork`: the subagents and background tasks a stopped
+/// chat's agent keeps in its stored session.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredSideWorkRequest {
+    pub agent: String,
+    pub native_id: String,
+}
+
 /// Which page of a task's output to read.
 #[derive(Debug, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]

@@ -2,7 +2,7 @@
 //! answers requests with fixed replies, records what it was asked, and sends
 //! the events a test gives it. For server behaviour without real agents.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
@@ -26,6 +26,8 @@ pub struct FakeDaemon {
     pub api_token: Option<String>,
     events: mpsc::UnboundedSender<Envelope>,
     withheld: Arc<Mutex<HashSet<String>>>,
+    /// Methods it answers with an error code instead (see [`FakeDaemon::refuse`]).
+    refused: Arc<Mutex<HashMap<String, String>>>,
     /// Registry agents it finds installed when asked to look for them.
     installed: Arc<Mutex<HashSet<String>>>,
     task: tokio::task::JoinHandle<()>,
@@ -88,6 +90,8 @@ impl FakeDaemon {
         let acks = Arc::new(Mutex::new(Vec::new()));
         let withheld = Arc::new(Mutex::new(HashSet::new()));
         let withheld_in = Arc::clone(&withheld);
+        let refused = Arc::new(Mutex::new(HashMap::<String, String>::new()));
+        let refused_in = Arc::clone(&refused);
         let installed = Arc::new(Mutex::new(HashSet::new()));
         let installed_in = Arc::clone(&installed);
         // The chats it says it runs (`chats.live`): none, like a
@@ -110,7 +114,11 @@ impl FakeDaemon {
                                 if withheld_in.lock().unwrap().contains(&method) {
                                     continue;
                                 }
-                                let answer = if method == "chats.decide" && params["request"] == "refused" {
+                                let refusal = refused_in.lock().unwrap().get(&method).cloned();
+                                let answer = if let Some(code) = refusal {
+                                    let error = WireError::new(code, format!("{method} refused"));
+                                    Envelope::Response { id, result: None, error: Some(error) }
+                                } else if method == "chats.decide" && params["request"] == "refused" {
                                     // The agent finds the decision does not answer it.
                                     let error = WireError::new("invalid_decision", "the request offers no option \"x\"");
                                     Envelope::Response { id, result: None, error: Some(error) }
@@ -145,6 +153,7 @@ impl FakeDaemon {
             api_token,
             events,
             withheld,
+            refused,
             installed,
             task,
         }
@@ -190,6 +199,14 @@ impl FakeDaemon {
 
     pub fn withhold(&self, method: &str) {
         self.withheld.lock().unwrap().insert(method.to_owned());
+    }
+
+    /// Answers `method` with the error `code` from now on.
+    pub fn refuse(&self, method: &str, code: &str) {
+        self.refused
+            .lock()
+            .unwrap()
+            .insert(method.to_owned(), code.to_owned());
     }
 
     /// Makes `agent` (`acp:<registry id>`) installed here: found, and
@@ -269,6 +286,19 @@ fn reply(method: &str, params: &Value, live: &[String], installed: &HashSet<Stri
             "success": true, "output": "updated",
         }),
         "chats.fork" => json!(uuid::Uuid::now_v7()),
+        // What Claude Code keeps of a stopped chat's subagents and tasks.
+        "chats.storedSideWork" => json!({
+            "rootAgentId": params["nativeId"],
+            "agents": [
+                { "id": params["nativeId"], "parent": { "type": "root" }, "status": "unknown" },
+                { "id": "sub", "parent": { "type": "agent", "id": params["nativeId"] }, "name": "explorer",
+                  "status": "running", "origin": { "agentId": params["nativeId"], "itemId": "call-1" } },
+            ],
+            "tasks": [
+                { "id": "cmd", "kind": { "type": "command", "command": "pnpm dev" }, "status": "unknown",
+                  "background": true, "output": "complete" },
+            ],
+        }),
         // The agent's answer, fenced as agents sometimes do.
         "chats.improvePrompt" => json!({ "text": "```text\nFix the flaky login test.\n```" }),
         // Claude Code keeps four sessions in the project's folder; one is the

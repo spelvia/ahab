@@ -595,6 +595,76 @@ impl ChatHost {
             .collect())
     }
 
+    /// The subagents and background tasks the agent's stored session
+    /// `native` keeps (at most `MAX_ITEMS` of each), read without loading
+    /// it. Nothing when the agent cannot tell them or the session is gone.
+    pub async fn stored_side_work(
+        &self,
+        agent: &str,
+        native: &str,
+    ) -> Result<StoredSideWork, DaemonError> {
+        const MAX_ITEMS: usize = 500;
+        const PAGE: u32 = 100;
+        // What the agent cannot tell, or no longer keeps, is nothing to show.
+        let nothing = |error: &stubb::Error| {
+            matches!(
+                error,
+                stubb::Error::Unsupported { .. } | stubb::Error::SessionNotFound { .. }
+            )
+        };
+        let mut work = StoredSideWork::default();
+        let Some(harness) = harness(agent) else {
+            return Ok(work);
+        };
+        let provider = self.provider(harness).await?;
+        let mut cursor = None;
+        loop {
+            let query = stubb::observation::agent::Query {
+                limit: Some(PAGE),
+                cursor,
+                ..Default::default()
+            };
+            match provider.list_agents(native, query).await {
+                Ok(page) => {
+                    work.agents.extend(page.agents);
+                    cursor = page.next_cursor;
+                }
+                Err(error) if nothing(&error) => break,
+                Err(error) => return Err(stubb_error(&error)),
+            }
+            if cursor.is_none() || work.agents.len() >= MAX_ITEMS {
+                break;
+            }
+        }
+        let mut cursor = None;
+        loop {
+            let query = stubb::observation::task::Query {
+                limit: Some(PAGE),
+                cursor,
+                ..Default::default()
+            };
+            match provider.list_tasks(native, query).await {
+                Ok(page) => {
+                    work.tasks.extend(page.tasks);
+                    cursor = page.next_cursor;
+                }
+                Err(error) if nothing(&error) => break,
+                Err(error) => return Err(stubb_error(&error)),
+            }
+            if cursor.is_none() || work.tasks.len() >= MAX_ITEMS {
+                break;
+            }
+        }
+        work.agents.truncate(MAX_ITEMS);
+        work.tasks.truncate(MAX_ITEMS);
+        work.root_agent_id = work
+            .agents
+            .iter()
+            .find(|agent| agent.parent == stubb::observation::agent::Parent::Root)
+            .map(|agent| agent.id.clone());
+        Ok(work)
+    }
+
     pub async fn fork(
         &self,
         agent: &str,
@@ -1106,6 +1176,16 @@ fn mode_unavailable(mode: &str, current: Option<&str>) -> Value {
 /// How long records gather before a new snapshot is sent: a busy agent's
 /// subagents and tasks are told a few times a second at most.
 const OBSERVE_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// `chats.storedSideWork`'s answer: what a stopped chat's agent keeps of its
+/// subagents (its own agent among them, `rootAgentId`) and background tasks.
+#[derive(Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredSideWork {
+    pub root_agent_id: Option<String>,
+    pub agents: Vec<stubb::observation::agent::Summary>,
+    pub tasks: Vec<stubb::observation::task::Summary>,
+}
 
 /// Follows a chat's subagents and background tasks (Stubb's observation),
 /// where its agent tells them: after any change, the whole picture (every

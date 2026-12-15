@@ -113,6 +113,9 @@ pub struct ChatService {
     /// Held while a picture is written, so a late save never replaces the
     /// stopped chat's last one.
     observation_writes: Arc<tokio::sync::Mutex<()>>,
+    /// Stopped chats whose picture is being rebuilt from their agent's
+    /// stored session now (see [`ChatService::rebuild_observation`]).
+    rebuilding: Arc<Mutex<HashSet<Uuid>>>,
     /// Submissions given to each chat's agent, to tag the user messages it
     /// echoes with their IDs (see [`model::Echoes`]).
     echoes: Mutex<HashMap<Uuid, model::Echoes>>,
@@ -198,6 +201,38 @@ fn interrupted(mut observation: Value) -> Value {
         fields.insert("canStopTask".into(), json!(false));
     }
     observation
+}
+
+/// The daemon method that reads a stopped chat's subagents and background
+/// tasks from its agent's stored session.
+const STORED_SIDE_WORK: &str = "chats.storedSideWork";
+
+/// A stopped chat's observation rebuilt from what its agent's stored session
+/// keeps (`chats.storedSideWork`'s answer): nothing at work any more (what was
+/// is interrupted, what has no known outcome finished), nothing to stop.
+fn stored_observation(work: &Value, native: Option<&str>) -> Value {
+    let list = |key: &str| {
+        let mut items = work.get(key).cloned().unwrap_or_else(|| json!([]));
+        if let Some(items) = items.as_array_mut() {
+            for item in items {
+                if item.get("status").and_then(Value::as_str) == Some("unknown") {
+                    item["status"] = json!("completed");
+                }
+            }
+        }
+        items
+    };
+    let root = work
+        .get("rootAgentId")
+        .and_then(Value::as_str)
+        .or(native)
+        .map(str::to_owned);
+    interrupted(json!({
+        "type": "observation",
+        "rootAgentId": root,
+        "agents": list("agents"),
+        "tasks": list("tasks"),
+    }))
 }
 
 fn observation_error(code: &str, message: &str) -> Option<ServiceError> {
@@ -326,6 +361,7 @@ impl ChatService {
             echoes: Mutex::new(HashMap::new()),
             observations: Arc::new(Mutex::new(Observations::default())),
             observation_writes: Arc::new(tokio::sync::Mutex::new(())),
+            rebuilding: Arc::new(Mutex::new(HashSet::new())),
             queue_updates: tokio::sync::Mutex::new(()),
             drain,
             drained: Mutex::new(Some(drained)),
@@ -577,15 +613,96 @@ impl ChatService {
             return Some(latest);
         }
         let kept = match self.repo.observation(chat).await {
-            Ok(kept) => kept?,
+            Ok(kept) => kept,
             Err(error) => {
                 tracing::warn!(%chat, %error, "could not read the chat's kept observation");
                 return None;
             }
         };
-        let live =
-            matches!(self.repo.get(chat).await, Ok(Some(found)) if found.state == ChatState::Live);
-        Some(if live { kept } else { interrupted(kept) })
+        let found = self.repo.get(chat).await.ok().flatten();
+        let live = found
+            .as_ref()
+            .is_some_and(|found| found.state == ChatState::Live);
+        if let Some(kept) = kept {
+            return Some(if live { kept } else { interrupted(kept) });
+        }
+        if let Some(found) = found.filter(|_| !live) {
+            self.rebuild_observation(found);
+        }
+        None
+    }
+
+    /// A stopped chat with no picture kept (it stopped before Ahab kept
+    /// them): rebuilt once from its agent's stored session on its machine,
+    /// then kept and told to whoever watches. Nothing found is kept too (an
+    /// empty picture), so it is asked once; a machine offline, or with an
+    /// older daemon, is asked again the next time the chat is opened.
+    fn rebuild_observation(&self, chat: Chat) {
+        if !self.presence.supports(chat.machine_id, STORED_SIDE_WORK)
+            || !lock(&self.rebuilding).insert(chat.id)
+        {
+            return;
+        }
+        let presence = Arc::clone(&self.presence);
+        let rebuilding = Arc::clone(&self.rebuilding);
+        let observations = Arc::clone(&self.observations);
+        let writes = Arc::clone(&self.observation_writes);
+        let repo = Arc::clone(&self.repo);
+        let clock = Arc::clone(&self.clock);
+        let live = self.live.clone();
+        tokio::spawn(async move {
+            let id = chat.id;
+            let work = match chat.native_id.as_deref() {
+                None => Ok(json!({})),
+                Some(native) => {
+                    presence
+                        .ask::<Value>(
+                            chat.machine_id,
+                            STORED_SIDE_WORK,
+                            json!({ "agent": chat.agent, "nativeId": native }),
+                            CONTROL_TIMEOUT,
+                            observation_error,
+                            "stored_side_work_failed",
+                        )
+                        .await
+                }
+            };
+            let work = match work {
+                Ok(work) => Some(work),
+                // An agent that cannot tell them: nothing to show.
+                Err(ServiceError::Conflict {
+                    code: "unsupported",
+                    ..
+                }) => Some(json!({})),
+                Err(error) => {
+                    tracing::warn!(chat = %id, %error, "could not read the chat's stored side work");
+                    None
+                }
+            };
+            if let Some(work) = work {
+                let observation = stored_observation(&work, chat.native_id.as_deref());
+                let _writing = writes.lock().await;
+                // Kept or live meanwhile: that picture is the newer one.
+                let started = lock(&observations).latest.contains_key(&id);
+                let kept = !matches!(repo.observation(id).await, Ok(None));
+                let resumed = !matches!(repo.get(id).await, Ok(Some(found)) if found.state != ChatState::Live);
+                if !(started || kept || resumed) {
+                    match repo.save_observation(id, &observation, clock.now()).await {
+                        Ok(()) => {
+                            let _ = live.send(Arc::new(LiveEvent {
+                                chat: id,
+                                seq: None,
+                                event: observation,
+                            }));
+                        }
+                        Err(error) => {
+                            tracing::warn!(chat = %id, %error, "could not keep the chat's rebuilt observation");
+                        }
+                    }
+                }
+            }
+            lock(&rebuilding).remove(&id);
+        });
     }
 
     /// Notes a live chat's latest observation, and keeps it a moment later
