@@ -60,9 +60,3 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 strip = true
-
-# Stubb 0.1.1-rc.4 is not published yet: it comes from the checkout of its
-# release branch (release/stubb-0.1.1-rc.4) beside this repository. Remove
-# this once it is on crates.io.
-[patch.crates-io]
-stubb = { path = "../../stubb/crates/stubb" }
