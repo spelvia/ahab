@@ -5,7 +5,6 @@ import {
 	ChevronUp,
 	ListEnd,
 	LoaderCircle,
-	GitCompareArrows,
 	Paperclip,
 	SlidersHorizontal,
 	Sparkles,
@@ -45,7 +44,6 @@ import { useTranslation } from "@/shared/i18n";
 import { usePhone } from "@/shared/media";
 import { composerDraft, rememberComposerDraft } from "@/shared/preferences/store";
 import { PickerPlacement } from "@/shared/ui/picker";
-import { PopoverSheet } from "@/shared/ui/popover-sheet";
 import { Sheet, SheetContent, SheetTrigger } from "@/shared/ui/sheet";
 
 /**
@@ -86,7 +84,6 @@ export function Composer({
 	onSendNow,
 	onReorder,
 	onEditQueued,
-	review,
 	improve,
 }: {
 	placeholder: string;
@@ -107,11 +104,6 @@ export function Composer({
 	settingsSummary?: string;
 	/** What the settings button shows before it on phones: the agent's logo. */
 	settingsIcon?: React.ReactNode;
-	/**
-	 * Choosing changes to review, whose comments come back to this chat: in
-	 * a popover by its button (a sheet on phones); `done` closes it.
-	 */
-	review?: (done: () => void) => React.ReactNode;
 	/** At the toolbar's end, always shown: the session's usage and plan. */
 	meters?: React.ReactNode;
 	/** `delivery` is given while the agent works. */
@@ -158,7 +150,6 @@ export function Composer({
 	const { t } = useTranslation(["sessions", "common"]);
 	const phone = usePhone();
 	const chat = useChatSettings();
-	const [reviewing, setReviewing] = useState(false);
 	const [text, setText] = useState(() =>
 		messageDraftKey
 			? (composerDraft<string>(messageDraftKey, "text") ?? initialMessage)
@@ -725,20 +716,6 @@ export function Composer({
 							>
 								<Sparkles className="size-4" />
 							</button>
-						) : null}
-						{review ? (
-							<PopoverSheet
-								title={t("composer.review")}
-								label={t("composer.reviewTitle")}
-								open={reviewing}
-								onOpenChange={setReviewing}
-								trigger={<GitCompareArrows className="size-4" />}
-								triggerClassName="text-muted-foreground hover:text-foreground hover:bg-accent data-[state=open]:bg-accent data-[state=open]:text-foreground focus-visible:ring-ring grid size-11 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 disabled:opacity-40 sm:size-7"
-								contentClassName="w-80 p-3"
-								align="start"
-							>
-								{review(() => setReviewing(false))}
-							</PopoverSheet>
 						) : null}
 						{settings && phone ? (
 							<AgentSettingsSheet summary={settingsSummary} icon={settingsIcon}>

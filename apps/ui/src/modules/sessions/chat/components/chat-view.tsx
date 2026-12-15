@@ -81,7 +81,6 @@ import { useConversation } from "@/modules/sessions/chat/stream";
 import { draftStore, touchChatTarget } from "@/modules/sessions/reference";
 import { problemCode } from "@/shared/api/fetch";
 import { type ContextReference, referenceId, toWire } from "@/shared/chat-context/model";
-import { useStartReview } from "@/shared/chat-context/review";
 import { useTranslation } from "@/shared/i18n";
 import { mac } from "@/shared/platform";
 import { Button } from "@/shared/ui/button";
@@ -127,7 +126,6 @@ export function ChatView({
 	compact?: boolean;
 }) {
 	const { t } = useTranslation("sessions");
-	const startReview = useStartReview();
 	const session = useChat(chatId);
 	const conversation = useConversation(chatId);
 	const usage = useChatUsage(chatId, conversation.accounting?.turn);
@@ -988,11 +986,6 @@ export function ChatView({
 									}
 									onReorder={queueActions.onReorder}
 									onEditQueued={queueActions.onEdit}
-									review={
-										startReview && sessionId && data
-											? (done) => startReview({ sessionId, title: data.title }, done)
-											: undefined
-									}
 									onSend={async (text, attached, references, delivery, command) => {
 										if (text || command) toBottom();
 										await send.mutateAsync({

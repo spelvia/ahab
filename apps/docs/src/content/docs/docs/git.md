@@ -154,13 +154,9 @@ earlier versions move to the server the first time the project's Git opens
 there. A review can be linked to a task, and started from one (see
 [Tasks](/docs/)); an agent reads its comments with `ahab tasks reviews show`.
 
-Where the comments go:
-
-- **From a chat**: **Review changes** (the compare icon in its message box)
-  opens a small panel by it: which repository or worktree, the two sides and
-  how to compare. The comments go back to that chat.
-- **From the Git panel**: to the chat used last, or another one chosen with
-  the arrow beside the button.
+The comments go to the chat used last, or another one chosen with the arrow
+beside **Add to "a chat"**. A review starts from the Git panel, the
+**Reviews** view or a task, not from a chat's message box.
 
 ### Reviews
 

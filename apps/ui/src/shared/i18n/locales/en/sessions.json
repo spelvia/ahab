@@ -366,9 +366,7 @@
 		"sendNow": "Send now",
 		"sendNowTitle": "Send now: stops the agent's turn and sends this next",
 		"agentSettings": "Agent settings",
-		"agentSettingsOf": "Agent settings: {{summary}}",
-		"review": "Review changes",
-		"reviewTitle": "Review changes: compare branches or a worktree, and send your comments to this chat"
+		"agentSettingsOf": "Agent settings: {{summary}}"
 	},
 	"agentModels": {
 		"asking": "Asking {{agent}} for its models…",

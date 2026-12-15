@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 import type { ContextReference } from "@/shared/chat-context/model";
 
 /** The chat context goes to by default: the session window used last. */
-export interface ChatTarget {
+interface ChatTarget {
 	sessionId: string;
 	title: string;
 }
