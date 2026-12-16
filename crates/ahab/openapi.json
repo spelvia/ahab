@@ -12181,7 +12181,17 @@
         ],
         "responses": {
           "204": {
-            "description": "Deleted, with its comments (and its parts, for a review across several repositories)"
+            "description": "Deleted, with its comments (and its parts, for a review across several repositories); a part is taken out of its review"
+          },
+          "403": {
+            "description": "`review_has_comments`: an agent may not delete a whole review holding the person's comments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -12213,7 +12223,7 @@
         },
         "responses": {
           "200": {
-            "description": "Changed: its name, summary or chat",
+            "description": "Changed: its name, summary, chat or base",
             "content": {
               "application/json": {
                 "schema": {
@@ -12224,6 +12234,16 @@
           },
           "404": {
             "description": "`review_not_found`, `chat_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`review_exists`: another review compares that base already",
             "content": {
               "application/json": {
                 "schema": {
@@ -23248,6 +23268,13 @@
       "ReviewPatch": {
         "type": "object",
         "properties": {
+          "base": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it compares with, another branch: a review started on the wrong\none. Its comments stay. Refused (`review_exists`) when another review\ncompares that already."
+          },
           "chat": {
             "oneOf": [
               {
@@ -23258,6 +23285,13 @@
                 "type": "null"
               }
             ]
+          },
+          "fork": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `base`: the commit the work starts after there (where the head\nleaves the new base); absent, the fork kept is forgotten."
           },
           "name": {
             "type": [

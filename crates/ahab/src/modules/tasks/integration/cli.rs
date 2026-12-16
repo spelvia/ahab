@@ -534,14 +534,15 @@ pub enum ReviewCommand {
     /// List the reviews linked to a task and to the tasks under it.
     List { task: String },
     /// Start a review of a task's work and link it: the branch checked out
-    /// here against the default branch, unless told otherwise. A review
+    /// here against the branch it left, unless told otherwise. A review
     /// started before for the same comparison is linked again. With
     /// `--linked`: one review of every branch linked to the task and the
     /// tasks under it, across the project's repositories.
     Start {
         task: String,
-        /// What it is compared with; default: the default branch (each
-        /// repository's, with `--linked`).
+        /// What it is compared with; default: the branch the work left last,
+        /// of the remote's default, `develop`, `main`, `master`… (each
+        /// repository's own, with `--linked`).
         #[arg(long)]
         base: Option<String>,
         /// The branch to review; default: the one checked out here.

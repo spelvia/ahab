@@ -56,7 +56,14 @@ sessions linked to it.
    (`ahab tasks branches link <n>`, run in that checkout), check them with
    `ahab tasks branches list <n>`, then `ahab tasks reviews start <n>
    --linked` (one review, each repository a part of it). A repository
-   touched later: `ahab reviews add <review-id> --checkout <path>`.
+   touched later: `ahab reviews add <review-id> --checkout <path>`. Each
+   repository is compared with the branch its work left (`develop`
+   rather than the `master` behind it); check the bases in `ahab reviews
+   get` and pass `--base` when the work goes elsewhere. A wrong base is
+   fixed in place, never with a second review: `ahab reviews base <id>
+   develop` (a part's ID for one repository). Started twice anyway:
+   `ahab reviews remove <id>` deletes the spare (or takes a repository out
+   of a review), `ahab reviews archive <id>` sets one aside.
    Asked to summarise a review, answer its questions or review its
    changes: the `ahab-summarize`, `ahab-answer` and `ahab-review` skills.
    In short, read it (`ahab reviews get`) and its changes in Git, then
@@ -111,6 +118,9 @@ ahab tasks reviews list 12                         # reviews of #12's work and i
 ahab tasks reviews start 31                        # review the branch here; links it to #31 (--since <commit> once merged)
 ahab tasks reviews start 31 --linked               # one review of every branch linked to #31, across repositories
 ahab reviews add <review-id> --checkout services/api  # take another repository's branch into a review
+ahab reviews base <review-id> develop              # compare it (or a part) with another branch; comments stay
+ahab reviews remove <review-id>                    # take a part out, or delete a review (not one with the person's comments)
+ahab reviews archive <review-id>                   # set it aside; unarchive brings it back
 ahab tasks reviews show <review-id>                # the comments to work through
 ahab reviews get <review-id>                       # its summary, comments (review or question) and replies; other repositories' too
 ahab reviews summary <review-id> --file -          # write its summary (Markdown, from stdin); --body "" clears it

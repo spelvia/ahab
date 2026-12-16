@@ -638,7 +638,7 @@ export const deleteReview = async (id: string, options?: Parameters<typeof apiFe
 
 export const getDeleteReviewMutationKey = () => ['deleteReview'] as const;
 
-export const getDeleteReviewMutationOptions = <TError = ErrorType<unknown>,
+export const getDeleteReviewMutationOptions = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteReview>>, TError,DeleteReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteReview>>, TError,DeleteReviewMutationVariables, TContext> => {
 
@@ -667,10 +667,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type DeleteReviewMutationResult = NonNullable<Awaited<ReturnType<typeof deleteReview>>>
 
-    export type DeleteReviewMutationError = ErrorType<unknown>
+    export type DeleteReviewMutationError = ErrorType<Problem>
     export type DeleteReviewMutationVariables = {id: string}
 
-    export const useDeleteReview = <TError = ErrorType<unknown>,
+    export const useDeleteReview = <TError = ErrorType<Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteReview>>, TError,DeleteReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof deleteReview>>,

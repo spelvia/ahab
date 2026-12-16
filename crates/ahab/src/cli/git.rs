@@ -83,24 +83,62 @@ pub async fn checked_out(client: &Client, folder: &Path) -> Result<String, Exit>
     }
 }
 
-/// The branch a review compares with by default: the remote's default, else
-/// `main` or `master`, whichever is here.
-pub async fn default_base(folder: &Path) -> Option<String> {
+/// The branches work is usually based on, after the remote's default.
+const BASES: [&str; 6] = ["develop", "development", "dev", "main", "master", "trunk"];
+
+/// The branch a review of `head` compares with by default: of the remote's
+/// default branch and the usual ones here (`develop`, `main`, `master`…),
+/// the one `head` leaves last, with the fewest commits of its own on top
+/// (a branch made from `develop` is compared with `develop`, not the
+/// `master` behind it). Without `head`, or on a tie, the remote's default
+/// comes first, then that order. A branch only on `origin` is
+/// `origin/<name>`.
+pub async fn default_base(folder: &Path, head: Option<&str>) -> Option<String> {
+    let mut names: Vec<String> = Vec::new();
     if let Some(remote) = git(folder, &["rev-parse", "--abbrev-ref", "origin/HEAD"]).await
         && let Some(branch) = remote.strip_prefix("origin/")
     {
-        return Some(branch.to_owned());
+        names.push(branch.to_owned());
     }
-    for name in ["main", "master"] {
-        let reference = format!("refs/heads/{name}");
-        if git(folder, &["show-ref", "--verify", "--quiet", &reference])
-            .await
-            .is_some()
-        {
-            return Some(name.to_owned());
+    names.extend(BASES.map(str::to_owned));
+    let mut candidates: Vec<String> = Vec::new();
+    for name in names {
+        if Some(name.as_str()) == head {
+            continue;
+        }
+        let exists = |reference: String| async move {
+            git(folder, &["show-ref", "--verify", "--quiet", &reference])
+                .await
+                .is_some()
+        };
+        let found = if exists(format!("refs/heads/{name}")).await {
+            name
+        } else if exists(format!("refs/remotes/origin/{name}")).await {
+            format!("origin/{name}")
+        } else {
+            continue;
+        };
+        if !candidates.contains(&found) {
+            candidates.push(found);
         }
     }
-    None
+    let Some(head) = head else {
+        return candidates.into_iter().next();
+    };
+    let mut best: Option<(u64, String)> = None;
+    for candidate in candidates {
+        let range = format!("{candidate}..{head}");
+        let Some(count) = git(folder, &["rev-list", "--count", "--end-of-options", &range])
+            .await
+            .and_then(|count| count.parse::<u64>().ok())
+        else {
+            continue;
+        };
+        if best.as_ref().is_none_or(|(fewest, _)| count < *fewest) {
+            best = Some((count, candidate));
+        }
+    }
+    best.map(|(_, base)| base)
 }
 
 /// Where `head` leaves `base`, while it has work of its own there: kept with
@@ -133,7 +171,7 @@ pub async fn comparison(
 ) -> Result<Value, Exit> {
     let base = match base {
         Some(base) => base,
-        None => default_base(folder).await.ok_or_else(|| {
+        None => default_base(folder, Some(head)).await.ok_or_else(|| {
             output::failure(
                 client.json(),
                 Exit::Usage,

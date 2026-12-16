@@ -145,9 +145,41 @@ impl ReviewService {
         Ok(self.repo.list(project).await?)
     }
 
-    /// Changes its name, summary or chat; what is absent stays.
+    /// Changes its name, summary, chat or base; what is absent stays.
     pub async fn change(&self, id: Uuid, patch: ReviewPatch) -> Result<Review, ServiceError> {
         let review = self.get(id).await?;
+        let base = patch
+            .base
+            .map(|base| model::text("base", &base, 255, true))
+            .transpose()?
+            .filter(|base| *base != review.base);
+        let fork = patch.fork.as_deref().map(model::fork).transpose()?;
+        if let Some(base) = &base {
+            // One review per comparison: the other one is to be taken apart first.
+            let taken = self
+                .repo
+                .list(review.project_id)
+                .await?
+                .into_iter()
+                .find(|other| {
+                    other.id != review.id
+                        && other.repository == review.repository
+                        && other.base == *base
+                        && other.head == review.head
+                        && other.mode == review.mode
+                });
+            if let Some(other) = taken {
+                let whole = other.part_of.unwrap_or(other.id);
+                return Err(ServiceError::Conflict {
+                    code: "review_exists",
+                    message: format!(
+                        "Review {} compares that already (in review {whole}): take it out of \
+                         that review, or delete it, first.",
+                        other.id
+                    ),
+                });
+            }
+        }
         let name = patch
             .name
             .map(|name| model::text("name", &name, 200, true))
@@ -181,6 +213,9 @@ impl ReviewService {
         }
         if let Some(chat) = chat {
             self.repo.set_chat(id, Some(chat), now).await?;
+        }
+        if let Some(base) = base {
+            self.repo.set_base(id, &base, fork.as_deref(), now).await?;
         }
         self.announce(&review);
         self.get(id).await
@@ -229,9 +264,31 @@ impl ReviewService {
     }
 
     /// Removes a review with its comments; a review across several
-    /// repositories goes with its parts.
-    pub async fn delete(&self, id: Uuid) -> Result<(), ServiceError> {
+    /// repositories goes with its parts, and a part is taken out of the
+    /// review it is in. An agent (`agent`) removes a whole review only while
+    /// no comment in it is the person's: theirs is never lost to an agent.
+    pub async fn delete(&self, id: Uuid, agent: bool) -> Result<(), ServiceError> {
         let review = self.get(id).await?;
+        if agent && review.part_of.is_none() {
+            let mut ids = vec![review.id];
+            ids.extend(&review.parts);
+            for one in ids {
+                let theirs = self
+                    .repo
+                    .comments(one)
+                    .await?
+                    .iter()
+                    .any(|comment| comment.author == Author::Person);
+                if theirs {
+                    return Err(ServiceError::Forbidden {
+                        code: "review_has_comments",
+                        message: "This review holds the person's comments: only they delete \
+                                  it. Archive it instead, or take its repositories out."
+                            .into(),
+                    });
+                }
+            }
+        }
         for part in &review.parts {
             self.repo.delete(*part).await?;
         }

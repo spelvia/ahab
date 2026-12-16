@@ -20,6 +20,14 @@ pub trait ReviewRepository: Send + Sync {
     async fn get(&self, id: Uuid) -> Result<Option<Review>, RepoError>;
     async fn list(&self, project: Uuid) -> Result<Vec<Review>, RepoError>;
     async fn rename(&self, id: Uuid, name: &str, now: OffsetDateTime) -> Result<(), RepoError>;
+    /// Compares review `id` with another base, from `fork` there (none: forgotten).
+    async fn set_base(
+        &self,
+        id: Uuid,
+        base: &str,
+        fork: Option<&str>,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError>;
     async fn delete(&self, id: Uuid) -> Result<(), RepoError>;
     async fn comments(&self, review: Uuid) -> Result<Vec<Comment>, RepoError>;
     async fn comment(&self, id: Uuid) -> Result<Option<Comment>, RepoError>;
@@ -348,6 +356,27 @@ impl ReviewRepository for DbReviews {
             .bind(id.to_string())
             .execute(&self.0)
             .await?;
+        self.touch(id, now).await
+    }
+    async fn set_base(
+        &self,
+        id: Uuid,
+        base: &str,
+        fork: Option<&str>,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError> {
+        sqlx::query("UPDATE reviews SET base=$1 WHERE id=$2")
+            .bind(base)
+            .bind(id.to_string())
+            .execute(&self.0)
+            .await?;
+        sqlx::query("DELETE FROM review_forks WHERE review_id=$1")
+            .bind(id.to_string())
+            .execute(&self.0)
+            .await?;
+        if let Some(fork) = fork {
+            self.set_fork(id, fork).await?;
+        }
         self.touch(id, now).await
     }
     async fn delete(&self, id: Uuid) -> Result<(), RepoError> {

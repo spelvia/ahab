@@ -4290,7 +4290,20 @@ export interface ReviewList {
 }
 
 export interface ReviewPatch {
+  /**
+     * What it compares with, another branch: a review started on the wrong
+     * one. Its comments stay. Refused (`review_exists`) when another review
+     * compares that already.
+     * @nullable
+     */
+  base?: string | null;
   chat?: ReviewChatDto | null;
+  /**
+     * With `base`: the commit the work starts after there (where the head
+     * leaves the new base); absent, the fork kept is forgotten.
+     * @nullable
+     */
+  fork?: string | null;
   /** @nullable */
   name?: string | null;
   /**

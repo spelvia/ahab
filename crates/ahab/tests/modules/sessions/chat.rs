@@ -2770,3 +2770,150 @@ async fn an_agent_reviews_the_changes_on_their_lines_and_files() {
     let shown = cli(&["get", &review]).await;
     assert_eq!(shown["comments"].as_array().unwrap().len(), 4);
 }
+
+#[tokio::test]
+async fn an_agent_fixes_a_review_started_on_the_wrong_base() {
+    let setup = Setup::new().await;
+    setup.start().await;
+    let launch = setup.daemon.asked_for("chats.start").pop().unwrap();
+    let token = launch["taskToken"].as_str().unwrap();
+    setup
+        .post("/projects/app/tasks", json!({"title":"Fix"}))
+        .await;
+    let root = tempfile::tempdir().unwrap();
+    sqlx::query("UPDATE projects SET path=$1 WHERE id=$2")
+        .bind(root.path().display().to_string())
+        .bind(&setup.project)
+        .execute(&setup.server.db())
+        .await
+        .unwrap();
+    // Two repositories whose work left `develop`, itself well ahead of `master`.
+    for repository in ["client", "api"] {
+        let folder = root.path().join(repository);
+        std::fs::create_dir_all(&folder).unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&folder)
+                .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&["init", "-q", "-b", "master"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "Start"]);
+        git(&["checkout", "-q", "-b", "develop"]);
+        for n in 0..3 {
+            git(&[
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                &format!("Develop {n}"),
+            ]);
+        }
+        git(&["checkout", "-q", "-b", "feature/fix"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "The work"]);
+    }
+    let cli = |folder: std::path::PathBuf, args: &[&str]| {
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .current_dir(folder)
+            .env("AHAB_TOKEN", token)
+            .env("AHAB_PROJECT", &setup.project)
+            .args(["--server", &setup.server.url, "--json"])
+            .args(args);
+        async move { command.output().await.unwrap() }
+    };
+    let json = |output: std::process::Output| {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let client = root.path().join("client");
+    let api = root.path().join("api");
+    json(cli(client.clone(), &["tasks", "branches", "link", "1"]).await);
+    json(cli(api.clone(), &["tasks", "branches", "link", "1"]).await);
+
+    // Started without a base: each repository's is the branch its work left.
+    let started = json(
+        cli(
+            client.clone(),
+            &["tasks", "reviews", "start", "1", "--linked"],
+        )
+        .await,
+    );
+    let review = started["review"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(started["review"]["base"], "develop");
+    let part = started["review"]["parts"][0].as_str().unwrap().to_owned();
+    assert_eq!(
+        setup.get(&format!("/reviews/{part}")).await["base"],
+        "develop"
+    );
+
+    // One on the wrong base, as an older Ahab started it: compared with master.
+    let (_, wrong) = setup
+        .post(
+            "/projects/app/reviews",
+            json!({"repository":"client","name":"feature/fix","base":"master",
+                   "head":"feature/fix","mode":"pullRequest"}),
+        )
+        .await;
+    let wrong = wrong["id"].as_str().unwrap().to_owned();
+    // Moved to develop: refused while the other review compares that.
+    let refused = cli(client.clone(), &["reviews", "base", &wrong, "develop"]).await;
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("compares that already"),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    // The other one goes (no comment of the person's in it); then it moves.
+    json(cli(client.clone(), &["reviews", "remove", &review]).await);
+    assert_eq!(
+        setup.server.get(&format!("/reviews/{part}")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let moved = json(cli(client.clone(), &["reviews", "base", &wrong, "develop"]).await);
+    assert_eq!(moved["base"], "develop");
+    assert!(moved["fork"].is_string(), "{moved}");
+    // The API taken in, then out again: a part goes alone.
+    let added = json(
+        cli(
+            client.clone(),
+            &["reviews", "add", &wrong, "--checkout", "api"],
+        )
+        .await,
+    );
+    let part = added["parts"][0].as_str().unwrap().to_owned();
+    json(cli(client.clone(), &["reviews", "remove", &part]).await);
+    assert_eq!(
+        setup.get(&format!("/reviews/{wrong}")).await["parts"],
+        json!([])
+    );
+
+    // Archived and back.
+    let archived = json(cli(client.clone(), &["reviews", "archive", &wrong]).await);
+    assert!(archived["archivedAt"].is_string());
+    let back = json(cli(client.clone(), &["reviews", "unarchive", &wrong]).await);
+    assert!(back["archivedAt"].is_null());
+
+    // Holding a comment of the person's, it is theirs to delete.
+    setup
+        .post(
+            &format!("/reviews/{wrong}/comments"),
+            json!({"path":"","side":"new","startLine":0,"endLine":0,"diff":"","body":"Mine"}),
+        )
+        .await;
+    let kept = cli(client, &["reviews", "remove", &wrong]).await;
+    assert!(!kept.status.success());
+    assert!(String::from_utf8_lossy(&kept.stderr).contains("Archive it instead"));
+}

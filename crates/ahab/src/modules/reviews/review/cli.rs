@@ -3,7 +3,9 @@
 //! replying to a comment. In an agent's session, what it writes is marked as
 //! the agent's.
 use crate::cli::client::{Client, urlencode};
-use crate::cli::git::{checked_out, checkout_arg, checkout_folder, comparison, git, git_raw};
+use crate::cli::git::{
+    checked_out, checkout_arg, checkout_folder, comparison, fork_point, git, git_raw,
+};
 use crate::cli::{exit::Exit, output};
 use clap::{Args, Subcommand};
 use reqwest::Method;
@@ -51,7 +53,7 @@ enum ReviewsCommand {
         /// The branch to review there; default: the one checked out there.
         #[arg(long)]
         head: Option<String>,
-        /// What it is compared with; default: that repository's default branch.
+        /// What it is compared with; default: the branch the work left there.
         #[arg(long)]
         base: Option<String>,
         /// The commit the work starts after, for a branch already merged into
@@ -59,6 +61,28 @@ enum ReviewsCommand {
         #[arg(long)]
         since: Option<String>,
     },
+    /// Compare a review (or one repository's part of it) with another base:
+    /// a review started on the wrong branch, say `master` when the work
+    /// left `develop`. Its comments stay; where the work starts is read
+    /// again from Git in its checkout (or `--since`).
+    Base {
+        review: Uuid,
+        /// The branch to compare with.
+        base: String,
+        /// The commit the work starts after, for a branch already merged
+        /// into the base; default: where the branch leaves it.
+        #[arg(long)]
+        since: Option<String>,
+    },
+    /// Archive a review: listed apart until brought back, with its parts.
+    Archive { review: Uuid },
+    /// Bring an archived review back to the list.
+    Unarchive { review: Uuid },
+    /// Take a repository out of a review across several (its part's ID, as
+    /// `ahab reviews get` lists it), with its comments; or delete a whole
+    /// review. In an agent's session, a whole review holding the person's
+    /// comments is refused: archive it instead.
+    Remove { review: Uuid },
     /// Comment on a review's changes, as the person reviewing them would:
     /// on lines of a file (`--path` and `--lines`), a file as a whole
     /// (`--path` alone) or the review as a whole (neither). In an agent's
@@ -206,6 +230,109 @@ pub async fn run(client: &Client, args: ReviewsArgs) -> Result<(), Exit> {
                 .await?;
             output::print(client.json(), &answer, || {
                 format!("Taken in: {}", review_line(&answer))
+            });
+        }
+        ReviewsCommand::Base {
+            review,
+            base,
+            since,
+        } => {
+            let found = client.get(&format!("/api/v1/reviews/{review}")).await?;
+            let mut patch = json!({ "base": base });
+            // Where the work starts on the new base, read from Git in its checkout.
+            let project = found["projectId"].as_str().unwrap_or_default();
+            let checkout = checkout_arg(found["repository"].as_str().unwrap_or_default());
+            let folder = checkout_folder(client, project, &checkout).await;
+            let fork = match (&since, &folder, found["head"].as_str()) {
+                (Some(since), Ok(folder), _) => {
+                    let commit = format!("{since}^{{commit}}");
+                    let fork = git(
+                        folder,
+                        &["rev-parse", "--verify", "--end-of-options", &commit],
+                    )
+                    .await;
+                    if fork.is_none() {
+                        return Err(output::failure(
+                            client.json(),
+                            Exit::Usage,
+                            "Unknown commit",
+                            &format!("There is no commit {since} in {}.", folder.display()),
+                        ));
+                    }
+                    fork
+                }
+                (None, Ok(folder), Some(head)) => {
+                    let known = git(
+                        folder,
+                        &["rev-parse", "--verify", "--end-of-options", &base],
+                    )
+                    .await;
+                    if known.is_none() {
+                        return Err(output::failure(
+                            client.json(),
+                            Exit::Usage,
+                            "Unknown branch",
+                            &format!("There is no {base} in {}.", folder.display()),
+                        ));
+                    }
+                    fork_point(folder, &base, head).await
+                }
+                _ => None,
+            };
+            if let Some(fork) = fork {
+                patch["fork"] = json!(fork);
+            }
+            let answer = client
+                .send(
+                    Method::PATCH,
+                    &format!("/api/v1/reviews/{review}"),
+                    Some(patch),
+                )
+                .await?;
+            output::print(client.json(), &answer, || {
+                format!("Now compared with {base}: {}", review_line(&answer))
+            });
+        }
+        ReviewsCommand::Archive { review } => {
+            let answer = client
+                .send(
+                    Method::POST,
+                    &format!("/api/v1/reviews/{review}/archive"),
+                    None,
+                )
+                .await?;
+            output::print(client.json(), &answer, || {
+                format!("Archived: {}", review_line(&answer))
+            });
+        }
+        ReviewsCommand::Unarchive { review } => {
+            let answer = client
+                .send(
+                    Method::POST,
+                    &format!("/api/v1/reviews/{review}/unarchive"),
+                    None,
+                )
+                .await?;
+            output::print(client.json(), &answer, || {
+                format!("Back in the list: {}", review_line(&answer))
+            });
+        }
+        ReviewsCommand::Remove { review } => {
+            let found = client.get(&format!("/api/v1/reviews/{review}")).await?;
+            client
+                .send(Method::DELETE, &format!("/api/v1/reviews/{review}"), None)
+                .await?;
+            let answer = json!({ "removed": review, "partOf": found["partOf"] });
+            output::print(client.json(), &answer, || {
+                if found["partOf"].is_string() {
+                    format!(
+                        "Taken out of review {}: {}",
+                        found["partOf"].as_str().unwrap_or_default(),
+                        review_line(&found)
+                    )
+                } else {
+                    format!("Deleted: {}", review_line(&found))
+                }
             });
         }
         ReviewsCommand::Comment {

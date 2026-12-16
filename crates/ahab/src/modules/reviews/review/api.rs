@@ -147,6 +147,13 @@ pub struct ReviewPatch {
     pub summary: Option<String>,
     /// The chat about it: one of this project's.
     pub chat: Option<ReviewChatDto>,
+    /// What it compares with, another branch: a review started on the wrong
+    /// one. Its comments stay. Refused (`review_exists`) when another review
+    /// compares that already.
+    pub base: Option<String>,
+    /// With `base`: the commit the work starts after there (where the head
+    /// leaves the new base); absent, the fork kept is forgotten.
+    pub fork: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]

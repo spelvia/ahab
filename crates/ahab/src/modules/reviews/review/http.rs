@@ -73,8 +73,9 @@ pub async fn get_review(
     params(("id" = Uuid, Path)),
     request_body = ReviewPatch,
     responses(
-        (status = 200, description = "Changed: its name, summary or chat", body = ReviewDto),
+        (status = 200, description = "Changed: its name, summary, chat or base", body = ReviewDto),
         (status = 404, description = "`review_not_found`, `chat_not_found`", body = Problem),
+        (status = 409, description = "`review_exists`: another review compares that base already", body = Problem),
         (status = 422, description = "`validation_failed`", body = Problem),
     )
 )]
@@ -148,13 +149,20 @@ pub async fn unarchive_review(
     path = "/api/v1/reviews/{id}",
     tag = "reviews.review",
     params(("id" = Uuid, Path)),
-    responses((status = 204, description = "Deleted, with its comments (and its parts, for a review across several repositories)"))
+    responses(
+        (status = 204, description = "Deleted, with its comments (and its parts, for a review across several repositories); a part is taken out of its review"),
+        (status = 403, description = "`review_has_comments`: an agent may not delete a whole review holding the person's comments", body = Problem),
+    )
 )]
 pub async fn delete_review(
     State(state): State<AppState>,
+    caller: Caller,
     PathParams(id): PathParams<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-    state.reviews.delete(id).await?;
+    state
+        .reviews
+        .delete(id, caller.task_session().is_some())
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

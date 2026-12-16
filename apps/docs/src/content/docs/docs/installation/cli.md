@@ -476,7 +476,7 @@ ahab tasks --project app commits list 12           # #12's commits and its sub-t
 ahab tasks --project app commits link 31 abc123..HEAD  # read from Git here, oldest first
 ahab tasks --project app commits unlink 31 abc123
 ahab tasks --project app reviews list 12           # #12's reviews and its sub-tasks'
-ahab tasks --project app reviews start 31          # the branch here against the default branch
+ahab tasks --project app reviews start 31          # the branch here against the branch it left
 ahab tasks --project app reviews start 31 --base main --head feature/x --checkout wt-x
 ahab tasks --project app reviews start 31 --linked # one review of every branch linked to #31
 ahab tasks --project app reviews link 31 <review-id>   # unlink: the review is kept
@@ -499,13 +499,13 @@ commits with its own.
 A review is a comparison kept on the server with its comments, the same in
 every browser. Its head is a branch: the review follows it as it moves, and
 each comment notes the commit it was written on. `reviews start` keeps (or
-finds) the review of the branch checked out here against the default branch
-and links it to the task; `reviews show` prints its comments for an agent to
+finds) the review of the branch checked out here against its default base
+(see [Project reviews](#project-reviews)) and links it to the task; `reviews show` prints its comments for an agent to
 work through. Work across several repositories of the project is one review:
 `reviews start --linked` takes every branch linked to the task and the tasks
 under it (one per repository), starts the review of this folder's (or the
 first) and takes in the others as its parts, each against its own
-repository's default branch (or `--base`).
+repository's default base (or `--base`).
 
 Attachments are files kept with a task on the server (in its data folder,
 `task-attachments/`), at most 25 MiB each. A task's description shows them:
@@ -641,6 +641,10 @@ ahab reviews comment <review-id> --path src/cache.rs --question --body "Is this 
 ahab reviews comment <review-id> --body "Split the migration out."
 ahab reviews add <review-id> --checkout services/api  # take in another repository's branch
 ahab reviews add <review-id> --checkout web --head feature/x --base develop
+ahab reviews base <review-id> develop              # compare with another branch; --since <commit> once merged
+ahab reviews archive <review-id>                   # unarchive brings it back
+ahab reviews remove <part-id>                      # take that repository out of its review
+ahab reviews remove <review-id>                    # delete a review, with its parts
 ```
 
 A comment is a `review` comment (feedback or a change to make) or a
@@ -654,8 +658,18 @@ question. In an agent's session, its comments are marked as the agent's. `get` l
 repository's comparison and comments after its own (`parts` in `--json`);
 a reply to one of them is a reply like any other. `add` takes another
 repository of the project into a review: its branch (`--head`, else the one
-checked out there) against its default branch (or `--base`), read from Git in
-its folder, `--checkout` within the project's.
+checked out there) against its default base (or `--base`), read from Git in
+its folder, `--checkout` within the project's. The default base, here and for
+`ahab tasks reviews start`, is the branch the work left last, of the
+remote's default branch and `develop`, `development`, `dev`, `main`, `master`
+and `trunk` (one only on `origin` as `origin/<name>`): a branch made from
+`develop` is compared with `develop`, not the `master` behind it. `base`
+compares a review (or one repository's part, by its ID) with another branch,
+its comments kept, reading where the work starts there from Git again; it is
+refused while another review compares that already: remove that one first.
+`remove` takes a part out of its review, or deletes a whole review with its
+parts; in an agent's session, a whole review holding comments of the
+person's is refused (archive it instead).
 
 ## Language tools
 
