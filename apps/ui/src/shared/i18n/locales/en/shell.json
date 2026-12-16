@@ -115,7 +115,6 @@
 		"tabs_one": "Tabs: {{count}} open",
 		"tabs_other": "Tabs: {{count}} open",
 		"actions": "Session actions",
-		"controls": "Session controls",
 		"windows": "Windows",
 		"isArchived": "This session is archived.",
 		"closeTab": "Close {{title}}",

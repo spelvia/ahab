@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { SessionPane } from "@/app/shell/session-pane";
+import { SessionPane, taskSessionParts } from "@/app/shell/session-pane";
 import type { Session } from "@/shared/api/generated/ahab.schemas";
 
 const session = {
@@ -15,14 +15,14 @@ const session = {
 } as unknown as Session;
 
 vi.mock("@/modules/sessions", () => ({
-	SessionView: ({ overlay }: { overlay?: ReactNode }) => (
-		<div data-testid="view">
-			<div data-testid="overlay">{overlay}</div>
+	SessionView: () => <div data-testid="view" />,
+	SessionMenu: ({ trigger }: { trigger: ReactNode }) => trigger,
+	SessionPartPicker: ({ children }: { children?: ReactNode }) => (
+		<div data-testid="picker">
+			{children}
+			<button type="button">Tabs</button>
 		</div>
 	),
-	SessionMenu: ({ trigger }: { trigger: ReactNode }) => trigger,
-	SessionPartPicker: () => <button type="button">Tabs</button>,
-	TitleField: () => null,
 	touchChatTarget: () => {},
 	useDraft: () => [],
 	useSession: () => ({ data: session }),
@@ -37,21 +37,42 @@ vi.mock("@/modules/tasks", () => ({
 }));
 
 describe("SessionPane", () => {
-	it("floats its controls over the session's view, with no row of their own", () => {
-		const { container } = render(<SessionPane sessionId="s1" controls currentTask="t1" />);
-		// The view is all there is: no bar above it.
-		expect(container.firstElementChild).toBe(screen.getByTestId("view"));
-		const controls = within(screen.getByTestId("overlay")).getByRole("toolbar", {
-			name: "Session controls",
-		});
-		expect(within(controls).getByRole("button", { name: "Tabs" })).toBeTruthy();
-		expect(within(controls).getByRole("button", { name: "Tasks in t1" })).toBeTruthy();
-		expect(within(controls).getByRole("button", { name: "Session actions" })).toBeTruthy();
-	});
-
-	it("has no controls in its own window, whose tab and tab bar hold them", () => {
+	it("is the session's view alone: its controls are on its tab and tab bar", () => {
 		const { container } = render(<SessionPane sessionId="s1" />);
 		expect(container.firstElementChild).toBe(screen.getByTestId("view"));
+		expect(screen.queryByRole("button")).toBeNull();
+	});
+
+	it("inside a task, too: no controls float over its chat", () => {
+		render(<>{taskSessionParts.pane({ sessionId: "s1", taskId: "t1", compact: true })}</>);
+		expect(screen.queryByRole("button")).toBeNull();
 		expect(screen.queryByRole("toolbar")).toBeNull();
+	});
+});
+
+describe("taskSessionParts", () => {
+	it("puts the window tab's ⌄ on a task's agent tab, around the tab", () => {
+		render(
+			<>
+				{taskSessionParts.tab({
+					sessionId: "s1",
+					children: (
+						<button type="button" role="tab">
+							Agent
+						</button>
+					),
+				})}
+			</>,
+		);
+		const picker = screen.getByTestId("picker");
+		expect(within(picker).getByRole("tab", { name: "Agent" })).toBeTruthy();
+		expect(within(picker).getByRole("button", { name: "Tabs" })).toBeTruthy();
+	});
+
+	it("ends the tab bar with the session's tasks (but the task it is in) and ⋯", () => {
+		render(<>{taskSessionParts.actions({ sessionId: "s1", taskId: "t1", onRename: () => {} })}</>);
+		expect(screen.getByRole("button", { name: "Tasks in t1" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Session actions" })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Tabs" })).toBeNull();
 	});
 });

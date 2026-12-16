@@ -16,6 +16,7 @@ import { useProject } from "@/modules/projects";
 import {
 	ChatView,
 	StartForm,
+	TitleField,
 	lastActive,
 	markSessionsSeen,
 	useCreateSession,
@@ -109,6 +110,8 @@ export function TaskDock({
 		Math.min(height ?? Math.max(MIN_HEIGHT, room * SHARE), Math.max(MIN_HEIGHT, room - 120)),
 	);
 	const switcher = useId();
+	const pane = useContext(TaskSessionPane);
+	const [renaming, setRenaming] = useState(false);
 	// Closed until asked for (Ask an agent, in the panel's header), then as left.
 	const [folded, setFolded] = useState(stored.collapsed ?? true);
 	const [pulled, setPulled] = useState(false);
@@ -217,48 +220,60 @@ export function TaskDock({
 
 	const look = current ? agentLook(current) : undefined;
 	const number = current && current.taskId !== task.id ? numbers.get(current.taskId) : undefined;
+	const switcherMenu = (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				id={switcher}
+				aria-label={t("dock.switch")}
+				className="hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm outline-none focus-visible:ring-2"
+			>
+				{current ? (
+					<AgentIcon agent={current.session.chats[0]?.agent ?? ""} />
+				) : (
+					<MessageSquareText aria-hidden className="size-4" />
+				)}
+				<span className="text-heading truncate font-medium">
+					{current ? current.session.title : t("dock.new")}
+				</span>
+				<ChevronDown aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start" className="w-72">
+				{agents.map((agent) => {
+					const each = agentLook(agent);
+					const on = agent.taskId === task.id ? undefined : numbers.get(agent.taskId);
+					return (
+						<DropdownMenuItem key={agent.session.id} onSelect={() => show(agent.session.id)}>
+							<AgentIcon agent={agent.session.chats[0]?.agent ?? ""} />
+							<span className="min-w-0 flex-1 truncate">{agent.session.title}</span>
+							<i aria-hidden className={`size-2 shrink-0 rounded-full ${each.dot}`} />
+							<span className="text-muted-foreground text-xs">
+								{on === undefined ? each.label : `${each.label} ${t("agents.on", { number: on })}`}
+							</span>
+						</DropdownMenuItem>
+					);
+				})}
+				{agents.length ? <DropdownMenuSeparator /> : null}
+				<DropdownMenuItem onSelect={() => show()}>
+					<Plus />
+					{t("dock.newChat")}
+				</DropdownMenuItem>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
 	const header = (
 		<div className="flex h-10 shrink-0 items-center gap-1.5 border-b px-2">
-			<DropdownMenu>
-				<DropdownMenuTrigger
-					id={switcher}
-					aria-label={t("dock.switch")}
-					className="hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm outline-none focus-visible:ring-2"
-				>
-					{current ? (
-						<AgentIcon agent={current.session.chats[0]?.agent ?? ""} />
-					) : (
-						<MessageSquareText aria-hidden className="size-4" />
-					)}
-					<span className="text-heading truncate font-medium">
-						{current ? current.session.title : t("dock.new")}
-					</span>
-					<ChevronDown aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="start" className="w-72">
-					{agents.map((agent) => {
-						const each = agentLook(agent);
-						const on = agent.taskId === task.id ? undefined : numbers.get(agent.taskId);
-						return (
-							<DropdownMenuItem key={agent.session.id} onSelect={() => show(agent.session.id)}>
-								<AgentIcon agent={agent.session.chats[0]?.agent ?? ""} />
-								<span className="min-w-0 flex-1 truncate">{agent.session.title}</span>
-								<i aria-hidden className={`size-2 shrink-0 rounded-full ${each.dot}`} />
-								<span className="text-muted-foreground text-xs">
-									{on === undefined
-										? each.label
-										: `${each.label} ${t("agents.on", { number: on })}`}
-								</span>
-							</DropdownMenuItem>
-						);
-					})}
-					{agents.length ? <DropdownMenuSeparator /> : null}
-					<DropdownMenuItem onSelect={() => show()}>
-						<Plus />
-						{t("dock.newChat")}
-					</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
+			{current && renaming ? (
+				<TitleField
+					session={current.session}
+					onDone={() => setRenaming(false)}
+					className="w-64 max-w-full min-w-0"
+				/>
+			) : current && pane ? (
+				// Its ⌄, as on its window's tab: which of its chats and terminals shows.
+				pane.tab({ sessionId: current.session.id, children: switcherMenu })
+			) : (
+				switcherMenu
+			)}
 			{current && look ? (
 				<span
 					data-agent-state={current.state}
@@ -278,6 +293,14 @@ export function TaskDock({
 				</span>
 			) : null}
 			<span className="ml-auto flex shrink-0 items-center gap-0.5">
+				{/* Its window's tab bar's end: its linked tasks and ⋯. */}
+				{current && pane
+					? pane.actions({
+							sessionId: current.session.id,
+							taskId: task.id,
+							onRename: () => setRenaming(true),
+						})
+					: null}
 				{/* Refined: an agent works on it, from what the task now says, in a tab. */}
 				{work && !readOnly && current ? (
 					<Button type="button" size="sm" variant="ghost" onClick={work.start}>
@@ -456,7 +479,7 @@ function DockChat({
 	return (
 		<div data-dock-chat={sessionId} className="h-full">
 			{pane ? (
-				pane({ sessionId, taskId, compact: true, active: false })
+				pane.pane({ sessionId, taskId, compact: true, active: false })
 			) : (
 				<ChatView compact chatId={chatId} sessionId={sessionId} root={project.data?.path} />
 			)}

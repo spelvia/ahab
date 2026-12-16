@@ -7,7 +7,7 @@ import { BottomPanel, usePanel } from "@/app/shell/bottom-panel";
 import { useHints, useWorkbenchKeys } from "@/app/shell/keys";
 import { ServerSwitcher } from "@/app/shell/server-switcher";
 import { PhoneSessionHeader } from "@/app/shell/session-header";
-import { taskSessionPane } from "@/app/shell/session-pane";
+import { taskSessionParts } from "@/app/shell/session-pane";
 import {
 	ActivityBar,
 	SidePanel,
@@ -1064,7 +1064,7 @@ export function WorkbenchPage({
 	return (
 		<Workbench.Provider value={context}>
 			{/* A session in a task shows as in its own window. */}
-			<TaskSessionPane.Provider value={taskSessionPane}>
+			<TaskSessionPane.Provider value={taskSessionParts}>
 				<ChatScope
 					projectId={data?.id}
 					openSessions={openSessions}

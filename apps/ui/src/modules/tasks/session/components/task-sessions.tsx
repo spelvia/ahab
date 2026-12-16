@@ -33,6 +33,7 @@ import {
 	draftStore,
 	SessionView,
 	StartForm,
+	TitleField,
 	lastActive,
 	markSessionsSeen,
 	seenBefore,
@@ -193,20 +194,38 @@ export const TaskDockContext = createContext<{
 
 /**
  * A session inside a task (an agent tab, the dock) as its own window shows
- * it: its chats and terminals, which of them shows, its linked tasks (but
- * `taskId`, the task it is in) and its actions. Provided by the app, which
- * composes the session window too; without it, the session's view alone.
+ * it. Provided by the app, which composes the session window too; without
+ * it, the session's view alone and its tab bare.
  */
-export const TaskSessionPane = createContext<
-	| ((session: {
-			sessionId: string;
-			taskId?: string;
-			compact?: boolean;
-			/** Shown in front: where context goes, as a window in front is. */
-			active?: boolean;
-	  }) => ReactNode)
-	| null
->(null);
+export interface TaskSessionParts {
+	/** Its chats and terminals, whichever of them shows. */
+	pane: (session: {
+		sessionId: string;
+		taskId?: string;
+		compact?: boolean;
+		/** Shown in front: where context goes, as a window in front is. */
+		active?: boolean;
+	}) => ReactNode;
+	/**
+	 * Its tab, `children`, with the ⌄ its window's tab has: which of its chats
+	 * and terminals shows, another started, one closed or shown beside;
+	 * `onActivate` brings the tab to the front.
+	 */
+	tab: (tab: { sessionId: string; children: ReactNode; onActivate?: () => void }) => ReactNode;
+	/**
+	 * What its window's tab bar ends with while it is in front: its linked
+	 * tasks (but `taskId`, the task it is in) and its ⋯ menu.
+	 */
+	actions: (actions: {
+		sessionId: string;
+		taskId?: string;
+		onRename: () => void;
+		/** Archived or deleted: its tab goes. */
+		onGone?: () => void;
+	}) => ReactNode;
+}
+
+export const TaskSessionPane = createContext<TaskSessionParts | null>(null);
 
 /** The task panel's work tabs: an agent working on the task, in full, beside its Overview. */
 export const TaskWorkContext = createContext<{
@@ -449,7 +468,7 @@ function AgentPanel({
 		return (
 			<div className={className}>
 				{pane ? (
-					pane({ sessionId: active, taskId: task?.id, compact, active: true })
+					pane.pane({ sessionId: active, taskId: task?.id, compact, active: true })
 				) : (
 					<SessionView project={project.data} sessionId={active} compact={compact} />
 				)}
@@ -631,7 +650,10 @@ export function TaskWorkTabs({
 	lead?: ReactNode;
 }) {
 	const { t } = useTranslation("tasks");
+	const parts = useContext(TaskSessionPane);
+	const [renaming, setRenaming] = useState<string>();
 	const tabs = useAgentTabs(task, [view, ...elsewhere], opened, closed);
+	const front = tabs.find((agent) => agent.session.id === view);
 	if (!always && !tabs.length && !gitTabs.length && view !== NEW_WORK) return null;
 	const chip = ({
 		id,
@@ -639,12 +661,15 @@ export function TaskWorkTabs({
 		label,
 		icon,
 		close,
+		wrap,
 	}: {
 		id: string;
 		title?: string;
 		label: ReactNode;
 		icon?: ReactNode;
 		close?: { label: string; run: () => void };
+		/** Around its button, before its ×: a session's ⌄. */
+		wrap?: (button: ReactNode) => ReactNode;
 	}) => {
 		const selected = view === id;
 		const there = elsewhere.includes(id);
@@ -674,24 +699,26 @@ export function TaskWorkTabs({
 					event.dataTransfer.effectAllowed = "move";
 				}}
 			>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={selected}
-					aria-description={there ? t("work.elsewhere") : undefined}
-					title={title}
-					className="flex min-w-0 items-center gap-1.5 outline-none"
-					onClick={() => onView(id)}
-					onKeyDown={(event) => {
-						if (close && (event.key === "Delete" || event.key === "Backspace")) {
-							event.preventDefault();
-							close.run();
-						}
-					}}
-				>
-					{icon}
-					{label}
-				</button>
+				{(wrap ?? ((button) => button))(
+					<button
+						type="button"
+						role="tab"
+						aria-selected={selected}
+						aria-description={there ? t("work.elsewhere") : undefined}
+						title={title}
+						className="flex min-w-0 items-center gap-1.5 outline-none"
+						onClick={() => onView(id)}
+						onKeyDown={(event) => {
+							if (close && (event.key === "Delete" || event.key === "Backspace")) {
+								event.preventDefault();
+								close.run();
+							}
+						}}
+					>
+						{icon}
+						{label}
+					</button>,
+				)}
 				{close ? (
 					<IconButton
 						label={close.label}
@@ -742,6 +769,17 @@ export function TaskWorkTabs({
 			{tabs.map((agent) => {
 				const look = agentLook(agent);
 				const id = agent.session.id;
+				// Renamed in place, as a session window's tab is.
+				if (renaming === id)
+					return (
+						<span key={id} className={cn(tab(true), "w-56")}>
+							<TitleField
+								session={agent.session}
+								onDone={() => setRenaming(undefined)}
+								className="w-full min-w-0"
+							/>
+						</span>
+					);
 				return chip({
 					id,
 					title: `${agent.session.title} · ${look.label}`,
@@ -755,6 +793,10 @@ export function TaskWorkTabs({
 					),
 					close: onClose
 						? { label: t("work.close", { title: agent.session.title }), run: () => onClose(id) }
+						: undefined,
+					wrap: parts
+						? (button) =>
+								parts.tab({ sessionId: id, children: button, onActivate: () => onView(id) })
 						: undefined,
 				});
 			})}
@@ -786,8 +828,17 @@ export function TaskWorkTabs({
 					</IconButton>
 				</span>
 			) : null}
-			{actions ? (
+			{actions || (front && parts) ? (
 				<div className="bg-background sticky right-0 z-10 ml-auto flex shrink-0 items-center gap-0.5 pl-1">
+					{/* The agent in front: its tab bar's end, as in its window. */}
+					{front && parts
+						? parts.actions({
+								sessionId: front.session.id,
+								taskId: task.id,
+								onRename: () => setRenaming(front.session.id),
+								onGone: onClose ? () => onClose(front.session.id) : undefined,
+							})
+						: null}
 					{actions}
 				</div>
 			) : null}

@@ -10,6 +10,7 @@ export {
 	TaskSessionSettings,
 	StartAgentDialog,
 	TaskSessionPane,
+	type TaskSessionParts,
 	TaskWork,
 	TaskWorkContext,
 	TaskWorkTabs,
