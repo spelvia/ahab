@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Comparison } from "@/modules/projects";
 import {
-	type OverviewAgent,
+	type ActivityCommit,
 	type OverviewNotes,
 	ReviewOverview,
 } from "@/modules/reviews/review/components/overview";
@@ -91,48 +91,88 @@ const comments = [
 	}),
 ];
 
-function setup({ summary, chat = true }: { summary?: string; chat?: boolean } = {}) {
+function setup({ summary }: { summary?: string } = {}) {
 	const notes = {
 		items: comments,
 		reply: vi.fn<OverviewNotes["reply"]>(async () => true),
 		remove: vi.fn<OverviewNotes["remove"]>(),
 		removeReply: vi.fn<OverviewNotes["removeReply"]>(),
 	};
-	const agent = {
-		chat: chat ? { sessionId: "s1", chatId: "h1" } : undefined,
-		ask: vi.fn<OverviewAgent["ask"]>(async () => true),
-	};
+	const onAsk = vi.fn<(text: string) => void>();
+	const onComment = vi.fn<(body: string, now: boolean) => Promise<boolean>>(async () => true);
 	const onJump = vi.fn<(id: string) => void>();
-	const onShowAgent = vi.fn<() => void>();
 	renderWithQuery(
 		<ReviewOverview
 			review={review(summary)}
 			comparison={comparison}
 			data={undefined}
 			notes={notes}
-			agent={agent}
+			events={[
+				{
+					id: "e1",
+					reviewId: "r1",
+					kind: "base",
+					actor: "agent",
+					sessionId: "s1",
+					data: { from: "master", to: "main" },
+					createdAt: "2026-12-01T10:01:00Z",
+				},
+				{
+					id: "e2",
+					reviewId: "r1",
+					kind: "sent",
+					actor: "person",
+					data: { comment: "c1", to: "Fix" },
+					createdAt: "2026-12-01T10:02:00Z",
+				},
+				{
+					id: "e3",
+					reviewId: "r1",
+					kind: "sent",
+					actor: "person",
+					data: { comment: "c2", to: "Fix" },
+					createdAt: "2026-12-01T10:02:01Z",
+				},
+			]}
+			commits={[
+				{
+					commit: {
+						hash: "a".repeat(40),
+						short: "aaaaaaa",
+						subject: "Add the cache",
+						author: "Sam",
+						time: Date.parse(at) / 1000 - 60,
+					} as ActivityCommit["commit"],
+				},
+			]}
+			outdated={new Set(["c1"])}
+			onAsk={onAsk}
+			onComment={onComment}
 			onJump={onJump}
-			onShowAgent={onShowAgent}
 		/>,
 	);
-	return { notes, agent, onJump, onShowAgent };
+	return { notes, onAsk, onComment, onJump };
 }
 
 describe("ReviewOverview", () => {
-	it("shows the summary and every comment with its kind and replies", async () => {
+	it("shows the summary and its activity: commits, comments with replies, events", async () => {
 		const { onJump } = setup({ summary: "## What\n\nAdds a cache." });
 		expect(await screen.findByRole("heading", { name: "What" })).toBeInTheDocument();
+		expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
+		expect(screen.getByText("Add the cache")).toBeInTheDocument();
 		expect(screen.getByText("Rename this")).toBeInTheDocument();
 		expect(screen.getByText("It is cleared on every write.")).toBeInTheDocument();
-		expect(screen.getByText("Answered")).toBeInTheDocument();
+		expect(screen.getByText("Replied")).toBeInTheDocument();
+		expect(screen.getByText("Changed since")).toBeInTheDocument();
 		expect(screen.getByText("On the whole review")).toBeInTheDocument();
+		expect(screen.getByText(/changed the base from master to main/)).toBeInTheDocument();
+		// Sent together: one entry.
+		expect(screen.getByText(/sent 2 comments to Fix/)).toBeInTheDocument();
+		// One kind of comment: no filter by kind.
+		expect(screen.queryByRole("tab", { name: /Questions/ })).not.toBeInTheDocument();
 		// A comment on lines leads to them.
 		await userEvent.click(screen.getByRole("button", { name: "src/cache.rs:3-4" }));
 		expect(onJump).toHaveBeenCalledWith("c1");
-		// Only the questions.
-		await userEvent.click(screen.getByRole("tab", { name: /Questions/ }));
-		expect(screen.queryByText("Rename this")).not.toBeInTheDocument();
-		expect(screen.getByText("How does the cache stay fresh?")).toBeInTheDocument();
 	});
 
 	it("opens the summary for editing when clicked, and saves it", async () => {
@@ -153,20 +193,17 @@ describe("ReviewOverview", () => {
 		await vi.waitFor(() => expect(saved).toEqual([{ summary: "## Then" }]));
 	});
 
-	it("asks the agent to write the summary from the notes typed, bringing its chat up", async () => {
-		const { agent, onShowAgent } = setup({ chat: false });
+	it("asks the review's session to write the summary from the notes typed", async () => {
+		const { onAsk } = setup();
 		await userEvent.click(screen.getByText(/No summary yet/));
 		await userEvent.type(screen.getByRole("textbox", { name: "Summary" }), "Focus on the cache");
 		await userEvent.click(screen.getByRole("button", { name: /Write with AI/ }));
-		expect(agent.ask).toHaveBeenCalledWith(
-			expect.stringContaining("ahab reviews summary r1 --file -"),
-		);
-		expect(agent.ask).toHaveBeenCalledWith(expect.stringContaining("> Focus on the cache"));
-		expect(agent.ask).toHaveBeenCalledWith(expect.stringContaining("git diff main...feature/x"));
-		expect(onShowAgent).toHaveBeenCalled();
+		expect(onAsk).toHaveBeenCalledWith(expect.stringContaining("ahab reviews summary r1 --file -"));
+		expect(onAsk).toHaveBeenCalledWith(expect.stringContaining("> Focus on the cache"));
+		expect(onAsk).toHaveBeenCalledWith(expect.stringContaining("git diff main...feature/x"));
 		// Back to the summary, waiting for the agent's.
 		expect(screen.queryByRole("textbox", { name: "Summary" })).not.toBeInTheDocument();
-		expect(await screen.findByText(/Asked the agent/)).toBeInTheDocument();
+		expect(await screen.findByText(/Sent to the review's session/)).toBeInTheDocument();
 	});
 
 	it("replies to a comment", async () => {
@@ -178,24 +215,32 @@ describe("ReviewOverview", () => {
 		await vi.waitFor(() => expect(notes.reply).toHaveBeenCalledWith("c1", "Done"));
 	});
 
-	it("marks the agent's comments, and asks about a file as a whole", async () => {
-		const { agent, onJump } = setup();
+	it("marks the agent's comments", async () => {
+		const { onJump } = setup();
 		const card = screen.getByText("Is this file still needed?").closest("article") as HTMLElement;
 		expect(within(card).getByText("Agent")).toBeInTheDocument();
 		await userEvent.click(within(card).getByRole("button", { name: "src/cache.rs" }));
 		expect(onJump).toHaveBeenCalledWith("c3");
-		await userEvent.click(within(card).getByRole("button", { name: /Ask agent/ }));
-		expect(agent.ask).toHaveBeenCalledWith(
-			expect.stringContaining("on the file src/cache.rs as a whole"),
-		);
-		expect(agent.ask).toHaveBeenCalledWith(expect.stringContaining("`ahab-answer` skill"));
+		expect(within(card).queryByRole("button", { name: /Ask agent/ })).not.toBeInTheDocument();
+	});
+
+	it("comments on the review as a whole from the bottom: pending, or now", async () => {
+		const { onComment } = setup();
+		const box = screen.getByRole("textbox", { name: "Comment on the review" });
+		await userEvent.type(box, "Looks good");
+		await userEvent.click(screen.getByRole("button", { name: "Add to review" }));
+		await vi.waitFor(() => expect(onComment).toHaveBeenCalledWith("Looks good", false));
+		await vi.waitFor(() => expect(box).toHaveValue(""));
+		await userEvent.type(box, "Ship it");
+		await userEvent.click(screen.getByRole("button", { name: /Comment now/ }));
+		await vi.waitFor(() => expect(onComment).toHaveBeenCalledWith("Ship it", true));
 	});
 
 	it("asks the agent to review the changes, with its comments to come", async () => {
-		const { agent } = setup();
+		const { onAsk } = setup();
 		await userEvent.click(screen.getByRole("button", { name: /Review with agent/ }));
-		expect(agent.ask).toHaveBeenCalledWith(expect.stringContaining("`ahab-review` skill"));
-		expect(agent.ask).toHaveBeenCalledWith(
+		expect(onAsk).toHaveBeenCalledWith(expect.stringContaining("`ahab-review` skill"));
+		expect(onAsk).toHaveBeenCalledWith(
 			expect.stringContaining("ahab reviews comment r1 --path <file>"),
 		);
 		expect(await screen.findByText(/Asked the agent to review/)).toBeInTheDocument();

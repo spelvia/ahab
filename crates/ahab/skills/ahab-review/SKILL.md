@@ -7,7 +7,7 @@ description: Reviews an Ahab review's changes as a careful reviewer would and le
 
 The person wants a second reader: you go through the change and leave
 comments where they matter, on the lines they are about. They then read
-your comments beside the diff, keep some and send them on to be fixed.
+your comments beside the diff and in the review's activity, and reply.
 
 1. `ahab reviews get <review-id>`: what it compares, in which repository,
    its summary and the comments already there (do not repeat one). A review
@@ -23,6 +23,7 @@ your comments beside the diff, keep some and send them on to be fixed.
    ahab reviews comment <review-id> --path src/a.rs --lines 12-15 --body "…"
    ahab reviews comment <review-id> --path src/a.rs --lines 7 --old --body "…"  # removed lines: the base's numbers
    ahab reviews comment <review-id> --path src/a.rs --body "…"                   # the file as a whole
+   ahab reviews comment <review-id> --path src/cache/ --body "…"                 # a folder as a whole
    ahab reviews comment <review-id> --body "…"                                   # the change as a whole
    ```
 
@@ -40,7 +41,7 @@ What to comment on, most important first:
 How to comment:
 
 - One point per comment, on the narrowest place it is about: the lines, else
-  the file, else the review.
+  the file, else the folder, else the review.
 - Say what is wrong, why it matters (a case where it fails), and what would
   fix it. Mark a matter of taste as such ("Nit:"), or leave it out.
 - No comments that only praise or restate the code. Few strong comments beat

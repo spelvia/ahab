@@ -4212,8 +4212,9 @@ export interface ReviewDto {
   base: string;
   chat?: ReviewChatDto | null;
   /**
-     * How many comments it has, and how many are not sent to a chat yet
-     * (questions, for its own agent, are never sent).
+     * How many comments it has, and how many of the person's are pending:
+     * not sent to a session yet (questions of earlier releases were asked
+     * as they were written).
      */
   comments: number;
   createdAt: string;
@@ -4247,6 +4248,39 @@ export interface ReviewDto {
   summary?: ReviewSummary | null;
   unsent: number;
   updatedAt: string;
+}
+
+/**
+ * Its details, by kind.
+ */
+export type ReviewEventDtoData = { [key: string]: unknown };
+
+/**
+ * Something that happened to a review besides its comments and replies.
+ */
+export interface ReviewEventDto {
+  /** `person`, `agent` (with its session) or `ahab`, by itself. */
+  actor: string;
+  createdAt: string;
+  /** Its details, by kind. */
+  data: ReviewEventDtoData;
+  id: string;
+  /**
+     * `summary` (`written`), `renamed` (`from`, `to`), `base` (`from`,
+     * `to`), `part` (`added` or `removed`: the repository, with its
+     * `review`), `archived`, `unarchived` or `sent` (`comment`, `to`: the
+     * chat).
+     */
+  kind: string;
+  /** The review it happened to: this one, or one of its parts. */
+  reviewId: string;
+  /** @nullable */
+  sessionId?: string | null;
+}
+
+export interface ReviewEventList {
+  /** In the order they happened. */
+  items: ReviewEventDto[];
 }
 
 /**

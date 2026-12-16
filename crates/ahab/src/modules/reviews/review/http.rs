@@ -1,7 +1,8 @@
 use super::api::{
     ReviewCommentDto, ReviewCommentInput, ReviewCommentList, ReviewCommentPatch, ReviewDto,
-    ReviewInput, ReviewList, ReviewPatch, ReviewReplyDto, ReviewReplyInput,
+    ReviewEventList, ReviewInput, ReviewList, ReviewPatch, ReviewReplyDto, ReviewReplyInput,
 };
+use super::model::Actor;
 use crate::server::{
     error::{ApiError, Problem},
     extract::{Caller, JsonBody, PathParams},
@@ -81,10 +82,12 @@ pub async fn get_review(
 )]
 pub async fn patch_review(
     State(state): State<AppState>,
+    caller: Caller,
     PathParams(id): PathParams<Uuid>,
     JsonBody(body): JsonBody<ReviewPatch>,
 ) -> Result<Json<ReviewDto>, ApiError> {
-    Ok(Json(state.reviews.change(id, body).await?.into()))
+    let actor = Actor::of(caller.task_session());
+    Ok(Json(state.reviews.change(id, body, actor).await?.into()))
 }
 
 #[utoipa::path(
@@ -101,10 +104,12 @@ pub async fn patch_review(
 )]
 pub async fn add_review_part(
     State(state): State<AppState>,
+    caller: Caller,
     PathParams(id): PathParams<Uuid>,
     JsonBody(body): JsonBody<ReviewInput>,
 ) -> Result<Json<ReviewDto>, ApiError> {
-    Ok(Json(state.reviews.add_part(id, body).await?.into()))
+    let actor = Actor::of(caller.task_session());
+    Ok(Json(state.reviews.add_part(id, body, actor).await?.into()))
 }
 
 /// Archives a review: listed apart until brought back, by hand or by new
@@ -121,9 +126,11 @@ pub async fn add_review_part(
 )]
 pub async fn archive_review(
     State(state): State<AppState>,
+    caller: Caller,
     PathParams(id): PathParams<Uuid>,
 ) -> Result<Json<ReviewDto>, ApiError> {
-    Ok(Json(state.reviews.archive(id, false).await?.into()))
+    let actor = Actor::of(caller.task_session());
+    Ok(Json(state.reviews.archive(id, actor).await?.into()))
 }
 
 /// Brings an archived review back to the list, with its parts.
@@ -139,9 +146,11 @@ pub async fn archive_review(
 )]
 pub async fn unarchive_review(
     State(state): State<AppState>,
+    caller: Caller,
     PathParams(id): PathParams<Uuid>,
 ) -> Result<Json<ReviewDto>, ApiError> {
-    Ok(Json(state.reviews.unarchive(id).await?.into()))
+    let actor = Actor::of(caller.task_session());
+    Ok(Json(state.reviews.unarchive(id, actor).await?.into()))
 }
 
 #[utoipa::path(
@@ -161,9 +170,31 @@ pub async fn delete_review(
 ) -> Result<StatusCode, ApiError> {
     state
         .reviews
-        .delete(id, caller.task_session().is_some())
+        .delete(id, Actor::of(caller.task_session()))
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// What happened to a review besides its comments and replies (and to its
+/// parts), for its activity.
+#[utoipa::path(
+    get,
+    path = "/api/v1/reviews/{id}/events",
+    tag = "reviews.review",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "In the order they happened", body = ReviewEventList),
+        (status = 404, description = "`review_not_found`", body = Problem),
+    )
+)]
+pub async fn review_events(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<ReviewEventList>, ApiError> {
+    let items = state.reviews.events(id).await?;
+    Ok(Json(ReviewEventList {
+        items: items.into_iter().map(Into::into).collect(),
+    }))
 }
 
 #[utoipa::path(
@@ -220,10 +251,14 @@ pub async fn add_review_comment(
 )]
 pub async fn patch_review_comment(
     State(state): State<AppState>,
+    caller: Caller,
     PathParams(id): PathParams<Uuid>,
     JsonBody(body): JsonBody<ReviewCommentPatch>,
 ) -> Result<Json<ReviewCommentDto>, ApiError> {
-    Ok(Json(state.reviews.change_comment(id, body).await?.into()))
+    let actor = Actor::of(caller.task_session());
+    Ok(Json(
+        state.reviews.change_comment(id, body, actor).await?.into(),
+    ))
 }
 
 #[utoipa::path(
@@ -293,6 +328,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(add_review_part))
         .routes(routes!(archive_review))
         .routes(routes!(unarchive_review))
+        .routes(routes!(review_events))
         .routes(routes!(review_comments, add_review_comment))
         .routes(routes!(patch_review_comment, delete_review_comment))
         .routes(routes!(add_review_reply))

@@ -122,6 +122,10 @@ and three tabs:
   document as it is now, block by block (a paragraph, a list, a table, a
   code block), each block added marked green and each removed one red,
   before what replaced it. Comments are written on its lines, in the diff.
+  **One file at a time** shows a single file with **Previous** and **Next**
+  above it; ticking it **Viewed** moves on to the next one not viewed yet.
+  This device remembers the choice. In a review across several repositories,
+  each repository's heading folds its files away.
 - **Commits**: the commits in _compare_ that are not in _base_; each opens
   its own changes.
 
@@ -130,19 +134,39 @@ and three tabs:
 A comparison is also a review. Choose lines by clicking anywhere on them:
 drag over several, or click one and Shift-click another; on a phone, tap
 the first and then the last (a touch that scrolls chooses nothing, and the
-keyboard waits for a tap on the box). A box opens under them for your comment:
-**Add comment** keeps it as a review comment, **Ask agent** asks it of the
-review's agent as a question about those lines (see
-[The Overview](#the-overview)). The speech-bubble button in a file's header
-does the same for the file as a whole: its comments show above its lines. A
-comment can be edited or deleted, and says whether it is still a draft or
-was sent, and to which chat; one the agent wrote is marked **Agent**.
+keyboard waits for a tap on the box). A box opens under them for your
+comment. The speech-bubble button in a file's header does the same for the
+file as a whole (its comments show above its lines), and the one on a folder
+of the file tree for the folder as a whole (the tree counts its comments).
+There is one kind of comment: ask for a change, or ask a question, in your
+own words; the agent tells which from what you wrote.
 
-The bar above the files counts the comments and those not sent yet; it
-lists them all, and its arrows, or `n` and `p`, go to the next and previous.
-**Add to "a chat"** puts the drafts in that chat's message box, each with
-the lines it is about, to send with your next message. The files are listed
-as a tree whose folders open and close, all at once too.
+- **Add to review** keeps it pending, with the others, until you submit
+  them together.
+- **Comment now** sends it to the review's session at once, on its own.
+
+A comment can be edited or deleted, and says whether it is still pending or
+was sent, and to which session; one the agent wrote is marked **Agent**.
+One written before its file changed again reads **Changed since**.
+
+The bar at the bottom of the review, whichever tab shows, counts the
+comments and those pending; it lists them all, and its arrows, or `n` and
+`p`, go to the next and previous. **Submit** sends the pending ones to the
+review's session as one message: the review, each comment's place and lines,
+and how to reply to each. The agent works through them in order, makes the
+change each asks for or answers it, and replies to every one (see the
+[command line](/docs/installation/cli/#project-reviews)). The arrow beside
+**Submit** chooses another session, which is the review's from then on, or
+starts a new one.
+
+The review's session is the one chosen for it, else the session it was
+started from (a task's agent that started it, say), else none: the first
+message sent then opens a form to start one, _Review: name_, holding that
+message. The summary's **Write with AI** and **Review with agent** go to the
+same session. Claude Code and Codex write into the review with `ahab
+reviews`, as Ahab's skills teach them (see
+[Agent skills](/docs/installation/cli/#agent-skills)); with another agent,
+their answers stay in its chat.
 
 A review is kept on the server as its comparison opens, with its comments:
 every browser and agent sees the same ones, closing its window or reloading
@@ -158,10 +182,8 @@ where Git remembers the branch was made (its reflog), when it still does;
 earlier versions move to the server the first time the project's Git opens
 there. A review can be linked to a task, and started from one (see
 [Tasks](/docs/)); an agent reads its comments with `ahab tasks reviews show`.
-
-The comments go to the chat used last, or another one chosen with the arrow
-beside **Add to "a chat"**. A review starts from the Git panel, the
-**Reviews** view or a task, not from a chat's message box.
+A review starts from the Git panel, the **Reviews** view or a task, not from
+a chat's message box.
 
 ### Reviews
 
@@ -169,10 +191,10 @@ The **Reviews** view (in the right sidebar beside Git, or behind **More** on
 a phone) lists the project's reviews: each one's summary's first line (or
 what it compares), its repositories by their folder's name, as the Git view
 names them (the project's own folder by the project's name; the whole path
-on hover), how many comments it has, how many are not sent yet, how
-many questions the agent has not answered, and whether it has an agent of
-its own. Its icon counts the reviews that wait on you: comments to send, or
-questions open. A review opens again where it was; **+** starts a new one
+on hover), how many comments it has, how many are pending, how many
+questions of earlier versions the agent has not answered, and whether it has
+a session of its own. Its icon counts the reviews that wait on you: comments
+to submit, or questions open. A review opens again where it was; **+** starts a new one
 (which repository or worktree, and the two sides), and the bin removes one
 with its comments.
 
@@ -197,11 +219,11 @@ the review, compared as a review starts, on the same branch when it has it.
 Each repository is then a section of **Files changed** under its name, and
 the tree names its files within the project's folder (`api/server.ts`). Each
 keeps its own comparison, comments and files viewed; the **Overview** and the
-bar above the files hold every repository's comments, and sending them gives
-each its own folder. The summary and the agent are the review's: asked to
-summarise, it reads every repository's changes. The × beside a section takes
-that repository out of the review, with its comments. The **Commits** tab
-shows the first repository's.
+bar at the bottom hold every repository's comments, and submitting them
+names each one's repository. The summary and the session are the review's:
+asked to summarise, the agent reads every repository's changes. The × beside
+a section takes that repository out of the review, with its comments. The
+**Commits** tab lists each repository's commits under its name.
 
 ### The Overview
 
@@ -211,7 +233,12 @@ The **Overview** tab shows the review's name, what it compares, and:
   description. Click it to edit it in place; while editing, **Write with
   AI** (**Update with AI** once there is one) asks the review's agent to read
   the changes and write it, starting from what you typed, if anything. Until
-  one is written, the review shows only its name.
+  one is written, the review shows only its name. An agent that starts a
+  review of its work writes one by itself. It is an introduction, as a merge
+  request's description: a heading of what the change does (the review's
+  title in **Reviews**), a few sentences on what changes and why, a line with
+  its scope, risk and tasks, a few bullets on its parts, and a diagram only
+  where one explains it faster.
 - **Agents**: the agent sessions behind the changes, when the review is
   linked to a task: each session that worked on the task (or a task under
   it), not one that only refined it, with those tasks and how many branches
@@ -219,27 +246,16 @@ The **Overview** tab shows the review's name, what it compares, and:
   opens in a window; a task, in its own. Nothing is written into commit
   messages for this: it comes from the links agents make as they work (see
   [Tasks](/docs/)).
-- **Discussion**: every comment, those on lines of a file or a file as a
-  whole (each leads to it in **Files changed**) and those on the whole
-  review, with their replies. A comment is either a **Review** comment (feedback, or a change
-  to make: sent to the chat making the changes, as above) or a **Question**
-  (how the code works, why it changed, what it affects), which the review's
-  agent answers as a reply. Comments and questions are written on lines in
-  **Files changed**; here you read them, reply, and ask the agent a question
-  again. The filter shows all, or one kind. Anyone can reply; the agent's
-  replies are marked as its own. **Review with agent** asks the review's
-  agent to review the changes itself: it reads them and leaves its own
-  comments, on lines, files or the whole review, marked **Agent**; keep the
-  ones you agree with and send them on like your own.
-- **Agent**: the chat about the review, beside the Overview when the window
-  is wide enough, else behind **Agent** above it. Its first message starts a
-  session of its own, _Review: name_, kept with the review. Talk with it
-  there to rework the summary or to understand the changes; it writes the
-  summary, its answers and its comments into the review with `ahab reviews`
-  (see the [command line](/docs/installation/cli/#project-reviews)), as
-  Ahab's skills teach it (see
-  [Agent skills](/docs/installation/cli/#agent-skills)). Claude Code and
-  Codex can; with another agent, they stay in its chat.
+- **Activity**: everything tied to the review as it grows, oldest first, as
+  a merge request's: its commits (those in a row as one entry), its comments
+  with their replies, and what happened to it, by you, an agent or Ahab: the
+  summary written, the base changed, a repository taken in or out, comments
+  sent, archived and brought back. A comment on lines or a file leads to it
+  in **Files changed**; anyone can reply, and the agent's replies are marked
+  as its own. **Review with agent** asks the review's session to review the
+  changes itself: it leaves its own comments, on lines, files, folders or the
+  whole review, marked **Agent**. At the bottom, a box comments on the review
+  as a whole: **Add to review** or **Comment now**, as on lines.
 
 ## Settings
 

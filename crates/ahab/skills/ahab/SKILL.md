@@ -51,6 +51,8 @@ sessions linked to it.
    it is merged into its base: the review keeps where the branch left the
    base, so it still shows the work after a merge. Already merged (say, a
    fast-forward to deploy): `--since <the commit before the work>`.
+   Then write its summary, the introduction to the changes (the
+   `ahab-summarize` skill): `ahab reviews summary <review-id> --file -`.
    Work across several repositories of the project gets one review, never
    one per repository: link the branch in each repository the work touched
    (`ahab tasks branches link <n>`, run in that checkout), check them with
@@ -64,12 +66,12 @@ sessions linked to it.
    develop` (a part's ID for one repository). Started twice anyway:
    `ahab reviews remove <id>` deletes the spare (or takes a repository out
    of a review), `ahab reviews archive <id>` sets one aside.
-   Asked to summarise a review, answer its questions or review its
+   Asked to summarise a review, work through its comments or review its
    changes: the `ahab-summarize`, `ahab-answer` and `ahab-review` skills.
    In short, read it (`ahab reviews get`) and its changes in Git, then
-   write the summary with `ahab reviews summary`, answer each `question`
-   comment with `ahab reviews reply`, or comment on lines with
-   `ahab reviews comment`. A review across several repositories lists the
+   write the summary with `ahab reviews summary`, make the change each
+   comment sent to you asks for (or answer it) and reply to it with
+   `ahab reviews reply`, or comment on lines with `ahab reviews comment`. A review across several repositories lists the
    others' comparisons and comments too: read each one's changes in its own
    folder.
    Move to `done` only when the user says so.
@@ -122,9 +124,9 @@ ahab reviews base <review-id> develop              # compare it (or a part) with
 ahab reviews remove <review-id>                    # take a part out, or delete a review (not one with the person's comments)
 ahab reviews archive <review-id>                   # set it aside; unarchive brings it back
 ahab tasks reviews show <review-id>                # the comments to work through
-ahab reviews get <review-id>                       # its summary, comments (review or question) and replies; other repositories' too
+ahab reviews get <review-id>                       # its summary, comments (who wrote each) and replies; other repositories' too
 ahab reviews summary <review-id> --file -          # write its summary (Markdown, from stdin); --body "" clears it
-ahab reviews reply <comment-id> --body "…"         # answer a question, or say what was done
+ahab reviews reply <comment-id> --body "…"         # say what you changed, or answer it
 ahab reviews comment <review-id> --path src/a.rs --lines 12-15 --body "…"  # your own review comment; no --lines: the file
 ahab tasks attachments list 12                     # files kept with #12 (screenshots, specs)
 ahab tasks attachments get 12 <id|name|address>    # saves one here, to open it

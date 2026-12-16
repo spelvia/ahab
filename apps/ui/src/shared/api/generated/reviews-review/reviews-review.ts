@@ -31,6 +31,7 @@ import type {
   ReviewCommentList,
   ReviewCommentPatch,
   ReviewDto,
+  ReviewEventList,
   ReviewInput,
   ReviewList,
   ReviewPatch,
@@ -984,7 +985,120 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getAddReviewCommentMutationOptions(options), queryClient);
     }
-    export const getAddReviewPartUrl = (id: string,) => {
+    export const getReviewEventsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/reviews/${id}/events`
+}
+
+/**
+ * @summary What happened to a review besides its comments and replies (and to its
+parts), for its activity.
+ */
+export const reviewEvents = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ReviewEventList> => {
+
+  return apiFetch<ReviewEventList>(getReviewEventsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReviewEventsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/reviews/${id}/events`
+    ] as const;
+    }
+
+
+export const getReviewEventsQueryOptions = <TData = Awaited<ReturnType<typeof reviewEvents>>, TError = ErrorType<Problem>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reviewEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReviewEventsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof reviewEvents>>> = ({ signal }) => reviewEvents(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof reviewEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReviewEventsQueryResult = NonNullable<Awaited<ReturnType<typeof reviewEvents>>>
+export type ReviewEventsQueryError = ErrorType<Problem>
+
+
+/**
+ * @summary What happened to a review besides its comments and replies (and to its
+parts), for its activity.
+ */
+export function useReviewEvents<TData = Awaited<ReturnType<typeof reviewEvents>>, TError = ErrorType<Problem>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof reviewEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reviewEvents>>,
+          TError,
+          Awaited<ReturnType<typeof reviewEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What happened to a review besides its comments and replies (and to its
+parts), for its activity.
+ */
+export function useReviewEvents<TData = Awaited<ReturnType<typeof reviewEvents>>, TError = ErrorType<Problem>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reviewEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reviewEvents>>,
+          TError,
+          Awaited<ReturnType<typeof reviewEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What happened to a review besides its comments and replies (and to its
+parts), for its activity.
+ */
+export function useReviewEvents<TData = Awaited<ReturnType<typeof reviewEvents>>, TError = ErrorType<Problem>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reviewEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What happened to a review besides its comments and replies (and to its
+parts), for its activity.
+ */
+export function useReviewEvents<TData = Awaited<ReturnType<typeof reviewEvents>>, TError = ErrorType<Problem>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reviewEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReviewEventsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getAddReviewPartUrl = (id: string,) => {
 
 
 

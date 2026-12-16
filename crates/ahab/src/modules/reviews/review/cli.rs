@@ -27,7 +27,8 @@ enum ReviewsCommand {
     /// List the project's reviews, the most recently changed first.
     List,
     /// A review: what it compares, its summary, and its comments with their
-    /// replies (questions first get an answer with `ahab reviews reply`).
+    /// replies: `[person]` or `[agent]` wrote it; each of the person's gets a
+    /// reply with `ahab reviews reply`.
     /// A review across several repositories lists each one's comparison and
     /// comments too.
     Get { review: Uuid },
@@ -91,7 +92,8 @@ enum ReviewsCommand {
     /// (`ahab reviews get` lists each one's ID).
     Comment {
         review: Uuid,
-        /// The file, relative to its repository's checkout.
+        /// The file, relative to its repository's checkout; a folder ends
+        /// in `/` (`src/cache/`).
         #[arg(long)]
         path: Option<String>,
         /// The line or lines, `12` or `12-15`: the head's, or with `--old`
@@ -101,8 +103,9 @@ enum ReviewsCommand {
         /// The lines are the base's: removed ones.
         #[arg(long, requires = "lines")]
         old: bool,
-        /// A question about the changes rather than feedback on them.
-        #[arg(long)]
+        /// Marks it a question, as earlier releases did; one kind of comment
+        /// now, its words say what it asks.
+        #[arg(long, hide = true)]
         question: bool,
         /// The comment, in Markdown.
         #[arg(long, conflicts_with = "file", required_unless_present = "file")]
@@ -111,7 +114,7 @@ enum ReviewsCommand {
         #[arg(long)]
         file: Option<PathBuf>,
     },
-    /// Reply to a review comment: answer a question, or say what was done.
+    /// Reply to a review comment: say what you changed, or answer it.
     Reply {
         comment: Uuid,
         /// The reply's text, in Markdown.
@@ -443,7 +446,9 @@ fn place(comment: &Value) -> String {
         return "(the whole review)".into();
     }
     let (start, end) = (&comment["startLine"], &comment["endLine"]);
-    if start == 0 {
+    if path.ends_with('/') {
+        format!("{path} (the folder)")
+    } else if start == 0 {
         format!("{path} (the whole file)")
     } else if start == end {
         format!("{path}:{start}")
@@ -486,9 +491,19 @@ fn shown(answer: &Value) -> String {
 fn comment_lines(lines: &mut Vec<String>, comments: &Value) {
     for comment in comments.as_array().into_iter().flatten() {
         lines.push(String::new());
+        // One kind of comment: what it asks or requests is read from its words.
+        let replied = comment["replies"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|reply| reply["author"] == "agent");
         lines.push(format!(
-            "[{}] {} {}{}",
-            comment["kind"].as_str().unwrap_or("review"),
+            "[{}] {} {}{}{}",
+            if comment["author"] == "agent" {
+                "agent"
+            } else {
+                "person"
+            },
             comment["id"].as_str().unwrap_or_default(),
             place(comment),
             if comment["sentTo"].is_null() {
@@ -496,6 +511,7 @@ fn comment_lines(lines: &mut Vec<String>, comments: &Value) {
             } else {
                 "  (sent)"
             },
+            if replied { "  (replied)" } else { "" },
         ));
         let diff = comment["diff"].as_str().unwrap_or_default().trim_end();
         if !diff.is_empty() {

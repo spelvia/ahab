@@ -1,10 +1,22 @@
 import { type Comparison, DiffView } from "@/modules/projects";
 import { CompareView } from "@/modules/reviews";
+import { ReviewContributors } from "@/modules/tasks/integration/components/review-contributors";
 import type { GitChange } from "@/shared/api/generated/ahab.schemas";
 import type { TaskGitTab } from "@/shared/preferences/store";
 
-/** A commit or a review, opened in a tab of the task's panel. */
-export function TaskGitView({ projectId, tab }: { projectId: string; tab: TaskGitTab }) {
+/**
+ * A commit or a review, opened in a tab of the task's panel; a review's
+ * Overview lists the sessions behind it, which open beside it.
+ */
+export function TaskGitView({
+	projectId,
+	tab,
+	onOpenSession,
+}: {
+	projectId: string;
+	tab: TaskGitTab;
+	onOpenSession?: (sessionId: string) => void;
+}) {
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			{tab.kind === "commit" ? (
@@ -18,7 +30,18 @@ export function TaskGitView({ projectId, tab }: { projectId: string; tab: TaskGi
 					commit={tab.sha}
 				/>
 			) : (
-				<CompareView key={tab.id} projectId={projectId} comparison={tab.comparison} />
+				<CompareView
+					key={tab.id}
+					projectId={projectId}
+					comparison={tab.comparison}
+					renderContributors={(reviewId) => (
+						<ReviewContributors
+							projectId={projectId}
+							reviewId={reviewId}
+							onOpenSession={onOpenSession ? (session) => onOpenSession(session.id) : undefined}
+						/>
+					)}
+				/>
 			)}
 		</div>
 	);

@@ -2,7 +2,8 @@
 //! every browser and agent of the server sees.
 use super::api::{ReviewCommentInput, ReviewCommentPatch, ReviewInput, ReviewPatch};
 use super::model::{
-    self, Author, Comment, CommentKind, Reply, Review, ReviewChat, ReviewMode, Side,
+    self, Actor, Author, Comment, CommentKind, Event, EventKind, Reply, Review, ReviewChat,
+    ReviewMode, Side,
 };
 use super::store::ReviewRepository;
 use crate::modules::platform::CoreSettingService;
@@ -70,6 +71,34 @@ impl ReviewService {
             "reviews.changed",
             json!({"project": review.project_id, "review": review.id}),
         );
+    }
+
+    /// Notes what `actor` did to review `review`, for its activity.
+    async fn note(
+        &self,
+        review: Uuid,
+        kind: EventKind,
+        actor: Actor,
+        data: serde_json::Value,
+    ) -> Result<(), ServiceError> {
+        let event = Event {
+            id: Uuid::now_v7(),
+            review_id: review,
+            kind,
+            actor,
+            data,
+            created_at: self.clock.now(),
+        };
+        Ok(self.repo.add_event(&event).await?)
+    }
+
+    /// What happened to a review besides its comments and replies (and to
+    /// its parts, for a review across several repositories), in order.
+    pub async fn events(&self, id: Uuid) -> Result<Vec<Event>, ServiceError> {
+        let review = self.get(id).await?;
+        let mut ids = vec![review.id];
+        ids.extend(&review.parts);
+        Ok(self.repo.events(&ids).await?)
     }
 
     /// The review of a comparison: kept from before, or started now.
@@ -146,7 +175,12 @@ impl ReviewService {
     }
 
     /// Changes its name, summary, chat or base; what is absent stays.
-    pub async fn change(&self, id: Uuid, patch: ReviewPatch) -> Result<Review, ServiceError> {
+    pub async fn change(
+        &self,
+        id: Uuid,
+        patch: ReviewPatch,
+        actor: Actor,
+    ) -> Result<Review, ServiceError> {
         let review = self.get(id).await?;
         let base = patch
             .base
@@ -183,7 +217,8 @@ impl ReviewService {
         let name = patch
             .name
             .map(|name| model::text("name", &name, 200, true))
-            .transpose()?;
+            .transpose()?
+            .filter(|name| *name != review.name);
         let summary = patch
             .summary
             .map(|text| model::summary(&text))
@@ -207,15 +242,35 @@ impl ReviewService {
         let now = self.clock.now();
         if let Some(name) = name {
             self.repo.rename(id, &name, now).await?;
+            self.note(
+                id,
+                EventKind::Renamed,
+                actor,
+                json!({"from": review.name, "to": name}),
+            )
+            .await?;
         }
         if let Some(summary) = summary {
-            self.repo.set_summary(id, summary.as_deref(), now).await?;
+            let written = summary.is_some();
+            let had = review.summary.as_ref().map(|old| old.body.as_str());
+            if had != summary.as_deref() {
+                self.repo.set_summary(id, summary.as_deref(), now).await?;
+                self.note(id, EventKind::Summary, actor, json!({"written": written}))
+                    .await?;
+            }
         }
         if let Some(chat) = chat {
             self.repo.set_chat(id, Some(chat), now).await?;
         }
         if let Some(base) = base {
             self.repo.set_base(id, &base, fork.as_deref(), now).await?;
+            self.note(
+                id,
+                EventKind::Base,
+                actor,
+                json!({"from": review.base, "to": base}),
+            )
+            .await?;
         }
         self.announce(&review);
         self.get(id).await
@@ -223,7 +278,12 @@ impl ReviewService {
 
     /// Takes another repository's comparison into review `id`: its review
     /// (kept from before, or started now) becomes a part of this one.
-    pub async fn add_part(&self, id: Uuid, input: ReviewInput) -> Result<Review, ServiceError> {
+    pub async fn add_part(
+        &self,
+        id: Uuid,
+        input: ReviewInput,
+        actor: Actor,
+    ) -> Result<Review, ServiceError> {
         let review = self.get(id).await?;
         let refuse = |message: &str| {
             Err(ServiceError::Invalid(vec![FieldError::new(
@@ -259,6 +319,13 @@ impl ReviewService {
         self.repo
             .add_part(review.id, part.id, self.clock.now())
             .await?;
+        self.note(
+            review.id,
+            EventKind::Part,
+            actor,
+            json!({"added": part.repository, "review": part.id}),
+        )
+        .await?;
         self.announce(&review);
         self.get(id).await
     }
@@ -267,9 +334,9 @@ impl ReviewService {
     /// repositories goes with its parts, and a part is taken out of the
     /// review it is in. An agent (`agent`) removes a whole review only while
     /// no comment in it is the person's: theirs is never lost to an agent.
-    pub async fn delete(&self, id: Uuid, agent: bool) -> Result<(), ServiceError> {
+    pub async fn delete(&self, id: Uuid, actor: Actor) -> Result<(), ServiceError> {
         let review = self.get(id).await?;
-        if agent && review.part_of.is_none() {
+        if matches!(actor, Actor::Agent(_)) && review.part_of.is_none() {
             let mut ids = vec![review.id];
             ids.extend(&review.parts);
             for one in ids {
@@ -293,6 +360,15 @@ impl ReviewService {
             self.repo.delete(*part).await?;
         }
         self.repo.delete(id).await?;
+        if let Some(whole) = review.part_of {
+            self.note(
+                whole,
+                EventKind::Part,
+                actor,
+                json!({"removed": review.repository, "review": review.id}),
+            )
+            .await?;
+        }
         self.announce(&review);
         Ok(())
     }
@@ -300,22 +376,34 @@ impl ReviewService {
     /// Archives a review, listed apart until brought back (by hand, or by
     /// new activity on it); a review across several repositories goes with
     /// its parts, and a part takes the review it is in along.
-    pub async fn archive(&self, id: Uuid, automatic: bool) -> Result<Review, ServiceError> {
+    /// Ahab (`actor`) archives one by itself when it was left alone.
+    pub async fn archive(&self, id: Uuid, actor: Actor) -> Result<Review, ServiceError> {
         let mut review = self.get(id).await?;
         if let Some(whole) = review.part_of {
             review = self.get(whole).await?;
         }
         let mut ids = vec![review.id];
         ids.extend(&review.parts);
-        self.repo.archive(&ids, self.clock.now(), automatic).await?;
+        self.repo
+            .archive(&ids, self.clock.now(), actor == Actor::Ahab)
+            .await?;
+        self.note(review.id, EventKind::Archived, actor, json!({}))
+            .await?;
         self.announce(&review);
         self.get(id).await
     }
 
     /// Brings an archived review back to the list, with its parts.
-    pub async fn unarchive(&self, id: Uuid) -> Result<Review, ServiceError> {
+    pub async fn unarchive(&self, id: Uuid, actor: Actor) -> Result<Review, ServiceError> {
         let review = self.get(id).await?;
         self.repo.unarchive(id).await?;
+        self.note(
+            review.part_of.unwrap_or(review.id),
+            EventKind::Unarchived,
+            actor,
+            json!({}),
+        )
+        .await?;
         self.announce(&review);
         self.get(id).await
     }
@@ -360,7 +448,7 @@ impl ReviewService {
             if !model::due(review, &parts, now, days) {
                 continue;
             }
-            self.archive(review.id, true).await?;
+            self.archive(review.id, Actor::Ahab).await?;
             tracing::info!(review = %review.id, %project, days, "archived a review without activity");
             archived += 1;
         }
@@ -443,17 +531,32 @@ impl ReviewService {
         &self,
         id: Uuid,
         patch: ReviewCommentPatch,
+        actor: Actor,
     ) -> Result<Comment, ServiceError> {
         let mut comment = self.repo.comment(id).await?.ok_or_else(comment_not_found)?;
         let review = self.get(comment.review_id).await?;
         if let Some(body) = patch.body {
             comment.body = model::body(&body)?;
         }
+        let mut sent = None;
         if let Some(chat) = patch.sent_to {
-            comment.sent_to = Some(model::text("sentTo", &chat, 500, true)?);
+            let chat = model::text("sentTo", &chat, 500, true)?;
+            if comment.sent_to.is_none() {
+                sent = Some(chat.clone());
+            }
+            comment.sent_to = Some(chat);
         }
         comment.updated_at = self.clock.now();
         self.repo.save_comment(&comment).await?;
+        if let Some(chat) = sent {
+            self.note(
+                review.id,
+                EventKind::Sent,
+                actor,
+                json!({"comment": comment.id, "to": chat}),
+            )
+            .await?;
+        }
         self.announce(&review);
         Ok(comment)
     }

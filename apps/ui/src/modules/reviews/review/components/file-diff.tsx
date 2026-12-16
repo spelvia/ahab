@@ -78,14 +78,15 @@ export function FileDiff({
 	/** The comment jumped to: its file opens to show it. */
 	focused?: string;
 	review: {
-		add: (note: Omit<ReviewNote, "id">) => void;
+		/** Adds it to the review, pending until sent (`now`: sent at once, on its own). */
+		add: (note: Omit<ReviewNote, "id">, now?: boolean) => void;
 		update: (id: string, comment: string) => void;
 		remove: (id: string) => void;
 	};
 }) {
 	const { t } = useTranslation("reviews");
 	const [open, setOpen] = useState<boolean>();
-	// Writing a comment or question on the file as a whole.
+	// Writing a comment on the file as a whole.
 	const [commenting, setCommenting] = useState(false);
 	// A Markdown file's changes read rendered, not as lines (comments need its lines).
 	const markdown = isMarkdownPath(file.path) && file.status !== "deleted";
@@ -115,8 +116,8 @@ export function FileDiff({
 				>
 					{shown ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
 				</button>
-				<FileIcon path={file.path} className="size-3.5 shrink-0" />
-				<span className="min-w-0 flex-1 truncate font-mono text-xs" title={file.path}>
+				<FileIcon path={file.path} className="size-4 shrink-0" />
+				<span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem]" title={file.path}>
 					{file.oldPath && file.oldPath !== file.path
 						? `${file.oldPath} → ${file.path}`
 						: file.path}

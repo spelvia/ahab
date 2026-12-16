@@ -1,5 +1,12 @@
 import { cn } from "cn";
-import { ArrowLeftRight, Bot, GitCommitHorizontal, ListTree } from "lucide-react";
+import {
+	ArrowLeftRight,
+	ChevronLeft,
+	ChevronRight,
+	FileText,
+	GitCommitHorizontal,
+	ListTree,
+} from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { useSettings } from "@/modules/platform";
@@ -13,41 +20,65 @@ import {
 	useCompare,
 	useRefOptions,
 } from "@/modules/projects";
-import { useComparisonReview, useRecordFork, useReview } from "@/modules/reviews/review/api";
-import { CompareFiles, CompareFilesPane } from "@/modules/reviews/review/components/compare-files";
+import {
+	useActivityEvents,
+	useComparisonReview,
+	useRecordFork,
+	useReview,
+	writeComment,
+} from "@/modules/reviews/review/api";
+import {
+	CompareFiles,
+	CompareFilesPane,
+	type FolderCommenting,
+} from "@/modules/reviews/review/components/compare-files";
 import { FileDiff } from "@/modules/reviews/review/components/file-diff";
-import { ReviewOverview } from "@/modules/reviews/review/components/overview";
-import { ReviewAgent } from "@/modules/reviews/review/components/review-agent";
-import { ReviewBar } from "@/modules/reviews/review/components/review-bar";
+import { type ActivityCommit, ReviewOverview } from "@/modules/reviews/review/components/overview";
+import { ReviewStart } from "@/modules/reviews/review/components/review-agent";
+import { pending, ReviewBar } from "@/modules/reviews/review/components/review-bar";
 import {
 	AddRepository,
 	PartFiles,
 	type PartState,
+	PartWatch,
 	RepositoryHeading,
 } from "@/modules/reviews/review/components/review-parts";
 import {
 	type ReviewPart,
+	type ReviewTarget,
 	reviewInput,
 	usePartNotes,
 	useReviewAgent,
 	useReviewNotes,
 	useReviewParts,
 } from "@/modules/reviews/review/hooks";
-import { checkoutName, questionPrompt } from "@/modules/reviews/review/model";
+import {
+	checkoutName,
+	onFolder,
+	type SentComment,
+	submitPrompt,
+} from "@/modules/reviews/review/model";
 import type {
 	GitChange,
 	GitCommit,
 	GitDiffGroup,
 	ReviewCommentDto,
+	ReviewEventDto,
 } from "@/shared/api/generated/ahab.schemas";
 import { explain } from "@/shared/api/problems";
 import { ago } from "@/shared/format";
 import { useTranslation } from "@/shared/i18n";
 import { usePhone } from "@/shared/media";
-import { gitViewed, rememberGitViewed } from "@/shared/preferences/store";
+import {
+	gitViewed,
+	rememberGitViewed,
+	rememberReviewOneFile,
+	reviewOneFile,
+} from "@/shared/preferences/store";
 import { FileIcon } from "@/shared/ui/file-icon";
 import type { PickerOption } from "@/shared/ui/picker";
 import { Sheet, SheetContent, SheetTrigger } from "@/shared/ui/sheet";
+import { toastRefusal } from "@/shared/ui/toast";
 
 /** Lines added or removed in `listed`'s files, all told. */
 function lineCount(listed: readonly { file: GitChange }[], which: "added" | "removed"): number {
@@ -66,25 +97,6 @@ function within(several: boolean, checkout: string | undefined, path: string): s
 function narrow(): boolean {
 	return typeof window !== "undefined" && window.innerWidth < 900;
 }
-
-/** How wide `element` is, as it changes (a tile is resized, a panel opens). */
-function useWidth<E extends Element>() {
-	const ref = useRef<E>(null);
-	const [width, setWidth] = useState(0);
-	useEffect(() => {
-		const element = ref.current;
-		if (!element || typeof ResizeObserver === "undefined") return;
-		const observer = new ResizeObserver(([entry]) => {
-			if (entry) setWidth(entry.contentRect.width);
-		});
-		observer.observe(element);
-		return () => observer.disconnect();
-	}, []);
-	return { ref, width };
-}
-
-/** How wide a review's window must be for its agent to sit beside the Overview. */
-const AGENT_BESIDE = 1000;
 
 /**
  * Lines changed beyond which a file's diff starts folded, as drawing it is
@@ -136,9 +148,62 @@ function pin(
 	return stop;
 }
 
+/** A comment as it is sent to the review's session. */
+function sentOf(comment: ReviewCommentDto, repository?: string): SentComment {
+	return {
+		id: comment.id,
+		path: comment.path,
+		startLine: comment.startLine,
+		endLine: comment.endLine,
+		diff: comment.diff,
+		body: comment.body,
+		repository,
+	};
+}
+
 /**
- * Two sides compared, as a review: its Overview (the summary, the comments
- * and the agent's chat about them), the files changed (a list beside each
+ * The files changed since `from` (the commit comments were written at), up
+ * to the head now: told up, for marking those comments as changed since.
+ */
+function ChangedSince({
+	projectId,
+	repository,
+	from,
+	head,
+	onChanged,
+}: {
+	projectId: string;
+	repository?: string;
+	from: string;
+	head?: string;
+	onChanged: (from: string, paths: readonly string[]) => void;
+}) {
+	const compared = useCompare(projectId, {
+		repository,
+		base: from,
+		head,
+		mode: "direct",
+	});
+	const files = compared.data?.files;
+	const tell = useEffectEvent(onChanged);
+	useEffect(() => {
+		if (files)
+			tell(
+				from,
+				files.map((file) => file.path),
+			);
+	}, [from, files]);
+	return null;
+}
+
+const NO_EVENTS: ReviewEventDto[] = [];
+
+/** At most this many commits comments were written at are checked for changes since. */
+const CHANGED_SINCE = 5;
+
+/**
+ * Two sides compared, as a review: its Overview (the summary and the
+ * activity: commits, comments and what happened), the files changed (a list beside each
  * file's diff, one below the other, each ticked Viewed or folded), and the
  * compared side's commits. The sides swap here.
  */
@@ -193,7 +258,8 @@ export function CompareView({
 	const notes = useReviewNotes(key, projectId, comparison, data?.headCommit);
 	// The review as it is now: its summary and chat, written from anywhere.
 	const current = useReview(projectId, review.data).data ?? review.data;
-	const agent = useReviewAgent(projectId, current);
+	const agent = useReviewAgent(projectId, current, comparison.session);
+	const events = useActivityEvents(current?.id).data?.items;
 	// A review across several repositories: its other repositories' comparisons and comments.
 	const parts = useReviewParts(projectId, current);
 	const partNotes = usePartNotes(parts);
@@ -215,33 +281,144 @@ export function CompareView({
 	const [partStates, setPartStates] = useState<Record<string, PartState>>({});
 	const onPartState = useCallback(
 		(partKey: string, state: PartState) =>
-			setPartStates((states) => ({ ...states, [partKey]: state })),
+			setPartStates((states) => ({ ...states, [partKey]: { ...states[partKey], ...state } })),
 		[],
 	);
-	const { ref: root, width } = useWidth<HTMLDivElement>();
-	const beside = width >= AGENT_BESIDE;
-	// On a narrow window the agent's chat takes the Overview's place.
-	const [agentShown, setAgentShown] = useState(false);
-	/** Asks the review's agent; without a chat yet, its start form opens holding it. */
-	const askAgent = (text: string) => {
-		void agent.ask(text);
-		if (agent.chat) return;
-		setTab("overview");
-		// Beside the Overview it is in view already.
-		if (!beside) setAgentShown(true);
+	const asked = current
+		? { id: current.id, comparison, parts: parts.map((part) => part.comparison) }
+		: undefined;
+	/**
+	 * Sends comments to the review's session (`to`: another one, or a new
+	 * one), with what it needs to work through them; marked sent once they went.
+	 */
+	const send = (comments: readonly SentComment[], to?: ReviewTarget | "new") => {
+		if (!asked || !comments.length) return;
+		const ids = comments.map((comment) => comment.id);
+		void agent.ask(submitPrompt(asked, comments), (title) => notes.markSent(ids, title), to);
 	};
-	/** A comment on lines; a question goes on to the agent, to answer as a reply. */
-	const addNote = (note: Omit<ReviewNote, "id">) =>
+	/** Sends the pending comments, from Files changed or the Overview. */
+	const submit = (to?: ReviewTarget, fresh?: boolean) => {
+		const waiting = allNotes.filter(pending);
+		send(
+			waiting.map((note) => ({
+				id: note.id,
+				path: note.path,
+				startLine: note.startLine,
+				endLine: note.endLine,
+				diff: note.diff,
+				body: note.comment,
+				repository: note.repository,
+			})),
+			fresh ? "new" : to,
+		);
+	};
+	/** A comment on the review's own lines or files; `now`: sent at once, on its own. */
+	const addNote = (note: Omit<ReviewNote, "id">, now?: boolean) =>
 		void notes.add(note).then((written) => {
-			if (written && note.kind === "question" && current)
-				askAgent(questionPrompt({ id: current.id, comparison }, written));
+			if (written && now) send([sentOf(written)]);
 		});
-	/** A comment on a part's lines: a question there is asked about that repository's changes. */
-	const partWritten =
-		(part: ReviewPart) => (written: ReviewCommentDto, note: Omit<ReviewNote, "id">) => {
-			if (note.kind === "question" && current)
-				askAgent(questionPrompt({ id: current.id, comparison: part.comparison }, written));
-		};
+	/** A comment on a part's lines or files. */
+	const partWritten = (part: ReviewPart) => (written: ReviewCommentDto, now: boolean) => {
+		if (now) send([sentOf(written, part.comparison.repository)]);
+	};
+	/** A comment on the review as a whole, from the bottom of its activity. */
+	const commentOnReview = (body: string, now: boolean) =>
+		notes
+			.add({ path: "", side: "new", startLine: 0, endLine: 0, diff: "", comment: body })
+			.then((written) => {
+				if (written && now) send([sentOf(written)]);
+				return Boolean(written);
+			});
+	/**
+	 * A comment on a folder of the file list (named within the project's
+	 * folder when there are parts): on the review of the checkout it is in.
+	 */
+	const folderTarget = (folder: string) => {
+		if (!parts.length) return { review: current?.id, path: `${folder}/`, repository };
+		const checkouts = [
+			{ review: current?.id, checkout: repository ?? "" },
+			...parts.map((part) => ({
+				review: part.review.id,
+				checkout: part.comparison.repository ?? "",
+			})),
+		].toSorted((a, b) => b.checkout.length - a.checkout.length);
+		for (const { review: id, checkout } of checkouts) {
+			// A checkout's own folder: a comment there is on its review as a whole.
+			if (folder === checkout) return undefined;
+			if (checkout && !folder.startsWith(`${checkout}/`)) continue;
+			const rest = checkout ? folder.slice(checkout.length + 1) : folder;
+			return { review: id, path: `${rest}/`, repository: checkout || undefined };
+		}
+		return undefined;
+	};
+	const commentOnFolder = (folder: string, body: string, now: boolean) => {
+		const at = folderTarget(folder);
+		if (!at?.review) return Promise.resolve(false);
+		return writeComment(at.review, {
+			path: at.path,
+			side: "new",
+			startLine: 0,
+			endLine: 0,
+			diff: "",
+			body,
+			kind: "review",
+			headCommit: data?.headCommit ?? null,
+		}).then(
+			(written) => {
+				if (now) send([sentOf(written, at.repository === repository ? undefined : at.repository)]);
+				return true;
+			},
+			(error: Error) => {
+				toastRefusal(error);
+				return false;
+			},
+		);
+	};
+	// Comments whose file changed since: by the commit each was written at.
+	const [changed, setChanged] = useState<Record<string, readonly string[]>>({});
+	const onChanged = useCallback(
+		(from: string, paths: readonly string[]) => setChanged((map) => ({ ...map, [from]: paths })),
+		[],
+	);
+	const writtenAt = useMemo(() => {
+		const now = data?.headCommit;
+		const seen = new Set<string>();
+		for (const comment of notes.items.toReversed())
+			if (comment.path && comment.headCommit && comment.headCommit !== now)
+				seen.add(comment.headCommit);
+		return [...seen].slice(0, CHANGED_SINCE);
+	}, [notes.items, data?.headCommit]);
+	const outdated = useMemo(() => {
+		const set = new Set<string>();
+		for (const comment of notes.items) {
+			const paths = comment.headCommit ? changed[comment.headCommit] : undefined;
+			if (!paths || !comment.path) continue;
+			const folder = onFolder(comment);
+			if (paths.some((path) => (folder ? path.startsWith(comment.path) : path === comment.path)))
+				set.add(comment.id);
+		}
+		return set;
+	}, [notes.items, changed]);
+	const ownNotes = useMemo(
+		() =>
+			outdated.size
+				? notes.list.map((note) => (outdated.has(note.id) ? { ...note, outdated: true } : note))
+				: notes.list,
+		[notes.list, outdated],
+	);
+	// The review's commits for its activity, its parts' too.
+	const activityCommits = useMemo<ActivityCommit[]>(
+		() => [
+			...(data?.commits ?? []).map((commit) => ({ commit })),
+			...parts.flatMap((part) =>
+				(partStates[part.key]?.commits ?? []).map((commit) => ({
+					commit,
+					repository: part.comparison.repository,
+				})),
+			),
+		],
+		[data?.commits, parts, partStates],
+	);
 	const gitSettings = useSettings("git", projectId);
 	const largeDiff = largeDiffLines(gitSettings.data?.values as Record<string, unknown> | undefined);
 	// The comment jumped to last (the bar's previous and next, `p` and `n`).
@@ -259,10 +436,9 @@ export function CompareView({
 		const note = allNotes.find((item) => item.id === id);
 		if (!note) return;
 		setFocused(id);
-		// A comment on the review as a whole is in the Overview.
-		if (!note.path) {
+		// A comment on the review as a whole, or on a folder, is in the Overview.
+		if (!note.path || onFolder(note)) {
 			setTab("overview");
-			setAgentShown(false);
 			setTimeout(
 				() =>
 					document
@@ -275,6 +451,7 @@ export function CompareView({
 		setTab("files");
 		// The file first, so its diff loads; then the comment within it.
 		const fileKey = partFor(note.repository)?.key ?? key;
+		setChosenFile(`compare-${fileKey}-${note.path}`);
 		pinTo(document.getElementById(`compare-${fileKey}-${note.path}`));
 		let tries = 0;
 		const find = () => {
@@ -296,10 +473,16 @@ export function CompareView({
 		if (next) jump(next.id);
 	};
 	const several = parts.length > 0;
+	/** Commenting on a folder of the file list, where it can be (not a checkout's own). */
+	const folderCommentable = (folder: string) =>
+		folderTarget(folder)
+			? (body: string, now: boolean) => commentOnFolder(folder, body, now)
+			: undefined;
 	const counts = useMemo(() => {
 		const map = new Map<string, number>();
 		for (const note of allNotes) {
-			const path = within(several, note.repository ?? repository, note.path);
+			// A folder's (`src/`) counts on the folder, as the list names it (`src`).
+			const path = within(several, note.repository ?? repository, note.path.replace(/\/$/, ""));
 			map.set(path, (map.get(path) ?? 0) + 1);
 		}
 		return map;
@@ -326,11 +509,13 @@ export function CompareView({
 		}));
 		for (const part of parts) {
 			const state = partStates[part.key];
+			// Before Files changed shows it, what this browser remembers ticked.
+			const partViewed = state?.viewed ?? new Set(gitViewed(part.key));
 			for (const file of state?.files ?? [])
 				all.push({
 					file: { ...file, path: within(several, part.comparison.repository, file.path) },
 					element: `compare-${part.key}-${file.path}`,
-					viewed: state?.viewed.has(file.path) ?? false,
+					viewed: partViewed.has(file.path),
 				});
 		}
 		return all;
@@ -339,12 +524,48 @@ export function CompareView({
 		() => new Set(listed.filter((item) => item.viewed).map((item) => item.file.path)),
 		[listed],
 	);
-	const scrollTo = (path: string) =>
-		pinTo(
-			document.getElementById(
-				listed.find((item) => item.file.path === path)?.element ?? `compare-${key}-${path}`,
-			),
-		);
+	// One file at a time (this device's choice): the one shown, by its element.
+	const [oneFile, setOneFile] = useState(reviewOneFile);
+	const [chosenFile, setChosenFile] = useState<string>();
+	const shownAt = Math.max(
+		0,
+		listed.findIndex((item) => item.element === chosenFile),
+	);
+	const shownFile = oneFile ? listed[shownAt]?.element : undefined;
+	const goToFile = (at: number) => {
+		const item = listed[(at + listed.length) % listed.length];
+		if (!item) return;
+		setChosenFile(item.element);
+		scroller.current?.scrollTo({ top: 0 });
+	};
+	// Ticked Viewed, one file at a time: on to the next one not viewed yet.
+	const shownViewed = oneFile ? listed[shownAt]?.viewed : undefined;
+	const [lastViewed, setLastViewed] = useState({ file: shownFile, viewed: shownViewed });
+	if (lastViewed.file !== shownFile || lastViewed.viewed !== shownViewed) {
+		setLastViewed({ file: shownFile, viewed: shownViewed });
+		// The same file, just ticked: not one picked that was viewed already.
+		if (lastViewed.file === shownFile && shownViewed && lastViewed.viewed === false) {
+			const next = listed.findIndex((item, index) => index > shownAt && !item.viewed);
+			if (next >= 0) setChosenFile(listed[next]?.element);
+		}
+	}
+	// Repositories whose files are folded away, a review across several.
+	const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+	const fold = (which: string) =>
+		setFolded((set) => {
+			const next = new Set(set);
+			if (next.has(which)) next.delete(which);
+			else next.add(which);
+			return next;
+		});
+	const scrollTo = (path: string) => {
+		const item = listed.find((entry) => entry.file.path === path);
+		if (oneFile && item) {
+			setChosenFile(item.element);
+			return;
+		}
+		pinTo(document.getElementById(item?.element ?? `compare-${key}-${path}`));
+	};
 	const headName = head ?? t("compareView.filesAsTheyAre", { name: comparison.name });
 	// The compared side only lags behind the base: as a pull request it adds nothing.
 	const behindOnly = Boolean(
@@ -360,23 +581,38 @@ export function CompareView({
 	} = useRefOptions(projectId, repository, comparison.name);
 	return (
 		<div
-			ref={root}
 			tabIndex={-1}
 			onKeyDown={onKeyDown}
-			className="bg-background flex h-full min-h-0 flex-col outline-none"
+			className="bg-background relative flex h-full min-h-0 flex-col outline-none"
 		>
-			<header className="border-border flex flex-col gap-2 border-b px-4 py-3">
-				{allNotes.length ? (
+			{parts.map((part) => (
+				<PartWatch key={part.key} projectId={projectId} part={part} onState={onPartState} />
+			))}
+			{writtenAt.map((from) => (
+				<ChangedSince
+					key={from}
+					projectId={projectId}
+					repository={repository}
+					from={from}
+					head={data?.worktree ? undefined : (data?.headCommit ?? undefined)}
+					onChanged={onChanged}
+				/>
+			))}
+			<ReviewStart projectId={projectId} reviewId={current?.id} agent={agent} />
+			{allNotes.length ? (
+				// Kept at the bottom, whichever tab shows.
+				<div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 px-3">
 					<ReviewBar
-						projectId={projectId}
-						repository={repository}
 						notes={allNotes}
 						focused={focused}
-						session={comparison.session}
+						target={agent.target}
+						options={agent.options}
 						onJump={jump}
-						onSent={notes.markSent}
+						onSubmit={submit}
 					/>
-				) : null}
+				</div>
+			) : null}
+			<header className="border-border flex flex-col gap-2 border-b px-4 py-3">
 				<div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
 					<Side
 						label={t("compareView.base")}
@@ -447,21 +683,17 @@ export function CompareView({
 					</Tab>
 					<Tab active={tab === "commits"} onClick={() => setTab("commits")}>
 						{t("compareView.commitsTab")}
-						{data ? <Count>{data.commits.length + (data.moreCommits ? "+" : "")}</Count> : null}
+						{data ? (
+							<Count>
+								{data.commits.length +
+									parts.reduce(
+										(sum, part) => sum + (partStates[part.key]?.commits?.length ?? 0),
+										0,
+									)}
+								{data.moreCommits || parts.some((part) => partStates[part.key]?.more) ? "+" : ""}
+							</Count>
+						) : null}
 					</Tab>
-					{tab === "overview" && !beside ? (
-						<span className="ml-auto flex items-center gap-0.5">
-							<button
-								type="button"
-								aria-pressed={agentShown}
-								onClick={() => setAgentShown((value) => !value)}
-								className="text-muted-foreground hover:text-foreground hover:bg-accent flex items-center gap-1.5 rounded-md px-2 py-1 text-xs"
-							>
-								<Bot aria-hidden className="size-3.5" />
-								{t("agent.title")}
-							</button>
-						</span>
-					) : null}
 					{tab === "files" ? (
 						<span className="ml-auto flex items-center gap-0.5">
 							{current ? (
@@ -475,6 +707,24 @@ export function CompareView({
 								/>
 							) : null}
 						</span>
+					) : null}
+					{tab === "files" && listed.length > 1 ? (
+						<button
+							type="button"
+							aria-pressed={oneFile}
+							title={t("compareView.oneFileHint")}
+							onClick={() => {
+								setOneFile(!oneFile);
+								rememberReviewOneFile(!oneFile);
+							}}
+							className={cn(
+								"hover:text-foreground hover:bg-accent flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
+								oneFile ? "bg-accent text-foreground" : "text-muted-foreground",
+							)}
+						>
+							<FileText aria-hidden className="size-3.5" />
+							{t("compareView.oneFile")}
+						</button>
 					) : null}
 					{tab === "files" && !phone ? (
 						<span className="flex items-center gap-0.5">
@@ -490,38 +740,22 @@ export function CompareView({
 				</div>
 			</header>
 			{tab === "overview" ? (
-				<div className="flex min-h-0 flex-1">
-					{beside || !agentShown ? (
-						<div className="min-h-0 min-w-0 flex-1 overflow-auto">
-							<ReviewOverview
-								review={current}
-								comparison={comparison}
-								data={data}
-								notes={{ ...notes, items: allItems }}
-								agent={agent}
-								onJump={jump}
-								parts={parts.map((part) => part.comparison)}
-								partOf={(comment) => partOfComment(comment.id)?.comparison}
-								onShowAgent={beside ? undefined : () => setAgentShown(true)}
-								contributors={current ? renderContributors?.(current.id) : undefined}
-							/>
-						</div>
-					) : null}
-					{beside || agentShown ? (
-						<aside
-							className={cn(
-								"min-h-0 min-w-0",
-								beside ? "border-border w-[26rem] shrink-0 border-l" : "flex-1",
-							)}
-						>
-							<ReviewAgent
-								projectId={projectId}
-								reviewId={current?.id}
-								agent={agent}
-								onBack={beside ? undefined : () => setAgentShown(false)}
-							/>
-						</aside>
-					) : null}
+				<div className={cn("min-h-0 min-w-0 flex-1 overflow-auto", allNotes.length && "pb-14")}>
+					<ReviewOverview
+						review={current}
+						comparison={comparison}
+						data={data}
+						notes={{ ...notes, items: allItems }}
+						events={events ?? NO_EVENTS}
+						commits={activityCommits}
+						outdated={outdated}
+						onAsk={(text) => void agent.ask(text)}
+						onComment={commentOnReview}
+						onJump={jump}
+						parts={parts.map((part) => part.comparison)}
+						partOf={(comment) => partOfComment(comment.id)?.comparison}
+						contributors={current ? renderContributors?.(current.id) : undefined}
+					/>
 				</div>
 			) : tab === "commits" ? (
 				!data ? (
@@ -539,6 +773,48 @@ export function CompareView({
 							head ? () => setComparison({ ...comparison, base: head, head: base }) : undefined
 						}
 					/>
+				) : parts.length ? (
+					// Across several repositories: each one's commits under its name.
+					<div className="min-h-0 flex-1 overflow-auto">
+						{[
+							{
+								key,
+								repository,
+								commits: data.commits,
+								more: data.moreCommits,
+							},
+							...parts.map((part) => ({
+								key: part.key,
+								repository: part.comparison.repository,
+								commits: partStates[part.key]?.commits,
+								more: partStates[part.key]?.more ?? false,
+							})),
+						].map((section) => (
+							<section key={section.key} aria-label={section.repository || undefined}>
+								<h3
+									className="text-heading bg-muted/40 border-border sticky top-0 z-10 flex items-center gap-1.5 border-b px-4 py-1.5 text-sm font-semibold"
+									title={section.repository || undefined}
+								>
+									{checkoutName(section.repository) || t("compareView.projectFolder")}
+									<Count>{section.commits?.length ?? "…"}</Count>
+								</h3>
+								{section.commits ? (
+									<Commits
+										projectId={projectId}
+										repository={section.repository}
+										commits={section.commits}
+										more={section.more}
+										onOpenDiff={
+											// A commit's diff opens in the review's own repository's window only.
+											section.repository === repository ? onOpenDiff : undefined
+										}
+									/>
+								) : (
+									<Note>{t("state.loading", { ns: "common" })}</Note>
+								)}
+							</section>
+						))}
+					</div>
 				) : (
 					<Commits
 						projectId={projectId}
@@ -556,6 +832,7 @@ export function CompareView({
 								files={listed.map((item) => item.file)}
 								viewed={listedViewed}
 								comments={counts}
+								onCommentFolder={folderCommentable}
 								onPick={(path) => {
 									scrollTo(path);
 									if (narrow()) setList(false);
@@ -563,24 +840,55 @@ export function CompareView({
 							/>
 						</CompareFilesPane>
 					) : null}
-					<div ref={scroller} className="min-h-0 min-w-0 flex-1 overflow-auto">
+					<div
+						ref={scroller}
+						className={cn("min-h-0 min-w-0 flex-1 overflow-auto", allNotes.length && "pb-14")}
+					>
 						{phone && listed.length ? (
 							<PhoneFiles
 								files={listed.map((item) => item.file)}
 								viewed={listedViewed}
 								comments={counts}
+								onCommentFolder={folderCommentable}
 								onPick={(path) =>
 									// Once the sheet is gone, so the diffs scroll as they are.
 									requestAnimationFrame(() => scrollTo(path))
 								}
 							/>
 						) : null}
+						{shownFile !== undefined ? (
+							<div className="bg-background/95 border-border sticky top-0 z-20 flex items-center gap-2 border-b px-3 py-1.5 text-xs backdrop-blur">
+								<button
+									type="button"
+									onClick={() => goToFile(shownAt - 1)}
+									className="hover:bg-accent flex items-center gap-1 rounded-md border px-2 py-1"
+								>
+									<ChevronLeft aria-hidden className="size-3.5" />
+									{t("compareView.previousFile")}
+								</button>
+								<span className="text-muted-foreground min-w-0 flex-1 truncate text-center">
+									{t("compareView.fileOf", { at: shownAt + 1, count: listed.length })} ·{" "}
+									<span className="text-foreground font-mono">{listed[shownAt]?.file.path}</span>
+								</span>
+								<button
+									type="button"
+									onClick={() => goToFile(shownAt + 1)}
+									className="hover:bg-accent flex items-center gap-1 rounded-md border px-2 py-1"
+								>
+									{t("compareView.nextFile")}
+									<ChevronRight aria-hidden className="size-3.5" />
+								</button>
+							</div>
+						) : null}
 						<div className="flex flex-col gap-3 p-3">
-							{parts.length ? (
+							{parts.length &&
+							(shownFile === undefined || shownFile.startsWith(`compare-${key}-`)) ? (
 								<RepositoryHeading
 									name={checkoutName(repository) || t("compareView.projectFolder")}
 									comparison={comparison}
 									data={data}
+									folded={shownFile === undefined && folded.has(key)}
+									onFold={shownFile === undefined ? () => fold(key) : undefined}
 								/>
 							) : null}
 							{!data ? (
@@ -601,31 +909,38 @@ export function CompareView({
 									}
 								/>
 							) : data.files.length === 0 ? (
-								<Note>{t("compareView.noFiles")}</Note>
-							) : (
-								data.files.map((file) => (
-									<FileDiff
-										key={`${data.from}:${data.headCommit ?? ""}:${file.path}`}
-										id={`compare-${key}-${file.path}`}
-										projectId={projectId}
-										repository={repository}
-										file={file}
-										from={data.from}
-										// Its branch checked out here: the files as they are.
-										head={data.worktree ? undefined : (data.headCommit ?? undefined)}
-										notes={notes.list}
-										focused={focused}
-										review={{ ...notes, add: addNote }}
-										viewed={viewed.has(file.path)}
-										largeDiff={largeDiff}
-										onViewed={() => toggleViewed(file.path)}
-										onOpenFile={
-											(!head || data.worktree) && onOpenFile && file.status !== "deleted"
-												? () => onOpenFile(file.path)
-												: undefined
-										}
-									/>
-								))
+								parts.length ? null : (
+									<Note>{t("compareView.noFiles")}</Note>
+								)
+							) : parts.length && shownFile === undefined && folded.has(key) ? null : (
+								data.files
+									.filter(
+										(file) =>
+											shownFile === undefined || shownFile === `compare-${key}-${file.path}`,
+									)
+									.map((file) => (
+										<FileDiff
+											key={`${data.from}:${data.headCommit ?? ""}:${file.path}`}
+											id={`compare-${key}-${file.path}`}
+											projectId={projectId}
+											repository={repository}
+											file={file}
+											from={data.from}
+											// Its branch checked out here: the files as they are.
+											head={data.worktree ? undefined : (data.headCommit ?? undefined)}
+											notes={ownNotes}
+											focused={focused}
+											review={{ ...notes, add: addNote }}
+											viewed={viewed.has(file.path)}
+											largeDiff={largeDiff}
+											onViewed={() => toggleViewed(file.path)}
+											onOpenFile={
+												(!head || data.worktree) && onOpenFile && file.status !== "deleted"
+													? () => onOpenFile(file.path)
+													: undefined
+											}
+										/>
+									))
 							)}
 							{parts.map((part) => (
 								<PartFiles
@@ -636,6 +951,9 @@ export function CompareView({
 									focused={focused}
 									onState={onPartState}
 									onWritten={partWritten(part)}
+									only={shownFile}
+									folded={shownFile === undefined && folded.has(part.key)}
+									onFold={shownFile === undefined ? () => fold(part.key) : undefined}
 								/>
 							))}
 						</div>
@@ -655,11 +973,13 @@ function PhoneFiles({
 	files,
 	viewed,
 	comments,
+	onCommentFolder,
 	onPick,
 }: {
 	files: GitChange[];
 	viewed: ReadonlySet<string>;
 	comments: ReadonlyMap<string, number>;
+	onCommentFolder?: FolderCommenting;
 	onPick: (path: string) => void;
 }) {
 	const { t } = useTranslation("reviews");
@@ -684,6 +1004,7 @@ function PhoneFiles({
 							files={files}
 							viewed={viewed}
 							comments={comments}
+							onCommentFolder={onCommentFolder}
 							onPick={(path) => {
 								setOpen(false);
 								onPick(path);

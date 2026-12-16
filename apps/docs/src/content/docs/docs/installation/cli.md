@@ -598,8 +598,9 @@ Ahab ships its skills: short `SKILL.md` files that tell an agent which
 `ahab` commands matter in a session. `ahab` covers reading and updating
 tasks, sub-tasks, batches, cycles and links, and how to handle a stale
 revision; `ahab-summarize`, `ahab-answer` and `ahab-review` cover a
-review: writing its summary, answering its questions, and reviewing its
-changes with comments of the agent's own. They are installed together, per
+review: writing its summary, working through the comments sent to it
+(making each change asked for, or answering, and replying to each), and
+reviewing its changes with comments of the agent's own. They are installed together, per
 agent and machine:
 
 ```sh
@@ -637,7 +638,8 @@ ahab reviews summary <review-id> --body ""         # clears it
 ahab reviews reply <comment-id> --body "It is cleared on write."
 ahab reviews comment <review-id> --path src/cache.rs --lines 12-15 --body "This misses the empty case."
 ahab reviews comment <review-id> --path src/cache.rs --lines 7 --old --body "Still needed?"
-ahab reviews comment <review-id> --path src/cache.rs --question --body "Is this file tested?"
+ahab reviews comment <review-id> --path src/cache.rs --body "Is this file tested?"
+ahab reviews comment <review-id> --path src/cache/ --body "Split this folder up?"
 ahab reviews comment <review-id> --body "Split the migration out."
 ahab reviews add <review-id> --checkout services/api  # take in another repository's branch
 ahab reviews add <review-id> --checkout web --head feature/x --base develop
@@ -647,14 +649,15 @@ ahab reviews remove <part-id>                      # take that repository out of
 ahab reviews remove <review-id>                    # delete a review, with its parts
 ```
 
-A comment is a `review` comment (feedback or a change to make) or a
-`question` (how the code works, for the agent to answer); it is on lines
-of a file, on a file as a whole (no lines), or on the review as a whole (no
-file). `comment` writes one: `--lines` are the head's line numbers (`--old`:
-the base's, for removed lines), and the lines' diff is read from Git in the
-review's checkout, as Files changed would quote it; `--question` makes it a
-question. In an agent's session, its comments are marked as the agent's. `get` lists each comment's ID for
-`reply`. A review across several repositories lists each other
+There is one kind of comment: what it asks for, a change or an answer, is
+in its words. It is on lines of a file, on a file as a whole (no lines), on
+a folder as a whole (a path ending in `/`), or on the review as a whole (no
+path). `comment` writes one: `--lines` are the head's line numbers
+(`--old`: the base's, for removed lines), and the lines' diff is read from
+Git in the review's checkout, as Files changed would quote it. In an
+agent's session, its comments are marked as the agent's. `get` lists each
+comment with who wrote it (`[person]` or `[agent]`), its ID for `reply`,
+and whether it was sent and replied to. A review across several repositories lists each other
 repository's comparison and comments after its own (`parts` in `--json`);
 a reply to one of them is a reply like any other. `add` takes another
 repository of the project into a review: its branch (`--head`, else the one

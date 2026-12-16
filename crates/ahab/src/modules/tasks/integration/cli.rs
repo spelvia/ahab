@@ -800,7 +800,7 @@ pub fn print_reviews(client: &Client, answer: &Value) -> Result<(), Exit> {
             }
             return lines.join("\n");
         }
-        format!(
+        let line = format!(
             "{} #{}: {}",
             if answer["linked"] == true {
                 "Linked to"
@@ -809,7 +809,16 @@ pub fn print_reviews(client: &Client, answer: &Value) -> Result<(), Exit> {
             },
             answer["number"],
             review_line(&answer["review"])
-        )
+        );
+        // A review linked without a summary yet: the next step, said.
+        if answer["linked"] == true && answer["review"]["summary"].is_null() {
+            format!(
+                "{line}\nNo summary yet: write one with `ahab reviews summary {} --file -`.",
+                answer["review"]["id"].as_str().unwrap_or_default()
+            )
+        } else {
+            line
+        }
     });
     Ok(())
 }

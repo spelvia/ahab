@@ -109,6 +109,8 @@ import {
 	rememberTaskPanelWidth,
 	taskFilters,
 	taskPanelWidth,
+	rememberTaskWide,
+	taskWide,
 	tasksWidth,
 	rememberTasksWidth,
 	type TaskView,
@@ -306,8 +308,17 @@ export function TasksWindow({
 	useEffect(() => {
 		if (titled && only) tellTitle();
 	}, [titled, only]);
-	// ⤢ widens the panel over the whole window (the chat dock then sits beside the details).
-	const [wide, setWide] = useState(false);
+	// ⤢ widens the panel over the whole window (the chat dock then sits beside the details);
+	// kept per project, so coming back to it finds it still widened.
+	const [widened, setWidened] = useState(() => ({
+		project: projectId,
+		wide: taskWide(projectId),
+	}));
+	const wide = widened.project === projectId ? widened.wide : taskWide(projectId);
+	const setWide = (value: boolean) => {
+		setWidened({ project: projectId, wide: value });
+		rememberTaskWide(projectId, value);
+	};
 	// Dragged by its edge, the panel keeps its width (on this device).
 	const [preferredWidth, setPreferredWidth] = useState(taskPanelWidth);
 	const fitted = panelLayout(width, showsTasks && onBoard, preferredWidth);

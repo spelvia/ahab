@@ -81,7 +81,7 @@ describe("ReviewsView", () => {
 		expect(first).toHaveTextContent("Caches the index");
 		expect(first).toHaveTextContent("main ← feature/x");
 		expect(first).toHaveTextContent("3 comments");
-		expect(first).toHaveTextContent("2 not sent");
+		expect(first).toHaveTextContent("2 pending");
 		expect(first).toHaveTextContent("1 open question");
 		expect(within(first as HTMLElement).getByLabelText("Has its own agent chat")).toBeVisible();
 		// Without a summary, what it compares is its title; opened yet unwritten.

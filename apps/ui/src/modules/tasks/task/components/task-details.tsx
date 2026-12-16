@@ -287,7 +287,8 @@ export function TaskDetails({
 	};
 	const content = (showing: string, scroll: boolean) => {
 		const gitView = gitTabs.find((item) => item.id === showing);
-		if (gitView) return <TaskGitView projectId={task.projectId} tab={gitView} />;
+		if (gitView)
+			return <TaskGitView projectId={task.projectId} tab={gitView} onOpenSession={work.open} />;
 		if (showing !== OVERVIEW)
 			return (
 				<TaskWork

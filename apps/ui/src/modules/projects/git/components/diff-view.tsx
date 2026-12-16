@@ -2,12 +2,12 @@ import { cn } from "cn";
 import {
 	Bot,
 	ChevronsUpDown,
-	CircleHelp,
 	FileText,
 	MessageSquare,
 	Minus,
 	Pencil,
 	Plus,
+	Send,
 	Trash2,
 	X,
 } from "lucide-react";
@@ -254,7 +254,8 @@ export function DiffView({
 		notes: readonly ReviewNote[];
 		/** The comment jumped to, shown as such. */
 		focused?: string;
-		add: (note: Omit<ReviewNote, "id">) => void;
+		/** Adds it to the review, pending until sent (`now`: sent at once, on its own). */
+		add: (note: Omit<ReviewNote, "id">, now?: boolean) => void;
 		update: (id: string, comment: string) => void;
 		remove: (id: string) => void;
 		/** Writing a comment on the file as a whole, above its lines. */
@@ -461,16 +462,18 @@ export function DiffView({
 						onUpdate={review.update}
 						onRemove={review.remove}
 						onDone={() => review.onCommentingFileDone?.()}
-						onAdd={(comment, kind) =>
-							review.add({
-								path,
-								side: "new",
-								startLine: 0,
-								endLine: 0,
-								diff: "",
-								comment,
-								kind,
-							})
+						onAdd={(comment, now) =>
+							review.add(
+								{
+									path,
+									side: "new",
+									startLine: 0,
+									endLine: 0,
+									diff: "",
+									comment,
+								},
+								now,
+							)
 						}
 					/>
 				) : null}
@@ -593,9 +596,9 @@ export function DiffView({
 													review.add({ path, ...chosenLines, comment });
 													setSelection(undefined);
 												}}
-												onAsk={(comment) => {
+												onNow={(comment) => {
 													const chosenLines = selectedLines(rows, selection.from, selection.to);
-													review.add({ path, ...chosenLines, comment, kind: "question" });
+													review.add({ path, ...chosenLines, comment }, true);
 													setSelection(undefined);
 												}}
 											/>
@@ -626,7 +629,7 @@ function FileComments({
 	notes: readonly ReviewNote[];
 	focused?: string;
 	writing: boolean;
-	onAdd: (comment: string, kind: "review" | "question") => void;
+	onAdd: (comment: string, now: boolean) => void;
 	onUpdate: (id: string, comment: string) => void;
 	onRemove: (id: string) => void;
 	onDone: () => void;
@@ -651,11 +654,11 @@ function FileComments({
 					lines={lines}
 					onCancel={onDone}
 					onSave={(comment) => {
-						onAdd(comment, "review");
+						onAdd(comment, false);
 						onDone();
 					}}
-					onAsk={(comment) => {
-						onAdd(comment, "question");
+					onNow={(comment) => {
+						onAdd(comment, true);
 						onDone();
 					}}
 				/>
@@ -921,11 +924,7 @@ function ReviewComment({
 				)}
 			>
 				<header className="flex items-center gap-2 text-[0.6875rem]">
-					{note.kind === "question" ? (
-						<CircleHelp aria-hidden className="text-primary size-3.5 shrink-0" />
-					) : (
-						<MessageSquare aria-hidden className="text-primary size-3.5 shrink-0" />
-					)}
+					<MessageSquare aria-hidden className="text-primary size-3.5 shrink-0" />
 					<span className="text-muted-foreground font-mono">{lines}</span>
 					{note.agent ? (
 						<span className="text-primary flex items-center gap-0.5 font-medium">
@@ -933,11 +932,12 @@ function ReviewComment({
 							{t("diffView.byAgent")}
 						</span>
 					) : null}
-					{note.kind === "question" ? (
-						<span className="bg-primary/10 text-primary rounded px-1.5 font-medium">
-							{t("diffView.question")}
+					{note.outdated ? (
+						<span className="bg-muted text-muted-foreground rounded px-1.5 font-medium">
+							{t("diffView.outdated")}
 						</span>
-					) : note.sentTo ? (
+					) : null}
+					{note.agent ? null : note.sentTo ? (
 						<span className="text-success font-medium" title={note.sentTo}>
 							{t("reviewBar.sentToShort", { title: note.sentTo })}
 						</span>
@@ -978,7 +978,7 @@ function CommentBox({
 	lines,
 	initial = "",
 	onSave,
-	onAsk,
+	onNow,
 	onCancel,
 }: {
 	/** The lines chosen: "line 12" or "lines 12–15". */
@@ -986,8 +986,8 @@ function CommentBox({
 	/** The comment being edited, if one is. */
 	initial?: string;
 	onSave: (comment: string) => void;
-	/** Asks it of the review's agent instead, as a question on these lines. */
-	onAsk?: (question: string) => void;
+	/** Sends it to the review's session at once, on its own. */
+	onNow?: (comment: string) => void;
 	onCancel: () => void;
 }) {
 	const { t } = useTranslation("projects");
@@ -997,8 +997,8 @@ function CommentBox({
 	const save = () => {
 		if (text.trim()) onSave(text.trim());
 	};
-	const ask = () => {
-		if (text.trim()) onAsk?.(text.trim());
+	const now = () => {
+		if (text.trim()) onNow?.(text.trim());
 	};
 	return (
 		<div className="border-border/60 bg-muted/30 border-b px-3 py-2 font-sans">
@@ -1030,16 +1030,16 @@ function CommentBox({
 					>
 						{t("diffView.cancelComment")}
 					</button>
-					{onAsk ? (
+					{onNow ? (
 						<button
 							type="button"
 							disabled={!text.trim()}
-							onClick={ask}
-							title={t("diffView.askAgentHint")}
+							onClick={now}
+							title={t("diffView.commentNowHint")}
 							className="border-border hover:bg-accent flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-50"
 						>
-							<CircleHelp aria-hidden className="size-3.5" />
-							{t("diffView.askAgent")}
+							<Send aria-hidden className="size-3.5" />
+							{t("diffView.commentNow")}
 						</button>
 					) : null}
 					<button

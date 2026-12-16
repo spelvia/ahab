@@ -1,4 +1,4 @@
-use super::model::{Comment, Reply, Review};
+use super::model::{Comment, Event, Reply, Review};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
@@ -67,11 +67,13 @@ pub struct ReviewDto {
     /// What its changes do, in Markdown; absent until one is written.
     #[serde(default)]
     pub summary: Option<ReviewSummary>,
-    /// The chat about it, where its agent summarises and answers questions.
+    /// The session it talks with: where its comments go, its summary is
+    /// written and its agent reviews.
     #[serde(default)]
     pub chat: Option<ReviewChatDto>,
-    /// How many comments it has, and how many are not sent to a chat yet
-    /// (questions, for its own agent, are never sent).
+    /// How many comments it has, and how many of the person's are pending:
+    /// not sent to a session yet (questions of earlier releases were asked
+    /// as they were written).
     pub comments: i64,
     pub unsent: i64,
     /// Its questions the agent has not answered yet.
@@ -276,4 +278,46 @@ impl From<Comment> for ReviewCommentDto {
 pub struct ReviewCommentList {
     /// In the order they were written.
     pub items: Vec<ReviewCommentDto>,
+}
+
+/// Something that happened to a review besides its comments and replies.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewEventDto {
+    pub id: Uuid,
+    /// The review it happened to: this one, or one of its parts.
+    pub review_id: Uuid,
+    /// `summary` (`written`), `renamed` (`from`, `to`), `base` (`from`,
+    /// `to`), `part` (`added` or `removed`: the repository, with its
+    /// `review`), `archived`, `unarchived` or `sent` (`comment`, `to`: the
+    /// chat).
+    pub kind: String,
+    /// `person`, `agent` (with its session) or `ahab`, by itself.
+    pub actor: String,
+    pub session_id: Option<Uuid>,
+    /// Its details, by kind.
+    #[schema(value_type = Object)]
+    pub data: serde_json::Value,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub created_at: OffsetDateTime,
+}
+
+impl From<Event> for ReviewEventDto {
+    fn from(event: Event) -> Self {
+        Self {
+            id: event.id,
+            review_id: event.review_id,
+            kind: event.kind.as_str().into(),
+            actor: event.actor.as_str().into(),
+            session_id: event.actor.session(),
+            data: event.data,
+            created_at: event.created_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ReviewEventList {
+    /// In the order they happened.
+    pub items: Vec<ReviewEventDto>,
 }

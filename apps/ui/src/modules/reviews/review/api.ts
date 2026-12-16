@@ -28,6 +28,7 @@ import {
 	useGetReview,
 	useListReviews,
 	useReviewComments,
+	useReviewEvents,
 } from "@/shared/api/generated/reviews-review/reviews-review";
 
 /** Reviews and comments change from any browser or agent: read again as they do. */
@@ -40,6 +41,11 @@ function useReviewUpdates(projectId: string | undefined) {
 			if (review) {
 				void client.invalidateQueries({ queryKey: getReviewCommentsQueryKey(review) });
 				void client.invalidateQueries({ queryKey: getGetReviewQueryKey(review) });
+				// A part's events show in the review it is in: every review's are read again.
+				void client.invalidateQueries({
+					predicate: (query) =>
+						typeof query.queryKey[0] === "string" && query.queryKey[0].endsWith("/events"),
+				});
 			}
 		};
 		const stop = onEvent("reviews.changed", (data) => {
@@ -103,6 +109,14 @@ export function useReview(projectId: string, initial: ReviewDto | undefined) {
 	return useGetReview(id, {
 		query: { enabled: Boolean(id), initialData: initial, staleTime: 0 },
 	});
+}
+
+/**
+ * What happened to a review besides its comments (and to its parts): its
+ * summary written, its base changed, comments sent. Read again as it changes.
+ */
+export function useActivityEvents(reviewId: string | undefined) {
+	return useReviewEvents(reviewId ?? "", { query: { enabled: Boolean(reviewId) } });
 }
 
 /** Changes a review's name, summary or chat; it is read again. */
@@ -184,6 +198,11 @@ export function useComments(reviewId: string | undefined) {
 		reply: (comment: string, body: string) => addReviewReply(comment, { body }).then(refresh),
 		removeReply: (id: string) => deleteReviewReply(id).then(refresh),
 	};
+}
+
+/** Writes a comment on review `reviewId` (a part's, say), outside its window; it is read again as it changes. */
+export function writeComment(reviewId: string, input: ReviewCommentInput) {
+	return addReviewComment(reviewId, input);
 }
 
 /** Starts (or finds) a comparison's review, outside any window. */

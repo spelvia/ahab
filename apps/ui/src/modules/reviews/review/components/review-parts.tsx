@@ -1,4 +1,4 @@
-import { FolderGit2, Plus, X } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderGit2, Plus, X } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import {
@@ -15,6 +15,7 @@ import { type ReviewPart, reviewInput, useReviewNotes } from "@/modules/reviews/
 import { checkoutName } from "@/modules/reviews/review/model";
 import type {
 	GitChange,
+	GitCommit,
 	GitComparison,
 	ReviewCommentDto,
 	ReviewDto,
@@ -27,10 +28,52 @@ import { IconButton } from "@/shared/ui/icon-button";
 import { PopoverSheet } from "@/shared/ui/popover-sheet";
 import { toastRefusal } from "@/shared/ui/toast";
 
-/** What a repository of the review shows the file list: its files, and those ticked Viewed. */
+/**
+ * What a repository of the review tells the window: its files and commits
+ * (as soon as the window opens, whichever tab shows), and those ticked
+ * Viewed (once Files changed shows it).
+ */
 export interface PartState {
-	files: GitChange[];
-	viewed: ReadonlySet<string>;
+	files?: GitChange[];
+	viewed?: ReadonlySet<string>;
+	commits?: GitCommit[];
+	/** More commits than listed. */
+	more?: boolean;
+}
+
+/** The comparison a part's section reads: one query, shared by every tab. */
+function usePartCompare(projectId: string, part: ReviewPart) {
+	const { repository, base, head } = part.comparison;
+	return useCompare(projectId, {
+		repository,
+		base,
+		head,
+		mode: "pullRequest",
+		since: part.review.fork ?? undefined,
+	});
+}
+
+/**
+ * A part's comparison read as the window opens, rendering nothing: its
+ * files count in the header and the tabs, and its commits in Commits,
+ * before Files changed is ever shown.
+ */
+export function PartWatch({
+	projectId,
+	part,
+	onState,
+}: {
+	projectId: string;
+	part: ReviewPart;
+	onState: (key: string, state: PartState) => void;
+}) {
+	const data = usePartCompare(projectId, part).data;
+	const tellState = useEffectEvent(onState);
+	useEffect(() => {
+		if (data)
+			tellState(part.key, { files: data.files, commits: data.commits, more: data.moreCommits });
+	}, [part.key, data]);
+	return null;
 }
 
 /**
@@ -42,16 +85,32 @@ export function RepositoryHeading({
 	comparison,
 	data,
 	onRemove,
+	folded,
+	onFold,
 }: {
 	name: string;
 	comparison: Comparison;
 	data: GitComparison | undefined;
 	onRemove?: () => void;
+	/** Its files folded away, the heading alone shown. */
+	folded?: boolean;
+	onFold?: () => void;
 }) {
 	const { t } = useTranslation("reviews");
 	const head = comparison.head ?? t("compareView.filesAsTheyAre", { name: comparison.name });
 	return (
 		<header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-sm">
+			{onFold ? (
+				<button
+					type="button"
+					onClick={onFold}
+					aria-expanded={!folded}
+					aria-label={folded ? t("parts.unfold", { name }) : t("parts.fold", { name })}
+					className="text-muted-foreground hover:text-foreground grid size-6 shrink-0 place-items-center rounded"
+				>
+					{folded ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+				</button>
+			) : null}
 			<FolderGit2 aria-hidden className="text-muted-foreground size-4 shrink-0" />
 			<h3 className="text-heading font-semibold" title={comparison.repository || undefined}>
 				{name}
@@ -87,26 +146,27 @@ export function PartFiles({
 	focused,
 	onState,
 	onWritten,
+	only,
+	folded,
+	onFold,
 }: {
 	projectId: string;
 	part: ReviewPart;
 	largeDiff: number;
 	/** The comment jumped to. */
 	focused?: string;
+	/** One file at a time: the element of the one shown (none here: the part shows nothing). */
+	only?: string;
+	folded?: boolean;
+	onFold?: () => void;
 	onState: (key: string, state: PartState) => void;
-	/** A comment written on its lines (a question goes on to the agent). */
-	onWritten: (comment: ReviewCommentDto, note: Omit<ReviewNote, "id">) => void;
+	/** A comment written on its lines or files (`now`: to be sent at once). */
+	onWritten: (comment: ReviewCommentDto, now: boolean) => void;
 }) {
 	const { t } = useTranslation("reviews");
 	const { comparison, key, review } = part;
-	const { repository, base, head } = comparison;
-	const compared = useCompare(projectId, {
-		repository,
-		base,
-		head,
-		mode: "pullRequest",
-		since: review.fork ?? undefined,
-	});
+	const { repository } = comparison;
+	const compared = usePartCompare(projectId, part);
 	const data = compared.data;
 	const notes = useReviewNotes(key, projectId, comparison, data?.headCommit);
 	const recordFork = useRecordFork(projectId, key, reviewInput(comparison));
@@ -126,10 +186,16 @@ export function PartFiles({
 	const [removing, setRemoving] = useState(false);
 	const remove = useRemoveReview(projectId);
 	const name = checkoutName(repository) || t("compareView.projectFolder");
-	const add = (note: Omit<ReviewNote, "id">) =>
+	const add = (note: Omit<ReviewNote, "id">, now?: boolean) =>
 		void notes.add(note).then((written) => {
-			if (written) onWritten(written, note);
+			if (written) onWritten(written, now ?? false);
 		});
+	const shownFiles =
+		only === undefined
+			? data?.files
+			: data?.files.filter((file) => `compare-${key}-${file.path}` === only);
+	// One file at a time, and it is another repository's: nothing of this one.
+	if (only !== undefined && !shownFiles?.length) return null;
 	return (
 		<section aria-label={name} className="flex flex-col gap-3">
 			<RepositoryHeading
@@ -137,8 +203,10 @@ export function PartFiles({
 				comparison={comparison}
 				data={data}
 				onRemove={() => setRemoving(true)}
+				folded={folded}
+				onFold={onFold}
 			/>
-			{!data ? (
+			{folded ? null : !data ? (
 				<p className="text-muted-foreground px-2 text-sm">
 					{compared.isError
 						? explain(compared.error, t("compareView.cannotCompare"))
@@ -147,7 +215,7 @@ export function PartFiles({
 			) : data.files.length === 0 ? (
 				<p className="text-muted-foreground px-2 text-sm">{t("compareView.noFiles")}</p>
 			) : (
-				data.files.map((file) => (
+				(shownFiles ?? []).map((file) => (
 					<FileDiff
 						key={`${data.from}:${data.headCommit ?? ""}:${file.path}`}
 						id={`compare-${key}-${file.path}`}

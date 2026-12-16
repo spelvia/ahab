@@ -1,103 +1,77 @@
 import { cn } from "cn";
-import { ChevronDown, ChevronUp, ListChecks, MessageSquare } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, ListChecks, MessageSquare, Plus, Send } from "lucide-react";
 
 import type { ReviewNote } from "@/modules/projects";
-import { useChatContext } from "@/shared/chat-context/context";
-import { reviewComment } from "@/shared/chat-context/model";
+import type { ReviewTarget } from "@/modules/reviews/review/hooks";
+import { commentPlace } from "@/modules/reviews/review/model";
 import { useTranslation } from "@/shared/i18n";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
-/** "line 12" or "lines 12–15" of a comment. */
-function noteLines(note: Pick<ReviewNote, "startLine" | "endLine">): string {
-	return note.startLine === note.endLine
-		? `${note.startLine}`
-		: `${note.startLine}–${note.endLine}`;
+/**
+ * Whether a comment waits to be submitted: the person's, not sent yet. An
+ * agent's own comments are for the person to read, not to send back.
+ */
+export function pending(note: Pick<ReviewNote, "sentTo" | "agent">): boolean {
+	return !note.sentTo && !note.agent;
 }
 
 /**
- * A review's comments at a glance: how many, how many still to send, the
- * previous and next one (`p` and `n`), every one listed with where it is
- * and whether it was sent, and sending those not sent yet to a chat.
+ * A review's comments at a glance, kept at the bottom whichever tab shows:
+ * how many and how many pending, the previous and next one (`p` and `n`),
+ * every one listed with where it is, and submitting the pending ones to the
+ * review's session (or, chosen here, another one: the review's from then on).
  */
 export function ReviewBar({
-	projectId,
-	repository,
 	notes,
 	focused,
-	session,
+	target,
+	options,
 	onJump,
-	onSent,
+	onSubmit,
 }: {
-	projectId: string;
-	repository?: string;
 	notes: readonly ReviewNote[];
 	/** The comment last jumped to. */
 	focused?: string;
-	session?: { sessionId: string; title: string };
+	/** The review's session; none until one starts. */
+	target?: ReviewTarget;
+	/** Sessions the comments could go to instead. */
+	options: readonly ReviewTarget[];
 	onJump: (id: string) => void;
-	onSent: (ids: string[], chat: string) => void;
+	/** Submits the pending comments (`to`: another session, the review's from now on; `fresh`: a new one). */
+	onSubmit: (to?: ReviewTarget, fresh?: boolean) => void;
 }) {
 	const { t } = useTranslation("reviews");
-	const chat = useChatContext();
-	// Questions go to the review's own agent, not to the chat making changes.
-	const unsent = notes.filter((note) => !note.sentTo && note.kind !== "question");
+	const waiting = notes.filter(pending);
 	const at = notes.findIndex((note) => note.id === focused);
 	const step = (by: number) => {
 		if (!notes.length) return;
 		const next = notes[(at + by + notes.length) % notes.length] ?? notes[0];
 		if (next) onJump(next.id);
 	};
-	const target = session ?? chat?.target ?? undefined;
-	// As the project names the files: a checkout inside it adds its folder.
-	// A part's comment (a review across several repositories) is in its own checkout.
-	const checkoutOf = (note: ReviewNote) => note.repository ?? repository;
-	const references = () =>
-		unsent.map((note) =>
-			note.path
-				? reviewComment(
-						projectId,
-						checkoutOf(note) ? `${checkoutOf(note)}/${note.path}` : note.path,
-						note.startLine,
-						note.endLine,
-						note.diff,
-						note.comment,
-					)
-				: // On the review as a whole: on its checkout, no lines.
-					{
-						...reviewComment(projectId, repository || ".", 0, 0, "", note.comment),
-						startLine: undefined,
-						endLine: undefined,
-					},
-		);
-	const send = (elsewhere: boolean) => {
-		if (!chat || !unsent.length) return;
-		const ids = unsent.map((note) => note.id);
-		if (target && !elsewhere) {
-			chat.addTo(target, references());
-			onSent(ids, target.title);
-		} else {
-			chat.choose(references());
-			onSent(ids, t("reviewBar.aChat"));
-		}
-	};
 	return (
-		<div className="border-border bg-muted/40 flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm">
+		<div className="border-border bg-popover/95 pointer-events-auto mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border px-2.5 py-1.5 text-sm shadow-[0_8px_24px_-8px_rgb(0_0_0/0.35)] backdrop-blur">
 			<MessageSquare aria-hidden className="text-primary size-4 shrink-0" />
 			<Popover>
 				<PopoverTrigger className="hover:bg-accent flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left">
 					<span className="font-medium">{t("reviewBar.comments", { count: notes.length })}</span>
-					{unsent.length ? (
+					{waiting.length ? (
 						<span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[0.6875rem] font-semibold">
-							{t("reviewBar.notSent", { count: unsent.length })}
+							{t("reviewBar.notSent", { count: waiting.length })}
 						</span>
-					) : (
-						<span className="text-muted-foreground text-xs">{t("reviewBar.allSent")}</span>
-					)}
+					) : null}
 					<ListChecks aria-hidden className="text-muted-foreground size-3.5" />
 				</PopoverTrigger>
-				<PopoverContent align="start" className="w-96 p-0">
+				<PopoverContent align="start" side="top" className="w-96 p-0">
 					<p className="border-border text-muted-foreground border-b px-3 py-2 text-xs">
-						{t("reviewBar.overview", { count: notes.length, unsent: unsent.length })}
+						{t("reviewBar.overview", { count: notes.length, unsent: waiting.length })}
 					</p>
 					<ol className="max-h-80 overflow-auto py-1">
 						{notes.map((note, index) => (
@@ -114,7 +88,7 @@ export function ReviewBar({
 										<span className="text-muted-foreground tabular-nums">{index + 1}.</span>
 										<span className="min-w-0 flex-1 truncate font-mono">
 											{note.path
-												? `${note.repository ? `${note.repository}/` : ""}${note.path}:${noteLines(note)}`
+												? `${note.repository ? `${note.repository}/` : ""}${commentPlace(note)}`
 												: t("overview.onReview")}
 										</span>
 										<Status note={note} />
@@ -149,39 +123,59 @@ export function ReviewBar({
 					<ChevronDown className="size-4" />
 				</button>
 			</span>
-			{chat && unsent.length ? (
-				<span className="ml-auto inline-flex overflow-hidden rounded-md">
+			{waiting.length ? (
+				<span className="inline-flex overflow-hidden rounded-md">
 					<button
 						type="button"
-						onClick={() => send(false)}
-						className="bg-primary text-primary-foreground hover:bg-primary/90 max-w-72 truncate px-3 py-1 text-xs font-medium"
+						onClick={() => onSubmit()}
+						title={target ? t("reviewBar.to", { title: target.title }) : t("reviewBar.toNew")}
+						className="bg-primary text-primary-foreground hover:bg-primary/90 flex max-w-72 items-center gap-1.5 px-3 py-1 text-xs font-medium"
 					>
-						{target
-							? t("reviewBar.sendTo", { count: unsent.length, title: target.title })
-							: t("reviewBar.sendChoose", { count: unsent.length })}
+						<Send aria-hidden className="size-3.5 shrink-0" />
+						<span className="truncate">{t("reviewBar.submit", { count: waiting.length })}</span>
 					</button>
-					<button
-						type="button"
-						onClick={() => send(true)}
-						aria-label={t("compareView.sendElsewhere")}
-						title={t("compareView.sendElsewhere")}
-						className="bg-primary text-primary-foreground hover:bg-primary/90 border-primary-foreground/20 border-l px-1.5"
-					>
-						<ChevronDown className="size-3.5" />
-					</button>
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							aria-label={t("reviewBar.chooseSession")}
+							title={t("reviewBar.chooseSession")}
+							className="bg-primary text-primary-foreground hover:bg-primary/90 border-primary-foreground/20 border-l px-1.5"
+						>
+							<ChevronDown className="size-3.5" />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end" side="top" className="max-h-80 w-72 overflow-auto">
+							<DropdownMenuLabel className="text-muted-foreground text-xs font-normal text-pretty">
+								{t("reviewBar.chooseSession")}
+							</DropdownMenuLabel>
+							<DropdownMenuSeparator />
+							{options.map((option) => (
+								<DropdownMenuItem key={option.chatId} onSelect={() => onSubmit(option)}>
+									{option.chatId === target?.chatId ? (
+										<Check aria-hidden className="size-3.5" />
+									) : (
+										<span aria-hidden className="size-3.5" />
+									)}
+									<span className="min-w-0 flex-1 truncate">{option.title}</span>
+								</DropdownMenuItem>
+							))}
+							<DropdownMenuItem onSelect={() => onSubmit(undefined, true)}>
+								<Plus aria-hidden className="size-3.5" />
+								{t("reviewBar.newSession")}
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</span>
 			) : null}
 		</div>
 	);
 }
 
-/** Whether a comment went to a chat yet. */
-function Status({ note }: { note: Pick<ReviewNote, "sentTo" | "kind"> }) {
+/** Whether a comment went to a session yet. */
+function Status({ note }: { note: Pick<ReviewNote, "sentTo" | "agent"> }) {
 	const { t } = useTranslation("reviews");
-	if (note.kind === "question")
+	if (note.agent)
 		return (
 			<span className="text-primary shrink-0 text-[0.6875rem] font-medium">
-				{t("overview.kind.question")}
+				{t("overview.agentAuthor")}
 			</span>
 		);
 	return note.sentTo ? (

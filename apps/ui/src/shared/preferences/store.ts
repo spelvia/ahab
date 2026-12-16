@@ -17,6 +17,8 @@ interface Preferences {
 	sessionListView?: SessionListView;
 	/** How the Reviews view orders and groups the reviews. */
 	reviewListView?: ReviewListView;
+	/** Files changed shows one file at a time, not all of them below each other. */
+	reviewOneFile?: boolean;
 	/** How the file tree orders each folder's entries. */
 	fileTreeSort?: FileTreeSort;
 	/** A sound as notifications arrive, on this device. */
@@ -31,6 +33,8 @@ interface Preferences {
 	gitRepositories?: Record<string, string>;
 	/** How each project's Tasks window shows its tasks. */
 	taskViews?: Record<string, TaskView>;
+	/** The projects whose task details are widened over their Tasks window. */
+	taskWide?: Record<string, boolean>;
 	/** Each project's Tasks Display choices: empty sections, properties hidden. */
 	taskDisplays?: Record<string, TaskDisplayPreference>;
 	/** The task panel's chat dock: its height and whether it is folded. */
@@ -288,6 +292,14 @@ export function reviewListView(): ReviewListView {
 	return { sort: "activity", group: "repository", ...read().reviewListView };
 }
 
+export function reviewOneFile(): boolean {
+	return read().reviewOneFile === true;
+}
+
+export function rememberReviewOneFile(one: boolean) {
+	write((current) => ({ ...current, reviewOneFile: one }));
+}
+
 export function rememberReviewListView(view: ReviewListView) {
 	write((current) => ({ ...current, reviewListView: view }));
 }
@@ -435,6 +447,20 @@ export type TaskView = "board" | "list";
 
 export function taskView(project: string): TaskView {
 	return read().taskViews?.[project] === "board" ? "board" : "list";
+}
+
+/** Whether a project's task details are widened over its Tasks window. */
+export function taskWide(project: string): boolean {
+	return read().taskWide?.[project] === true;
+}
+
+export function rememberTaskWide(project: string, wide: boolean) {
+	write((current) => {
+		const widened = { ...current.taskWide };
+		if (wide) widened[project] = true;
+		else delete widened[project];
+		return { ...current, taskWide: widened };
+	});
 }
 
 export function rememberTaskView(project: string, view: TaskView) {

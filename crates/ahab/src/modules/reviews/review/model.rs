@@ -210,6 +210,103 @@ impl Comment {
     }
 }
 
+/// Who did something to a review: a person, the agent of a session, or
+/// Ahab by itself (archiving a review left alone).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Actor {
+    Person,
+    Agent(Uuid),
+    Ahab,
+}
+
+impl Actor {
+    /// The person, or the agent of `session`.
+    pub fn of(session: Option<Uuid>) -> Self {
+        session.map_or(Self::Person, Self::Agent)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Agent(_) => "agent",
+            Self::Ahab => "ahab",
+        }
+    }
+
+    pub fn session(self) -> Option<Uuid> {
+        match self {
+            Self::Agent(session) => Some(session),
+            _ => None,
+        }
+    }
+
+    /// A stored actor; an agent's without its session reads as a person's.
+    pub fn parse(text: &str, session: Option<Uuid>) -> Self {
+        match (text, session) {
+            ("agent", Some(session)) => Self::Agent(session),
+            ("ahab", _) => Self::Ahab,
+            _ => Self::Person,
+        }
+    }
+}
+
+/// What happened to a review besides its comments and replies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EventKind {
+    /// Its summary written (`written`: false, cleared).
+    Summary,
+    /// Renamed (`from`, `to`).
+    Renamed,
+    /// Compared with another base (`from`, `to`).
+    Base,
+    /// A repository taken in (`added`) or out (`removed`), with its `review`.
+    Part,
+    /// Archived (by Ahab: left alone for long).
+    Archived,
+    Unarchived,
+    /// A comment sent to an agent (`comment`, `to`: the chat).
+    Sent,
+}
+
+impl EventKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Summary => "summary",
+            Self::Renamed => "renamed",
+            Self::Base => "base",
+            Self::Part => "part",
+            Self::Archived => "archived",
+            Self::Unarchived => "unarchived",
+            Self::Sent => "sent",
+        }
+    }
+
+    /// A stored kind; one of a later release is none.
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "summary" => Self::Summary,
+            "renamed" => Self::Renamed,
+            "base" => Self::Base,
+            "part" => Self::Part,
+            "archived" => Self::Archived,
+            "unarchived" => Self::Unarchived,
+            "sent" => Self::Sent,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Event {
+    pub id: Uuid,
+    pub review_id: Uuid,
+    pub kind: EventKind,
+    pub actor: Actor,
+    /// Its details, by kind (see [`EventKind`]).
+    pub data: serde_json::Value,
+    pub created_at: OffsetDateTime,
+}
+
 /// A checkout's path within the project: empty for the project's own.
 pub fn repository(value: &str) -> Result<String, DomainError> {
     let path = value.trim().trim_matches('/');
@@ -269,9 +366,12 @@ pub fn anchor(path: &str, start: i64, end: i64) -> Result<(String, i64, i64), Do
         return Ok((String::new(), 0, 0));
     }
     let path = text("path", path, 4096, true)?;
-    // No lines: the file as a whole.
+    // No lines: the file (or, ending in `/`, the folder) as a whole.
     if start == 0 && end == 0 {
         return Ok((path, 0, 0));
+    }
+    if path.ends_with('/') {
+        return Err(invalid("startLine", "A folder's comment is on no lines."));
     }
     let (start, end) = lines(start, end)?;
     Ok((path, start, end))
@@ -421,11 +521,13 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_is_on_lines_or_the_whole_review() {
+    fn a_comment_is_on_lines_a_file_a_folder_or_the_whole_review() {
         assert_eq!(anchor("", 4, 9).unwrap(), (String::new(), 0, 0));
         assert_eq!(anchor("src/a.rs", 2, 3).unwrap(), ("src/a.rs".into(), 2, 3));
         assert_eq!(anchor("src/a.rs", 0, 0).unwrap(), ("src/a.rs".into(), 0, 0));
         assert!(anchor("src/a.rs", 0, 2).is_err());
+        assert_eq!(anchor("src/", 0, 0).unwrap(), ("src/".into(), 0, 0));
+        assert!(anchor("src/", 1, 2).is_err());
     }
 
     #[test]

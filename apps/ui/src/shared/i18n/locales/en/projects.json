@@ -526,8 +526,8 @@
 		"stageHunk": "Stage hunk",
 		"unstageHunk": "Unstage hunk",
 		"comment": "Comment",
-		"commentPlaceholder": "What should change here? Ctrl+Enter adds it",
-		"addComment": "Add comment",
+		"commentPlaceholder": "What should change here, or what would you ask? Ctrl+Enter adds it to the review",
+		"addComment": "Add to review",
 		"cancelComment": "Cancel",
 		"removeComment": "Delete the comment",
 		"commentOn": "Comment on {{lines}}",
@@ -537,11 +537,11 @@
 		"before": "Before",
 		"after": "After",
 		"notThere": "Not there on this side",
-		"askAgent": "Ask agent",
-		"askAgentHint": "A question on these lines: the review's agent reads the code and replies to it.",
-		"question": "Question",
 		"wholeFile": "the whole file",
-		"byAgent": "Agent"
+		"byAgent": "Agent",
+		"commentNow": "Comment now",
+		"commentNowHint": "Sends it to the review's session now, on its own.",
+		"outdated": "Changed since"
 	},
 	"tiles": {
 		"layoutFailed": "The saved layout cannot be loaded.",
@@ -856,7 +856,7 @@
 	},
 	"reviewBar": {
 		"sentToShort": "Sent to {{title}}",
-		"draft": "Draft"
+		"draft": "Pending"
 	},
 	"markdownDiff": {
 		"added": "Added",

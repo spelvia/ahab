@@ -7,15 +7,18 @@ import {
 	Folder,
 	FolderOpen,
 	MessageSquare,
+	MessageSquarePlus,
 	Search,
+	Send,
 } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 
-import { statusLetter, type TreeNode, tree } from "@/modules/projects";
+import { Counts, statusLetter, type TreeNode, tree } from "@/modules/projects";
 import type { GitChange } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { compareFilesWidth, rememberCompareFilesWidth } from "@/shared/preferences/store";
 import { FileIcon } from "@/shared/ui/file-icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 const STATUS_TONE: Record<string, string> = {
 	added: "text-success",
@@ -86,6 +89,14 @@ export function CompareFilesPane({ children }: { children: ReactNode }) {
 	);
 }
 
+/**
+ * Commenting on a folder (by its path in the list): how to write one, or
+ * none where it cannot be (a checkout's own folder).
+ */
+export type FolderCommenting = (
+	folder: string,
+) => ((body: string, now: boolean) => Promise<boolean>) | undefined;
+
 /** Every folder's path in a tree, to open or close them all. */
 function folders(nodes: TreeNode<GitChange>[]): string[] {
 	return nodes.flatMap((node) =>
@@ -102,12 +113,15 @@ export function CompareFiles({
 	files,
 	viewed,
 	comments,
+	onCommentFolder,
 	onPick,
 }: {
 	files: GitChange[];
 	viewed: ReadonlySet<string>;
-	/** Comments on each file, by its path. */
+	/** Comments on each file (and folder), by its path. */
 	comments: ReadonlyMap<string, number>;
+	/** Commenting on a folder, in a review. */
+	onCommentFolder?: FolderCommenting;
 	onPick: (path: string) => void;
 }) {
 	const { t } = useTranslation("reviews");
@@ -134,12 +148,13 @@ export function CompareFiles({
 				title={change.path}
 				style={{ paddingLeft: `${0.75 + depth * 0.875}rem` }}
 				className={cn(
-					"hover:bg-accent/60 flex w-full min-w-0 items-center gap-1.5 py-1 pr-3 text-left text-xs",
+					"hover:bg-accent/60 flex w-full min-w-0 items-center gap-1.5 py-1 pr-3 text-left text-[0.8125rem]",
 					viewed.has(change.path) && "text-muted-foreground",
 				)}
 			>
-				<FileIcon path={change.path} className="size-3.5 shrink-0" />
+				<FileIcon path={change.path} className="size-4 shrink-0" />
 				<span className="min-w-0 flex-1 truncate">{change.path.split("/").at(-1)}</span>
+				<Counts change={change} />
 				{comments.get(change.path) ? (
 					<span className="text-primary flex shrink-0 items-center gap-0.5 text-[0.625rem]">
 						<MessageSquare aria-hidden className="size-3" />
@@ -161,14 +176,20 @@ export function CompareFiles({
 		list.map((node) => {
 			if (node.kind === "file") return file(node.entry, depth);
 			const open = !closed.has(node.path);
+			const write = onCommentFolder?.(node.path);
+			const said = comments.get(node.path);
 			return (
-				<li key={`folder:${node.path}`}>
+				<li key={`folder:${node.path}`} className="group/folder relative">
+					{write ? <FolderComment folder={node.name} write={write} /> : null}
 					<button
 						type="button"
 						onClick={() => toggle(node.path)}
 						aria-expanded={open}
 						style={{ paddingLeft: `${0.5 + depth * 0.875}rem` }}
-						className="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex w-full min-w-0 items-center gap-1 py-1 pr-3 text-left text-xs"
+						className={cn(
+							"text-muted-foreground hover:text-foreground hover:bg-accent/60 flex w-full min-w-0 items-center gap-1 py-1 pr-3 text-left text-[0.8125rem]",
+							write && "pr-9",
+						)}
 					>
 						{open ? (
 							<ChevronDown aria-hidden className="size-3 shrink-0" />
@@ -176,11 +197,17 @@ export function CompareFiles({
 							<ChevronRight aria-hidden className="size-3 shrink-0" />
 						)}
 						{open ? (
-							<FolderOpen aria-hidden className="size-3.5 shrink-0" />
+							<FolderOpen aria-hidden className="size-4 shrink-0" />
 						) : (
-							<Folder aria-hidden className="size-3.5 shrink-0" />
+							<Folder aria-hidden className="size-4 shrink-0" />
 						)}
 						<span className="min-w-0 truncate">{node.name}</span>
+						{said ? (
+							<span className="text-primary ml-auto flex shrink-0 items-center gap-0.5 text-[0.625rem]">
+								<MessageSquare aria-hidden className="size-3" />
+								{said}
+							</span>
+						) : null}
 					</button>
 					{open ? <ul>{nodes(node.children, depth + 1)}</ul> : null}
 				</li>
@@ -215,5 +242,81 @@ export function CompareFiles({
 			</div>
 			<ul className="min-h-0 flex-1 overflow-auto py-1">{nodes(shown, 0)}</ul>
 		</>
+	);
+}
+
+/** A comment on a folder as a whole, written from its row: pending, or sent at once. */
+function FolderComment({
+	folder,
+	write,
+}: {
+	folder: string;
+	write: (body: string, now: boolean) => Promise<boolean>;
+}) {
+	const { t } = useTranslation("reviews");
+	const [open, setOpen] = useState(false);
+	const [text, setText] = useState("");
+	const [sending, setSending] = useState(false);
+	const submit = (now: boolean) => {
+		if (!text.trim() || sending) return;
+		setSending(true);
+		void write(text.trim(), now)
+			.then((done) => {
+				if (!done) return;
+				setText("");
+				setOpen(false);
+			})
+			.finally(() => setSending(false));
+	};
+	return (
+		<Popover open={open} onOpenChange={setOpen}>
+			<PopoverTrigger
+				aria-label={t("files.commentFolder", { folder })}
+				title={t("files.commentFolder", { folder })}
+				className="text-muted-foreground hover:text-foreground hover:bg-accent absolute top-0.5 right-1 z-10 grid size-6 place-items-center rounded opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 max-md:opacity-100"
+			>
+				<MessageSquarePlus className="size-3.5" />
+			</PopoverTrigger>
+			<PopoverContent align="start" className="flex w-80 flex-col gap-2 p-2">
+				<span className="text-muted-foreground text-xs">
+					{t("files.commentOnFolder", { folder })}
+				</span>
+				<textarea
+					// oxlint-disable-next-line jsx-a11y/no-autofocus -- it opens for writing
+					autoFocus
+					value={text}
+					rows={3}
+					onChange={(event) => setText(event.target.value)}
+					onKeyDown={(event) => {
+						if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+							event.preventDefault();
+							submit(false);
+						}
+					}}
+					aria-label={t("files.commentOnFolder", { folder })}
+					className="border-input bg-background focus-visible:ring-ring w-full resize-y rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2"
+				/>
+				<span className="flex justify-end gap-1.5">
+					<button
+						type="button"
+						disabled={!text.trim() || sending}
+						onClick={() => submit(true)}
+						title={t("reviewBar.commentNowHint")}
+						className="border-border hover:bg-accent flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-50"
+					>
+						<Send aria-hidden className="size-3.5" />
+						{t("reviewBar.commentNow")}
+					</button>
+					<button
+						type="button"
+						disabled={!text.trim() || sending}
+						onClick={() => submit(false)}
+						className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-2.5 py-1 text-xs font-medium disabled:opacity-50"
+					>
+						{t("reviewBar.addToReview")}
+					</button>
+				</span>
+			</PopoverContent>
+		</Popover>
 	);
 }

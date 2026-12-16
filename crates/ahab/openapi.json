@@ -12428,6 +12428,48 @@
         }
       }
     },
+    "/api/v1/reviews/{id}/events": {
+      "get": {
+        "tags": [
+          "reviews.review"
+        ],
+        "summary": "What happened to a review besides its comments and replies (and to its\nparts), for its activity.",
+        "operationId": "review_events",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "In the order they happened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewEventList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reviews/{id}/parts": {
       "post": {
         "tags": [
@@ -23092,7 +23134,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ReviewChatDto",
-                "description": "The chat about it, where its agent summarises and answers questions."
+                "description": "The session it talks with: where its comments go, its summary is\nwritten and its agent reviews."
               },
               {
                 "type": "null"
@@ -23102,7 +23144,7 @@
           "comments": {
             "type": "integer",
             "format": "int64",
-            "description": "How many comments it has, and how many are not sent to a chat yet\n(questions, for its own agent, are never sent)."
+            "description": "How many comments it has, and how many of the person's are pending:\nnot sent to a session yet (questions of earlier releases were asked\nas they were written)."
           },
           "createdAt": {
             "type": "string",
@@ -23190,6 +23232,67 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ReviewEventDto": {
+        "type": "object",
+        "description": "Something that happened to a review besides its comments and replies.",
+        "required": [
+          "id",
+          "reviewId",
+          "kind",
+          "actor",
+          "data",
+          "createdAt"
+        ],
+        "properties": {
+          "actor": {
+            "type": "string",
+            "description": "`person`, `agent` (with its session) or `ahab`, by itself."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {
+            "type": "object",
+            "description": "Its details, by kind."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`summary` (`written`), `renamed` (`from`, `to`), `base` (`from`,\n`to`), `part` (`added` or `removed`: the repository, with its\n`review`), `archived`, `unarchived` or `sent` (`comment`, `to`: the\nchat)."
+          },
+          "reviewId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The review it happened to: this one, or one of its parts."
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ReviewEventList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEventDto"
+            },
+            "description": "In the order they happened."
           }
         }
       },

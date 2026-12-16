@@ -1,31 +1,39 @@
 import { cn } from "cn";
 import {
+	Archive,
+	ArchiveRestore,
 	Bot,
-	CircleHelp,
 	FileCode2,
+	FileText,
+	Folder,
+	GitBranch,
+	GitCommitHorizontal,
 	MessageSquare,
 	Pencil,
+	Send,
 	Sparkles,
 	Trash2,
 	UserRound,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { Comparison } from "@/modules/projects";
 import { useChangeReview } from "@/modules/reviews/review/api";
-import type { useReviewAgent, useReviewNotes } from "@/modules/reviews/review/hooks";
+import type { useReviewNotes } from "@/modules/reviews/review/hooks";
 import {
 	answered,
 	checkoutName,
 	commentPlace,
-	questionPrompt,
+	onFolder,
 	reviewPrompt,
 	summaryPrompt,
 } from "@/modules/reviews/review/model";
 import type {
+	GitCommit,
 	GitComparison,
 	ReviewCommentDto,
 	ReviewDto,
+	ReviewEventDto,
 	ReviewReplyDto,
 } from "@/shared/api/generated/ahab.schemas";
 import { ago } from "@/shared/format";
@@ -34,31 +42,100 @@ import { Button } from "@/shared/ui/button";
 import { Markdown } from "@/shared/ui/markdown";
 import { toastRefusal } from "@/shared/ui/toast";
 
-type Kind = "review" | "question";
-type Filter = "all" | Kind;
-
-/** What the Overview does with a review's comments. */
+/** What the Activity does with a review's comments. */
 export type OverviewNotes = Pick<
 	ReturnType<typeof useReviewNotes>,
 	"items" | "reply" | "remove" | "removeReply"
 >;
-/** What the Overview asks of the review's agent. */
-export type OverviewAgent = Pick<ReturnType<typeof useReviewAgent>, "chat" | "ask">;
+
+/** A commit of the review, with the checkout it is in (a part's, across several repositories). */
+export interface ActivityCommit {
+	commit: GitCommit;
+	repository?: string;
+}
+
+/** One entry of the timeline, at its time (ms). */
+type Entry =
+	| { type: "started"; at: number }
+	| { type: "commits"; at: number; commits: ActivityCommit[] }
+	| { type: "comment"; at: number; comment: ReviewCommentDto }
+	| { type: "event"; at: number; event: ReviewEventDto; count: number };
+
+/** Comments sent together (one submit) show as one entry: within a minute, to the same chat. */
+const TOGETHER = 60_000;
 
 /**
- * A review at a glance, as a merge request shows it: what it compares, the
- * summary of its changes (written by its agent or by hand), and every
- * comment with its replies: feedback and changes to make, and questions
- * for the agent about how the code works.
+ * The timeline, oldest first: the review started, its commits (those in a
+ * row as one entry), its comments with their replies, and what happened to
+ * it (summary written, base changed, comments sent).
+ */
+function timeline(
+	review: Pick<ReviewDto, "createdAt"> | undefined,
+	comments: readonly ReviewCommentDto[],
+	events: readonly ReviewEventDto[],
+	commits: readonly ActivityCommit[],
+): Entry[] {
+	const items: Entry[] = [
+		...comments.map((comment) => ({
+			type: "comment" as const,
+			at: Date.parse(comment.createdAt),
+			comment,
+		})),
+		...events.map((event) => ({
+			type: "event" as const,
+			at: Date.parse(event.createdAt),
+			event,
+			count: 1,
+		})),
+		...commits.map(({ commit, repository }) => ({
+			type: "commits" as const,
+			at: commit.time * 1000,
+			commits: [{ commit, repository }],
+		})),
+	];
+	if (review) items.push({ type: "started", at: Date.parse(review.createdAt) });
+	items.sort((a, b) => a.at - b.at);
+	const entries: Entry[] = [];
+	for (const item of items) {
+		const last = entries.at(-1);
+		if (item.type === "commits" && last?.type === "commits") {
+			last.commits.push(...item.commits);
+			last.at = item.at;
+			continue;
+		}
+		if (
+			item.type === "event" &&
+			item.event.kind === "sent" &&
+			last?.type === "event" &&
+			last.event.kind === "sent" &&
+			last.event.data.to === item.event.data.to &&
+			item.at - last.at < TOGETHER
+		) {
+			last.count += 1;
+			continue;
+		}
+		entries.push(item);
+	}
+	return entries;
+}
+
+/**
+ * A review as a merge request shows it: what it compares, the summary of
+ * its changes (written by its agent or by hand), the agents behind them,
+ * and its activity as it grows: commits, comments with their replies and
+ * what happened to it; at the bottom, a comment on the review as a whole.
  */
 export function ReviewOverview({
 	review,
 	comparison,
 	data,
 	notes,
-	agent,
+	events,
+	commits,
+	outdated,
+	onAsk,
+	onComment,
 	onJump,
-	onShowAgent,
 	parts,
 	partOf,
 	contributors,
@@ -74,31 +151,28 @@ export function ReviewOverview({
 	/** The comparison, once read: its commits, files and lines. */
 	data: GitComparison | undefined;
 	notes: OverviewNotes;
-	agent: OverviewAgent;
+	/** What happened to it besides comments, in order. */
+	events: readonly ReviewEventDto[];
+	/** Its commits, its parts' too. */
+	commits: readonly ActivityCommit[];
+	/** The comments whose file changed since they were written. */
+	outdated?: ReadonlySet<string>;
+	/** Sends `text` to the review's session. */
+	onAsk: (text: string) => void;
+	/** Writes a comment on the review as a whole (`now`: sent at once). */
+	onComment: (body: string, now: boolean) => Promise<boolean>;
 	/** Shows a comment on lines where it is, in Files changed. */
 	onJump: (id: string) => void;
-	/** Brings the agent's chat into view (it is beside the Overview when there is room). */
-	onShowAgent?: () => void;
 }) {
 	const { t } = useTranslation("reviews");
-	const [filter, setFilter] = useState<Filter>("all");
 	// Asked the agent to review the changes: a note until its first comment comes.
 	const [reviewAskedAt, setReviewAskedAt] = useState<number>();
 	const comments = notes.items;
 	const asked = review ? { id: review.id, comparison, parts } : undefined;
-	/** Asks the agent; without a chat yet, its start form holds the question. */
-	const ask = (text: string) => {
-		void agent.ask(text);
-		if (!agent.chat) onShowAgent?.();
-	};
-	const counts = {
-		all: comments.length,
-		review: comments.filter((comment) => comment.kind !== "question").length,
-		question: comments.filter((comment) => comment.kind === "question").length,
-	};
 	const reviewing = reviewAskedAt !== undefined && comments.length <= reviewAskedAt;
-	const shown = comments.filter(
-		(comment) => filter === "all" || (filter === "question") === (comment.kind === "question"),
+	const entries = useMemo(
+		() => timeline(review, comments, events, commits),
+		[review, comments, events, commits],
 	);
 	const head = comparison.head ?? t("compareView.filesAsTheyAre", { name: comparison.name });
 	return (
@@ -125,13 +199,13 @@ export function ReviewOverview({
 			</header>
 			<Summary
 				review={review}
-				onGenerate={asked ? (guide) => ask(summaryPrompt(asked, guide)) : undefined}
+				onGenerate={asked ? (guide) => onAsk(summaryPrompt(asked, guide)) : undefined}
 			/>
 			{contributors}
-			<section aria-labelledby="review-discussion" className="flex flex-col gap-3">
+			<section aria-labelledby="review-activity" className="flex flex-col gap-3">
 				<div className="flex flex-wrap items-center gap-2">
-					<h3 id="review-discussion" className="text-heading mr-auto text-sm font-semibold">
-						{t("overview.discussion")}
+					<h3 id="review-activity" className="text-heading mr-auto text-sm font-semibold">
+						{t("overview.activity")}
 					</h3>
 					{asked ? (
 						<Button
@@ -140,33 +214,13 @@ export function ReviewOverview({
 							title={t("overview.reviewWithAgentHint")}
 							onClick={() => {
 								setReviewAskedAt(comments.length);
-								ask(reviewPrompt(asked));
+								onAsk(reviewPrompt(asked));
 							}}
 						>
 							<Bot />
 							{t("overview.reviewWithAgent")}
 						</Button>
 					) : null}
-					<div role="tablist" className="bg-muted flex rounded-md p-0.5">
-						{(["all", "review", "question"] as const).map((value) => (
-							<button
-								key={value}
-								type="button"
-								role="tab"
-								aria-selected={filter === value}
-								onClick={() => setFilter(value)}
-								className={cn(
-									"rounded px-2 py-0.5 text-xs font-medium",
-									filter === value
-										? "bg-background text-foreground shadow-xs"
-										: "text-muted-foreground hover:text-foreground",
-								)}
-							>
-								{t(`overview.filter.${value}`)}{" "}
-								<span className="tabular-nums opacity-70">{counts[value]}</span>
-							</button>
-						))}
-					</div>
 				</div>
 				{reviewing ? (
 					<p className="text-muted-foreground flex items-center gap-1.5 text-xs">
@@ -174,38 +228,236 @@ export function ReviewOverview({
 						{t("overview.reviewAsked")}
 					</p>
 				) : null}
-				{shown.length === 0 ? (
-					<p className="text-muted-foreground border-border rounded-lg border border-dashed p-4 text-center text-sm text-pretty">
-						{comments.length === 0 ? t("overview.noComments") : t("overview.noneOfKind")}
-					</p>
-				) : (
-					<ol className="flex flex-col gap-3">
-						{shown.map((comment) => (
-							<li key={comment.id}>
-								<CommentCard
-									comment={comment}
-									repository={partOf?.(comment)?.repository}
-									onJump={comment.path ? () => onJump(comment.id) : undefined}
-									onReply={(body) => notes.reply(comment.id, body)}
-									onRemove={() => notes.remove(comment.id)}
-									onRemoveReply={notes.removeReply}
-									onAsk={
-										asked && comment.kind === "question"
-											? () =>
-													ask(
-														questionPrompt(
-															{ ...asked, comparison: partOf?.(comment) ?? comparison },
-															comment,
-														),
-													)
-											: undefined
-									}
-								/>
-							</li>
-						))}
-					</ol>
-				)}
+				<ol className="border-border relative ml-3 flex flex-col gap-3 border-l pl-5">
+					{entries.map((entry) => (
+						<li key={entryKey(entry)} className="relative">
+							{entry.type === "comment" ? (
+								<>
+									<Dot>
+										<MessageSquare className="size-3" />
+									</Dot>
+									<CommentCard
+										comment={entry.comment}
+										repository={partOf?.(entry.comment)?.repository}
+										outdated={outdated?.has(entry.comment.id) ?? false}
+										onJump={
+											entry.comment.path && !onFolder(entry.comment)
+												? () => onJump(entry.comment.id)
+												: undefined
+										}
+										onReply={(body) => notes.reply(entry.comment.id, body)}
+										onRemove={() => notes.remove(entry.comment.id)}
+										onRemoveReply={notes.removeReply}
+									/>
+								</>
+							) : (
+								<Happened entry={entry} comparison={comparison} />
+							)}
+						</li>
+					))}
+				</ol>
+				{comments.length === 0 ? (
+					<p className="text-muted-foreground text-sm text-pretty">{t("overview.noComments")}</p>
+				) : null}
+				{review ? <Composer onComment={onComment} /> : null}
 			</section>
+		</div>
+	);
+}
+
+function entryKey(entry: Entry): string {
+	switch (entry.type) {
+		case "started":
+			return "started";
+		case "commits":
+			return `commits-${entry.commits[0]?.commit.hash ?? entry.at}`;
+		case "comment":
+			return entry.comment.id;
+		case "event":
+			return entry.event.id;
+	}
+}
+
+/** The mark of an entry on the timeline's line. */
+function Dot({ children, tone }: { children: React.ReactNode; tone?: "agent" }) {
+	return (
+		<span
+			aria-hidden
+			className={cn(
+				"border-border absolute top-1 -left-[1.95rem] grid size-5 place-items-center rounded-full border",
+				tone === "agent" ? "bg-primary/10 text-primary" : "bg-background text-muted-foreground",
+			)}
+		>
+			{children}
+		</span>
+	);
+}
+
+/** An entry that is not a comment: the start, commits, or an event. */
+function Happened({
+	entry,
+	comparison,
+}: {
+	entry: Exclude<Entry, { type: "comment" }>;
+	comparison: Comparison;
+}) {
+	const { t } = useTranslation("reviews");
+	if (entry.type === "started")
+		return (
+			<Line icon={<GitBranch className="size-3" />} at={entry.at}>
+				{t("overview.started", {
+					base: comparison.base,
+					head: comparison.head ?? comparison.name,
+				})}
+			</Line>
+		);
+	if (entry.type === "commits")
+		return (
+			<div className="flex flex-col gap-1">
+				<Line icon={<GitCommitHorizontal className="size-3" />} at={entry.at}>
+					{t("overview.commits", { count: entry.commits.length })}
+				</Line>
+				<ul className="flex flex-col gap-0.5">
+					{entry.commits.map(({ commit, repository }) => (
+						<li
+							key={`${repository ?? ""}:${commit.hash}`}
+							className="flex min-w-0 items-center gap-2 text-xs"
+						>
+							<span className="text-muted-foreground shrink-0 font-mono">{commit.short}</span>
+							{repository ? (
+								<span className="text-muted-foreground shrink-0 font-mono">
+									{checkoutName(repository)}
+								</span>
+							) : null}
+							<span className="min-w-0 truncate">{commit.subject}</span>
+						</li>
+					))}
+				</ul>
+			</div>
+		);
+	const { event } = entry;
+	const data = event.data as Record<string, unknown>;
+	const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string) : "");
+	const what = (() => {
+		switch (event.kind) {
+			case "summary":
+				return data.written === false
+					? t("overview.event.summaryCleared")
+					: t("overview.event.summaryWritten");
+			case "renamed":
+				return t("overview.event.renamed", { from: text("from"), to: text("to") });
+			case "base":
+				return t("overview.event.base", { from: text("from"), to: text("to") });
+			case "part":
+				return data.added === undefined
+					? t("overview.event.partRemoved", { repository: checkoutName(text("removed")) })
+					: t("overview.event.partAdded", { repository: checkoutName(text("added")) });
+			case "archived":
+				return event.actor === "ahab"
+					? t("overview.event.autoArchived")
+					: t("overview.event.archived");
+			case "unarchived":
+				return t("overview.event.unarchived");
+			case "sent":
+				return t("overview.event.sent", { count: entry.count, to: text("to") });
+			default:
+				return event.kind;
+		}
+	})();
+	const icon =
+		event.kind === "summary" ? (
+			<FileText className="size-3" />
+		) : event.kind === "sent" ? (
+			<Send className="size-3" />
+		) : event.kind === "archived" ? (
+			<Archive className="size-3" />
+		) : event.kind === "unarchived" ? (
+			<ArchiveRestore className="size-3" />
+		) : event.kind === "part" ? (
+			<Folder className="size-3" />
+		) : (
+			<GitBranch className="size-3" />
+		);
+	return (
+		<Line icon={icon} at={entry.at} agent={event.actor === "agent"}>
+			<span className="text-foreground font-medium">
+				{event.actor === "agent"
+					? t("overview.actor.agent")
+					: event.actor === "ahab"
+						? t("overview.actor.ahab")
+						: t("overview.actor.person")}
+			</span>{" "}
+			{what}
+		</Line>
+	);
+}
+
+/** One line of the timeline: what happened, and when. */
+function Line({
+	icon,
+	at,
+	agent,
+	children,
+}: {
+	icon: React.ReactNode;
+	at: number;
+	agent?: boolean;
+	children: React.ReactNode;
+}) {
+	return (
+		<p className="text-muted-foreground flex min-h-5 flex-wrap items-center gap-x-2 text-xs">
+			<Dot tone={agent ? "agent" : undefined}>{icon}</Dot>
+			<span className="min-w-0">{children}</span>
+			<span className="opacity-70">{ago(at)}</span>
+		</p>
+	);
+}
+
+/** A comment on the review as a whole, at the bottom of its activity. */
+function Composer({ onComment }: { onComment: (body: string, now: boolean) => Promise<boolean> }) {
+	const { t } = useTranslation("reviews");
+	const [text, setText] = useState("");
+	const [sending, setSending] = useState(false);
+	const submit = (now: boolean) => {
+		if (!text.trim() || sending) return;
+		setSending(true);
+		void onComment(text.trim(), now)
+			.then((done) => {
+				if (done) setText("");
+			})
+			.finally(() => setSending(false));
+	};
+	return (
+		<div className="border-border bg-card flex flex-col gap-2 rounded-lg border p-2">
+			<textarea
+				value={text}
+				onChange={(event) => setText(event.target.value)}
+				onKeyDown={(event) => {
+					if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+						event.preventDefault();
+						submit(false);
+					}
+				}}
+				rows={3}
+				placeholder={t("overview.composer")}
+				aria-label={t("overview.composerLabel")}
+				className="bg-background focus-visible:ring-ring w-full resize-y rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-2"
+			/>
+			<div className="flex justify-end gap-2">
+				<Button
+					variant="outline"
+					size="xs"
+					onClick={() => submit(true)}
+					disabled={!text.trim() || sending}
+					title={t("reviewBar.commentNowHint")}
+				>
+					<Send />
+					{t("reviewBar.commentNow")}
+				</Button>
+				<Button size="xs" onClick={() => submit(false)} disabled={!text.trim() || sending}>
+					{t("reviewBar.addToReview")}
+				</Button>
+			</div>
 		</div>
 	);
 }
@@ -333,41 +585,54 @@ function Summary({
 	);
 }
 
-/** One comment: what kind, where, what was said, and its replies. */
+/** One comment: who wrote it, where, what was said, and its replies. */
 function CommentCard({
 	comment,
 	repository,
+	outdated,
 	onJump,
 	onReply,
 	onRemove,
 	onRemoveReply,
-	onAsk,
 }: {
 	comment: ReviewCommentDto;
 	/** The checkout it is in, a part's (in a review across several repositories). */
 	repository?: string;
+	/** Its file changed since it was written. */
+	outdated: boolean;
 	onJump?: () => void;
 	onReply: (body: string) => Promise<boolean>;
 	onRemove: () => void;
 	onRemoveReply: (id: string) => void;
-	onAsk?: () => void;
 }) {
 	const { t } = useTranslation("reviews");
 	const [replying, setReplying] = useState(false);
-	const question = comment.kind === "question";
+	const agent = comment.author === "agent";
+	const place = comment.path ? (
+		<span className="truncate">
+			{repository ? `${checkoutName(repository)}/` : ""}
+			{commentPlace(comment)}
+		</span>
+	) : null;
 	return (
 		<article
 			id={`review-overview-${comment.id}`}
 			className="border-border bg-card scroll-mt-3 overflow-hidden rounded-lg border"
 		>
 			<header className="bg-muted/40 border-border flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-xs">
-				<KindBadge kind={question ? "question" : "review"} />
-				{comment.author === "agent" ? (
-					<span className="text-primary flex items-center gap-1 font-medium">
+				<span
+					className={cn(
+						"flex items-center gap-1 font-medium",
+						agent ? "text-primary" : "text-foreground",
+					)}
+				>
+					{agent ? (
 						<Bot aria-hidden className="size-3" />
-						{t("overview.agentAuthor")}
-					</span>
-				) : null}
+					) : (
+						<UserRound aria-hidden className="size-3" />
+					)}
+					{agent ? t("overview.agentAuthor") : t("overview.you")}
+				</span>
 				{onJump ? (
 					<button
 						type="button"
@@ -376,14 +641,24 @@ function CommentCard({
 						className="hover:text-foreground text-muted-foreground flex min-w-0 items-center gap-1 font-mono hover:underline"
 					>
 						<FileCode2 aria-hidden className="size-3.5 shrink-0" />
-						<span className="truncate">
-							{repository ? `${checkoutName(repository)}/` : ""}
-							{commentPlace(comment)}
-						</span>
+						{place}
 					</button>
+				) : comment.path ? (
+					<span className="text-muted-foreground flex min-w-0 items-center gap-1 font-mono">
+						<Folder aria-hidden className="size-3.5 shrink-0" />
+						{place}
+					</span>
 				) : (
 					<span className="text-muted-foreground">{t("overview.onReview")}</span>
 				)}
+				{outdated ? (
+					<span
+						className="bg-muted text-muted-foreground rounded px-1.5 font-medium"
+						title={t("overview.outdatedHint")}
+					>
+						{t("overview.outdated")}
+					</span>
+				) : null}
 				<span className="text-muted-foreground ml-auto flex items-center gap-2">
 					<Status comment={comment} />
 					<span>{ago(comment.createdAt)}</span>
@@ -428,12 +703,6 @@ function CommentCard({
 							<MessageSquare />
 							{t("overview.reply")}
 						</Button>
-						{onAsk ? (
-							<Button variant="ghost" size="xs" onClick={onAsk}>
-								<Bot />
-								{answered(comment) ? t("overview.askAgain") : t("overview.askAgent")}
-							</Button>
-						) : null}
 					</div>
 				)}
 			</footer>
@@ -441,36 +710,17 @@ function CommentCard({
 	);
 }
 
-function KindBadge({ kind }: { kind: Kind }) {
-	const { t } = useTranslation("reviews");
-	return kind === "question" ? (
-		<span className="bg-primary/10 text-primary flex items-center gap-1 rounded px-1.5 py-0.5 font-medium">
-			<CircleHelp aria-hidden className="size-3" />
-			{t("overview.kind.question")}
-		</span>
-	) : (
-		<span className="flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 font-medium text-amber-700 dark:text-amber-400">
-			<MessageSquare aria-hidden className="size-3" />
-			{t("overview.kind.review")}
-		</span>
-	);
-}
-
-/** A review comment: sent to a chat yet? A question: answered by the agent yet? */
+/** The person's comment: pending, sent, or replied to by the agent. */
 function Status({ comment }: { comment: ReviewCommentDto }) {
 	const { t } = useTranslation("reviews");
-	if (comment.kind === "question")
-		return answered(comment) ? (
-			<span className="text-success font-medium">{t("overview.answered")}</span>
-		) : (
-			<span className="font-medium text-amber-600 dark:text-amber-400">
-				{t("overview.unanswered")}
-			</span>
-		);
-	return comment.sentTo ? (
+	if (comment.author === "agent") return null;
+	if (answered(comment))
+		return <span className="text-success font-medium">{t("overview.answered")}</span>;
+	// A question of before was asked of the agent as it was written.
+	return comment.sentTo || comment.kind === "question" ? (
 		<span
 			className="text-success font-medium"
-			title={t("reviewBar.sentTo", { title: comment.sentTo })}
+			title={comment.sentTo ? t("reviewBar.sentTo", { title: comment.sentTo }) : undefined}
 		>
 			{t("reviewBar.sent")}
 		</span>

@@ -9,11 +9,12 @@ import {
 	usePartComments,
 	useProjectReviews,
 } from "@/modules/reviews/review/api";
-import { postChatMessage, useCreateSession } from "@/modules/sessions";
+import { postChatMessage, useCreateSession, useSessions } from "@/modules/sessions";
 import type {
 	CreateSession,
 	ReviewCommentDto,
 	ReviewDto,
+	Session,
 } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { gitReviews, rememberGitReviews } from "@/shared/preferences/store";
@@ -78,8 +79,8 @@ function noteOf(comment: ReviewCommentDto): ReviewNote {
 		endLine: comment.endLine,
 		diff: comment.diff,
 		comment: comment.body,
-		sentTo: comment.sentTo ?? undefined,
-		kind: comment.kind === "question" ? "question" : "review",
+		// A question of before (one kind of comment now) was asked of the agent as it was written.
+		sentTo: comment.sentTo ?? (comment.kind === "question" ? "agent" : undefined),
 		agent: comment.author === "agent",
 	};
 }
@@ -153,7 +154,7 @@ export function useReviewNotes(
 	const list = useMemo<ReviewNote[]>(() => (items ?? []).map(noteOf), [items]);
 	return {
 		list: items ? list : NONE,
-		/** Adds a comment on lines; the comment written, if it was. */
+		/** Adds a comment, pending until sent; the comment written, if it was. */
 		add: (note: Omit<ReviewNote, "id">) =>
 			comments
 				.add({
@@ -163,7 +164,7 @@ export function useReviewNotes(
 					endLine: note.endLine,
 					diff: note.diff,
 					body: note.comment,
-					kind: note.kind ?? "review",
+					kind: "review",
 					headCommit: headCommit ?? null,
 				})
 				.catch((error: Error) => {
@@ -279,46 +280,125 @@ export function useUnsentCount(key: string): number {
 	return reviews.find((review) => review.key === key)?.unsent ?? 0;
 }
 
+/** A session comments can go to: its chat, by title. */
+export interface ReviewTarget {
+	sessionId: string;
+	chatId: string;
+	title: string;
+}
+
+/** The chat of a session that takes messages: its open one, else its latest. */
+function chatOf(session: Session | undefined): string | undefined {
+	const chats = session?.chats ?? [];
+	return (chats.find((chat) => !chat.closedAt) ?? chats.at(-1))?.id;
+}
+
 /**
- * The chat about a review: started as a session of its own (titled after
- * the review) and noted on it, then asked to summarise or to answer. What
- * is asked before it exists waits in `draft`, for its start form.
+ * The session a review talks with: where its comments go, the summary is
+ * asked for and the agent is asked to review. The one chosen for it (its
+ * `chat`), else the session it was started from, else none until one starts
+ * (a session of its own, titled after the review). What is asked before
+ * one exists waits in `draft`, for its start form.
  */
-export function useReviewAgent(projectId: string, review: ReviewDto | undefined) {
+export function useReviewAgent(
+	projectId: string,
+	review: ReviewDto | undefined,
+	/** The session the comparison was started from, if any. */
+	from?: { sessionId: string; title: string },
+) {
 	const { t } = useTranslation("reviews");
 	const create = useCreateSession();
 	const change = useChangeReview();
-	const [draft, setDraft] = useState<{ text: string; at: number }>();
-	const chat = review?.chat ?? undefined;
+	const [draft, setDraft] = useState<{
+		text: string;
+		at: number;
+		/** Once it starts, with its title. */
+		sent?: (title: string) => void;
+	}>();
+	const sessions = useSessions(projectId).data?.items;
+	// Sessions with a chat to write to, the most recently active first.
+	const options = useMemo<ReviewTarget[]>(
+		() =>
+			(sessions ?? [])
+				.filter((session) => !session.archivedAt && session.chats.length)
+				.toSorted((a, b) => (b.activeAt ?? b.updatedAt).localeCompare(a.activeAt ?? a.updatedAt))
+				.flatMap((session) => {
+					const chatId = chatOf(session);
+					return chatId ? [{ sessionId: session.id, chatId, title: session.title }] : [];
+				}),
+		[sessions],
+	);
+	const sessionTitle = (sessionId: string) =>
+		sessions?.find((session) => session.id === sessionId)?.title;
+	const chosen = review?.chat ?? undefined;
+	const startedFrom = review?.session ?? from;
+	const fromChat = startedFrom
+		? chatOf(sessions?.find((session) => session.id === startedFrom.sessionId))
+		: undefined;
+	const target: ReviewTarget | undefined = chosen
+		? {
+				sessionId: chosen.sessionId,
+				chatId: chosen.chatId,
+				title:
+					sessionTitle(chosen.sessionId) ?? t("agent.sessionTitle", { name: review?.name ?? "" }),
+			}
+		: startedFrom && fromChat
+			? { sessionId: startedFrom.sessionId, chatId: fromChat, title: startedFrom.title }
+			: undefined;
+	/** Makes `next` the review's session from now on. */
+	const choose = (next: ReviewTarget) =>
+		review
+			? change(review.id, { chat: { sessionId: next.sessionId, chatId: next.chatId } }).then(
+					() => true,
+					(error: Error) => {
+						toastRefusal(error);
+						return false;
+					},
+				)
+			: Promise.resolve(false);
 	const start = async (first: CreateSession["chat"]) => {
 		if (!review) return;
-		const session = await create.mutateAsync({
-			project: projectId,
-			data: { chat: first, title: t("agent.sessionTitle", { name: review.name }) },
-		});
+		const title = t("agent.sessionTitle", { name: review.name });
+		const session = await create.mutateAsync({ project: projectId, data: { chat: first, title } });
 		const started = session.chats[0];
 		if (started)
 			await change(review.id, { chat: { sessionId: session.id, chatId: started.id } }).catch(
 				toastRefusal,
 			);
+		draft?.sent?.(session.title || title);
 		setDraft(undefined);
 	};
-	/** Asks the agent; without a chat yet, the text waits in its start form. */
-	const ask = (text: string) => {
-		if (chat)
-			return postChatMessage(chat.chatId, text).then(
-				() => true,
-				(error: Error) => {
-					toastRefusal(error);
-					return false;
-				},
-			);
-		setDraft({ text, at: Date.now() });
-		return Promise.resolve(false);
+	/**
+	 * Sends `text` to the review's session (`to`: another one, chosen for it
+	 * from now on; `"new"`: a new one, started for it); `then`, with the
+	 * session's title, once it went. Without a session yet the text waits in
+	 * its start form (`then` once it starts); false then.
+	 */
+	const ask = async (text: string, then?: (title: string) => void, to?: ReviewTarget | "new") => {
+		const into = to === "new" ? undefined : (to ?? target);
+		if (!into || to === "new") {
+			setDraft({ text, at: Date.now(), sent: then });
+			return false;
+		}
+		if (to && into.chatId !== chosen?.chatId && !(await choose(into))) return false;
+		return postChatMessage(into.chatId, text).then(
+			() => {
+				then?.(into.title);
+				return true;
+			},
+			(error: Error) => {
+				toastRefusal(error);
+				return false;
+			},
+		);
 	};
 	return {
-		chat,
+		target,
+		options,
+		choose,
 		draft,
+		/** Gives up the start form's text. */
+		dismiss: () => setDraft(undefined),
 		start,
 		ask,
 		pending: create.isPending,

@@ -615,7 +615,7 @@ async fn task_caller(
         // fix, the summary it writes and the questions it answers; and the
         // other repositories it takes in, for work across several.
         ("GET" | "PATCH" | "DELETE", ["reviews", id])
-        | ("GET", ["reviews", id, "comments"])
+        | ("GET", ["reviews", id, "comments" | "events" | "contributors"])
         | (
             "POST",
             [

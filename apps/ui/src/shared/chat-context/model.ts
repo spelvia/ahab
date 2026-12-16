@@ -159,30 +159,6 @@ export function chatQuote(text: string, by?: "agent" | "user"): ContextReference
 	};
 }
 
-/**
- * A review comment on lines of a diff: what was said (`comment`), where
- * (`path`, the new side's lines), and those lines as diff text.
- */
-export function reviewComment(
-	projectId: string,
-	path: string,
-	startLine: number,
-	endLine: number,
-	diff: string,
-	comment: string,
-): ContextReference {
-	return {
-		id: referenceId(),
-		kind: "reviewComment",
-		projectId,
-		path,
-		startLine,
-		endLine,
-		text: diff,
-		label: comment,
-	};
-}
-
 /** The reference as the API takes it. */
 export function toWire(reference: ContextReference): WireReference {
 	return {

@@ -1,8 +1,9 @@
 use super::model::{
-    Archived, Author, Comment, CommentKind, Reply, Review, ReviewChat, ReviewMode, Side, Summary,
+    Actor, Archived, Author, Comment, CommentKind, Event, EventKind, Reply, Review, ReviewChat,
+    ReviewMode, Side, Summary,
 };
 use crate::shared::{
-    database::{Db, RowExt},
+    database::{Db, RowExt, json_text, unknown_format},
     error::RepoError,
     time::to_unix_micros,
 };
@@ -69,6 +70,10 @@ pub trait ReviewRepository: Send + Sync {
     ) -> Result<(), RepoError>;
     /// Brings review `id` back, with the review it is part of and their parts.
     async fn unarchive(&self, id: Uuid) -> Result<(), RepoError>;
+    async fn add_event(&self, event: &Event) -> Result<(), RepoError>;
+    /// What happened to reviews `ids`, in order; kinds of a later release
+    /// are left out.
+    async fn events(&self, ids: &[Uuid]) -> Result<Vec<Event>, RepoError>;
 }
 
 pub struct DbReviews(pub Db);
@@ -89,7 +94,9 @@ macro_rules! reviews {
              (SELECT COUNT(*) FROM review_comments c
               WHERE c.review_id = r.id AND c.sent_to IS NULL
               AND NOT EXISTS (SELECT 1 FROM review_comment_kinds k
-                              WHERE k.comment_id = c.id AND k.kind = 'question')) AS unsent,
+                              WHERE k.comment_id = c.id AND k.kind = 'question')
+              AND NOT EXISTS (SELECT 1 FROM review_comment_authors w
+                              WHERE w.comment_id = c.id)) AS unsent,
              (SELECT COUNT(*) FROM review_comments c
               JOIN review_comment_kinds k ON k.comment_id = c.id AND k.kind = 'question'
               WHERE c.review_id = r.id
@@ -631,5 +638,55 @@ impl ReviewRepository for DbReviews {
         .execute(&self.0)
         .await?;
         Ok(())
+    }
+    async fn add_event(&self, event: &Event) -> Result<(), RepoError> {
+        sqlx::query(
+            "INSERT INTO review_events (id, review_id, kind, actor, session_id, data,
+             data_format, created_at) VALUES ($1, $2, $3, $4, $5, $6, 1, $7)",
+        )
+        .bind(event.id.to_string())
+        .bind(event.review_id.to_string())
+        .bind(event.kind.as_str())
+        .bind(event.actor.as_str())
+        .bind(event.actor.session().map(|id| id.to_string()))
+        .bind(json_text(&event.data)?)
+        .bind(to_unix_micros(event.created_at))
+        .execute(&self.0)
+        .await?;
+        Ok(())
+    }
+    async fn events(&self, ids: &[Uuid]) -> Result<Vec<Event>, RepoError> {
+        let mut events = Vec::new();
+        for id in ids {
+            let rows = sqlx::query(
+                "SELECT id, review_id, kind, actor, session_id, data, data_format, created_at
+                 FROM review_events WHERE review_id=$1 ORDER BY created_at, id",
+            )
+            .bind(id.to_string())
+            .fetch_all(&self.0)
+            .await?;
+            for row in rows {
+                let Some(kind) = EventKind::parse(&row.value::<String>("kind")?) else {
+                    continue;
+                };
+                let format = row.format("data")?;
+                if format != 1 {
+                    return Err(unknown_format("data", format));
+                }
+                events.push(Event {
+                    id: row.uuid("id")?,
+                    review_id: row.uuid("review_id")?,
+                    kind,
+                    actor: Actor::parse(
+                        &row.value::<String>("actor")?,
+                        row.opt_uuid("session_id")?,
+                    ),
+                    data: row.json("data")?,
+                    created_at: row.time("created_at")?,
+                });
+            }
+        }
+        events.sort_by_key(|event| (event.created_at, event.id));
+        Ok(events)
     }
 }

@@ -879,8 +879,8 @@ export interface ReviewNote {
 	comment: string;
 	/** The chat it was sent to, once it was. */
 	sentTo?: string;
-	/** Feedback or a change (the default), or a question for the agent. */
-	kind?: "review" | "question";
+	/** Its file changed since it was written (its lines may be elsewhere now). */
+	outdated?: boolean;
 	/** Written by an agent reviewing the changes, not the person. */
 	agent?: boolean;
 	/**

@@ -33,7 +33,6 @@
 		"repositories_one": "{{count}} repository",
 		"repositories_other": "{{count}} repositories",
 		"resizeList": "Resize the changed files",
-		"sendElsewhere": "Choose another chat",
 		"showDiff": "Show the diff",
 		"showList": "Show files",
 		"swap": "Swap the sides",
@@ -45,7 +44,12 @@
 		"commentOnFile": "Comment on this file",
 		"commentOnFileHint": "A comment or a question on the file as a whole, not lines of it",
 		"rendered": "Read it rendered",
-		"renderedHint": "Read the document's changes rendered: blocks added marked green, removed ones red. Comments on lines need the diff."
+		"renderedHint": "Read the document's changes rendered: blocks added marked green, removed ones red. Comments on lines need the diff.",
+		"oneFile": "One file at a time",
+		"oneFileHint": "Show one file at a time, with the next and previous ones a click away, instead of every file below each other",
+		"previousFile": "Previous file",
+		"nextFile": "Next file",
+		"fileOf": "File {{at}} of {{count}}"
 	},
 	"review": {
 		"checkout": "Checkout",
@@ -53,81 +57,99 @@
 		"title": "Review changes"
 	},
 	"reviewBar": {
-		"aChat": "a chat",
 		"allSent": "all sent",
 		"comments_one": "{{count}} comment",
 		"comments_other": "{{count}} comments",
-		"draft": "Draft",
+		"draft": "Pending",
 		"next": "Next comment (n)",
-		"notSent_one": "{{count}} not sent",
-		"notSent_other": "{{count}} not sent",
-		"overview_one": "{{count}} comment · {{unsent}} not sent yet. Click one to go to it; n and p go to the next and previous.",
-		"overview_other": "{{count}} comments · {{unsent}} not sent yet. Click one to go to it; n and p go to the next and previous.",
+		"notSent_one": "{{count}} pending",
+		"notSent_other": "{{count}} pending",
+		"overview_one": "{{count}} comment · {{unsent}} pending. Click one to go to it; n and p go to the next and previous.",
+		"overview_other": "{{count}} comments · {{unsent}} pending. Click one to go to it; n and p go to the next and previous.",
 		"previous": "Previous comment (p)",
-		"sendChoose_one": "Add {{count}} to a chat…",
-		"sendChoose_other": "Add {{count}} to a chat…",
-		"sendTo_one": "Add {{count}} to “{{title}}”",
-		"sendTo_other": "Add {{count}} to “{{title}}”",
 		"sent": "Sent",
-		"sentTo": "Sent to “{{title}}”"
+		"sentTo": "Sent to “{{title}}”",
+		"submit_one": "Submit {{count}} comment",
+		"submit_other": "Submit {{count}} comments",
+		"to": "To {{title}}",
+		"toNew": "To a new session",
+		"chooseSession": "Which session gets the comments: the review's from now on.",
+		"newSession": "A new session",
+		"addToReview": "Add to review",
+		"commentNow": "Comment now",
+		"commentNowHint": "Sends it to the review's session now, on its own."
 	},
 	"reviewsSection": {
 		"title": "Reviews"
 	},
 	"overview": {
-		"discussion": "Discussion",
-		"filter": {
-			"all": "All",
-			"review": "Review",
-			"question": "Questions"
-		},
-		"noComments": "No comments yet. Choose lines in Files changed to comment on them, or to ask the agent about them.",
-		"noneOfKind": "None of this kind yet.",
+		"noComments": "No activity yet. Comment on lines or files in Files changed, or on the whole review below.",
 		"summary": "Summary",
 		"updated": "Updated {{when}}",
 		"edit": "Edit the summary",
 		"noSummary": "No summary yet. Click here to write one, or let the agent write it.",
 		"summaryPlaceholder": "What changes and why, in Markdown… or a few notes for the AI to start from.",
-		"asked": "Asked the agent. Its summary shows here once it writes it; follow along in its chat.",
+		"asked": "Sent to the review's session. Its summary shows here once it writes it.",
 		"onReview": "On the whole review",
 		"showInFiles": "Show it in Files changed",
-		"kind": {
-			"review": "Review",
-			"question": "Question"
-		},
-		"answered": "Answered",
-		"unanswered": "Not answered yet",
+		"answered": "Replied",
 		"reply": "Reply",
 		"replyPlaceholder": "Write a reply…",
-		"askAgent": "Ask agent",
-		"askAgain": "Ask agent again",
 		"removeComment": "Delete comment",
 		"removeReply": "Delete reply",
 		"you": "You",
 		"agentAuthor": "Agent",
 		"aiWrite": "Write with AI",
 		"aiUpdate": "Update with AI",
-		"aiHint": "The review's agent reads the changes and writes the summary; what you typed here guides it. Keep talking with it in its chat to refine it.",
+		"aiHint": "The review's session reads the changes and writes the summary; what you typed here guides it.",
 		"reviewWithAgent": "Review with agent",
-		"reviewWithAgentHint": "The review's agent reads the changes and leaves its own comments on them, marked as the agent's. Follow along in its chat.",
-		"reviewAsked": "Asked the agent to review the changes. Its comments show here as it writes them."
+		"reviewWithAgentHint": "The review's session reads the changes and leaves its own comments on them, marked as the agent's.",
+		"reviewAsked": "Asked the agent to review the changes. Its comments show here as it writes them.",
+		"activity": "Activity",
+		"onFolder": "the folder",
+		"outdated": "Changed since",
+		"outdatedHint": "The file changed after this comment was written.",
+		"started": "Started the review: {{base}} ← {{head}}",
+		"commits_one": "{{count}} commit",
+		"commits_other": "{{count}} commits",
+		"event": {
+			"summaryWritten": "wrote the summary",
+			"summaryCleared": "cleared the summary",
+			"renamed": "renamed it from {{from}} to {{to}}",
+			"base": "changed the base from {{from}} to {{to}}",
+			"partAdded": "took in the repository {{repository}}",
+			"partRemoved": "took out the repository {{repository}}",
+			"archived": "archived it",
+			"autoArchived": "archived it after a while without activity",
+			"unarchived": "brought it back",
+			"sent_one": "sent a comment to {{to}}",
+			"sent_other": "sent {{count}} comments to {{to}}"
+		},
+		"actor": {
+			"person": "You",
+			"agent": "Agent",
+			"ahab": "Ahab"
+		},
+		"composer": "Comment on the review as a whole… Ctrl+Enter adds it to the review",
+		"composerLabel": "Comment on the review"
 	},
 	"agent": {
-		"title": "Agent",
-		"back": "Back to the overview",
-		"intro": "Talk with an agent about these changes: it summarizes them, answers your questions and reviews them, here and in the review. It runs in a session of its own.",
-		"ask": "Ask about these changes, or have them summarized…",
+		"ask": "Ask the agent about these changes, or what to do with them…",
 		"noTools": "This agent can’t write to the review: its summary and answers stay in its chat.",
 		"sessionTitle": "Review: {{name}}",
-		"summaryPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nUse the `ahab-summarize` skill if you have it. Read the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`), then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown: what changes and why, the main parts it touches, anything risky, and where to start reading. Keep it short, and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: update it the same way.",
-		"questionPrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}}:\n\n> {{body}}\n\nUse the `ahab-answer` skill if you have it. Read the code and the changes (`{{diff}}`), then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
-		"questionOnLinesPrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}} on {{place}}:\n\n> {{body}}\n\nUse the `ahab-answer` skill if you have it. Read the code and the changes (`{{diff}}`), then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
-		"summaryFromNotesPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nUse the `ahab-summarize` skill if you have it. Read the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`), then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown: what changes and why, the main parts it touches, anything risky, and where to start reading. Start from my notes:\n\n> {{notes}}\n\nKeep it short, and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: update it the same way.",
+		"summaryPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nUse the `ahab-summarize` skill if you have it. Read the review with `ahab reviews get {{id}}`, the changes with Git (`{{diff}}`) and the task it is for, then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown. It is the introduction to the changes, as a merge request's description: first a heading of what the change does (at most 60 characters: the review's title), then two or three plain sentences on what changes and why, a line with **Scope** (files, lines added and removed), **Risk** (low, medium or high, and why) and **Tasks**, and a few bullets on the parts of the change. Add one Mermaid diagram only if it explains the change faster than words. Keep it short (about 150 words), and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: rewrite it the same way.",
+		"summaryFromNotesPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`. Start from my notes:\n\n> {{notes}}\n\nUse the `ahab-summarize` skill if you have it. Read the review with `ahab reviews get {{id}}`, the changes with Git (`{{diff}}`) and the task it is for, then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown. It is the introduction to the changes, as a merge request's description: first a heading of what the change does (at most 60 characters: the review's title), then two or three plain sentences on what changes and why, a line with **Scope** (files, lines added and removed), **Risk** (low, medium or high, and why) and **Tasks**, and a few bullets on the parts of the change. Add one Mermaid diagram only if it explains the change faster than words. Keep it short (about 150 words), and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: rewrite it the same way.",
 		"partsNote": "The review also takes in other repositories of the project; read their changes too, and cover them in the summary:\n{{parts}}",
 		"partLine": "- `{{checkout}}`: {{head}} compared with {{base}} (`{{diff}}` there)",
-		"questionOnFilePrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}} on the file {{place}} as a whole:\n\n> {{body}}\n\nUse the `ahab-answer` skill if you have it. Read the file, its changes (`{{diff}} -- {{place}}`) and the code around them, then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
 		"reviewPrompt": "Review the changes of review {{id}} as a careful reviewer would: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nUse the `ahab-review` skill if you have it. Read the review with `ahab reviews get {{id}}` (don't repeat a comment already there) and the changes with Git (`{{diff}}`), then leave a comment wherever something is wrong or could clearly be better: `ahab reviews comment {{id}} --path <file> --lines <12-15> --body \"…\"` on lines (the head's numbers; `--old` for removed lines), without `--lines` on a file as a whole, without `--path` on the change as a whole. Bugs, broken contracts and missing tests first; one point per comment, saying why it matters and what would fix it. Don't change any code.\n\nWhen done, tell me how many comments you left and the main ones.",
-		"partsReviewNote": "The review also takes in other repositories of the project; review their changes too, commenting on each one's own review ID (`ahab reviews get` lists them):\n{{parts}}"
+		"partsReviewNote": "The review also takes in other repositories of the project; review their changes too, commenting on each one's own review ID (`ahab reviews get` lists them):\n{{parts}}",
+		"startTitle": "Start the review's session",
+		"startIntro": "This review has no session yet. Start one to send it your comments: it works through them, replies to each and keeps the summary. Your message is ready below.",
+		"onReview": "the review as a whole",
+		"commentLine": "{{at}}. Comment {{comment}} on {{place}}:",
+		"submitPrompt_one": "I left a comment on review {{id}}: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\n{{comments}}\n\nUse the `ahab-answer` skill if you have it. Read the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`). Work out from its words what the comment wants: a change to the code, or an answer. Make the change, or answer it; then reply to it with `ahab reviews reply <comment-id> --file -`, in Markdown, saying what you changed (and where) or answering it. Ask me before a change that is not clearly wanted.",
+		"submitPrompt_other": "I left {{count}} comments on review {{id}}: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\n{{comments}}\n\nUse the `ahab-answer` skill if you have it. Read the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`). Work out from each comment's words what it wants: a change to the code, or an answer. Work through them in order: make the change, or answer it; then reply to each with `ahab reviews reply <comment-id> --file -`, in Markdown, saying what you changed (and where) or answering it. Ask me before a change that is not clearly wanted.",
+		"partsSubmitNote": "The review also takes in other repositories of the project; a comment there is on that repository's changes:\n{{parts}}"
 	},
 	"reviewsView": {
 		"start": "Start a review",
@@ -178,6 +200,12 @@
 			"description_one": "Its {{count}} comment and their replies go with it.",
 			"description_other": "Its {{count}} comments and their replies go with it.",
 			"action": "Take out"
-		}
+		},
+		"fold": "Fold {{name}}",
+		"unfold": "Unfold {{name}}"
+	},
+	"files": {
+		"commentFolder": "Comment on {{folder}}",
+		"commentOnFolder": "Comment on the folder {{folder}} as a whole"
 	}
 }

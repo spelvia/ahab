@@ -68,20 +68,21 @@ async function startReview(page: Page, project: string) {
 	});
 }
 
-test("a review opens on its Overview: summary, comments by kind, replies", async ({ page }) => {
+test("a review opens on its Overview: summary, activity, comments and submitting them", async ({
+	page,
+}) => {
 	const project = await openRepository(page);
 	await startReview(page, project);
 
-	// Wide enough for the agent's chat beside the Overview.
 	await page.setViewportSize({ width: 1700, height: 1000 });
 	await page.goto(`/p/${project}`);
-	// The Reviews view lists it: its summary's title, its comments, its open question.
+	// The Reviews view lists it: its summary's title, its comments, its pending one.
 	await page.getByRole("button", { name: "Reviews", exact: true }).click();
 	const listed = page.getByRole("list", { name: "Reviews" }).getByRole("listitem");
 	await expect(listed).toHaveCount(1);
 	await expect(listed).toContainText("What changes");
 	await expect(listed).toContainText("2 comments");
-	await expect(listed).toContainText("1 not sent");
+	await expect(listed).toContainText("1 pending");
 	await page.screenshot({ path: "test-results/reviews-view.png" });
 	await listed.getByRole("button", { name: /^What changes/ }).click();
 
@@ -91,11 +92,16 @@ test("a review opens on its Overview: summary, comments by kind, replies", async
 		"aria-selected",
 		"true",
 	);
+	// Its activity: the commit, the summary written, the comments with their replies.
+	await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
+	await expect(page.getByText("Clear the cache on write")).toBeVisible();
+	await expect(page.getByText(/wrote the summary/)).toBeVisible();
 	await expect(page.getByText("Who calls clear?")).toBeVisible();
 	await expect(page.getByText("Nothing yet: the next change wires it in.")).toBeVisible();
 	await expect(page.getByText("On the whole review")).toBeVisible();
-	// The agent's chat sits beside it, ready to start.
-	await expect(page.getByRole("region", { name: "Agent" })).toBeVisible();
+	// No agent tab, and no filter by kind: one kind of comment.
+	await expect(page.getByRole("region", { name: "Agent" })).toHaveCount(0);
+	await expect(page.getByRole("tab", { name: /^Questions/ })).toHaveCount(0);
 	await page.screenshot({ path: "test-results/review-overview.png", fullPage: true });
 
 	// Clicking the summary edits it in place, with the AI beside Save.
@@ -106,12 +112,12 @@ test("a review opens on its Overview: summary, comments by kind, replies", async
 	await page.getByRole("button", { name: "Cancel" }).click();
 	await expect(overview).toBeVisible();
 
-	// Only questions.
-	await page.getByRole("tab", { name: /^Questions/ }).click();
-	await expect(page.getByText("Name it clearKeys?")).toBeHidden();
+	// A comment on the review as a whole, from the bottom of its activity.
+	await page.getByRole("textbox", { name: "Comment on the review" }).fill("Add a test for it");
+	await page.getByRole("button", { name: "Add to review" }).click();
+	await expect(page.locator("article", { hasText: "Add a test for it" })).toBeVisible();
 
 	// A comment on lines leads to them, in Files changed.
-	await page.getByRole("tab", { name: /^All/ }).click();
 	await page.getByRole("button", { name: "cache.ts:2-3" }).click();
 	await expect(page.getByRole("tab", { name: /Files changed/ })).toHaveAttribute(
 		"aria-selected",
@@ -134,28 +140,21 @@ test("a review opens on its Overview: summary, comments by kind, replies", async
 		.poll(async () => (await files.boundingBox())?.width ?? 0)
 		.toBeGreaterThan(before + 100);
 
-	// Questions are asked on chosen lines: with no chat yet, the agent's start form holds it.
+	// Chosen lines take a comment, pending until submitted.
 	await page.getByRole("button", { name: "Choose line 4" }).click();
 	await page.getByRole("textbox", { name: "Comment" }).fill("Why return the length?");
-	await page.screenshot({ path: "test-results/review-ask-on-lines.png" });
-	await page.getByRole("button", { name: "Ask agent" }).click();
-	await expect(page.getByRole("region", { name: "Agent" })).toBeVisible();
-	await expect(page.getByRole("region", { name: "Agent" })).toContainText("ahab reviews reply");
+	await page.screenshot({ path: "test-results/review-comment-on-lines.png" });
+	await page.getByRole("button", { name: "Add to review" }).click();
 	await expect(page.locator("p", { hasText: "Why return the length?" })).toBeVisible();
-	// The Overview has no box of its own for comments.
-	await expect(page.getByRole("radio", { name: "Ask a question" })).toHaveCount(0);
 
-	// Narrower: the agent takes the Overview's place on demand, and gives it back.
-	await page.getByRole("tab", { name: /Overview/ }).click();
-	await page.setViewportSize({ width: 1100, height: 900 });
-	await expect(page.getByRole("region", { name: "Agent" })).toBeHidden();
-	await page.screenshot({ path: "test-results/review-overview-narrow.png" });
-	await page.getByRole("button", { name: "Agent", exact: true }).click();
-	await expect(page.getByRole("region", { name: "Agent" })).toBeVisible();
-	await expect(overview).toBeHidden();
-	await page.screenshot({ path: "test-results/review-agent-narrow.png" });
-	await page.getByRole("button", { name: "Back to the overview" }).click();
-	await expect(overview).toBeVisible();
+	// The bar at the bottom submits the pending ones: with no session yet, its start form holds them.
+	await page.getByRole("button", { name: "Submit 3 comments" }).click();
+	const starting = page.getByRole("dialog", { name: "Start the review's session" });
+	await expect(starting).toBeVisible();
+	const message = starting.getByRole("textbox", { name: "Message" });
+	await expect(message).toHaveValue(/ahab reviews reply/);
+	await expect(message).toHaveValue(/Why return the length\?/);
+	await page.screenshot({ path: "test-results/review-submit.png" });
 });
 
 test("reviews archive by hand or after days alone, as Settings say", async ({ page }) => {

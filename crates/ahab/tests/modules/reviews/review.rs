@@ -342,6 +342,89 @@ async fn a_review_takes_in_other_repositories_as_its_parts() {
     );
 }
 
+#[tokio::test]
+async fn a_review_keeps_its_activity() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let (_, review) = server
+        .post(
+            "/projects/app/reviews",
+            json!({"name":"feature/x","base":"main","head":"feature/x","mode":"pullRequest"}),
+        )
+        .await;
+    let id = review["id"].as_str().unwrap().to_owned();
+    let events = format!("/reviews/{id}/events");
+    assert_eq!(server.get(&events).await.1["items"], json!([]));
+
+    let path = format!("/reviews/{id}");
+    server.patch(&path, json!({"summary":"# Intro"})).await;
+    // The same summary again is nothing new.
+    server.patch(&path, json!({"summary":"# Intro"})).await;
+    server.patch(&path, json!({"name":"feature/y"})).await;
+    let (status, _) = server.patch(&path, json!({"base":"develop"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let api = json!({"repository":"api","name":"feature/x","base":"main",
+                     "head":"feature/x","mode":"pullRequest"});
+    let (_, joined) = server.post(&format!("/reviews/{id}/parts"), api).await;
+    let part = joined["parts"][0].as_str().unwrap().to_owned();
+    // What happens to a part shows in the whole review's activity.
+    server
+        .patch(&format!("/reviews/{part}"), json!({"base":"develop"}))
+        .await;
+    let (_, comment) = server
+        .post(
+            &format!("/reviews/{id}/comments"),
+            json!({"path":"","side":"new","startLine":0,"endLine":0,"diff":"","body":"Tidy"}),
+        )
+        .await;
+    let comment = comment["id"].as_str().unwrap().to_owned();
+    let sent = format!("/review-comments/{comment}");
+    server.patch(&sent, json!({"sentTo":"Agent"})).await;
+    // Sent once: sent again, it is not noted twice.
+    server.patch(&sent, json!({"sentTo":"Agent"})).await;
+    server
+        .post(&format!("/reviews/{id}/archive"), json!({}))
+        .await;
+    server
+        .post(&format!("/reviews/{id}/unarchive"), json!({}))
+        .await;
+
+    let (status, listed) = server.get(&events).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let items = listed["items"].as_array().unwrap();
+    let kinds: Vec<&str> = items.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "summary",
+            "renamed",
+            "base",
+            "part",
+            "base",
+            "sent",
+            "archived",
+            "unarchived"
+        ]
+    );
+    assert_eq!(items[0]["data"], json!({"written": true}));
+    assert_eq!(items[0]["actor"], "person");
+    assert_eq!(
+        items[1]["data"],
+        json!({"from":"feature/x","to":"feature/y"})
+    );
+    assert_eq!(items[2]["data"], json!({"from":"main","to":"develop"}));
+    assert_eq!(items[3]["data"], json!({"added":"api","review":part}));
+    assert_eq!(items[4]["reviewId"], part.as_str());
+    assert_eq!(items[5]["data"], json!({"comment":comment,"to":"Agent"}));
+
+    // A part taken out shows on the review it was in.
+    server.delete(&format!("/reviews/{part}")).await;
+    let (_, listed) = server.get(&events).await;
+    let last = listed["items"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["kind"], "part");
+    assert_eq!(last["data"], json!({"removed":"api","review":part}));
+}
+
 /// Starts a review of `head` (in `repository`, if given), its last activity
 /// `days_ago` days back.
 async fn old_review(
