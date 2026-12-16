@@ -5332,6 +5332,17 @@ export const TaskSessionPurpose = {
 } as const;
 
 export interface TaskSessionLink {
+  /**
+     * When it was linked; absent on links made before Ahab recorded it.
+     * @nullable
+     */
+  linkedAt?: string | null;
+  /**
+     * True on the task the session was started from. Absent on the
+     * others, and on links made before Ahab recorded it.
+     * @nullable
+     */
+  origin?: boolean | null;
   /** Why it is linked: work on the task, or refining it. */
   purpose: TaskSessionPurpose;
   sessionId: string;

@@ -2026,6 +2026,53 @@ async fn refining_a_task_links_the_session_as_refine_and_leaves_its_status() {
 }
 
 #[tokio::test]
+async fn starting_a_session_from_a_task_records_it_as_the_origin() {
+    let setup = Setup::new().await;
+    let (_, task) = setup
+        .post("/projects/app/tasks", json!({"title":"Parent"}))
+        .await;
+    let (_, other) = setup
+        .post("/projects/app/tasks", json!({"title":"Linked later"}))
+        .await;
+    let (status, session) = setup
+        .post(
+            "/projects/app/sessions",
+            json!({"taskId":task["id"],"chat":{"agent":"claude-code","message":"Go"}}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{session}");
+    let session = session["id"].as_str().unwrap();
+    let (status, body) = setup
+        .server
+        .call(
+            reqwest::Method::PUT,
+            &format!(
+                "/tasks/{}/sessions/{session}",
+                other["id"].as_str().unwrap()
+            ),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let links = setup.get("/projects/app/task-sessions").await;
+    let link = |id: &Value| {
+        links
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|link| link["sessionId"] == session && link["taskId"] == *id)
+            .unwrap()
+            .clone()
+    };
+    let origin = link(&task["id"]);
+    assert_eq!(origin["origin"], true);
+    assert!(origin["linkedAt"].is_string(), "{origin}");
+    let later = link(&other["id"]);
+    assert!(later.get("origin").is_none(), "{later}");
+    assert!(later["linkedAt"].is_string(), "{later}");
+}
+
+#[tokio::test]
 async fn chat_cli_assigns_an_existing_type_without_managing_definitions() {
     let setup = Setup::new().await;
     setup.start().await;

@@ -25392,6 +25392,21 @@
           "purpose"
         ],
         "properties": {
+          "linkedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was linked; absent on links made before Ahab recorded it."
+          },
+          "origin": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True on the task the session was started from. Absent on the\nothers, and on links made before Ahab recorded it."
+          },
           "purpose": {
             "$ref": "#/components/schemas/TaskSessionPurpose",
             "description": "Why it is linked: work on the task, or refining it."

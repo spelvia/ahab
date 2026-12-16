@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
 	agentState,
 	agentsTogether,
-	chipTasks,
-	treeAgents,
-	relatedTasks,
+	chipTask,
+	primaryTasks,
 	rollUpAgents,
+	sessionTaskTree,
 	sessionTasks,
+	treeAgents,
 	worstOf,
 	type AgentState,
 } from "@/modules/tasks/session/model";
@@ -146,77 +147,151 @@ describe("treeAgents", () => {
 	});
 });
 
+describe("primaryTasks", () => {
+	it("picks the task the session was started from", () => {
+		const tasks = [task(1), task(2, 1), task(3)];
+		const found = primaryTasks(
+			[
+				{ taskId: "t1", sessionId: "a", purpose: "work", linkedAt: "2026-12-02T10:00:00Z" },
+				{
+					taskId: "t2",
+					sessionId: "a",
+					purpose: "work",
+					origin: true,
+					linkedAt: "2026-12-02T11:00:00Z",
+				},
+				{ taskId: "t3", sessionId: "a", purpose: "work", linkedAt: "2026-12-02T09:00:00Z" },
+			],
+			tasks,
+		);
+		expect(found.get("a")?.number).toBe(2);
+	});
+
+	it("falls back to the first linked, then the top-most, then the lowest number", () => {
+		const tasks = [task(1), task(2, 1), task(3, 2), task(4), task(5), task(6)];
+		const found = primaryTasks(
+			[
+				// Linked first: #3, though deeper.
+				{ taskId: "t1", sessionId: "a", purpose: "work", linkedAt: "2026-12-02T11:00:00Z" },
+				{ taskId: "t3", sessionId: "a", purpose: "work", linkedAt: "2026-12-02T10:00:00Z" },
+				// No times (older links): the top parent, not the lowest number.
+				{ taskId: "t3", sessionId: "b", purpose: "work" },
+				{ taskId: "t2", sessionId: "b", purpose: "work" },
+				{ taskId: "t4", sessionId: "b", purpose: "refine" },
+				// A link without a time predates one with a time.
+				{ taskId: "t5", sessionId: "c", purpose: "work", linkedAt: "2026-12-02T10:00:00Z" },
+				{ taskId: "t6", sessionId: "c", purpose: "work" },
+				// Deleted tasks count for nothing.
+				{ taskId: "gone", sessionId: "d", purpose: "work", origin: true },
+				{ taskId: "t2", sessionId: "d", purpose: "work" },
+			],
+			tasks,
+		);
+		expect(Object.fromEntries([...found].map(([id, item]) => [id, item.number]))).toEqual({
+			a: 3,
+			b: 4,
+			c: 6,
+			d: 2,
+		});
+	});
+
+	it("takes the top parent among linked sub-tasks", () => {
+		const tasks = [task(5), task(2, 5), task(1, 2)];
+		const links = ["t1", "t2", "t5"].map((taskId) => ({
+			taskId,
+			sessionId: "a",
+			purpose: "work" as const,
+		}));
+		expect(primaryTasks(links, tasks).get("a")?.number).toBe(5);
+	});
+});
+
 describe("sessionTasks", () => {
-	it("lists a session under the task it works on, then the oldest", () => {
+	it("lists a session under its primary task", () => {
 		const tasks = [task(1), task(2), task(3, 2)];
 		const found = sessionTasks(
 			[
-				// Refining #1, working on #2: under #2.
-				{ taskId: "t1", sessionId: "a", purpose: "refine" },
-				{ taskId: "t2", sessionId: "a", purpose: "work" },
-				// Working on both: the oldest, #1.
-				{ taskId: "t2", sessionId: "b", purpose: "work" },
-				{ taskId: "t1", sessionId: "b", purpose: "work" },
-				// Only refining: still under it.
-				{ taskId: "t2", sessionId: "c", purpose: "refine" },
-				// A sub-task's session: under the sub-task.
-				{ taskId: "t3", sessionId: "d", purpose: "work" },
-				// A deleted task's: under none.
+				{ taskId: "t1", sessionId: "a", purpose: "work" },
+				{ taskId: "t2", sessionId: "a", purpose: "work", origin: true },
+				{ taskId: "t3", sessionId: "b", purpose: "work" },
 				{ taskId: "gone", sessionId: "e", purpose: "work" },
 			],
 			tasks,
 		);
 		expect(Object.fromEntries([...found].map(([id, item]) => [id, item.number]))).toEqual({
 			a: 2,
-			b: 1,
-			c: 2,
-			d: 3,
+			b: 3,
 		});
 		expect(found.get("a")).toEqual({ id: "t2", number: 2, title: "Task 2" });
 	});
 });
 
-function link(taskId: string, sessionId = "s1") {
-	return { taskId, sessionId, purpose: "work" as const };
+function link(taskId: string, sessionId = "s1", origin?: boolean) {
+	return { taskId, sessionId, purpose: "work" as const, origin };
 }
 
-describe("relatedTasks", () => {
-	it("lists the linked tasks, then their parent and its other sub-tasks", () => {
-		const tasks = [task(1), task(2, 1), task(3, 1), task(4, 1), task(5), task(6, 5)];
-		const gone = { ...task(7, 1), deletedAt: "2026-12-03T10:00:00Z" };
-		const related = relatedTasks(
+describe("sessionTaskTree", () => {
+	it("puts the primary task first, its linked sub-tasks under it, then the others", () => {
+		// #1 > #2 > #3, #1 > #4 (not linked) > #5; #6 > #7.
+		const tasks = [task(1), task(2, 1), task(3, 2), task(4, 1), task(5, 4), task(6), task(7, 6)];
+		const gone = { ...task(8, 1), deletedAt: "2026-12-03T10:00:00Z" };
+		const tree = sessionTaskTree(
 			"s1",
-			[link("t2"), link("t4"), link("t5", "s2")],
+			[
+				link("t7"),
+				link("t5"),
+				link("t3"),
+				link("t1", "s1", true),
+				link("t6"),
+				link("t8"),
+				link("t2", "s2"),
+			],
 			[...tasks, gone],
 		);
-		expect(related.linked.map((item) => item.number)).toEqual([2, 4]);
-		expect(related.sameParent.map(({ task: item, parent }) => [item.number, parent])).toEqual([
-			[1, true],
-			[3, false],
+		expect(tree.primary?.number).toBe(1);
+		const rows = (items: typeof tree.under) =>
+			items.map(({ task: item, depth }) => [item.number, depth]);
+		// #2 is not linked here: #3 sits right under #1, as does #5.
+		expect(rows(tree.under)).toEqual([
+			[3, 1],
+			[5, 1],
 		]);
+		expect(rows(tree.also)).toEqual([
+			[6, 0],
+			[7, 1],
+		]);
+		expect(tree.linked.map((item) => item.number)).toEqual([1, 3, 5, 6, 7]);
 	});
 
-	it("has no neighbours for top-level tasks, and nothing unlinked", () => {
-		const tasks = [task(1), task(2, 1)];
-		expect(relatedTasks("s1", [link("t1")], tasks)).toEqual({
-			linked: [tasks[0]],
-			sameParent: [],
+	it("nests deeper linked sub-tasks and is empty without links", () => {
+		const tasks = [task(1), task(2, 1), task(3, 2)];
+		const tree = sessionTaskTree("s1", [link("t3"), link("t2"), link("t1")], tasks);
+		expect(tree.primary?.number).toBe(1);
+		expect(tree.under.map(({ task: item, depth }) => [item.number, depth])).toEqual([
+			[2, 1],
+			[3, 2],
+		]);
+		expect(tree.also).toEqual([]);
+		expect(sessionTaskTree("s9", [link("t1")], tasks)).toEqual({
+			linked: [],
+			primary: undefined,
+			under: [],
+			also: [],
 		});
-		expect(relatedTasks("s9", [link("t1")], tasks)).toEqual({ linked: [], sameParent: [] });
 	});
 });
 
-describe("chipTasks", () => {
-	it("leaves out the current task and counts what does not fit", () => {
-		const linked = [task(1), task(2), task(3), task(4)];
-		const chips = chipTasks(linked, "t2", 2);
-		expect(chips.shown.map((item) => item.number)).toEqual([1, 3]);
-		expect(chips.more).toBe(1);
+describe("chipTask", () => {
+	it("shows the primary task and counts the others", () => {
+		const tasks = [task(1), task(2, 1), task(3)];
+		const tree = sessionTaskTree("s1", [link("t2"), link("t1"), link("t3")], tasks);
+		expect(chipTask(tree, undefined)).toEqual({ shown: tasks[0], more: 2 });
 	});
 
-	it("shows them all without a current task, up to the limit", () => {
-		const linked = [task(1), task(2)];
-		expect(chipTasks(linked, undefined, 2)).toEqual({ shown: linked, more: 0 });
-		expect(chipTasks(linked, "t1", 0)).toEqual({ shown: [], more: 1 });
+	it("leaves out the current task", () => {
+		const tasks = [task(1), task(2, 1)];
+		const tree = sessionTaskTree("s1", [link("t2"), link("t1")], tasks);
+		expect(chipTask(tree, "t1")).toEqual({ shown: undefined, more: 1 });
+		expect(chipTask(tree, "t2")).toEqual({ shown: tasks[0], more: 0 });
 	});
 });

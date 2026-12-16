@@ -1,4 +1,5 @@
 use serde::Serialize;
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -11,6 +12,17 @@ pub struct TaskSessionLink {
     pub session_id: Uuid,
     /// Why it is linked: work on the task, or refining it.
     pub purpose: TaskSessionPurpose,
+    /// True on the task the session was started from. Absent on the
+    /// others, and on links made before Ahab recorded it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<bool>,
+    /// When it was linked; absent on links made before Ahab recorded it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::shared::time::rfc3339::option"
+    )]
+    pub linked_at: Option<OffsetDateTime>,
 }
 
 /// Why a session is linked to a task.

@@ -8,6 +8,7 @@ use crate::modules::sessions::TaskPurpose;
 use crate::modules::tasks::{Actor, Task};
 use crate::shared::database::{Db, RowExt, json_text, unknown_format};
 use crate::shared::error::{RepoError, ServiceError};
+use crate::shared::time::from_unix_micros;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct SessionChange {
@@ -30,6 +31,7 @@ pub trait LinkRepository: Send + Sync {
         task: Uuid,
         session: Uuid,
         purpose: TaskPurpose,
+        now: i64,
     ) -> Result<(), ServiceError>;
     /// None restores the link state saved in the latest session-link event.
     async fn change(
@@ -52,10 +54,13 @@ pub struct DbLinks(pub Db);
 impl LinkRepository for DbLinks {
     async fn list(&self, project: Uuid) -> Result<Vec<TaskSessionLink>, RepoError> {
         sqlx::query(
-            "SELECT l.task_id, l.session_id, r.task_id AS refining FROM task_sessions l \
+            "SELECT l.task_id, l.session_id, r.task_id AS refining, d.linked_at, \
+             d.origin FROM task_sessions l \
              JOIN tasks t ON t.id = l.task_id \
              LEFT JOIN task_sessions_refining r \
-             ON r.task_id = l.task_id AND r.session_id = l.session_id WHERE t.project_id = $1 AND t.deleted_at IS NULL \
+             ON r.task_id = l.task_id AND r.session_id = l.session_id \
+             LEFT JOIN task_sessions_linked d \
+             ON d.task_id = l.task_id AND d.session_id = l.session_id WHERE t.project_id = $1 AND t.deleted_at IS NULL \
              ORDER BY l.task_id, l.session_id",
         )
         .bind(project.to_string())
@@ -72,6 +77,12 @@ impl LinkRepository for DbLinks {
                     TaskPurpose::Work
                 }
                 .into(),
+                origin: row
+                    .value::<Option<i32>>("origin")?
+                    .and_then(|origin| (origin != 0).then_some(true)),
+                linked_at: row
+                    .value::<Option<i64>>("linked_at")?
+                    .and_then(from_unix_micros),
             })
         })
         .collect()
@@ -81,6 +92,7 @@ impl LinkRepository for DbLinks {
         task: Uuid,
         session: Uuid,
         purpose: TaskPurpose,
+        now: i64,
     ) -> Result<(), ServiceError> {
         let mut tx = self.0.begin().await.map_err(storage)?;
         let result = sqlx::query(
@@ -93,6 +105,18 @@ impl LinkRepository for DbLinks {
         .execute(&mut *tx)
         .await
         .map_err(storage)?;
+        if result.rows_affected() != 0 {
+            sqlx::query(
+                "INSERT INTO task_sessions_linked (task_id,session_id,linked_at,origin) \
+                 VALUES ($1,$2,$3,1)",
+            )
+            .bind(task.to_string())
+            .bind(session.to_string())
+            .bind(now)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage)?;
+        }
         if result.rows_affected() != 0 && purpose == TaskPurpose::Refine {
             sqlx::query("INSERT INTO task_sessions_refining (task_id,session_id) VALUES ($1,$2)")
                 .bind(task.to_string())
@@ -191,7 +215,7 @@ impl LinkRepository for DbLinks {
                         message: "This session is no longer in the project.".into(),
                     });
                 }
-                sqlx::query(
+                let inserted = sqlx::query(
                     "INSERT INTO task_sessions (task_id,session_id) \
              VALUES ($1,$2) ON CONFLICT(task_id,session_id) DO NOTHING",
                 )
@@ -199,7 +223,20 @@ impl LinkRepository for DbLinks {
                 .bind(&session)
                 .execute(&mut *tx)
                 .await
-                .map_err(storage)?
+                .map_err(storage)?;
+                if inserted.rows_affected() != 0 {
+                    sqlx::query(
+                        "INSERT INTO task_sessions_linked (task_id,session_id,linked_at) \
+                         VALUES ($1,$2,$3)",
+                    )
+                    .bind(&id)
+                    .bind(&session)
+                    .bind(now)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(storage)?;
+                }
+                inserted
             } else {
                 sqlx::query("DELETE FROM task_sessions WHERE task_id=$1 AND session_id=$2")
                     .bind(&id)

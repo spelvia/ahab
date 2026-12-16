@@ -175,14 +175,14 @@
 	},
 	"sessionTasks": {
 		"title": "Tasks",
-		"label_one": "Tasks: {{count}} linked",
-		"label_other": "Tasks: {{count}} linked",
+		"label_one": "Tasks: #{{number}} {{title}}",
+		"label_other": "Tasks: #{{number}} {{title}}, {{count}} linked",
 		"open": "Open #{{number}} {{title}}",
 		"more_one": "+{{count}}",
 		"more_other": "+{{count}}",
 		"linked": "Linked",
-		"sameParent": "Same parent",
-		"parent": "Parent",
+		"also": "Also linked",
+		"primary": "Main task",
 		"current": "This task",
 		"none": "No task is linked to this session.",
 		"link": "Link {{name}}"

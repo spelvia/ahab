@@ -63,7 +63,9 @@ impl TaskLinks {
         session: Uuid,
         purpose: TaskPurpose,
     ) -> Result<(), ServiceError> {
-        self.repo.prepare_start(task, session, purpose).await
+        self.repo
+            .prepare_start(task, session, purpose, to_unix_micros(self.clock.now()))
+            .await
     }
 
     async fn confirm_start(&self, id: Uuid, session: Uuid) -> Result<(), ServiceError> {

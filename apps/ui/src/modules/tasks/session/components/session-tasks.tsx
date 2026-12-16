@@ -7,7 +7,12 @@ import {
 	useSessionLinkUpdates,
 	useTaskSessionLinks,
 } from "@/modules/tasks/session/api";
-import { chipTasks, relatedTasks } from "@/modules/tasks/session/model";
+import {
+	chipTask,
+	sessionTaskTree,
+	type SessionTaskTree,
+	type TreeTask,
+} from "@/modules/tasks/session/model";
 import { StatusIcon, TaskPropertyChip, useTasks, useTaskUpdates } from "@/modules/tasks/task";
 import type { Task } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
@@ -15,14 +20,13 @@ import { IconButton } from "@/shared/ui/icon-button";
 import { PopoverSheet } from "@/shared/ui/popover-sheet";
 
 const EMPTY_TASKS: Task[] = [];
-/** How many linked tasks show as chips before the rest are counted. */
-const SHOWN = 2;
 
 /**
- * A session's tasks where its window's tabs are: the first linked tasks
- * as chips ("#28", the title on hover, a click opens it), the rest
- * counted, and Tasks: every task linked to it and those beside them (a
- * sub-task's parent and its other sub-tasks), to open, link or unlink.
+ * A session's tasks where its window's tabs are: its primary task (the one
+ * it was started from) as a chip ("#28 Title", a click opens it), the
+ * other linked tasks counted on the Tasks button, and Tasks: the primary
+ * task with the linked tasks under it, then the others also linked, to
+ * open, link or unlink.
  */
 export function SessionTaskChips({
 	projectId,
@@ -35,7 +39,10 @@ export function SessionTaskChips({
 	projectId: string;
 	sessionId: string;
 	onOpen?: (task: Task) => void;
-	/** The chips beside the button; without, the button alone (a phone's header). */
+	/**
+	 * The chip beside the button; without, the button alone, showing the
+	 * primary task's number (a phone's header).
+	 */
 	chips?: boolean;
 	/** The task it shows in (a task's agent tab): no chip, and marked in the list. */
 	current?: string;
@@ -47,26 +54,32 @@ export function SessionTaskChips({
 	const tasks = useTasks(projectId).data?.items ?? EMPTY_TASKS;
 	const links = useTaskSessionLinks(projectId);
 	const [open, setOpen] = useState(false);
-	const related = relatedTasks(sessionId, links.data ?? [], tasks);
-	const { shown, more } = chipTasks(related.linked, current, chips ? SHOWN : 0);
-	const label = related.linked.length
-		? t("sessionTasks.label", { count: related.linked.length })
+	const tree = sessionTaskTree(sessionId, links.data ?? [], tasks);
+	const chip = chipTask(tree, current);
+	const shown = chips ? chip.shown : undefined;
+	const more = chip.more;
+	const label = tree.primary
+		? t("sessionTasks.label", {
+				count: tree.linked.length,
+				number: tree.primary.number,
+				title: tree.primary.title,
+			})
 		: t("sessionTasks.title");
 	return (
-		<div className="flex h-full min-w-0 shrink-0 items-center gap-1">
-			{shown.map((task) => (
+		<div className="flex h-full min-w-0 shrink items-center gap-1">
+			{shown ? (
 				<button
-					key={task.id}
 					type="button"
-					title={task.title}
-					aria-label={t("sessionTasks.open", { number: task.number, title: task.title })}
+					title={`#${shown.number} ${shown.title}`}
+					aria-label={t("sessionTasks.open", { number: shown.number, title: shown.title })}
 					disabled={!onOpen}
-					onClick={() => onOpen?.(task)}
-					className="border-border text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring h-6 shrink-0 rounded-md border px-1.5 text-xs font-medium tabular-nums outline-none focus-visible:ring-2"
+					onClick={() => onOpen?.(shown)}
+					className="border-border text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring flex h-6 max-w-48 min-w-0 items-center gap-1 rounded-md border px-1.5 text-xs font-medium outline-none focus-visible:ring-2"
 				>
-					#{task.number}
+					<span className="shrink-0 tabular-nums">#{shown.number}</span>
+					<span className="min-w-0 truncate">{shown.title}</span>
 				</button>
-			))}
+			) : null}
 			<PopoverSheet
 				title={t("sessionTasks.title")}
 				label={label}
@@ -78,19 +91,25 @@ export function SessionTaskChips({
 					triggerClassName,
 				)}
 				trigger={
-					<>
-						<SquareKanban aria-hidden className="size-4" />
-						{more > 0 ? (
-							<span className="tabular-nums">{t("sessionTasks.more", { count: more })}</span>
-						) : null}
-					</>
+					shown && more > 0 ? (
+						<span className="tabular-nums">{t("sessionTasks.more", { count: more })}</span>
+					) : (
+						<>
+							<SquareKanban aria-hidden className="size-4" />
+							{!chips && tree.primary ? (
+								<span className="tabular-nums">#{tree.primary.number}</span>
+							) : chips && more > 0 ? (
+								<span className="tabular-nums">{t("sessionTasks.more", { count: more })}</span>
+							) : null}
+						</>
+					)
 				}
 			>
 				<SessionTaskList
 					projectId={projectId}
 					sessionId={sessionId}
 					tasks={tasks}
-					related={related}
+					tree={tree}
 					current={current}
 					error={links.error?.message}
 					ready={Boolean(links.data)}
@@ -112,7 +131,7 @@ function SessionTaskList({
 	projectId,
 	sessionId,
 	tasks,
-	related,
+	tree,
 	current,
 	error,
 	ready,
@@ -121,7 +140,7 @@ function SessionTaskList({
 	projectId: string;
 	sessionId: string;
 	tasks: readonly Task[];
-	related: ReturnType<typeof relatedTasks>;
+	tree: SessionTaskTree;
 	current?: string;
 	error?: string;
 	ready: boolean;
@@ -129,19 +148,31 @@ function SessionTaskList({
 }) {
 	const { t } = useTranslation("tasks");
 	const change = useLinkAction(projectId);
-	const linked = new Set(related.linked.map((task) => task.id));
+	const linked = new Set(tree.linked.map((task) => task.id));
 	const id = useId();
-	const row = (task: Task, note?: string) => {
+	const row = ({ task, depth }: TreeTask, primary = false) => {
 		const isLinked = linked.has(task.id);
 		const name = `#${task.number} ${task.title}`;
+		const notes = [
+			primary ? t("sessionTasks.primary") : undefined,
+			task.id === current ? t("sessionTasks.current") : undefined,
+		].filter(Boolean);
 		return (
-			<li key={task.id} className="flex min-w-0 items-center gap-1">
+			<li
+				key={task.id}
+				className="flex min-w-0 items-center gap-1"
+				// One step in per level under its parent.
+				style={depth ? { paddingInlineStart: `${depth * 1.25}rem` } : undefined}
+			>
 				<button
 					type="button"
 					disabled={!onOpen}
 					onClick={() => onOpen?.(task)}
 					title={onOpen ? t("sessionTasks.open", { number: task.number, title: task.title }) : name}
-					className="hover:bg-accent focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2"
+					className={cn(
+						"hover:bg-accent focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2",
+						primary && "bg-accent/60 font-medium",
+					)}
 				>
 					<span className="flex shrink-0 items-center">
 						<StatusIcon status={task.status} />
@@ -150,7 +181,11 @@ function SessionTaskList({
 					<span title={task.title} className="min-w-0 flex-1 truncate">
 						{task.title}
 					</span>
-					{note ? <span className="text-muted-foreground shrink-0 text-xs">{note}</span> : null}
+					{notes.length ? (
+						<span className="text-muted-foreground shrink-0 text-xs font-normal">
+							{notes.join(" · ")}
+						</span>
+					) : null}
 				</button>
 				<IconButton
 					label={
@@ -180,29 +215,24 @@ function SessionTaskList({
 				>
 					{t("sessionTasks.linked")}
 				</h3>
-				{related.linked.length ? (
+				{tree.primary ? (
 					<ul className="grid min-w-0 grid-cols-1 gap-0.5">
-						{related.linked.map((task) =>
-							row(task, task.id === current ? t("sessionTasks.current") : undefined),
-						)}
+						{row({ task: tree.primary, depth: 0 }, true)}
+						{tree.under.map((item) => row(item))}
 					</ul>
 				) : (
 					<p className="text-muted-foreground px-2 py-1 text-sm">{t("sessionTasks.none")}</p>
 				)}
 			</section>
-			{related.sameParent.length ? (
-				<section aria-labelledby={`${id}-near`} className="grid min-w-0 grid-cols-1 gap-0.5">
+			{tree.also.length ? (
+				<section aria-labelledby={`${id}-also`} className="grid min-w-0 grid-cols-1 gap-0.5">
 					<h3
-						id={`${id}-near`}
+						id={`${id}-also`}
 						className="text-muted-foreground px-2 text-xs font-medium tracking-wide uppercase"
 					>
-						{t("sessionTasks.sameParent")}
+						{t("sessionTasks.also")}
 					</h3>
-					<ul className="grid min-w-0 grid-cols-1 gap-0.5">
-						{related.sameParent.map(({ task, parent }) =>
-							row(task, parent ? t("sessionTasks.parent") : undefined),
-						)}
-					</ul>
+					<ul className="grid min-w-0 grid-cols-1 gap-0.5">{tree.also.map((item) => row(item))}</ul>
 				</section>
 			) : null}
 			<TaskPropertyChip

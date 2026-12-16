@@ -18,9 +18,10 @@ import type { Session } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 
 /**
- * A session's linked tasks (while Tasks is on): chips and the Tasks button.
- * Beside a session window's tab, in a phone's session header and in a
- * task's agent tab, where `currentTask` (that task) is not a chip.
+ * A session's linked tasks (while Tasks is on): its primary task's chip
+ * and the Tasks button. Beside a session window's tab, in a phone's
+ * session header and in a task's agent tab, where `currentTask` (that
+ * task) is not the chip.
  */
 export function FrontSessionTasks({
 	sessionId,

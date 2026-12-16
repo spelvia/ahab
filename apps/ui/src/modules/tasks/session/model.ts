@@ -167,82 +167,152 @@ export function agentsTogether(
 	return { state, count: [...sessions.values()].filter((each) => each === state).length };
 }
 
+/** Whether rank `a` comes before `b`, compared value by value. */
+function before(a: readonly number[], b: readonly number[]): boolean {
+	for (const [i, value] of a.entries()) {
+		const other = b[i] ?? 0;
+		if (value !== other) return value < other;
+	}
+	return false;
+}
+
+/** How deep a task sits: 0 for a top-level task (a cycle in bad data stops). */
+function depthOf(task: Task, byId: ReadonlyMap<string, Task>): number {
+	const seen = new Set<string>([task.id]);
+	let depth = 0;
+	for (let parent = task.parentId; parent && !seen.has(parent); depth++) {
+		seen.add(parent);
+		parent = byId.get(parent)?.parentId ?? null;
+	}
+	return depth;
+}
+
+/**
+ * Each session's primary task, by session ID: the one it was started from
+ * (its origin). Sessions from before Ahab recorded that fall back to the
+ * one linked first, if known (a link without a time predates those with
+ * one), then the top-most of them (the fewest parents above it), then the
+ * task made first (the lowest number). Links to tasks not listed (deleted)
+ * are left out.
+ */
+export function primaryTasks(
+	links: readonly TaskSessionLink[],
+	tasks: readonly Task[],
+): Map<string, Task> {
+	const byId = new Map(tasks.filter((task) => !task.deletedAt).map((task) => [task.id, task]));
+	const depths = new Map<string, number>();
+	const depth = (task: Task) => {
+		let known = depths.get(task.id);
+		if (known === undefined) {
+			known = depthOf(task, byId);
+			depths.set(task.id, known);
+		}
+		return known;
+	};
+	const rank = (link: TaskSessionLink, task: Task) => [
+		link.origin ? 0 : 1,
+		link.linkedAt ? Date.parse(link.linkedAt) : -Infinity,
+		depth(task),
+		task.number,
+	];
+	const chosen = new Map<string, { task: Task; rank: number[] }>();
+	for (const link of links) {
+		const task = byId.get(link.taskId);
+		if (!task) continue;
+		const mine = rank(link, task);
+		const now = chosen.get(link.sessionId);
+		if (!now || before(mine, now.rank)) chosen.set(link.sessionId, { task, rank: mine });
+	}
+	return new Map([...chosen].map(([session, { task }]) => [session, task]));
+}
+
 /**
  * The task each session is listed under when the Sessions view groups by
- * task, by session ID. A session linked to several goes under one: a task it
- * works on before one it refines, then the task made first (the lowest
- * number), so it stays put as links come and go. A sub-task's sessions go
- * under the sub-task itself, not its parent. Links to tasks not listed
- * (deleted) are left out.
+ * task, by session ID: its primary task (see {@link primaryTasks}).
  */
 export function sessionTasks(
 	links: readonly TaskSessionLink[],
 	tasks: readonly Task[],
 ): Map<string, SessionTask> {
-	const byId = new Map(tasks.map((task) => [task.id, task]));
-	const chosen = new Map<string, { task: Task; work: boolean }>();
-	for (const link of links) {
-		const task = byId.get(link.taskId);
-		if (!task) continue;
-		const work = link.purpose !== "refine";
-		const now = chosen.get(link.sessionId);
-		if (!now || (work && !now.work) || (work === now.work && task.number < now.task.number))
-			chosen.set(link.sessionId, { task, work });
-	}
 	return new Map(
-		[...chosen].map(([session, { task }]) => [
+		[...primaryTasks(links, tasks)].map(([session, task]) => [
 			session,
 			{ id: task.id, number: task.number, title: task.title },
 		]),
 	);
 }
 
-/** A session's tasks: those linked to it, and those near them. */
-export interface RelatedTasks {
-	/** Linked to the session, in the tasks' order. */
+/** A linked task in a session's tree: how far it is indented. */
+export interface TreeTask {
+	task: Task;
+	depth: number;
+}
+
+/** A session's linked tasks as a tree, the primary one first. */
+export interface SessionTaskTree {
+	/** Every task linked to the session, in the tasks' order. */
 	linked: Task[];
-	/** The parents of linked sub-tasks, then their other sub-tasks: not linked. */
-	sameParent: { task: Task; parent: boolean }[];
+	/** The task it is about: see {@link primaryTasks}. */
+	primary: Task | undefined;
+	/** The linked tasks under the primary one, each under its nearest linked parent. */
+	under: TreeTask[];
+	/** The other linked tasks, as a tree of their own. */
+	also: TreeTask[];
 }
 
 /**
- * The tasks a session is linked to (deleted ones left out), and those
- * beside them: each linked sub-task's parent and its other sub-tasks.
+ * The tasks a session is linked to (deleted ones left out) as a tree by
+ * parent: its primary task, the linked tasks under it, then the others.
+ * A task sits under its nearest linked parent; the tasks' order is kept
+ * among those beside each other.
  */
-export function relatedTasks(
+export function sessionTaskTree(
 	sessionId: string,
 	links: readonly TaskSessionLink[],
 	tasks: readonly Task[],
-): RelatedTasks {
-	const ids = new Set(
-		links.filter((link) => link.sessionId === sessionId).map((link) => link.taskId),
-	);
-	const live = tasks.filter((task) => !task.deletedAt);
-	const linked = live.filter((task) => ids.has(task.id));
-	const parents = new Set(
-		linked.map((task) => task.parentId).filter((id): id is string => Boolean(id)),
-	);
-	const sameParent = [
-		...live
-			.filter((task) => parents.has(task.id) && !ids.has(task.id))
-			.map((task) => ({ task, parent: true })),
-		...live
-			.filter((task) => task.parentId && parents.has(task.parentId) && !ids.has(task.id))
-			.map((task) => ({ task, parent: false })),
-	];
-	return { linked, sameParent };
+): SessionTaskTree {
+	const own = links.filter((link) => link.sessionId === sessionId);
+	const ids = new Set(own.map((link) => link.taskId));
+	const byId = new Map(tasks.map((task) => [task.id, task]));
+	const linked = tasks.filter((task) => !task.deletedAt && ids.has(task.id));
+	const primary = primaryTasks(own, tasks).get(sessionId);
+	const shown = new Set(linked.map((task) => task.id));
+	const parentOf = (task: Task) => {
+		const seen = new Set([task.id]);
+		for (let id = task.parentId; id && !seen.has(id); id = byId.get(id)?.parentId ?? null) {
+			if (shown.has(id)) return id;
+			seen.add(id);
+		}
+		return undefined;
+	};
+	const children = new Map<string | undefined, Task[]>();
+	for (const task of linked) {
+		const parent = task.id === primary?.id ? undefined : parentOf(task);
+		children.set(parent, [...(children.get(parent) ?? []), task]);
+	}
+	const walk = (id: string | undefined, depth: number, out: TreeTask[], path: Set<string>) => {
+		for (const task of children.get(id) ?? []) {
+			if (task.id === primary?.id || path.has(task.id)) continue;
+			out.push({ task, depth });
+			path.add(task.id);
+			walk(task.id, depth + 1, out, path);
+		}
+		return out;
+	};
+	const under = primary ? walk(primary.id, 1, [], new Set()) : [];
+	return { linked, primary, under, also: walk(undefined, 0, [], new Set()) };
 }
 
 /**
- * The linked tasks shown as chips, at most `max`: those other than
- * `current` (the task the session shows in); `more` counts the rest.
+ * The bar's chip for a session: its primary task unless it is `current`
+ * (the task the session shows in), and how many other linked tasks there
+ * are, `current` left out.
  */
-export function chipTasks(
-	linked: readonly Task[],
+export function chipTask(
+	tree: SessionTaskTree,
 	current: string | undefined,
-	max: number,
-): { shown: Task[]; more: number } {
-	const others = linked.filter((task) => task.id !== current);
-	const shown = others.slice(0, max);
-	return { shown, more: others.length - shown.length };
+): { shown: Task | undefined; more: number } {
+	const shown = tree.primary && tree.primary.id !== current ? tree.primary : undefined;
+	const more = tree.linked.filter((task) => task.id !== current && task !== shown).length;
+	return { shown, more };
 }
