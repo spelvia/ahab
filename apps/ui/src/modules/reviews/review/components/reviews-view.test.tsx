@@ -111,18 +111,35 @@ describe("ReviewsView", () => {
 		expect(screen.getAllByRole("button", { name: "Start a review" })).not.toHaveLength(0);
 	});
 
-	it("names each review's repository, the project's own folder by the project's name", async () => {
+	it("names each review's repository by its folder, the project's own by the project's name", async () => {
 		serve([
 			review({ id: "r1", parts: ["r2"] }),
-			review({ id: "r2", repository: "api", partOf: "r1" }),
-			review({ id: "r3", repository: "web", name: "fix/y", head: "fix/y" }),
+			review({ id: "r2", repository: "services/api", partOf: "r1" }),
+			review({ id: "r3", repository: "repos/web-fix", name: "fix/y", head: "fix/y" }),
 		]);
-		show();
+		renderWithQuery(
+			<ReviewsView
+				project={project}
+				repositories={[
+					{ path: "" },
+					{ path: "services/api" },
+					{ path: "repos/web", repository: "repos/web" },
+					// A worktree goes under the repository it checks out.
+					{ path: "repos/web-fix", repository: "repos/web" },
+				]}
+				inside
+				onOpen={vi.fn<(comparison: Comparison) => void>()}
+			/>,
+		);
 		// Grouped by repository (the start): the project's folder first.
 		const groups = await screen.findAllByRole("region");
 		expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual(["demo", "web"]);
-		expect(within(groups[0] as HTMLElement).getByRole("listitem")).toHaveTextContent("demo, api");
-		expect(within(groups[1] as HTMLElement).getByRole("listitem")).toHaveTextContent("web");
+		// The folder's name, and where it is beside it.
+		expect(groups[1]).toHaveTextContent("webrepos");
+		const [first] = within(groups[0] as HTMLElement).getAllByRole("listitem");
+		expect(first).toHaveTextContent("demo, api");
+		expect(first).not.toHaveTextContent("services/api");
+		expect(within(groups[1] as HTMLElement).getByRole("listitem")).toHaveTextContent("web-fix");
 	});
 
 	it("sorts and groups as chosen, and remembers it", async () => {

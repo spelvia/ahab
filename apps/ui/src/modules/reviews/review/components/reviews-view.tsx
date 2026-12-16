@@ -16,9 +16,10 @@ import type { Comparison } from "@/modules/projects";
 import { useArchiveReview, useRemoveReview } from "@/modules/reviews/review/api";
 import { ReviewPicker } from "@/modules/reviews/review/components/review-picker";
 import { type Review, useReviews } from "@/modules/reviews/review/hooks";
+import { checkoutName } from "@/modules/reviews/review/model";
 import type { GitRepository, Project } from "@/shared/api/generated/ahab.schemas";
 import { ago } from "@/shared/format";
-import { useTranslation } from "@/shared/i18n";
+import { formatList, useTranslation } from "@/shared/i18n";
 import {
 	type ReviewListView,
 	rememberReviewListView,
@@ -40,6 +41,12 @@ export function useWaitingReviews(projectId: string | undefined): number {
 
 const SORTS: ReviewListView["sort"][] = ["activity", "created", "name"];
 const GROUPINGS: ReviewListView["group"][] = ["repository", "none"];
+
+/** The folders a path is in, without its last part (none at the top). */
+function folderOf(path: string): string {
+	const cut = path.lastIndexOf("/");
+	return cut > 0 ? path.slice(0, cut) : "";
+}
 
 const heading = "text-muted-foreground truncate px-3 pt-2 pb-0.5 text-[0.6875rem] font-medium";
 
@@ -80,8 +87,16 @@ export function ReviewsView({
 	/** Its comparison as it reads: base ← head (or the files as they are). */
 	const comparedOf = ({ comparison }: Review) =>
 		`${comparison.base} ← ${comparison.head ?? t("compareView.filesAsTheyAre", { name: comparison.name })}`;
-	/** A checkout's name: the project's own folder by the project's name. */
-	const repositoryName = (repository: string | undefined) => repository || project.name;
+	/**
+	 * A checkout's name, as the Git view gives it: its folder's (the
+	 * project's own folder by the project's name), not its whole path.
+	 */
+	const repositoryName = (path: string | undefined) => checkoutName(path) || project.name;
+	// Which repository each checkout checks out: a worktree goes under its own.
+	const repositoryOf = useMemo(() => {
+		const of = new Map(repositories.map((found) => [found.path, found.repository ?? found.path]));
+		return (path: string) => of.get(path) ?? path;
+	}, [repositories]);
 
 	const sorted = useMemo(() => {
 		const name = (review: Review) =>
@@ -99,20 +114,21 @@ export function ReviewsView({
 		if (view.group !== "repository") return null;
 		const by = new Map<string, Review[]>();
 		for (const review of listed) {
-			const key = review.comparison.repository ?? "";
+			const key = repositoryOf(review.comparison.repository ?? "");
 			by.set(key, [...(by.get(key) ?? []), review]);
 		}
 		if (by.size < 2) return null;
 		return [...by.entries()].toSorted(([a], [b]) =>
 			a === "" ? -1 : b === "" ? 1 : a.localeCompare(b),
 		);
-	}, [listed, view.group]);
+	}, [listed, view.group, repositoryOf]);
 
 	const row = (review: Review) => (
 		<li key={review.key}>
 			<ReviewRow
 				review={review}
-				checkouts={[review.comparison.repository, ...review.repositories].map(repositoryName)}
+				checkouts={[review.comparison.repository ?? "", ...review.repositories]}
+				repositoryName={repositoryName}
 				compared={comparedOf(review)}
 				onOpen={() => onOpen(review.comparison)}
 				onArchive={() =>
@@ -186,7 +202,17 @@ export function ReviewsView({
 					{groups ? (
 						groups.map(([repository, items]) => (
 							<section key={repository} aria-label={repositoryName(repository)}>
-								<p className={heading}>{repositoryName(repository)}</p>
+								<p
+									className={cn(heading, "flex items-baseline gap-1.5")}
+									title={repository || undefined}
+								>
+									<span className="shrink-0">{repositoryName(repository)}</span>
+									{folderOf(repository) ? (
+										<span className="text-muted-foreground/70 min-w-0 truncate font-normal">
+											{folderOf(repository)}
+										</span>
+									) : null}
+								</p>
 								<ul>{items.map(row)}</ul>
 							</section>
 						))
@@ -248,14 +274,16 @@ export function ReviewsView({
 function ReviewRow({
 	review,
 	checkouts,
+	repositoryName,
 	compared,
 	onOpen,
 	onArchive,
 	onRemove,
 }: {
 	review: Review;
-	/** Its repositories by name: its own, then its parts'. */
+	/** Its checkouts' paths: its own, then its parts'. */
 	checkouts: string[];
+	repositoryName: (path: string) => string;
 	compared: string;
 	onOpen: () => void;
 	onArchive: () => void;
@@ -295,8 +323,11 @@ function ReviewRow({
 					</span>
 					<span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[0.6875rem]">
 						<FolderGit2 aria-hidden className="size-3 shrink-0" />
-						<span className="max-w-[60%] shrink-0 truncate" title={checkouts.join(", ")}>
-							{checkouts.join(", ")}
+						<span
+							className="max-w-[60%] shrink-0 truncate"
+							title={checkouts.map((path) => path || ".").join(", ")}
+						>
+							{formatList(checkouts.map(repositoryName), "unit")}
 						</span>
 						{review.title ? (
 							<>

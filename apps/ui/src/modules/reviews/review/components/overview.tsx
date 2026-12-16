@@ -16,6 +16,7 @@ import { useChangeReview } from "@/modules/reviews/review/api";
 import type { useReviewAgent, useReviewNotes } from "@/modules/reviews/review/hooks";
 import {
 	answered,
+	checkoutName,
 	commentPlace,
 	questionPrompt,
 	summaryPrompt,
@@ -342,7 +343,7 @@ function CommentCard({
 					>
 						<FileCode2 aria-hidden className="size-3.5 shrink-0" />
 						<span className="truncate">
-							{repository ? `${repository}/` : ""}
+							{repository ? `${checkoutName(repository)}/` : ""}
 							{commentPlace(comment)}
 						</span>
 					</button>

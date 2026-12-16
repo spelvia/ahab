@@ -33,7 +33,7 @@ import {
 	useReviewNotes,
 	useReviewParts,
 } from "@/modules/reviews/review/hooks";
-import { questionPrompt } from "@/modules/reviews/review/model";
+import { checkoutName, questionPrompt } from "@/modules/reviews/review/model";
 import type {
 	GitChange,
 	GitCommit,
@@ -574,7 +574,7 @@ export function CompareView({
 						<div className="flex flex-col gap-3 p-3">
 							{parts.length ? (
 								<RepositoryHeading
-									name={repository || t("compareView.projectFolder")}
+									name={checkoutName(repository) || t("compareView.projectFolder")}
 									comparison={comparison}
 									data={data}
 								/>

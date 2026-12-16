@@ -162,8 +162,9 @@ beside **Add to "a chat"**. A review starts from the Git panel, the
 
 The **Reviews** view (in the right sidebar beside Git, or behind **More** on
 a phone) lists the project's reviews: each one's summary's first line (or
-what it compares), its repositories (the project's own folder by the
-project's name), how many comments it has, how many are not sent yet, how
+what it compares), its repositories by their folder's name, as the Git view
+names them (the project's own folder by the project's name; the whole path
+on hover), how many comments it has, how many are not sent yet, how
 many questions the agent has not answered, and whether it has an agent of
 its own. Its icon counts the reviews that wait on you: comments to send, or
 questions open. A review opens again where it was; **+** starts a new one
@@ -172,8 +173,8 @@ with its comments.
 
 The button beside **+** sorts the reviews by latest activity (the start),
 date created or name, and groups them by repository (the start; the
-project's own folder first, and no headings while there is only one) or
-not at all. The choice is kept on this device.
+project's own folder first, a worktree's reviews under the repository it
+checks out, and no headings while there is only one) or not at all. The choice is kept on this device.
 
 The archive button on a review puts it under **Archived** at the end of the
 list, folded; there, the same button brings it back. A review across several

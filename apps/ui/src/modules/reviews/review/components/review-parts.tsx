@@ -12,6 +12,7 @@ import { useAddPart, useRecordFork, useRemoveReview } from "@/modules/reviews/re
 import { FileDiff } from "@/modules/reviews/review/components/file-diff";
 import { ReviewPicker } from "@/modules/reviews/review/components/review-picker";
 import { type ReviewPart, reviewInput, useReviewNotes } from "@/modules/reviews/review/hooks";
+import { checkoutName } from "@/modules/reviews/review/model";
 import type {
 	GitChange,
 	GitComparison,
@@ -52,7 +53,9 @@ export function RepositoryHeading({
 	return (
 		<header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-sm">
 			<FolderGit2 aria-hidden className="text-muted-foreground size-4 shrink-0" />
-			<h3 className="text-heading font-semibold">{name}</h3>
+			<h3 className="text-heading font-semibold" title={comparison.repository || undefined}>
+				{name}
+			</h3>
 			<span className="text-muted-foreground truncate font-mono text-xs">
 				{comparison.base} ← {head}
 			</span>
@@ -122,7 +125,7 @@ export function PartFiles({
 	}, [key, files, viewed]);
 	const [removing, setRemoving] = useState(false);
 	const remove = useRemoveReview(projectId);
-	const name = repository || t("compareView.projectFolder");
+	const name = checkoutName(repository) || t("compareView.projectFolder");
 	const add = (note: Omit<ReviewNote, "id">) =>
 		void notes.add(note).then((written) => {
 			if (written) onWritten(written, note);

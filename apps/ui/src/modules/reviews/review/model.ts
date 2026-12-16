@@ -79,3 +79,11 @@ export function questionPrompt(
 export function answered(comment: Pick<ReviewCommentDto, "replies">): boolean {
 	return comment.replies.some((reply) => reply.author === "agent");
 }
+
+/**
+ * A checkout's name, as the Git view gives it: its folder's, not its whole
+ * path within the project (none for the project's own folder).
+ */
+export function checkoutName(path: string | null | undefined): string {
+	return path?.split("/").at(-1) ?? "";
+}
