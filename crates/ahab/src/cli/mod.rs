@@ -6,6 +6,7 @@ pub mod client;
 pub mod command;
 pub mod credentials;
 pub mod exit;
+pub mod git;
 pub mod lifecycle;
 pub mod output;
 pub mod prompt;

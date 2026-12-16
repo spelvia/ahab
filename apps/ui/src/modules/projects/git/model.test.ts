@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
 	checkoutOf,
+	isMarkdownPath,
+	markdownBlocks,
+	markdownChanges,
 	selectedLines,
 	comparisonKey,
 	repositoryCards,
@@ -423,5 +426,30 @@ describe("checkoutOf", () => {
 		expect(checkoutOf(branches, "free", undefined)).toBeUndefined();
 		expect(checkoutOf(branches, "far", undefined)).toBeUndefined();
 		expect(checkoutOf(undefined, "main", undefined)).toBeUndefined();
+	});
+});
+
+describe("markdownChanges", () => {
+	it("splits a document into blocks, a fenced code block whole", () => {
+		expect(markdownBlocks("# Title\n\nOne\ntwo\n\n```sh\na\n\nb\n```\n\n- x\n- y\n")).toEqual([
+			"# Title",
+			"One\ntwo",
+			"```sh\na\n\nb\n```",
+			"- x\n- y",
+		]);
+	});
+
+	it("marks the blocks added and removed, the rest as they were", () => {
+		expect(
+			markdownChanges("# Title\n\nOld text.\n\nEnd\n", "# Title\n\nNew text.\n\nEnd\n\nMore\n"),
+		).toEqual([
+			{ kind: "same", text: "# Title" },
+			{ kind: "removed", text: "Old text." },
+			{ kind: "added", text: "New text." },
+			{ kind: "same", text: "End" },
+			{ kind: "added", text: "More" },
+		]);
+		expect(isMarkdownPath("docs/README.md")).toBe(true);
+		expect(isMarkdownPath("src/a.rs")).toBe(false);
 	});
 });

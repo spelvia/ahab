@@ -1,8 +1,15 @@
 import { cn } from "cn";
-import { ChevronDown, ChevronRight, FileText } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, FileText, MessageSquarePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { Counts, DiffView, type ReviewNote, statusLetter } from "@/modules/projects";
+import {
+	Counts,
+	DiffView,
+	isMarkdownPath,
+	MarkdownDiff,
+	type ReviewNote,
+	statusLetter,
+} from "@/modules/projects";
 import type { GitChange } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -78,12 +85,18 @@ export function FileDiff({
 }) {
 	const { t } = useTranslation("reviews");
 	const [open, setOpen] = useState<boolean>();
+	// Writing a comment or question on the file as a whole.
+	const [commenting, setCommenting] = useState(false);
+	// A Markdown file's changes read rendered, not as lines (comments need its lines).
+	const markdown = isMarkdownPath(file.path) && file.status !== "deleted";
+	const [renderedChoice, setRendered] = useState(false);
+	const rendered = markdown && renderedChoice && !commenting;
 	const mine = notes.filter((note) => note.path === file.path);
 	const holdsFocused = mine.some((note) => note.id === focused);
 	const changedLines = (file.added ?? 0) + (file.removed ?? 0);
 	// A very large diff waits to be asked for.
 	const large = largeDiff > 0 && changedLines > largeDiff;
-	const shown = (open ?? (!viewed && !large)) || holdsFocused;
+	const shown = (open ?? (!viewed && !large)) || holdsFocused || commenting;
 	const { ref, seen } = useSeen<HTMLElement>();
 	return (
 		<section
@@ -117,6 +130,36 @@ export function FileDiff({
 					{statusLetter(file.status)}
 				</span>
 				<Counts change={file} />
+				{markdown ? (
+					<button
+						type="button"
+						onClick={() => {
+							setRendered(!rendered);
+							setOpen(true);
+						}}
+						aria-pressed={rendered}
+						aria-label={t("compareView.rendered")}
+						title={t("compareView.renderedHint")}
+						className={cn(
+							"hover:text-foreground hover:bg-accent grid size-6 place-items-center rounded",
+							rendered ? "bg-accent text-foreground" : "text-muted-foreground",
+						)}
+					>
+						<BookOpen className="size-3.5" />
+					</button>
+				) : null}
+				<button
+					type="button"
+					onClick={() => {
+						setCommenting(true);
+						setRendered(false);
+					}}
+					aria-label={t("compareView.commentOnFile")}
+					title={t("compareView.commentOnFileHint")}
+					className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-6 place-items-center rounded"
+				>
+					<MessageSquarePlus className="size-3.5" />
+				</button>
 				{onOpenFile ? (
 					<button
 						type="button"
@@ -141,7 +184,16 @@ export function FileDiff({
 				</label>
 			</header>
 			{shown ? (
-				seen ? (
+				seen && rendered ? (
+					<MarkdownDiff
+						projectId={projectId}
+						repository={repository}
+						path={file.path}
+						oldPath={file.oldPath ?? undefined}
+						base={from}
+						head={head}
+					/>
+				) : seen ? (
 					<DiffView
 						projectId={projectId}
 						repository={repository}
@@ -157,6 +209,8 @@ export function FileDiff({
 							add: review.add,
 							update: review.update,
 							remove: review.remove,
+							commentingFile: commenting,
+							onCommentingFileDone: () => setCommenting(false),
 						}}
 					/>
 				) : (

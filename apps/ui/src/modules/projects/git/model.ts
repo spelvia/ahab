@@ -1,4 +1,4 @@
-import { diffLines, diffWordsWithSpace } from "diff";
+import { diffArrays, diffLines, diffWordsWithSpace } from "diff";
 
 /** A piece of a changed line: changed or not. */
 interface Piece {
@@ -881,9 +881,62 @@ export interface ReviewNote {
 	sentTo?: string;
 	/** Feedback or a change (the default), or a question for the agent. */
 	kind?: "review" | "question";
+	/** Written by an agent reviewing the changes, not the person. */
+	agent?: boolean;
 	/**
 	 * The checkout it is in, in a review across several repositories: one
 	 * of its parts' (absent: the review's own).
 	 */
 	repository?: string;
+}
+
+/** A Markdown file, by its name: one whose changes can be read rendered too. */
+export function isMarkdownPath(path: string): boolean {
+	return /\.(md|markdown|mdx)$/i.test(path);
+}
+
+/**
+ * A Markdown document's blocks, as it renders them: runs of lines between
+ * blank lines, a fenced code block whole (blank lines and all).
+ */
+export function markdownBlocks(text: string): string[] {
+	const blocks: string[] = [];
+	let block: string[] = [];
+	let fence: string | undefined;
+	for (const line of lines(text)) {
+		const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fence) {
+			block.push(line);
+			if (mark?.startsWith(fence)) fence = undefined;
+			continue;
+		}
+		if (mark) fence = mark;
+		if (!line.trim() && !fence) {
+			if (block.length) blocks.push(block.join("\n"));
+			block = [];
+			continue;
+		}
+		block.push(line);
+	}
+	if (block.length) blocks.push(block.join("\n"));
+	return blocks;
+}
+
+/** A block of a Markdown document's changes: as it was, added or removed. */
+export interface MarkdownChange {
+	kind: "same" | "added" | "removed";
+	text: string;
+}
+
+/**
+ * How a Markdown document changed, block by block, to read rendered: the
+ * blocks kept, and those removed (each before what replaced it) and added.
+ */
+export function markdownChanges(before: string, after: string): MarkdownChange[] {
+	const changes: MarkdownChange[] = [];
+	for (const part of diffArrays(markdownBlocks(before), markdownBlocks(after))) {
+		const kind = part.added ? "added" : part.removed ? "removed" : "same";
+		for (const text of part.value) changes.push({ kind, text });
+	}
+	return changes;
 }

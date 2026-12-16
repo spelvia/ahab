@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import {
+	Bot,
 	ChevronsUpDown,
 	CircleHelp,
 	FileText,
@@ -60,8 +61,9 @@ const GROUPS = {
 	compare: "diffView.group.compare",
 } as const satisfies Record<GitDiffGroup, string>;
 
-/** "line 12" or "lines 12–15". */
+/** "line 12" or "lines 12–15"; no line (0): the file as a whole. */
 function linesLabel(start: number, end: number): string {
+	if (start === 0) return translate("diffView.wholeFile", { ns: "projects" });
 	return start === end
 		? translate("diffView.line", { ns: "projects", line: start })
 		: translate("diffView.lines", { ns: "projects", start, end });
@@ -255,6 +257,9 @@ export function DiffView({
 		add: (note: Omit<ReviewNote, "id">) => void;
 		update: (id: string, comment: string) => void;
 		remove: (id: string) => void;
+		/** Writing a comment on the file as a whole, above its lines. */
+		commentingFile?: boolean;
+		onCommentingFileDone?: () => void;
 	};
 	/** Opens the file itself (when it exists in the working tree). */
 	onOpenFile?: () => void;
@@ -448,6 +453,27 @@ export function DiffView({
 				</span>
 			</div>
 			<div className={embedded ? "overflow-x-auto" : "min-h-0 flex-1 overflow-auto"}>
+				{review ? (
+					<FileComments
+						notes={review.notes}
+						focused={review.focused}
+						writing={review.commentingFile ?? false}
+						onUpdate={review.update}
+						onRemove={review.remove}
+						onDone={() => review.onCommentingFileDone?.()}
+						onAdd={(comment, kind) =>
+							review.add({
+								path,
+								side: "new",
+								startLine: 0,
+								endLine: 0,
+								diff: "",
+								comment,
+								kind,
+							})
+						}
+					/>
+				) : null}
 				{diff.isPending ? (
 					<Note>{t("state.loading", { ns: "common" })}</Note>
 				) : diff.isError ? (
@@ -586,6 +612,57 @@ export function DiffView({
 }
 
 const NO_NOTES: readonly ReviewNote[] = [];
+
+/** The comments on a file as a whole (no lines), above its lines, and the box writing one. */
+function FileComments({
+	notes,
+	focused,
+	writing,
+	onAdd,
+	onUpdate,
+	onRemove,
+	onDone,
+}: {
+	notes: readonly ReviewNote[];
+	focused?: string;
+	writing: boolean;
+	onAdd: (comment: string, kind: "review" | "question") => void;
+	onUpdate: (id: string, comment: string) => void;
+	onRemove: (id: string) => void;
+	onDone: () => void;
+}) {
+	const whole = notes.filter((note) => note.startLine === 0);
+	if (!whole.length && !writing) return null;
+	const lines = linesLabel(0, 0);
+	return (
+		<div className="font-sans">
+			{whole.map((note) => (
+				<ReviewComment
+					key={note.id}
+					note={note}
+					lines={lines}
+					focused={focused === note.id}
+					onEdit={(comment) => onUpdate(note.id, comment)}
+					onRemove={() => onRemove(note.id)}
+				/>
+			))}
+			{writing ? (
+				<CommentBox
+					lines={lines}
+					onCancel={onDone}
+					onSave={(comment) => {
+						onAdd(comment, "review");
+						onDone();
+					}}
+					onAsk={(comment) => {
+						onAdd(comment, "question");
+						onDone();
+					}}
+				/>
+			) : null}
+		</div>
+	);
+}
 /** A review's rows are chosen by the pointer on the whole line: one handler for all, so rows can skip re-rendering. */
 const PICKED_BY_POINTER: OnPick = () => undefined;
 
@@ -850,6 +927,12 @@ function ReviewComment({
 						<MessageSquare aria-hidden className="text-primary size-3.5 shrink-0" />
 					)}
 					<span className="text-muted-foreground font-mono">{lines}</span>
+					{note.agent ? (
+						<span className="text-primary flex items-center gap-0.5 font-medium">
+							<Bot aria-hidden className="size-3" />
+							{t("diffView.byAgent")}
+						</span>
+					) : null}
 					{note.kind === "question" ? (
 						<span className="bg-primary/10 text-primary rounded px-1.5 font-medium">
 							{t("diffView.question")}

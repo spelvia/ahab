@@ -19,6 +19,7 @@ import {
 	checkoutName,
 	commentPlace,
 	questionPrompt,
+	reviewPrompt,
 	summaryPrompt,
 } from "@/modules/reviews/review/model";
 import type {
@@ -60,8 +61,11 @@ export function ReviewOverview({
 	onShowAgent,
 	parts,
 	partOf,
+	contributors,
 }: {
 	review: ReviewDto | undefined;
+	/** The agent sessions behind its changes, as the app shows them (a task's). */
+	contributors?: React.ReactNode;
 	comparison: Comparison;
 	/** Its other repositories' comparisons, a review across several. */
 	parts?: readonly Comparison[];
@@ -78,6 +82,8 @@ export function ReviewOverview({
 }) {
 	const { t } = useTranslation("reviews");
 	const [filter, setFilter] = useState<Filter>("all");
+	// Asked the agent to review the changes: a note until its first comment comes.
+	const [reviewAskedAt, setReviewAskedAt] = useState<number>();
 	const comments = notes.items;
 	const asked = review ? { id: review.id, comparison, parts } : undefined;
 	/** Asks the agent; without a chat yet, its start form holds the question. */
@@ -90,6 +96,7 @@ export function ReviewOverview({
 		review: comments.filter((comment) => comment.kind !== "question").length,
 		question: comments.filter((comment) => comment.kind === "question").length,
 	};
+	const reviewing = reviewAskedAt !== undefined && comments.length <= reviewAskedAt;
 	const shown = comments.filter(
 		(comment) => filter === "all" || (filter === "question") === (comment.kind === "question"),
 	);
@@ -120,11 +127,26 @@ export function ReviewOverview({
 				review={review}
 				onGenerate={asked ? (guide) => ask(summaryPrompt(asked, guide)) : undefined}
 			/>
+			{contributors}
 			<section aria-labelledby="review-discussion" className="flex flex-col gap-3">
 				<div className="flex flex-wrap items-center gap-2">
 					<h3 id="review-discussion" className="text-heading mr-auto text-sm font-semibold">
 						{t("overview.discussion")}
 					</h3>
+					{asked ? (
+						<Button
+							variant="outline"
+							size="xs"
+							title={t("overview.reviewWithAgentHint")}
+							onClick={() => {
+								setReviewAskedAt(comments.length);
+								ask(reviewPrompt(asked));
+							}}
+						>
+							<Bot />
+							{t("overview.reviewWithAgent")}
+						</Button>
+					) : null}
 					<div role="tablist" className="bg-muted flex rounded-md p-0.5">
 						{(["all", "review", "question"] as const).map((value) => (
 							<button
@@ -146,6 +168,12 @@ export function ReviewOverview({
 						))}
 					</div>
 				</div>
+				{reviewing ? (
+					<p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+						<Bot aria-hidden className="size-3.5" />
+						{t("overview.reviewAsked")}
+					</p>
+				) : null}
 				{shown.length === 0 ? (
 					<p className="text-muted-foreground border-border rounded-lg border border-dashed p-4 text-center text-sm text-pretty">
 						{comments.length === 0 ? t("overview.noComments") : t("overview.noneOfKind")}
@@ -334,6 +362,12 @@ function CommentCard({
 		>
 			<header className="bg-muted/40 border-border flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-xs">
 				<KindBadge kind={question ? "question" : "review"} />
+				{comment.author === "agent" ? (
+					<span className="text-primary flex items-center gap-1 font-medium">
+						<Bot aria-hidden className="size-3" />
+						{t("overview.agentAuthor")}
+					</span>
+				) : null}
 				{onJump ? (
 					<button
 						type="button"

@@ -147,9 +147,12 @@ export function CompareView({
 	comparison: initial,
 	onOpenFile,
 	onOpenDiff,
+	renderContributors,
 }: {
 	projectId: string;
 	comparison: Comparison;
+	/** The agent sessions behind a review's changes, for its Overview (the app's). */
+	renderContributors?: (reviewId: string) => React.ReactNode;
 	/** Opens a file of the checkout (`path` relative to its repository). */
 	onOpenFile?: (path: string) => void;
 	/** Opens one file's diff as a window (a commit's). */
@@ -500,6 +503,7 @@ export function CompareView({
 								parts={parts.map((part) => part.comparison)}
 								partOf={(comment) => partOfComment(comment.id)?.comparison}
 								onShowAgent={beside ? undefined : () => setAgentShown(true)}
+								contributors={current ? renderContributors?.(current.id) : undefined}
 							/>
 						</div>
 					) : null}

@@ -41,8 +41,8 @@ and the documentation disagree, say so instead of quietly picking one.
     using only these file names: `model`, `service`, `store`, `api`, `http`,
     `cli`, `daemon`, `tests`.
   - Only the thin layers use plumbing: `http` uses the server's errors,
-    extractors and state, `cli` the command line's client, exit codes, output
-    and prompts. `model`, `service`, `store` and `api` use none of it, and
+    extractors and state, `cli` the command line's client, exit codes, output,
+    prompts and Git in a checkout. `model`, `service`, `store` and `api` use none of it, and
     `model` does no I/O.
   - Plain shared types go in `src/shared/`, outside systems in
     `src/integrations/`.

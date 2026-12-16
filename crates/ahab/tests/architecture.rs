@@ -72,7 +72,13 @@ const PLUMBING: [(&str, &[&str]); 3] = [
     ),
     (
         "cli",
-        &["cli::client", "cli::exit", "cli::output", "cli::prompt"],
+        &[
+            "cli::client",
+            "cli::exit",
+            "cli::git",
+            "cli::output",
+            "cli::prompt",
+        ],
     ),
 ];
 

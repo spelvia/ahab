@@ -5,6 +5,7 @@ import { startProjectReview } from "@/modules/reviews";
 import { onEvent } from "@/shared/api/events";
 import type { ReviewInput } from "@/shared/api/generated/ahab.schemas";
 import {
+	getReviewContributorsQueryKey,
 	getTaskBranchesQueryKey,
 	getTaskCommitsQueryKey,
 	getTaskReviewsQueryKey,
@@ -18,6 +19,7 @@ import {
 	useRemoveTaskReference,
 	getTaskReferencesQueryKey,
 	useImportTaskIssues,
+	useReviewContributors as useContributorList,
 } from "@/shared/api/generated/tasks-integration/tasks-integration";
 import { useInvalidate } from "@/shared/api/invalidate";
 
@@ -106,4 +108,25 @@ export function useTaskReviews(task: { id: string; projectId: string }) {
 export function useImportIssues(project: string) {
 	const refresh = useInvalidate(`/projects/${project}/tasks`);
 	return useImportTaskIssues({ mutation: { onSuccess: refresh } });
+}
+
+/**
+ * The agent sessions behind a review's changes: those that worked on the
+ * tasks it is linked to, with the branches and commits they linked. They
+ * change as any task's references do.
+ */
+export function useReviewContributors(reviewId: string | undefined) {
+	const client = useQueryClient();
+	useEffect(() => {
+		if (!reviewId) return;
+		const refresh = () =>
+			void client.invalidateQueries({ queryKey: getReviewContributorsQueryKey(reviewId) });
+		const stop = onEvent("tasks.references", refresh);
+		const ready = onEvent("stream.ready", refresh);
+		return () => {
+			stop();
+			ready();
+		};
+	}, [reviewId, client]);
+	return useContributorList(reviewId ?? "", { query: { enabled: Boolean(reviewId) } });
 }

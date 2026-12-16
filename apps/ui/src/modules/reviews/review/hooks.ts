@@ -80,6 +80,7 @@ function noteOf(comment: ReviewCommentDto): ReviewNote {
 		comment: comment.body,
 		sentTo: comment.sentTo ?? undefined,
 		kind: comment.kind === "question" ? "question" : "review",
+		agent: comment.author === "agent",
 	};
 }
 

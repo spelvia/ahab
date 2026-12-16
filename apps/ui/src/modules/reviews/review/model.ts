@@ -51,8 +51,9 @@ function partsNote(parts: readonly Comparison[]): string {
 	return t("reviews:agent.partsNote", { parts: lines.join("\n") });
 }
 
-/** "src/a.rs:3" or "src/a.rs:3-5": where a comment is. */
+/** "src/a.rs:3" or "src/a.rs:3-5": where a comment is; "src/a.rs", a file as a whole. */
 export function commentPlace(comment: Pick<ReviewCommentDto, "path" | "startLine" | "endLine">) {
+	if (comment.startLine === 0) return comment.path;
 	return comment.startLine === comment.endLine
 		? `${comment.path}:${comment.startLine}`
 		: `${comment.path}:${comment.startLine}-${comment.endLine}`;
@@ -70,9 +71,31 @@ export function questionPrompt(
 		comment: comment.id,
 		body: comment.body.replaceAll("\n", "\n> "),
 	};
-	return comment.path
-		? t("reviews:agent.questionOnLinesPrompt", { ...values, place: commentPlace(comment) })
-		: t("reviews:agent.questionPrompt", values);
+	if (!comment.path) return t("reviews:agent.questionPrompt", values);
+	return comment.startLine === 0
+		? t("reviews:agent.questionOnFilePrompt", { ...values, place: comment.path })
+		: t("reviews:agent.questionOnLinesPrompt", { ...values, place: commentPlace(comment) });
+}
+
+/** Asks the agent to review the changes itself, leaving its comments on the review. */
+export function reviewPrompt(review: AskedReview): string {
+	const prompt = t("reviews:agent.reviewPrompt", {
+		...sides(review),
+		id: review.id,
+		diff: diffCommand(review),
+	});
+	return review.parts?.length ? `${prompt}\n\n${partsReviewNote(review.parts)}` : prompt;
+}
+
+/** The other repositories of a review across several, for the agent to review too. */
+function partsReviewNote(parts: readonly Comparison[]): string {
+	const lines = parts.map((comparison) =>
+		t("reviews:agent.partLine", {
+			...sides({ id: "", comparison }),
+			diff: diffCommand({ comparison }),
+		}),
+	);
+	return t("reviews:agent.partsReviewNote", { parts: lines.join("\n") });
 }
 
 /** Whether a question has an answer from the agent yet. */

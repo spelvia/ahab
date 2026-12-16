@@ -478,6 +478,7 @@ ahab tasks --project app commits unlink 31 abc123
 ahab tasks --project app reviews list 12           # #12's reviews and its sub-tasks'
 ahab tasks --project app reviews start 31          # the branch here against the default branch
 ahab tasks --project app reviews start 31 --base main --head feature/x --checkout wt-x
+ahab tasks --project app reviews start 31 --linked # one review of every branch linked to #31
 ahab tasks --project app reviews link 31 <review-id>   # unlink: the review is kept
 ahab tasks --project app reviews show <review-id>  # its comments: file, lines, what was said
 ahab tasks --project app attachments list 12
@@ -500,7 +501,11 @@ every browser. Its head is a branch: the review follows it as it moves, and
 each comment notes the commit it was written on. `reviews start` keeps (or
 finds) the review of the branch checked out here against the default branch
 and links it to the task; `reviews show` prints its comments for an agent to
-work through.
+work through. Work across several repositories of the project is one review:
+`reviews start --linked` takes every branch linked to the task and the tasks
+under it (one per repository), starts the review of this folder's (or the
+first) and takes in the others as its parts, each against its own
+repository's default branch (or `--base`).
 
 Attachments are files kept with a task on the server (in its data folder,
 `task-attachments/`), at most 25 MiB each. A task's description shows them:
@@ -589,10 +594,13 @@ machine, to new and resumed sessions. Codex's sandbox allows network access in i
 
 ### Agent skills
 
-Ahab ships a skill: a short `SKILL.md` that tells an agent which `ahab`
-commands matter in a session (reading and updating tasks, sub-tasks, batches,
-cycles and links) and how to handle a stale revision. Install it per agent
-and machine:
+Ahab ships its skills: short `SKILL.md` files that tell an agent which
+`ahab` commands matter in a session. `ahab` covers reading and updating
+tasks, sub-tasks, batches, cycles and links, and how to handle a stale
+revision; `ahab-summarize`, `ahab-answer` and `ahab-review` cover a
+review: writing its summary, answering its questions, and reviewing its
+changes with comments of the agent's own. They are installed together, per
+agent and machine:
 
 ```sh
 ahab machines skills atlas                       # each agent's skills, and Ahab's state
@@ -602,18 +610,21 @@ ahab machines skills atlas --remove all
 
 In the web app, open **Machines → (a machine) → Agents** and choose an agent:
 its page's **Skills** section lists the agent's skills and installs, updates or
-removes Ahab's. The skill goes in the agent's personal skills folder:
-`~/.claude/skills/ahab` (or under `CLAUDE_CONFIG_DIR`) for Claude Code,
-`~/.agents/skills/ahab` for Codex (which also reads `~/.codex/skills`), and
-`~/.pi/agent/skills/ahab` for Pi. **Outdated** means the file differs from
-the one this Ahab ships (an older Ahab's, or edited): install it again to
-replace it. Removing touches only the `ahab` folder. The machine's daemon
+removes Ahab's. Each skill goes in a folder of its name in the agent's
+personal skills folder: `~/.claude/skills/ahab` (or under
+`CLAUDE_CONFIG_DIR`) for Claude Code, `~/.agents/skills/ahab` for Codex
+(which also reads `~/.codex/skills`), and `~/.pi/agent/skills/ahab` for Pi,
+with `ahab-summarize`, `ahab-answer` and `ahab-review` beside it.
+**Outdated** means one of them differs from the one this Ahab ships, or is
+missing (an older Ahab's, or edited): install them again to replace them.
+Removing touches only those four folders. The machine's daemon
 needs this version of Ahab or newer.
 
 ## Project reviews
 
 `ahab reviews` reads a project's reviews and writes what an agent adds to
-them: a summary of the changes and replies to comments. In an agent's
+them: a summary of the changes, replies to comments, and comments of its
+own when it reviews the changes. In an agent's
 session the project and credential are set already, and what it writes is
 marked as the agent's.
 
@@ -624,14 +635,27 @@ ahab reviews summary <review-id> --body "# What changes"
 ahab reviews summary <review-id> --file summary.md # or --file - for standard input
 ahab reviews summary <review-id> --body ""         # clears it
 ahab reviews reply <comment-id> --body "It is cleared on write."
+ahab reviews comment <review-id> --path src/cache.rs --lines 12-15 --body "This misses the empty case."
+ahab reviews comment <review-id> --path src/cache.rs --lines 7 --old --body "Still needed?"
+ahab reviews comment <review-id> --path src/cache.rs --question --body "Is this file tested?"
+ahab reviews comment <review-id> --body "Split the migration out."
+ahab reviews add <review-id> --checkout services/api  # take in another repository's branch
+ahab reviews add <review-id> --checkout web --head feature/x --base develop
 ```
 
 A comment is a `review` comment (feedback or a change to make) or a
-`question` (how the code works, for the agent to answer); a comment on the
-review as a whole has no file or lines. `get` lists each comment's ID for
+`question` (how the code works, for the agent to answer); it is on lines
+of a file, on a file as a whole (no lines), or on the review as a whole (no
+file). `comment` writes one: `--lines` are the head's line numbers (`--old`:
+the base's, for removed lines), and the lines' diff is read from Git in the
+review's checkout, as Files changed would quote it; `--question` makes it a
+question. In an agent's session, its comments are marked as the agent's. `get` lists each comment's ID for
 `reply`. A review across several repositories lists each other
 repository's comparison and comments after its own (`parts` in `--json`);
-a reply to one of them is a reply like any other.
+a reply to one of them is a reply like any other. `add` takes another
+repository of the project into a review: its branch (`--head`, else the one
+checked out there) against its default branch (or `--base`), read from Git in
+its folder, `--checkout` within the project's.
 
 ## Language tools
 

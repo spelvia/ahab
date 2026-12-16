@@ -4,3 +4,4 @@ export { TaskBranches } from "@/modules/tasks/integration/components/task-branch
 export { TaskIssueImport } from "@/modules/tasks/integration/components/task-import";
 export { useReferences } from "@/modules/tasks/integration/api";
 export { TaskGitView } from "@/modules/tasks/integration/components/task-git-view";
+export { ReviewContributors } from "@/modules/tasks/integration/components/review-contributors";

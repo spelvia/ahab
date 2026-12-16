@@ -1,6 +1,6 @@
 use super::api::{
-    TaskBranches, TaskCommits, TaskCommitsInput, TaskExternalLinkInput, TaskImportResult,
-    TaskIssueImport, TaskReferences, TaskReviews,
+    ReviewContributors, TaskBranches, TaskCommits, TaskCommitsInput, TaskExternalLinkInput,
+    TaskImportResult, TaskIssueImport, TaskReferences, TaskReviews,
 };
 use crate::modules::tasks::task::http::actor;
 use crate::server::{
@@ -212,6 +212,22 @@ pub async fn unlink_task_review(
     state.task_references.unlink_review(id, review).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+#[utoipa::path(
+    get,
+    path = "/api/v1/reviews/{id}/contributors",
+    tag = "tasks.integration",
+    params(("id" = Uuid,Path)),
+    responses(
+        (status = 200, description = "The agent sessions behind the review's changes: those that worked on the tasks it is linked to, with the branches and commits they linked", body = ReviewContributors),
+        (status = 404, description = "`review_not_found`", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn review_contributors(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<ReviewContributors>, ApiError> {
+    Ok(Json(state.task_references.review_contributors(id).await?))
+}
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(task_references, add_task_reference))
@@ -222,4 +238,5 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(task_reviews))
         .routes(routes!(link_task_review, unlink_task_review))
         .routes(routes!(import_task_issues))
+        .routes(routes!(review_contributors))
 }

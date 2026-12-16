@@ -59,7 +59,7 @@ describe("AgentSkills", () => {
 		expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
 	});
 
-	it("offers to update an outdated Ahab skill", async () => {
+	it("offers to update outdated Ahab skills", async () => {
 		mockServer.use(getAgentSkillsMockHandler({ items: [claude("outdated")] }));
 		renderWithQuery(<AgentSkills machine={machine} agent="claude-code" />);
 

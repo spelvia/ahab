@@ -35,7 +35,7 @@ import {
 } from "@/modules/projects";
 import { CompareView } from "@/modules/reviews";
 import { ImportPreview, NewSession, type PreviewedSession } from "@/modules/sessions";
-import { lastTasksWidth, TasksWindow } from "@/modules/tasks";
+import { lastTasksWidth, ReviewContributors, TasksWindow } from "@/modules/tasks";
 import type { Session, SessionFolder, Project } from "@/shared/api/generated/ahab.schemas";
 import { i18n, useTranslation } from "@/shared/i18n";
 import {
@@ -377,8 +377,16 @@ function TaskPanel({ api, params }: IDockviewPanelProps<{ projectId: string; tas
 }
 
 /** A comparison's window. */
-function ComparePanel({ params }: IDockviewPanelProps<{ comparison: Comparison }>) {
-	const { project, onOpenCheckoutFile, onOpenCommitDiff } = useContext(Workbench);
+function ComparePanel({ api, params }: IDockviewPanelProps<{ comparison: Comparison }>) {
+	const {
+		project,
+		onOpenCheckoutFile,
+		onOpenCommitDiff,
+		onOpenSessionIn,
+		onOpenTaskWindow,
+		onShowTask,
+	} = useContext(Workbench);
+	const tasksReady = useFeatureFlags()("tasks", false);
 	if (!project || !params.comparison) return null;
 	const { repository } = params.comparison;
 	// Only a checkout inside the project's folder has files it can open.
@@ -394,6 +402,24 @@ function ComparePanel({ params }: IDockviewPanelProps<{ comparison: Comparison }
 				onOpenCommitDiff
 					? (change, _group, commit) =>
 							commit ? onOpenCommitDiff(repository, change, commit) : undefined
+					: undefined
+			}
+			renderContributors={
+				tasksReady
+					? (reviewId) => (
+							<ReviewContributors
+								projectId={project.id}
+								reviewId={reviewId}
+								onOpenSession={
+									onOpenSessionIn ? (session) => onOpenSessionIn(session, api.id) : undefined
+								}
+								onOpenTask={(task) =>
+									onOpenTaskWindow
+										? onOpenTaskWindow(project.id, task)
+										: onShowTask?.(task.number, true)
+								}
+							/>
+						)
 					: undefined
 			}
 		/>

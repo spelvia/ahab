@@ -1,7 +1,9 @@
 use super::{
     api::{
-        TaskBranches, TaskCommits, TaskCommitsInput, TaskExternalLink, TaskExternalLinkInput,
-        TaskImportResult, TaskIssueImport, TaskReferences, TaskReview, TaskReviews,
+        ReviewContributor, ReviewContributorBranch, ReviewContributorCommit, ReviewContributorTask,
+        ReviewContributors, TaskBranches, TaskCommits, TaskCommitsInput, TaskExternalLink,
+        TaskExternalLinkInput, TaskImportResult, TaskIssueImport, TaskReferences, TaskReview,
+        TaskReviews,
     },
     model::{commit_sha, parse, validated_commits, validated_link},
     store::{ChangeResult, LinkChange, ReferenceRepository},
@@ -15,6 +17,21 @@ use crate::shared::{error::ServiceError, time::Clock};
 use serde_json::json;
 use std::sync::Arc;
 use uuid::Uuid;
+/// `session`'s entry among a review's contributors, added when it has none yet.
+fn entry(items: &mut Vec<ReviewContributor>, session: Uuid) -> &mut ReviewContributor {
+    let at = if let Some(at) = items.iter().position(|item| item.session_id == session) {
+        at
+    } else {
+        items.push(ReviewContributor {
+            session_id: session,
+            tasks: Vec::new(),
+            branches: Vec::new(),
+            commits: Vec::new(),
+        });
+        items.len() - 1
+    };
+    &mut items[at]
+}
 pub struct ReferenceService {
     repo: Arc<dyn ReferenceRepository>,
     tasks: Arc<TaskService>,
@@ -215,6 +232,76 @@ impl ReferenceService {
             self.announce(&task);
         }
         Ok(())
+    }
+    /// The agent sessions behind a review's changes: those that worked on
+    /// the tasks it is linked to (and the tasks under them), with the
+    /// branches and commits each linked there. A part of a review across
+    /// several repositories answers for the whole review.
+    pub async fn review_contributors(
+        &self,
+        review: Uuid,
+    ) -> Result<ReviewContributors, ServiceError> {
+        let found = self.reviews.get(review).await?;
+        let root = found.part_of.unwrap_or(found.id);
+        let mut tasks = Vec::new();
+        for task in self.repo.review_tasks(root).await? {
+            // A deleted task's work is no one's to show.
+            let Ok(tree) = self.tree(task).await else {
+                continue;
+            };
+            for id in tree {
+                if !tasks.contains(&id) {
+                    tasks.push(id);
+                }
+            }
+        }
+        let mut items: Vec<ReviewContributor> = Vec::new();
+        let mut worked: Vec<(Uuid, Uuid)> = Vec::new();
+        for (task, session) in self.repo.working_sessions(&tasks).await? {
+            entry(&mut items, session);
+            worked.push((session, task));
+        }
+        for (task, branch, session) in self.repo.session_branches(&tasks).await? {
+            entry(&mut items, session)
+                .branches
+                .push(ReviewContributorBranch {
+                    branch: branch.branch,
+                    repository: branch.repository,
+                });
+            worked.push((session, task));
+        }
+        for commit in self.repo.commits(&tasks).await? {
+            let Some(session) = commit
+                .linked_by
+                .id
+                .filter(|_| commit.linked_by.kind == "session")
+            else {
+                continue;
+            };
+            entry(&mut items, session)
+                .commits
+                .push(ReviewContributorCommit {
+                    sha: commit.sha,
+                    summary: commit.summary,
+                    repository: commit.repository,
+                });
+            worked.push((session, commit.task_id));
+        }
+        for (session, task) in worked {
+            let item = entry(&mut items, session);
+            if item.tasks.iter().any(|known| known.id == task) {
+                continue;
+            }
+            let task = self.tasks.get(task).await?;
+            item.tasks.push(ReviewContributorTask {
+                id: task.id,
+                number: task.number,
+                title: task.title,
+            });
+        }
+        // Those whose commits are in it first; otherwise as the tasks have them.
+        items.sort_by_key(|item| item.commits.is_empty());
+        Ok(ReviewContributors { items })
     }
     /// Tells the task's watchers its references changed.
     fn announce(&self, task: &Task) {

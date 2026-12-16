@@ -3,6 +3,7 @@
 //! and the commits linked to a task. Run in a checkout, they read Git there:
 //! `branches link 12` links the branch checked out in this folder.
 use crate::cli::client::{Client, urlencode};
+use crate::cli::git::{self, git};
 use crate::cli::{exit::Exit, output};
 use crate::modules::tasks::task::api::{TaskDto, TaskListDto};
 use crate::modules::tasks::task::cli::resolve_task;
@@ -11,7 +12,6 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use tokio::process::Command;
 use uuid::Uuid;
 
 #[derive(Debug, Subcommand)]
@@ -60,22 +60,6 @@ pub enum CommitCommand {
     },
     /// Unlink a commit from a task, by its hash (or the start of it).
     Unlink { task: String, sha: String },
-}
-
-/// Git's answer in `folder`, trimmed; `None` when it fails (not a checkout,
-/// an unknown revision).
-async fn git(folder: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(folder)
-        .args(args)
-        .output()
-        .await
-        .ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 fn here(json: bool) -> Result<PathBuf, Exit> {
@@ -551,10 +535,13 @@ pub enum ReviewCommand {
     List { task: String },
     /// Start a review of a task's work and link it: the branch checked out
     /// here against the default branch, unless told otherwise. A review
-    /// started before for the same comparison is linked again.
+    /// started before for the same comparison is linked again. With
+    /// `--linked`: one review of every branch linked to the task and the
+    /// tasks under it, across the project's repositories.
     Start {
         task: String,
-        /// What it is compared with; default: the default branch.
+        /// What it is compared with; default: the default branch (each
+        /// repository's, with `--linked`).
         #[arg(long)]
         base: Option<String>,
         /// The branch to review; default: the one checked out here.
@@ -564,6 +551,11 @@ pub enum ReviewCommand {
         /// default: this folder's.
         #[arg(long)]
         checkout: Option<String>,
+        /// One review of every branch linked to the task (`ahab tasks
+        /// branches list`), one repository each: this folder's first, the
+        /// others taken in as its parts.
+        #[arg(long, conflicts_with_all = ["head", "checkout", "since"])]
+        linked: bool,
         /// The commit the work starts after, for a branch already merged into
         /// the base; default: where the branch leaves the base, kept so the
         /// review still shows the work once it is merged.
@@ -578,41 +570,17 @@ pub enum ReviewCommand {
     Show { review: Uuid },
 }
 
-/// The branch a review compares with by default: the remote's default, else
-/// `main` or `master`, whichever is here.
-async fn default_base(folder: &Path) -> Option<String> {
-    if let Some(remote) = git(folder, &["rev-parse", "--abbrev-ref", "origin/HEAD"]).await
-        && let Some(branch) = remote.strip_prefix("origin/")
-    {
-        return Some(branch.to_owned());
-    }
-    for name in ["main", "master"] {
-        let reference = format!("refs/heads/{name}");
-        if git(folder, &["show-ref", "--verify", "--quiet", &reference])
-            .await
-            .is_some()
-        {
-            return Some(name.to_owned());
-        }
-    }
-    None
-}
-
-/// Where `head` leaves `base`, while it has work of its own there: kept with
-/// the review, so it still shows that work once `head` is merged.
-async fn fork_point(folder: &Path, base: &str, head: &str) -> Option<String> {
-    let split = git(folder, &["merge-base", "--end-of-options", base, head]).await?;
-    let tip = git(
-        folder,
-        &[
-            "rev-parse",
-            "--verify",
-            "--end-of-options",
-            &format!("{head}^{{commit}}"),
-        ],
-    )
-    .await?;
-    (split != tip).then_some(split)
+/// Links a started review to `task`.
+async fn link_review(client: &Client, task: &TaskDto, review: Value) -> Result<Value, Exit> {
+    let id = review["id"].as_str().unwrap_or_default();
+    client
+        .send(
+            Method::PUT,
+            &format!("/api/v1/tasks/{}/reviews/{id}", task.id),
+            None,
+        )
+        .await?;
+    Ok(json!({"taskId": task.id, "number": task.number, "review": review, "linked": true}))
 }
 
 pub async fn reviews(
@@ -634,53 +602,15 @@ pub async fn reviews(
             base,
             head,
             checkout,
+            linked: false,
             since,
         } => {
             let task = resolve_task(client, project, &task).await?;
-            let folder = here(client.json())?;
             let head = which_branch(client, head).await?;
-            let base = match base {
-                Some(base) => base,
-                None => default_base(&folder).await.ok_or_else(|| {
-                    output::failure(
-                        client.json(),
-                        Exit::Usage,
-                        "No default branch",
-                        "Pass --base: the branch to compare with.",
-                    )
-                })?,
-            };
             let checkout = which_checkout(client, project, checkout.as_deref()).await?;
-            let fork = match since {
-                Some(since) => Some(
-                    git(
-                        &folder,
-                        &[
-                            "rev-parse",
-                            "--verify",
-                            "--end-of-options",
-                            &format!("{since}^{{commit}}"),
-                        ],
-                    )
-                    .await
-                    .ok_or_else(|| {
-                        output::failure(
-                            client.json(),
-                            Exit::Usage,
-                            "Unknown commit",
-                            &format!("There is no commit {since} here."),
-                        )
-                    })?,
-                ),
-                None => fork_point(&folder, &base, &head).await,
-            };
-            let mut input = json!({
-                "repository": checkout, "name": head, "base": base,
-                "head": head, "mode": "pullRequest",
-            });
-            if let Some(fork) = fork {
-                input["fork"] = json!(fork);
-            }
+            // Git is read here, where the branch is.
+            let folder = here(client.json())?;
+            let input = git::comparison(client, &folder, &checkout, base, &head, since).await?;
             let review = client
                 .send(
                     Method::POST,
@@ -688,15 +618,97 @@ pub async fn reviews(
                     Some(input),
                 )
                 .await?;
-            let id = review["id"].as_str().unwrap_or_default();
-            client
+            link_review(client, &task, review).await
+        }
+        ReviewCommand::Start {
+            task,
+            base,
+            linked: true,
+            ..
+        } => {
+            let task = resolve_task(client, project, &task).await?;
+            let branches = client
+                .get(&format!("/api/v1/tasks/{}/branches", task.id))
+                .await?;
+            // One branch per repository: a review compares one in each.
+            let mut wanted: Vec<(String, String)> = Vec::new();
+            for item in branches["items"].as_array().into_iter().flatten() {
+                let checkout = item["repository"].as_str().unwrap_or_default().to_owned();
+                let branch = item["branch"].as_str().unwrap_or_default().to_owned();
+                match wanted.iter().find(|(other, _)| *other == checkout) {
+                    Some((_, other)) if *other != branch => {
+                        return Err(output::failure(
+                            client.json(),
+                            Exit::Usage,
+                            "Two branches in one repository",
+                            &format!(
+                                "#{} has {other} and {branch} linked in {}: a review compares one branch per repository. Start it with --checkout and --head, then `ahab reviews add` the others.",
+                                task.number,
+                                if checkout.is_empty() {
+                                    "the project's folder"
+                                } else {
+                                    &checkout
+                                },
+                            ),
+                        ));
+                    }
+                    Some(_) => {}
+                    None => wanted.push((checkout, branch)),
+                }
+            }
+            if wanted.is_empty() {
+                return Err(output::failure(
+                    client.json(),
+                    Exit::Usage,
+                    "No branches linked",
+                    &format!(
+                        "#{} has no branches linked: link each with `ahab tasks branches link {}` in its checkout.",
+                        task.number, task.number
+                    ),
+                ));
+            }
+            // This folder's repository first, when it is one of them; Git is
+            // read here for it, and in each other's folder in the project.
+            let folder = here(client.json())?;
+            let this = this_checkout(client, project, &folder).await.ok();
+            if let Some(at) = wanted
+                .iter()
+                .position(|(checkout, _)| Some(checkout) == this.as_ref())
+            {
+                let first = wanted.remove(at);
+                wanted.insert(0, first);
+            }
+            let mut inputs = Vec::new();
+            for (checkout, branch) in &wanted {
+                let folder = if Some(checkout) == this.as_ref() {
+                    folder.clone()
+                } else {
+                    git::checkout_folder(client, project, checkout).await?
+                };
+                inputs.push(
+                    git::comparison(client, &folder, checkout, base.clone(), branch, None).await?,
+                );
+            }
+            let mut inputs = inputs.into_iter();
+            let first = inputs.next().unwrap_or_default();
+            let mut review = client
                 .send(
-                    Method::PUT,
-                    &format!("/api/v1/tasks/{}/reviews/{id}", task.id),
-                    None,
+                    Method::POST,
+                    &format!("/api/v1/projects/{}/reviews", urlencode(project)),
+                    Some(first),
                 )
                 .await?;
-            Ok(json!({"taskId": task.id, "number": task.number, "review": review, "linked": true}))
+            let id = review["id"].as_str().unwrap_or_default().to_owned();
+            for input in inputs {
+                review = client
+                    .send(
+                        Method::POST,
+                        &format!("/api/v1/reviews/{id}/parts"),
+                        Some(input),
+                    )
+                    .await?;
+            }
+            link_review(client, &task, review).await
         }
         ReviewCommand::Link { task, review } | ReviewCommand::Unlink { task, review } => {
             let task = resolve_task(client, project, &task).await?;

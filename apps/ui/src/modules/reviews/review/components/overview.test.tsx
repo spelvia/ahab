@@ -80,6 +80,15 @@ const comments = [
 			},
 		],
 	}),
+	// The agent's own, on a file as a whole.
+	comment({
+		id: "c3",
+		kind: "question",
+		path: "src/cache.rs",
+		body: "Is this file still needed?",
+		author: "agent",
+		sessionId: "s1",
+	}),
 ];
 
 function setup({ summary, chat = true }: { summary?: string; chat?: boolean } = {}) {
@@ -167,5 +176,28 @@ describe("ReviewOverview", () => {
 		await userEvent.type(within(card).getByRole("textbox", { name: "Reply" }), "Done");
 		await userEvent.click(within(card).getByRole("button", { name: "Reply" }));
 		await vi.waitFor(() => expect(notes.reply).toHaveBeenCalledWith("c1", "Done"));
+	});
+
+	it("marks the agent's comments, and asks about a file as a whole", async () => {
+		const { agent, onJump } = setup();
+		const card = screen.getByText("Is this file still needed?").closest("article") as HTMLElement;
+		expect(within(card).getByText("Agent")).toBeInTheDocument();
+		await userEvent.click(within(card).getByRole("button", { name: "src/cache.rs" }));
+		expect(onJump).toHaveBeenCalledWith("c3");
+		await userEvent.click(within(card).getByRole("button", { name: /Ask agent/ }));
+		expect(agent.ask).toHaveBeenCalledWith(
+			expect.stringContaining("on the file src/cache.rs as a whole"),
+		);
+		expect(agent.ask).toHaveBeenCalledWith(expect.stringContaining("`ahab-answer` skill"));
+	});
+
+	it("asks the agent to review the changes, with its comments to come", async () => {
+		const { agent } = setup();
+		await userEvent.click(screen.getByRole("button", { name: /Review with agent/ }));
+		expect(agent.ask).toHaveBeenCalledWith(expect.stringContaining("`ahab-review` skill"));
+		expect(agent.ask).toHaveBeenCalledWith(
+			expect.stringContaining("ahab reviews comment r1 --path <file>"),
+		);
+		expect(await screen.findByText(/Asked the agent to review/)).toBeInTheDocument();
 	});
 });

@@ -132,3 +132,46 @@ pub struct TaskReviews {
     /// each task's in the order they were linked.
     pub items: Vec<TaskReview>,
 }
+
+/// A task a session worked on, as a review names it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewContributorTask {
+    pub id: Uuid,
+    /// Per project: `#42`.
+    pub number: i64,
+    pub title: String,
+}
+/// A branch a session linked, on one of the project's checkouts.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewContributorBranch {
+    pub branch: String,
+    /// The checkout's path within the project; absent for the project's own.
+    pub repository: Option<String>,
+}
+/// A commit a session linked to a task: its work.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewContributorCommit {
+    pub sha: String,
+    pub summary: String,
+    pub repository: Option<String>,
+}
+/// An agent session behind a review's changes: one that worked on a task
+/// the review is linked to (or a task under it), with the branches and
+/// commits it linked there.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewContributor {
+    pub session_id: Uuid,
+    /// The tasks it worked on, of those the review is linked to and under them.
+    pub tasks: Vec<ReviewContributorTask>,
+    pub branches: Vec<ReviewContributorBranch>,
+    pub commits: Vec<ReviewContributorCommit>,
+}
+#[derive(Serialize, ToSchema)]
+pub struct ReviewContributors {
+    /// Those with commits first, then in the tasks' order.
+    pub items: Vec<ReviewContributor>,
+}

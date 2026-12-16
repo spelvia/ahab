@@ -194,6 +194,11 @@ pub struct ReviewCommentDto {
     pub sent_to: Option<String>,
     /// `review` or `question`.
     pub kind: String,
+    /// `person`, or `agent`: an agent's own review of the changes, written
+    /// from its session.
+    #[serde(default)]
+    pub author: Option<String>,
+    pub session_id: Option<Uuid>,
     /// In the order they were written.
     pub replies: Vec<ReviewReplyDto>,
     #[serde(with = "crate::shared::time::rfc3339")]
@@ -251,6 +256,8 @@ impl From<Comment> for ReviewCommentDto {
             head_commit: comment.head_commit,
             sent_to: comment.sent_to,
             kind: comment.kind.as_str().into(),
+            author: Some(comment.author.as_str().into()),
+            session_id: comment.author.session(),
             replies: comment.replies.into_iter().map(Into::into).collect(),
             created_at: comment.created_at,
             updated_at: comment.updated_at,

@@ -19,6 +19,7 @@ import type {
 } from 'msw';
 
 import type {
+  ReviewContributors,
   TaskBranches,
   TaskCommits,
   TaskCommitsInput,
@@ -32,6 +33,8 @@ import type {
 
 
 export const getImportTaskIssuesResponseMock = (overrideResponse: Partial<Extract<TaskImportResult, object>> = {}): TaskImportResult => ({created: faker.number.int({min: 0}), skipped: faker.number.int({min: 0}), ...overrideResponse})
+
+export const getReviewContributorsResponseMock = (overrideResponse: Partial<Extract<ReviewContributors, object>> = {}): ReviewContributors => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({branches: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({branch: faker.string.alpha({length: {min: 10, max: 20}}), repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null])})), commits: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), sha: faker.string.alpha({length: {min: 10, max: 20}}), summary: faker.string.alpha({length: {min: 10, max: 20}})})), sessionId: faker.string.uuid(), tasks: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), number: faker.number.int(), title: faker.string.alpha({length: {min: 10, max: 20}})}))})), ...overrideResponse})
 
 export const getTaskBranchesResponseMock = (overrideResponse: Partial<Extract<TaskBranches, object>> = {}): TaskBranches => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({branch: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.uuid(), repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), taskId: faker.string.uuid()})), ...overrideResponse})
 
@@ -51,6 +54,18 @@ export const getImportTaskIssuesMockHandler = (overrideResponse?: TaskImportResu
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getImportTaskIssuesResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getReviewContributorsMockHandler = (overrideResponse?: ReviewContributors | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<ReviewContributors> | ReviewContributors), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/reviews/:id/contributors', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getReviewContributorsResponseMock(),
       { status: 200
       })
   }, options)
@@ -165,6 +180,7 @@ export const getUnlinkTaskReviewMockHandler = (overrideResponse?: void | ((info:
 }
 export const getTasksIntegrationMock = () => [
   getImportTaskIssuesMockHandler(),
+  getReviewContributorsMockHandler(),
   getTaskBranchesMockHandler(),
   getTaskCommitsMockHandler(),
   getLinkTaskCommitsMockHandler(),

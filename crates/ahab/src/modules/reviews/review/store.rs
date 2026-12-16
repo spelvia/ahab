@@ -159,6 +159,10 @@ fn read_comment(row: &sqlx::any::AnyRow) -> Result<Comment, RepoError> {
         head_commit: row.value("head_commit")?,
         sent_to: row.value("sent_to")?,
         kind: CommentKind::parse(row.value::<Option<String>>("kind")?.as_deref()),
+        author: match row.opt_uuid("author_session")? {
+            Some(session) => Author::Agent(session),
+            None => Author::Person,
+        },
         replies: Vec::new(),
         created_at: row.time("created_at")?,
         updated_at: row.time("updated_at")?,
@@ -193,7 +197,9 @@ macro_rules! comments {
         concat!(
             "SELECT c.id, c.review_id, c.path, c.side, c.start_line, c.end_line, c.diff,
              c.body, c.head_commit, c.sent_to, c.created_at, c.updated_at,
-             (SELECT k.kind FROM review_comment_kinds k WHERE k.comment_id = c.id) AS kind
+             (SELECT k.kind FROM review_comment_kinds k WHERE k.comment_id = c.id) AS kind,
+             (SELECT a.session_id FROM review_comment_authors a WHERE a.comment_id = c.id)
+              AS author_session
              FROM review_comments c ",
             $tail
         )
@@ -422,6 +428,15 @@ impl ReviewRepository for DbReviews {
                 .bind(comment.kind.as_str())
                 .execute(&self.0)
                 .await?;
+        }
+        if let Some(session) = comment.author.session() {
+            sqlx::query(
+                "INSERT INTO review_comment_authors (comment_id, session_id) VALUES ($1, $2)",
+            )
+            .bind(comment.id.to_string())
+            .bind(session.to_string())
+            .execute(&self.0)
+            .await?;
         }
         self.touch(comment.review_id, comment.updated_at).await
     }

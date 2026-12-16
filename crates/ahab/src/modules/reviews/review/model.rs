@@ -195,6 +195,8 @@ pub struct Comment {
     pub head_commit: Option<String>,
     pub sent_to: Option<String>,
     pub kind: CommentKind,
+    /// The person, or an agent reviewing the changes from its session.
+    pub author: Author,
     /// In the order they were written.
     pub replies: Vec<Reply>,
     pub created_at: OffsetDateTime,
@@ -267,6 +269,10 @@ pub fn anchor(path: &str, start: i64, end: i64) -> Result<(String, i64, i64), Do
         return Ok((String::new(), 0, 0));
     }
     let path = text("path", path, 4096, true)?;
+    // No lines: the file as a whole.
+    if start == 0 && end == 0 {
+        return Ok((path, 0, 0));
+    }
     let (start, end) = lines(start, end)?;
     Ok((path, start, end))
 }
@@ -418,7 +424,8 @@ mod tests {
     fn a_comment_is_on_lines_or_the_whole_review() {
         assert_eq!(anchor("", 4, 9).unwrap(), (String::new(), 0, 0));
         assert_eq!(anchor("src/a.rs", 2, 3).unwrap(), ("src/a.rs".into(), 2, 3));
-        assert!(anchor("src/a.rs", 0, 0).is_err());
+        assert_eq!(anchor("src/a.rs", 0, 0).unwrap(), ("src/a.rs".into(), 0, 0));
+        assert!(anchor("src/a.rs", 0, 2).is_err());
     }
 
     #[test]

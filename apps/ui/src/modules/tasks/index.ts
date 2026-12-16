@@ -7,3 +7,4 @@ export {
 	TaskSessionSettings,
 	useSessionTasks,
 } from "@/modules/tasks/session";
+export { ReviewContributors } from "@/modules/tasks/integration";

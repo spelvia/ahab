@@ -612,8 +612,11 @@ async fn task_caller(
             }
         }
         // A review of this project, and its comments: what an agent is asked to
-        // fix, the summary it writes and the questions it answers.
-        ("GET" | "PATCH", ["reviews", id]) | ("GET", ["reviews", id, "comments"]) => {
+        // fix, the summary it writes and the questions it answers; and the
+        // other repositories it takes in, for work across several.
+        ("GET" | "PATCH", ["reviews", id])
+        | ("GET", ["reviews", id, "comments"])
+        | ("POST", ["reviews", id, "parts" | "comments"]) => {
             let review = state
                 .reviews
                 .get(id.parse().map_err(|_| refused())?)

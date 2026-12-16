@@ -1,12 +1,14 @@
 //! A project's reviews from the command line: reading one with its summary,
-//! comments and replies, writing its summary, and replying to a comment. In
-//! an agent's session, what it writes is marked as the agent's.
+//! comments and replies, writing its summary, commenting on its changes, and
+//! replying to a comment. In an agent's session, what it writes is marked as
+//! the agent's.
 use crate::cli::client::{Client, urlencode};
+use crate::cli::git::{checked_out, checkout_arg, checkout_folder, comparison, git, git_raw};
 use crate::cli::{exit::Exit, output};
 use clap::{Args, Subcommand};
 use reqwest::Method;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 #[derive(Debug, Args)]
@@ -32,6 +34,53 @@ enum ReviewsCommand {
     Summary {
         review: Uuid,
         /// The summary's text.
+        #[arg(long, conflicts_with = "file", required_unless_present = "file")]
+        body: Option<String>,
+        /// A file holding it; `-` reads standard input.
+        #[arg(long)]
+        file: Option<PathBuf>,
+    },
+    /// Take another repository of the project into a review: one review
+    /// across several repositories, each compared on its own. Its branch:
+    /// `--head`, else the one checked out there.
+    Add {
+        review: Uuid,
+        /// The repository's checkout: its path within the project's folder.
+        #[arg(long)]
+        checkout: String,
+        /// The branch to review there; default: the one checked out there.
+        #[arg(long)]
+        head: Option<String>,
+        /// What it is compared with; default: that repository's default branch.
+        #[arg(long)]
+        base: Option<String>,
+        /// The commit the work starts after, for a branch already merged into
+        /// the base; default: where the branch leaves the base.
+        #[arg(long)]
+        since: Option<String>,
+    },
+    /// Comment on a review's changes, as the person reviewing them would:
+    /// on lines of a file (`--path` and `--lines`), a file as a whole
+    /// (`--path` alone) or the review as a whole (neither). In an agent's
+    /// session it is marked as the agent's. A review across several
+    /// repositories: comment on the review of the repository the file is in
+    /// (`ahab reviews get` lists each one's ID).
+    Comment {
+        review: Uuid,
+        /// The file, relative to its repository's checkout.
+        #[arg(long)]
+        path: Option<String>,
+        /// The line or lines, `12` or `12-15`: the head's, or with `--old`
+        /// the base's (for removed lines).
+        #[arg(long, requires = "path")]
+        lines: Option<String>,
+        /// The lines are the base's: removed ones.
+        #[arg(long, requires = "lines")]
+        old: bool,
+        /// A question about the changes rather than feedback on them.
+        #[arg(long)]
+        question: bool,
+        /// The comment, in Markdown.
         #[arg(long, conflicts_with = "file", required_unless_present = "file")]
         body: Option<String>,
         /// A file holding it; `-` reads standard input.
@@ -132,6 +181,95 @@ pub async fn run(client: &Client, args: ReviewsArgs) -> Result<(), Exit> {
                 }
             });
         }
+        ReviewsCommand::Add {
+            review,
+            checkout,
+            head,
+            base,
+            since,
+        } => {
+            let found = client.get(&format!("/api/v1/reviews/{review}")).await?;
+            let project = found["projectId"].as_str().unwrap_or_default();
+            let checkout = checkout_arg(&checkout);
+            let folder = checkout_folder(client, project, &checkout).await?;
+            let head = match head {
+                Some(head) => head,
+                None => checked_out(client, &folder).await?,
+            };
+            let input = comparison(client, &folder, &checkout, base, &head, since).await?;
+            let answer = client
+                .send(
+                    Method::POST,
+                    &format!("/api/v1/reviews/{review}/parts"),
+                    Some(input),
+                )
+                .await?;
+            output::print(client.json(), &answer, || {
+                format!("Taken in: {}", review_line(&answer))
+            });
+        }
+        ReviewsCommand::Comment {
+            review,
+            path,
+            lines,
+            old,
+            question,
+            body,
+            file,
+        } => {
+            let body = text(client, body, file)?;
+            let (start, end) = match &lines {
+                Some(lines) => line_range(lines).ok_or_else(|| {
+                    output::failure(
+                        client.json(),
+                        Exit::Usage,
+                        "Not lines",
+                        &format!("{lines} is not a line or lines: use 12 or 12-15."),
+                    )
+                })?,
+                None => (0, 0),
+            };
+            let side = if old { "old" } else { "new" };
+            let found = client.get(&format!("/api/v1/reviews/{review}")).await?;
+            let path = path.map(|path| path.trim_start_matches("./").to_owned());
+            // The lines' diff, and the head's commit, from Git here when it can.
+            let (mut diff, mut head_commit) = (String::new(), None);
+            if let Some(path) = path.as_deref() {
+                let project = found["projectId"].as_str().unwrap_or_default();
+                let checkout = checkout_arg(found["repository"].as_str().unwrap_or_default());
+                if let Ok(folder) = checkout_folder(client, project, &checkout).await {
+                    if start > 0 {
+                        diff = excerpt(&folder, &found, path, old, start, end).await;
+                    }
+                    if let Some(head) = found["head"].as_str() {
+                        head_commit = git(
+                            &folder,
+                            &["rev-parse", "--verify", "--end-of-options", head],
+                        )
+                        .await;
+                    }
+                }
+            }
+            let answer = client
+                .send(
+                    Method::POST,
+                    &format!("/api/v1/reviews/{review}/comments"),
+                    Some(json!({
+                        "path": path.unwrap_or_default(), "side": side,
+                        "startLine": start, "endLine": end, "diff": diff,
+                        "kind": if question { "question" } else { "review" },
+                        "body": body, "headCommit": head_commit,
+                    })),
+                )
+                .await?;
+            output::print(client.json(), &answer, || {
+                format!(
+                    "Commented: {} {}",
+                    answer["id"].as_str().unwrap_or_default(),
+                    place(&answer)
+                )
+            });
+        }
         ReviewsCommand::Reply {
             comment,
             body,
@@ -170,14 +308,17 @@ fn review_line(review: &Value) -> String {
     )
 }
 
-/// A comment's place: `path:12` or `path:12-15`, or the whole review.
+/// A comment's place: `path:12` or `path:12-15`, a file as a whole, or the
+/// whole review.
 fn place(comment: &Value) -> String {
     let path = comment["path"].as_str().unwrap_or_default();
     if path.is_empty() {
         return "(the whole review)".into();
     }
     let (start, end) = (&comment["startLine"], &comment["endLine"]);
-    if start == end {
+    if start == 0 {
+        format!("{path} (the whole file)")
+    } else if start == end {
         format!("{path}:{start}")
     } else {
         format!("{path}:{start}-{end}")
@@ -246,4 +387,95 @@ fn comment_lines(lines: &mut Vec<String>, comments: &Value) {
             lines.push(quoted(reply["body"].as_str().unwrap_or_default(), "    "));
         }
     }
+}
+
+/// `12` or `12-15`, as the first and last line.
+fn line_range(lines: &str) -> Option<(i64, i64)> {
+    let (start, end) = if let Some((start, end)) = lines.split_once('-') {
+        (start.trim().parse().ok()?, end.trim().parse().ok()?)
+    } else {
+        let line = lines.trim().parse().ok()?;
+        (line, line)
+    };
+    (1 <= start && start <= end).then_some((start, end))
+}
+
+/// Lines `start`–`end` of `path` (the head's, or with `old` the base's) as
+/// the review shows them: unified diff text, ` ` unchanged, `-` removed and
+/// `+` added. Empty when Git cannot tell.
+async fn excerpt(
+    folder: &Path,
+    review: &Value,
+    path: &str,
+    old: bool,
+    start: i64,
+    end: i64,
+) -> String {
+    let base = review["base"].as_str().unwrap_or_default();
+    let head = review["head"].as_str();
+    // What the review compares with: a pull request's from where its work
+    // starts, a direct comparison's from the base itself.
+    let from = match (review["fork"].as_str(), review["mode"].as_str(), head) {
+        (Some(fork), _, _) => Some(fork.to_owned()),
+        (None, Some("pullRequest"), Some(head)) => {
+            git(folder, &["merge-base", "--end-of-options", base, head]).await
+        }
+        _ => None,
+    }
+    .unwrap_or_else(|| base.to_owned());
+    let mut args = vec!["diff", "--no-color", "--unified=1000000", &from];
+    if let Some(head) = head {
+        args.push(head);
+    }
+    args.extend(["--", path]);
+    let diff = git_raw(folder, &args).await.unwrap_or_default();
+    let lines = if diff.trim().is_empty() {
+        // Not changed: the file as it is, every line unchanged.
+        let revision = if old {
+            Some(from)
+        } else {
+            head.map(str::to_owned)
+        };
+        let text = match revision {
+            Some(revision) => git_raw(folder, &["show", &format!("{revision}:{path}")]).await,
+            None => std::fs::read_to_string(folder.join(path)).ok(),
+        };
+        text.unwrap_or_default()
+            .lines()
+            .map(|line| format!(" {line}"))
+            .collect::<Vec<_>>()
+    } else {
+        diff.lines()
+            .skip_while(|line| !line.starts_with("@@"))
+            .filter(|line| !line.starts_with("@@") && !line.starts_with('\\'))
+            .map(str::to_owned)
+            .collect()
+    };
+    let within = |line: i64| start <= line && line <= end;
+    let (mut before, mut now) = (1, 1);
+    let mut chosen = Vec::new();
+    for line in lines {
+        match line.chars().next() {
+            Some('-') => {
+                if within(before) && old || within(now) && !old {
+                    chosen.push(line);
+                }
+                before += 1;
+            }
+            Some('+') => {
+                if within(now) && !old || within(before) && old {
+                    chosen.push(line);
+                }
+                now += 1;
+            }
+            _ => {
+                if within(if old { before } else { now }) {
+                    chosen.push(line);
+                }
+                before += 1;
+                now += 1;
+            }
+        }
+    }
+    chosen.join("\n")
 }

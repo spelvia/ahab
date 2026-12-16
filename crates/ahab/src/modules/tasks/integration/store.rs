@@ -76,6 +76,16 @@ pub trait ReferenceRepository: Send + Sync {
     ) -> Result<bool, RepoError>;
     /// Unlinks a review from `task`; whether it was linked.
     async fn unlink_review(&self, task: Uuid, review: Uuid) -> Result<bool, RepoError>;
+    /// The tasks `review` is linked to, the first linked first.
+    async fn review_tasks(&self, review: Uuid) -> Result<Vec<Uuid>, RepoError>;
+    /// The sessions that worked on `tasks` (not those only refining them):
+    /// (task, session) each, in the tasks' order.
+    async fn working_sessions(&self, tasks: &[Uuid]) -> Result<Vec<(Uuid, Uuid)>, RepoError>;
+    /// The branches linked to `tasks` by a session: (task, branch, session) each.
+    async fn session_branches(
+        &self,
+        tasks: &[Uuid],
+    ) -> Result<Vec<(Uuid, TaskBranch, Uuid)>, RepoError>;
 }
 pub struct DbReferences(pub Db);
 #[async_trait]
@@ -426,6 +436,73 @@ impl ReferenceRepository for DbReferences {
                 .rows_affected()
                 > 0,
         )
+    }
+    async fn review_tasks(&self, review: Uuid) -> Result<Vec<Uuid>, RepoError> {
+        let mut tasks = Vec::new();
+        for row in sqlx::query(
+            "SELECT task_id FROM task_reviews WHERE review_id=$1 ORDER BY created_at, task_id",
+        )
+        .bind(review.to_string())
+        .fetch_all(&self.0)
+        .await?
+        {
+            tasks.push(row.uuid("task_id")?);
+        }
+        Ok(tasks)
+    }
+    async fn working_sessions(&self, tasks: &[Uuid]) -> Result<Vec<(Uuid, Uuid)>, RepoError> {
+        let mut found = Vec::new();
+        for task in tasks {
+            for row in sqlx::query(
+                "SELECT s.session_id FROM task_sessions s
+                 LEFT JOIN task_sessions_linked l
+                   ON l.task_id = s.task_id AND l.session_id = s.session_id
+                 WHERE s.task_id=$1 AND s.start_pending=0
+                 AND NOT EXISTS (SELECT 1 FROM task_sessions_refining r
+                                 WHERE r.task_id = s.task_id AND r.session_id = s.session_id)
+                 ORDER BY l.linked_at, s.session_id",
+            )
+            .bind(task.to_string())
+            .fetch_all(&self.0)
+            .await?
+            {
+                found.push((*task, row.uuid("session_id")?));
+            }
+        }
+        Ok(found)
+    }
+    async fn session_branches(
+        &self,
+        tasks: &[Uuid],
+    ) -> Result<Vec<(Uuid, TaskBranch, Uuid)>, RepoError> {
+        let mut found = Vec::new();
+        for task in tasks {
+            for row in sqlx::query(
+                "SELECT id, kind, target, data, data_format, created_by_id FROM task_links
+                 WHERE task_id=$1 AND kind='branch' AND created_by_kind='session'
+                 ORDER BY created_at, id",
+            )
+            .bind(task.to_string())
+            .fetch_all(&self.0)
+            .await?
+            {
+                let Some(session) = row.opt_uuid("created_by_id")? else {
+                    continue;
+                };
+                let link = read_link(&row)?;
+                found.push((
+                    *task,
+                    TaskBranch {
+                        id: link.id,
+                        task_id: *task,
+                        branch: link.target,
+                        repository: link.repository,
+                    },
+                    session,
+                ));
+            }
+        }
+        Ok(found)
     }
     async fn remove_commit(&self, task: Uuid, sha: &str) -> Result<bool, RepoError> {
         Ok(

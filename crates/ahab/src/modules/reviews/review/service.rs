@@ -341,10 +341,13 @@ impl ReviewService {
         self.get(comment.review_id).await
     }
 
+    /// Adds a comment: the person's, or (`agent`: its session) an agent's
+    /// own review of the changes.
     pub async fn add_comment(
         &self,
         review: Uuid,
         input: ReviewCommentInput,
+        agent: Option<Uuid>,
     ) -> Result<Comment, ServiceError> {
         let found = self.get(review).await?;
         let (path, start_line, end_line) =
@@ -363,6 +366,7 @@ impl ReviewService {
             start_line,
             end_line,
             kind: CommentKind::input(input.kind.as_deref())?,
+            author: agent.map_or(Author::Person, Author::Agent),
             replies: Vec::new(),
             body: model::body(&input.body)?,
             head_commit: model::commit(input.head_commit.as_deref())?,

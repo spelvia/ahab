@@ -589,5 +589,14 @@
 		"pane": "Pane {{number}}",
 		"resize": "Resize the panes",
 		"splitLeft": "Open to the left"
+	},
+	"reviewContributors": {
+		"title": "Agents",
+		"hint": "The sessions that worked on its tasks",
+		"open": "Open the session",
+		"branches_one": "{{count}} branch",
+		"branches_other": "{{count}} branches",
+		"commits_one": "{{count}} commit",
+		"commits_other": "{{count}} commits"
 	}
 }

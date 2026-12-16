@@ -41,7 +41,11 @@
 		"unfold": "Unfold",
 		"viewed": "Viewed",
 		"viewedCount_one": "{{viewed}} of {{count}} viewed",
-		"viewedCount_other": "{{viewed}} of {{count}} viewed"
+		"viewedCount_other": "{{viewed}} of {{count}} viewed",
+		"commentOnFile": "Comment on this file",
+		"commentOnFileHint": "A comment or a question on the file as a whole, not lines of it",
+		"rendered": "Read it rendered",
+		"renderedHint": "Read the document's changes rendered: blocks added marked green, removed ones red. Comments on lines need the diff."
 	},
 	"review": {
 		"checkout": "Checkout",
@@ -103,21 +107,27 @@
 		"agentAuthor": "Agent",
 		"aiWrite": "Write with AI",
 		"aiUpdate": "Update with AI",
-		"aiHint": "The review's agent reads the changes and writes the summary; what you typed here guides it. Keep talking with it in its chat to refine it."
+		"aiHint": "The review's agent reads the changes and writes the summary; what you typed here guides it. Keep talking with it in its chat to refine it.",
+		"reviewWithAgent": "Review with agent",
+		"reviewWithAgentHint": "The review's agent reads the changes and leaves its own comments on them, marked as the agent's. Follow along in its chat.",
+		"reviewAsked": "Asked the agent to review the changes. Its comments show here as it writes them."
 	},
 	"agent": {
 		"title": "Agent",
 		"back": "Back to the overview",
-		"intro": "Talk with an agent about these changes: it summarizes them and answers your questions, here and in the review. It runs in a session of its own.",
+		"intro": "Talk with an agent about these changes: it summarizes them, answers your questions and reviews them, here and in the review. It runs in a session of its own.",
 		"ask": "Ask about these changes, or have them summarized…",
 		"noTools": "This agent can’t write to the review: its summary and answers stay in its chat.",
 		"sessionTitle": "Review: {{name}}",
-		"summaryPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nRead the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`), then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown: what changes and why, the main parts it touches, anything risky, and where to start reading. Keep it short, and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: update it the same way.",
-		"questionPrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}}:\n\n> {{body}}\n\nRead the code and the changes (`{{diff}}`), then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
-		"questionOnLinesPrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}} on {{place}}:\n\n> {{body}}\n\nRead the code and the changes (`{{diff}}`), then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
-		"summaryFromNotesPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nRead the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`), then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown: what changes and why, the main parts it touches, anything risky, and where to start reading. Start from my notes:\n\n> {{notes}}\n\nKeep it short, and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: update it the same way.",
+		"summaryPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nUse the `ahab-summarize` skill if you have it. Read the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`), then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown: what changes and why, the main parts it touches, anything risky, and where to start reading. Keep it short, and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: update it the same way.",
+		"questionPrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}}:\n\n> {{body}}\n\nUse the `ahab-answer` skill if you have it. Read the code and the changes (`{{diff}}`), then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
+		"questionOnLinesPrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}} on {{place}}:\n\n> {{body}}\n\nUse the `ahab-answer` skill if you have it. Read the code and the changes (`{{diff}}`), then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
+		"summaryFromNotesPrompt": "Summarize the changes of review {{id}} for the person reviewing them: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nUse the `ahab-summarize` skill if you have it. Read the review with `ahab reviews get {{id}}` and the changes with Git (`{{diff}}`), then write the summary with `ahab reviews summary {{id}} --file -`, in Markdown: what changes and why, the main parts it touches, anything risky, and where to start reading. Start from my notes:\n\n> {{notes}}\n\nKeep it short, and don't change any code.\n\nI may ask you questions about these changes next, or to rework the summary: update it the same way.",
 		"partsNote": "The review also takes in other repositories of the project; read their changes too, and cover them in the summary:\n{{parts}}",
-		"partLine": "- `{{checkout}}`: {{head}} compared with {{base}} (`{{diff}}` there)"
+		"partLine": "- `{{checkout}}`: {{head}} compared with {{base}} (`{{diff}}` there)",
+		"questionOnFilePrompt": "A question on review {{id}} ({{head}} compared with {{base}}, in the checkout `{{checkout}}`), comment {{comment}} on the file {{place}} as a whole:\n\n> {{body}}\n\nUse the `ahab-answer` skill if you have it. Read the file, its changes (`{{diff}} -- {{place}}`) and the code around them, then answer with `ahab reviews reply {{comment}} --file -`, in Markdown. Don't change any code.",
+		"reviewPrompt": "Review the changes of review {{id}} as a careful reviewer would: {{head}} compared with {{base}}, in the checkout `{{checkout}}`.\n\nUse the `ahab-review` skill if you have it. Read the review with `ahab reviews get {{id}}` (don't repeat a comment already there) and the changes with Git (`{{diff}}`), then leave a comment wherever something is wrong or could clearly be better: `ahab reviews comment {{id}} --path <file> --lines <12-15> --body \"…\"` on lines (the head's numbers; `--old` for removed lines), without `--lines` on a file as a whole, without `--path` on the change as a whole. Bugs, broken contracts and missing tests first; one point per comment, saying why it matters and what would fix it. Don't change any code.\n\nWhen done, tell me how many comments you left and the main ones.",
+		"partsReviewNote": "The review also takes in other repositories of the project; review their changes too, commenting on each one's own review ID (`ahab reviews get` lists them):\n{{parts}}"
 	},
 	"reviewsView": {
 		"start": "Start a review",

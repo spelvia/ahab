@@ -188,10 +188,14 @@ pub async fn review_comments(
 )]
 pub async fn add_review_comment(
     State(state): State<AppState>,
+    caller: Caller,
     PathParams(id): PathParams<Uuid>,
     JsonBody(body): JsonBody<ReviewCommentInput>,
 ) -> Result<(StatusCode, Json<ReviewCommentDto>), ApiError> {
-    let comment = state.reviews.add_comment(id, body).await?;
+    let comment = state
+        .reviews
+        .add_comment(id, body, caller.task_session())
+        .await?;
     Ok((StatusCode::CREATED, Json(comment.into())))
 }
 

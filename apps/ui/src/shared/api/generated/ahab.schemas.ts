@@ -4062,6 +4062,12 @@ export interface ReviewReplyDto {
 }
 
 export interface ReviewCommentDto {
+  /**
+     * `person`, or `agent`: an agent's own review of the changes, written
+     * from its session.
+     * @nullable
+     */
+  author?: string | null;
   body: string;
   createdAt: string;
   diff: string;
@@ -4077,6 +4083,8 @@ export interface ReviewCommentDto {
   reviewId: string;
   /** @nullable */
   sentTo?: string | null;
+  /** @nullable */
+  sessionId?: string | null;
   side: string;
   startLine: number;
   updatedAt: string;
@@ -4126,6 +4134,56 @@ export interface ReviewCommentPatch {
      * @nullable
      */
   sentTo?: string | null;
+}
+
+/**
+ * A branch a session linked, on one of the project's checkouts.
+ */
+export interface ReviewContributorBranch {
+  branch: string;
+  /**
+     * The checkout's path within the project; absent for the project's own.
+     * @nullable
+     */
+  repository?: string | null;
+}
+
+/**
+ * A commit a session linked to a task: its work.
+ */
+export interface ReviewContributorCommit {
+  /** @nullable */
+  repository?: string | null;
+  sha: string;
+  summary: string;
+}
+
+/**
+ * A task a session worked on, as a review names it.
+ */
+export interface ReviewContributorTask {
+  id: string;
+  /** Per project: `#42`. */
+  number: number;
+  title: string;
+}
+
+/**
+ * An agent session behind a review's changes: one that worked on a task
+ * the review is linked to (or a task under it), with the branches and
+ * commits it linked there.
+ */
+export interface ReviewContributor {
+  branches: ReviewContributorBranch[];
+  commits: ReviewContributorCommit[];
+  sessionId: string;
+  /** The tasks it worked on, of those the review is linked to and under them. */
+  tasks: ReviewContributorTask[];
+}
+
+export interface ReviewContributors {
+  /** Those with commits first, then in the tasks' order. */
+  items: ReviewContributor[];
 }
 
 export interface ReviewSession {

@@ -51,12 +51,20 @@ sessions linked to it.
    it is merged into its base: the review keeps where the branch left the
    base, so it still shows the work after a merge. Already merged (say, a
    fast-forward to deploy): `--since <the commit before the work>`.
-   Asked to summarise a review, read it (`ahab reviews get`) and its
-   changes in Git, then write the summary with `ahab reviews summary`: what
-   changes and why, for the person reviewing. Its `question` comments ask
-   how the code works: answer each with `ahab reviews reply`. A review
-   across several repositories lists the others' comparisons and comments
-   too: read each one's changes in its own folder.
+   Work across several repositories of the project gets one review, never
+   one per repository: link the branch in each repository the work touched
+   (`ahab tasks branches link <n>`, run in that checkout), check them with
+   `ahab tasks branches list <n>`, then `ahab tasks reviews start <n>
+   --linked` (one review, each repository a part of it). A repository
+   touched later: `ahab reviews add <review-id> --checkout <path>`.
+   Asked to summarise a review, answer its questions or review its
+   changes: the `ahab-summarize`, `ahab-answer` and `ahab-review` skills.
+   In short, read it (`ahab reviews get`) and its changes in Git, then
+   write the summary with `ahab reviews summary`, answer each `question`
+   comment with `ahab reviews reply`, or comment on lines with
+   `ahab reviews comment`. A review across several repositories lists the
+   others' comparisons and comments too: read each one's changes in its own
+   folder.
    Move to `done` only when the user says so.
 
 Link this session only to tasks you work on.
@@ -101,10 +109,13 @@ ahab tasks commits link 31 abc123..HEAD            # read from Git here; unlinks
 ahab tasks commits unlink 31 abc123
 ahab tasks reviews list 12                         # reviews of #12's work and its sub-tasks'
 ahab tasks reviews start 31                        # review the branch here; links it to #31 (--since <commit> once merged)
+ahab tasks reviews start 31 --linked               # one review of every branch linked to #31, across repositories
+ahab reviews add <review-id> --checkout services/api  # take another repository's branch into a review
 ahab tasks reviews show <review-id>                # the comments to work through
 ahab reviews get <review-id>                       # its summary, comments (review or question) and replies; other repositories' too
 ahab reviews summary <review-id> --file -          # write its summary (Markdown, from stdin); --body "" clears it
 ahab reviews reply <comment-id> --body "…"         # answer a question, or say what was done
+ahab reviews comment <review-id> --path src/a.rs --lines 12-15 --body "…"  # your own review comment; no --lines: the file
 ahab tasks attachments list 12                     # files kept with #12 (screenshots, specs)
 ahab tasks attachments get 12 <id|name|address>    # saves one here, to open it
 ahab tasks attachments add 12 shot.png             # prints the markdown that shows it

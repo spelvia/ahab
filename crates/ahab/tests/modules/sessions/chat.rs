@@ -2340,6 +2340,151 @@ async fn chat_cli_links_branches_and_commits_read_from_git() {
 }
 
 #[tokio::test]
+async fn chat_cli_starts_one_review_across_the_repositories_a_task_touched() {
+    let setup = Setup::new().await;
+    let chat = setup.start().await;
+    let launch = setup.daemon.asked_for("chats.start").pop().unwrap();
+    let token = launch["taskToken"].as_str().unwrap();
+    setup
+        .post("/projects/app/tasks", json!({"title":"Across"}))
+        .await;
+    // The project's folder holds two repositories, each with the work on a branch.
+    let root = tempfile::tempdir().unwrap();
+    sqlx::query("UPDATE projects SET path=$1 WHERE id=$2")
+        .bind(root.path().display().to_string())
+        .bind(&setup.project)
+        .execute(&setup.server.db())
+        .await
+        .unwrap();
+    for (repository, branch) in [
+        ("services/api", "feature/across"),
+        ("web", "feature/across-web"),
+    ] {
+        let folder = root.path().join(repository);
+        std::fs::create_dir_all(&folder).unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&folder)
+                .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "Start"]);
+        git(&["checkout", "-q", "-b", branch]);
+        git(&["commit", "-q", "--allow-empty", "-m", "The work"]);
+    }
+    let cli = |folder: std::path::PathBuf, args: &[&str]| {
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .current_dir(folder)
+            .env("AHAB_TOKEN", token)
+            .env("AHAB_PROJECT", &setup.project)
+            .args(["--server", &setup.server.url, "--json"])
+            .args(args);
+        async move { command.output().await.unwrap() }
+    };
+    let json = |output: std::process::Output| {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let web = root.path().join("web");
+    // Nothing linked yet: said so.
+    let refused = cli(web.clone(), &["tasks", "reviews", "start", "1", "--linked"]).await;
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("branches link"),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    // Each repository's branch linked where it is checked out.
+    json(
+        cli(
+            root.path().join("services/api"),
+            &["tasks", "branches", "link", "1"],
+        )
+        .await,
+    );
+    json(cli(web.clone(), &["tasks", "branches", "link", "1"]).await);
+
+    // Run in web: one review, web's first, the API's taken in as its part.
+    let started = json(cli(web.clone(), &["tasks", "reviews", "start", "1", "--linked"]).await);
+    let review = &started["review"];
+    assert_eq!(review["repository"], "web");
+    assert_eq!(review["head"], "feature/across-web");
+    assert!(review["fork"].is_string(), "{review}");
+    let parts = review["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 1);
+    let part = setup
+        .get(&format!("/reviews/{}", parts[0].as_str().unwrap()))
+        .await;
+    assert_eq!(part["repository"], "services/api");
+    assert_eq!(part["head"], "feature/across");
+    assert_eq!(part["base"], "main");
+    let listed = json(cli(web.clone(), &["tasks", "reviews", "list", "1"]).await);
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+
+    // Another repository taken in by hand, on the branch checked out there.
+    let docs = root.path().join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    for args in [
+        vec!["init", "-q", "-b", "main"],
+        vec![
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@e.st",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "Start",
+        ],
+        vec!["checkout", "-q", "-b", "docs/across"],
+    ] {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&docs)
+            .args(&args)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+    }
+    let id = review["id"].as_str().unwrap();
+    let added = json(cli(web, &["reviews", "add", id, "--checkout", "docs"]).await);
+    assert_eq!(added["parts"].as_array().unwrap().len(), 2);
+
+    // The session behind it: it worked on the task, and linked both branches.
+    let session = setup.get(&format!("/chats/{chat}")).await["sessionId"].clone();
+    for asked in [id.to_owned(), parts[0].as_str().unwrap().to_owned()] {
+        let behind = setup.get(&format!("/reviews/{asked}/contributors")).await;
+        let items = behind["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "{behind}");
+        assert_eq!(items[0]["sessionId"], session);
+        assert_eq!(items[0]["tasks"][0]["number"], 1);
+        assert_eq!(items[0]["tasks"][0]["title"], "Across");
+        let branches: Vec<&str> = items[0]["branches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|branch| branch["branch"].as_str().unwrap())
+            .collect();
+        assert_eq!(branches, ["feature/across", "feature/across-web"]);
+    }
+}
+
+#[tokio::test]
 async fn chat_cli_attaches_files_and_saves_them_back() {
     let setup = Setup::new().await;
     setup.start().await;
@@ -2497,4 +2642,131 @@ async fn an_agent_summarises_a_review_and_answers_its_questions() {
         .await
         .unwrap();
     assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn an_agent_reviews_the_changes_on_their_lines_and_files() {
+    let setup = Setup::new().await;
+    let chat = setup.start().await;
+    let launch = setup.daemon.asked_for("chats.start").pop().unwrap();
+    let token = launch["taskToken"].as_str().unwrap();
+    let session = setup.get(&format!("/chats/{chat}")).await["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // The project's folder is a checkout, the work on a branch.
+    let root = tempfile::tempdir().unwrap();
+    sqlx::query("UPDATE projects SET path=$1 WHERE id=$2")
+        .bind(root.path().display().to_string())
+        .bind(&setup.project)
+        .execute(&setup.server.db())
+        .await
+        .unwrap();
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(root.path())
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    git(&["init", "-q", "-b", "main"]);
+    std::fs::write(root.path().join("a.rs"), "one\ntwo\nthree\nfour\nfive\n").unwrap();
+    git(&["add", "a.rs"]);
+    git(&["commit", "-q", "-m", "Start"]);
+    git(&["checkout", "-q", "-b", "feature/x"]);
+    std::fs::write(
+        root.path().join("a.rs"),
+        "one\ntwo\nTHREE\nfour\nfive\nsix\n",
+    )
+    .unwrap();
+    git(&["commit", "-q", "-am", "The work"]);
+    let (_, review) = setup
+        .post(
+            "/projects/app/reviews",
+            json!({"name":"feature/x","base":"main","head":"feature/x","mode":"pullRequest"}),
+        )
+        .await;
+    let review = review["id"].as_str().unwrap().to_owned();
+    let cli = |args: &[&str]| {
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_ahab"));
+        command
+            .env("AHAB_TOKEN", token)
+            .env("AHAB_PROJECT", &setup.project)
+            .args(["--server", &setup.server.url, "--json", "reviews"])
+            .args(args);
+        async move {
+            let output = command.output().await.unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            serde_json::from_slice::<Value>(&output.stdout).unwrap()
+        }
+    };
+
+    // On lines: their diff read from Git, as the review shows them.
+    let lines = cli(&[
+        "comment",
+        &review,
+        "--path",
+        "a.rs",
+        "--lines",
+        "3-4",
+        "--body",
+        "Why shout?",
+    ])
+    .await;
+    assert_eq!(lines["author"], "agent");
+    assert_eq!(lines["sessionId"], session.as_str());
+    assert_eq!(
+        (lines["startLine"].as_i64(), lines["endLine"].as_i64()),
+        (Some(3), Some(4))
+    );
+    assert_eq!(lines["diff"], "-three\n+THREE\n four");
+    assert_eq!(lines["kind"], "review");
+    assert!(lines["headCommit"].is_string(), "{lines}");
+    // Removed lines, by the base's numbers.
+    let old = cli(&[
+        "comment", &review, "--path", "a.rs", "--lines", "3", "--old", "--body", "Kept?",
+    ])
+    .await;
+    assert_eq!(
+        (old["side"].as_str(), old["diff"].as_str()),
+        (Some("old"), Some("-three"))
+    );
+    // A file as a whole, and a question.
+    let file = cli(&[
+        "comment",
+        &review,
+        "--path",
+        "a.rs",
+        "--question",
+        "--body",
+        "Tested?",
+    ])
+    .await;
+    assert_eq!(
+        (file["startLine"].as_i64(), file["diff"].as_str()),
+        (Some(0), Some(""))
+    );
+    assert_eq!(file["kind"], "question");
+    // The person's own stay theirs.
+    let (_, mine) = setup
+        .post(
+            &format!("/reviews/{review}/comments"),
+            json!({"path":"a.rs","side":"new","startLine":6,"endLine":6,"diff":"+six","body":"Ok"}),
+        )
+        .await;
+    assert_eq!(mine["author"], "person");
+    assert!(mine["sessionId"].is_null());
+    let shown = cli(&["get", &review]).await;
+    assert_eq!(shown["comments"].as_array().unwrap().len(), 4);
 }

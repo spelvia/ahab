@@ -288,8 +288,24 @@ fn method_name(method: &InstallMethod) -> &'static str {
 
 /// Ahab's own skill: how an agent works with Ahab through its CLI.
 pub const AHAB_SKILL: &str = include_str!("../../../../skills/ahab/SKILL.md");
-/// The folder Ahab's skill goes in, in an agent's skills folder.
-const AHAB_SKILL_FOLDER: &str = "ahab";
+/// Ahab's skills, each with the folder it goes in, in an agent's skills
+/// folder: its own, and those for a review's summary, its questions and an
+/// agent's own review of the changes. Installed and removed together.
+const AHAB_SKILLS: [(&str, &str); 4] = [
+    ("ahab", AHAB_SKILL),
+    (
+        "ahab-summarize",
+        include_str!("../../../../skills/ahab-summarize/SKILL.md"),
+    ),
+    (
+        "ahab-answer",
+        include_str!("../../../../skills/ahab-answer/SKILL.md"),
+    ),
+    (
+        "ahab-review",
+        include_str!("../../../../skills/ahab-review/SKILL.md"),
+    ),
+];
 /// The agents with personal skills folders Ahab knows.
 const SKILLED: [&str; 3] = ["claude-code", "codex", "pi"];
 
@@ -371,10 +387,20 @@ fn skills_in(folders: &[std::path::PathBuf]) -> Vec<AgentSkillDto> {
 
 fn agent_skills(agent: &str, folders: &[std::path::PathBuf]) -> Option<AgentSkillsDto> {
     let folder = folders.first()?;
-    let ahab = match std::fs::read_to_string(folder.join(AHAB_SKILL_FOLDER).join("SKILL.md")) {
-        Ok(text) if text == AHAB_SKILL => AhabSkillStateDto::Installed,
-        Ok(_) => AhabSkillStateDto::Outdated,
-        Err(_) => AhabSkillStateDto::Missing,
+    // Installed: every one as Ahab has it; Missing: none; else Outdated.
+    let found: Vec<bool> = AHAB_SKILLS
+        .iter()
+        .filter_map(|(name, skill)| {
+            let text = std::fs::read_to_string(folder.join(name).join("SKILL.md")).ok()?;
+            Some(text == *skill)
+        })
+        .collect();
+    let ahab = if found.is_empty() {
+        AhabSkillStateDto::Missing
+    } else if found.len() == AHAB_SKILLS.len() && found.iter().all(|same| *same) {
+        AhabSkillStateDto::Installed
+    } else {
+        AhabSkillStateDto::Outdated
     };
     Some(AgentSkillsDto {
         agent: agent.to_owned(),
@@ -412,33 +438,38 @@ pub fn skills() -> Result<AgentSkillsListDto, DaemonError> {
     Ok(AgentSkillsListDto { items })
 }
 
-/// `agents.installSkill`: puts (or refreshes) Ahab's skill in `agent`'s
+/// `agents.installSkill`: puts (or refreshes) Ahab's skills in `agent`'s
 /// skills folder.
 pub fn install_skill(agent: &str) -> Result<AgentSkillsDto, DaemonError> {
     let folders = folders_of(agent)?;
     let failed = |error: std::io::Error| fail("install_failed", error.to_string());
     if let Some(folder) = folders.first() {
-        let target = folder.join(AHAB_SKILL_FOLDER);
-        std::fs::create_dir_all(&target).map_err(failed)?;
-        // Written whole, then renamed: an agent never reads half of it.
-        let partial = target.join(".SKILL.md.partial");
-        std::fs::write(&partial, AHAB_SKILL).map_err(failed)?;
-        std::fs::rename(&partial, target.join("SKILL.md")).map_err(failed)?;
+        for (name, skill) in AHAB_SKILLS {
+            let target = folder.join(name);
+            std::fs::create_dir_all(&target).map_err(failed)?;
+            // Written whole, then renamed: an agent never reads half of it.
+            let partial = target.join(".SKILL.md.partial");
+            std::fs::write(&partial, skill).map_err(failed)?;
+            std::fs::rename(&partial, target.join("SKILL.md")).map_err(failed)?;
+        }
     }
     agent_skills(agent, &folders).ok_or_else(|| fail("not_found", "No skills folder."))
 }
 
-/// `agents.removeSkill`: takes Ahab's skill out of `agent`'s skills folder.
-/// Only a folder that is Ahab's skill (named `ahab`) is removed.
+/// `agents.removeSkill`: takes Ahab's skills out of `agent`'s skills folder.
+/// Only a folder that is one of Ahab's (its skill named as the folder) is
+/// removed.
 pub fn remove_skill(agent: &str) -> Result<AgentSkillsDto, DaemonError> {
     let folders = folders_of(agent)?;
     if let Some(folder) = folders.first() {
-        let target = folder.join(AHAB_SKILL_FOLDER);
-        let ours = std::fs::read_to_string(target.join("SKILL.md"))
-            .is_ok_and(|text| frontmatter(&text).0.as_deref() == Some(AHAB_SKILL_FOLDER));
-        if ours {
-            std::fs::remove_dir_all(&target)
-                .map_err(|error| fail("remove_failed", error.to_string()))?;
+        for (name, _) in AHAB_SKILLS {
+            let target = folder.join(name);
+            let ours = std::fs::read_to_string(target.join("SKILL.md"))
+                .is_ok_and(|text| frontmatter(&text).0.as_deref() == Some(name));
+            if ours {
+                std::fs::remove_dir_all(&target)
+                    .map_err(|error| fail("remove_failed", error.to_string()))?;
+            }
         }
     }
     agent_skills(agent, &folders).ok_or_else(|| fail("not_found", "No skills folder."))
@@ -526,10 +557,12 @@ mod tests {
         assert_eq!(name.as_deref(), Some("pdf"));
         assert_eq!(description.as_deref(), Some("Reads PDFs."));
         assert_eq!(frontmatter("# No frontmatter"), (None, None));
-        // Ahab's own has both.
-        let (name, description) = frontmatter(AHAB_SKILL);
-        assert_eq!(name.as_deref(), Some("ahab"));
-        assert!(description.is_some_and(|text| text.len() <= 1024));
+        // Ahab's own have both, each named as its folder.
+        for (folder, skill) in AHAB_SKILLS {
+            let (name, description) = frontmatter(skill);
+            assert_eq!(name.as_deref(), Some(folder));
+            assert!(description.is_some_and(|text| text.len() <= 1024));
+        }
     }
 
     #[test]
@@ -557,13 +590,18 @@ mod tests {
         let folders = vec![dir.path().join("skills")];
         let state = |folders: &[PathBuf]| agent_skills("claude-code", folders).map(|s| s.ahab);
         assert_eq!(state(&folders), Some(AhabSkillStateDto::Missing));
-        let target = folders[0].join(AHAB_SKILL_FOLDER);
+        let target = folders[0].join("ahab");
         std::fs::create_dir_all(&target).unwrap_or_else(|error| panic!("{error}"));
-        std::fs::write(target.join("SKILL.md"), "---\nname: ahab\n---\nold")
-            .unwrap_or_else(|error| panic!("{error}"));
-        assert_eq!(state(&folders), Some(AhabSkillStateDto::Outdated));
         std::fs::write(target.join("SKILL.md"), AHAB_SKILL)
             .unwrap_or_else(|error| panic!("{error}"));
+        // One of them, as before the others came: to be refreshed.
+        assert_eq!(state(&folders), Some(AhabSkillStateDto::Outdated));
+        for (name, skill) in AHAB_SKILLS {
+            let target = folders[0].join(name);
+            std::fs::create_dir_all(&target).unwrap_or_else(|error| panic!("{error}"));
+            std::fs::write(target.join("SKILL.md"), skill)
+                .unwrap_or_else(|error| panic!("{error}"));
+        }
         let listed = agent_skills("claude-code", &folders);
         assert_eq!(
             listed.as_ref().map(|s| s.ahab),
@@ -575,7 +613,11 @@ mod tests {
                 .into_iter()
                 .map(|skill| skill.name)
                 .collect::<Vec<_>>()),
-            Some(vec!["ahab".to_owned()])
+            Some(
+                ["ahab", "ahab-answer", "ahab-review", "ahab-summarize"]
+                    .map(str::to_owned)
+                    .to_vec()
+            )
         );
     }
 }

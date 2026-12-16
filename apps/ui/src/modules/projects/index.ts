@@ -20,6 +20,8 @@ export {
 	DiffView,
 	type GitOpeners,
 	GitPanel,
+	isMarkdownPath,
+	MarkdownDiff,
 	RefSide,
 	repositoryCards,
 	type ReviewNote,

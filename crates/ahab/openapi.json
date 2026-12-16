@@ -12367,6 +12367,47 @@
         }
       }
     },
+    "/api/v1/reviews/{id}/contributors": {
+      "get": {
+        "tags": [
+          "tasks.integration"
+        ],
+        "operationId": "review_contributors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agent sessions behind the review's changes: those that worked on the tasks it is linked to, with the branches and commits they linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewContributors"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reviews/{id}/parts": {
       "post": {
         "tags": [
@@ -22719,6 +22760,13 @@
           "updatedAt"
         ],
         "properties": {
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`person`, or `agent`: an agent's own review of the changes, written\nfrom its session."
+          },
           "body": {
             "type": "string"
           },
@@ -22766,6 +22814,13 @@
               "string",
               "null"
             ]
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "side": {
             "type": "string"
@@ -22867,6 +22922,120 @@
               "null"
             ],
             "description": "The chat it was sent to."
+          }
+        }
+      },
+      "ReviewContributor": {
+        "type": "object",
+        "description": "An agent session behind a review's changes: one that worked on a task\nthe review is linked to (or a task under it), with the branches and\ncommits it linked there.",
+        "required": [
+          "sessionId",
+          "tasks",
+          "branches",
+          "commits"
+        ],
+        "properties": {
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewContributorBranch"
+            }
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewContributorCommit"
+            }
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewContributorTask"
+            },
+            "description": "The tasks it worked on, of those the review is linked to and under them."
+          }
+        }
+      },
+      "ReviewContributorBranch": {
+        "type": "object",
+        "description": "A branch a session linked, on one of the project's checkouts.",
+        "required": [
+          "branch"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checkout's path within the project; absent for the project's own."
+          }
+        }
+      },
+      "ReviewContributorCommit": {
+        "type": "object",
+        "description": "A commit a session linked to a task: its work.",
+        "required": [
+          "sha",
+          "summary"
+        ],
+        "properties": {
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "ReviewContributorTask": {
+        "type": "object",
+        "description": "A task a session worked on, as a review names it.",
+        "required": [
+          "id",
+          "number",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Per project: `#42`."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ReviewContributors": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewContributor"
+            },
+            "description": "Those with commits first, then in the tasks' order."
           }
         }
       },

@@ -118,7 +118,10 @@ and three tabs:
   ticked **Viewed**, as in a review; this browser remembers it for that
   comparison. A file changing more lines than `largeDiffLines` (see
   [Settings](#settings)) starts folded, with **Show the diff**, as drawing it
-  is slow.
+  is slow. A Markdown file's book button reads its changes rendered: the
+  document as it is now, block by block (a paragraph, a list, a table, a
+  code block), each block added marked green and each removed one red,
+  before what replaced it. Comments are written on its lines, in the diff.
 - **Commits**: the commits in _compare_ that are not in _base_; each opens
   its own changes.
 
@@ -130,8 +133,10 @@ the first and then the last (a touch that scrolls chooses nothing, and the
 keyboard waits for a tap on the box). A box opens under them for your comment:
 **Add comment** keeps it as a review comment, **Ask agent** asks it of the
 review's agent as a question about those lines (see
-[The Overview](#the-overview)). A comment can be edited or deleted, and says whether it is still a draft or
-was sent, and to which chat.
+[The Overview](#the-overview)). The speech-bubble button in a file's header
+does the same for the file as a whole: its comments show above its lines. A
+comment can be edited or deleted, and says whether it is still a draft or
+was sent, and to which chat; one the agent wrote is marked **Agent**.
 
 The bar above the files counts the comments and those not sent yet; it
 lists them all, and its arrows, or `n` and `p`, go to the next and previous.
@@ -207,21 +212,33 @@ The **Overview** tab shows the review's name, what it compares, and:
   AI** (**Update with AI** once there is one) asks the review's agent to read
   the changes and write it, starting from what you typed, if anything. Until
   one is written, the review shows only its name.
-- **Discussion**: every comment, those on lines of a file (each leads to
-  them in **Files changed**) and those on the whole review, with their
-  replies. A comment is either a **Review** comment (feedback, or a change
+- **Agents**: the agent sessions behind the changes, when the review is
+  linked to a task: each session that worked on the task (or a task under
+  it), not one that only refined it, with those tasks and how many branches
+  and commits it linked there (the sessions with commits first). A session
+  opens in a window; a task, in its own. Nothing is written into commit
+  messages for this: it comes from the links agents make as they work (see
+  [Tasks](/docs/)).
+- **Discussion**: every comment, those on lines of a file or a file as a
+  whole (each leads to it in **Files changed**) and those on the whole
+  review, with their replies. A comment is either a **Review** comment (feedback, or a change
   to make: sent to the chat making the changes, as above) or a **Question**
   (how the code works, why it changed, what it affects), which the review's
   agent answers as a reply. Comments and questions are written on lines in
   **Files changed**; here you read them, reply, and ask the agent a question
   again. The filter shows all, or one kind. Anyone can reply; the agent's
-  replies are marked as its own.
+  replies are marked as its own. **Review with agent** asks the review's
+  agent to review the changes itself: it reads them and leaves its own
+  comments, on lines, files or the whole review, marked **Agent**; keep the
+  ones you agree with and send them on like your own.
 - **Agent**: the chat about the review, beside the Overview when the window
   is wide enough, else behind **Agent** above it. Its first message starts a
   session of its own, _Review: name_, kept with the review. Talk with it
   there to rework the summary or to understand the changes; it writes the
-  summary and its answers into the review with `ahab reviews` (see the
-  [command line](/docs/installation/cli/#project-reviews)). Claude Code and
+  summary, its answers and its comments into the review with `ahab reviews`
+  (see the [command line](/docs/installation/cli/#project-reviews)), as
+  Ahab's skills teach it (see
+  [Agent skills](/docs/installation/cli/#agent-skills)). Claude Code and
   Codex can; with another agent, they stay in its chat.
 
 ## Settings
