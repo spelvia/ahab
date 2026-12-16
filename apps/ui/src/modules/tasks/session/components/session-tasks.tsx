@@ -72,7 +72,7 @@ export function SessionTaskChips({
 				label={label}
 				open={open}
 				onOpenChange={setOpen}
-				contentClassName="w-80 p-2"
+				contentClassName="w-96 max-w-[min(28rem,calc(100vw-2rem))] overflow-hidden p-2"
 				triggerClassName={cn(
 					"text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring flex h-7 min-w-7 shrink-0 items-center justify-center gap-0.5 rounded-md px-1 text-xs outline-none focus-visible:ring-2",
 					triggerClassName,
@@ -135,7 +135,7 @@ function SessionTaskList({
 		const isLinked = linked.has(task.id);
 		const name = `#${task.number} ${task.title}`;
 		return (
-			<li key={task.id} className="flex items-center gap-1">
+			<li key={task.id} className="flex min-w-0 items-center gap-1">
 				<button
 					type="button"
 					disabled={!onOpen}
@@ -143,9 +143,13 @@ function SessionTaskList({
 					title={onOpen ? t("sessionTasks.open", { number: task.number, title: task.title }) : name}
 					className="hover:bg-accent focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2"
 				>
-					<StatusIcon status={task.status} />
+					<span className="flex shrink-0 items-center">
+						<StatusIcon status={task.status} />
+					</span>
 					<span className="text-muted-foreground shrink-0 tabular-nums">#{task.number}</span>
-					<span className="min-w-0 flex-1 truncate">{task.title}</span>
+					<span title={task.title} className="min-w-0 flex-1 truncate">
+						{task.title}
+					</span>
 					{note ? <span className="text-muted-foreground shrink-0 text-xs">{note}</span> : null}
 				</button>
 				<IconButton
@@ -163,13 +167,13 @@ function SessionTaskList({
 		);
 	};
 	return (
-		<div className="grid gap-2">
+		<div className="grid max-h-[min(28rem,70vh)] min-w-0 grid-cols-1 gap-2 overflow-x-hidden overflow-y-auto">
 			{error ? (
 				<p role="alert" className="text-destructive px-2 text-sm">
 					{error}
 				</p>
 			) : null}
-			<section aria-labelledby={`${id}-linked`} className="grid gap-0.5">
+			<section aria-labelledby={`${id}-linked`} className="grid min-w-0 grid-cols-1 gap-0.5">
 				<h3
 					id={`${id}-linked`}
 					className="text-muted-foreground px-2 text-xs font-medium tracking-wide uppercase"
@@ -177,7 +181,7 @@ function SessionTaskList({
 					{t("sessionTasks.linked")}
 				</h3>
 				{related.linked.length ? (
-					<ul className="grid gap-0.5">
+					<ul className="grid min-w-0 grid-cols-1 gap-0.5">
 						{related.linked.map((task) =>
 							row(task, task.id === current ? t("sessionTasks.current") : undefined),
 						)}
@@ -187,14 +191,14 @@ function SessionTaskList({
 				)}
 			</section>
 			{related.sameParent.length ? (
-				<section aria-labelledby={`${id}-near`} className="grid gap-0.5">
+				<section aria-labelledby={`${id}-near`} className="grid min-w-0 grid-cols-1 gap-0.5">
 					<h3
 						id={`${id}-near`}
 						className="text-muted-foreground px-2 text-xs font-medium tracking-wide uppercase"
 					>
 						{t("sessionTasks.sameParent")}
 					</h3>
-					<ul className="grid gap-0.5">
+					<ul className="grid min-w-0 grid-cols-1 gap-0.5">
 						{related.sameParent.map(({ task, parent }) =>
 							row(task, parent ? t("sessionTasks.parent") : undefined),
 						)}
