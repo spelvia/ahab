@@ -115,6 +115,8 @@ export type Entry =
 			done: boolean;
 			/** The kept event that ended it, for showing it from a search. */
 			seq?: number;
+			/** Your messages only: when it was sent, first known (ms since the epoch). */
+			at?: number;
 	  }
 	| { key: string; kind: "error"; message: string }
 	/** Something Ahab tells about the chat, not an error. */
@@ -373,6 +375,13 @@ export interface StreamEvent {
 	at?: string;
 }
 
+/** When your message was sent: as first seen, else when this event was kept. */
+function sentAt(entry: Entry | undefined, at: string | undefined): { at?: number } {
+	if (entry?.kind === "item" && entry.at !== undefined) return { at: entry.at };
+	const time = at ? Date.parse(at) : Number.NaN;
+	return Number.isNaN(time) ? {} : { at: time };
+}
+
 function upsert(
 	entries: Entry[],
 	key: string,
@@ -436,6 +445,7 @@ export function apply(conversation: Conversation, { seq, event, at }: StreamEven
 			return {
 				...conversation,
 				entries: upsert(entries, key, (entry) => ({
+					...(item.type === "userMessage" && sentAt(entry, at)),
 					key,
 					kind: "item",
 					item:
@@ -1332,18 +1342,22 @@ function answerEndingAt(entries: Entry[], end: number): string {
 }
 
 /** Where each turn starts: the keys of your messages, in order (the turn rail). */
-export function turnStarts(entries: Entry[]): { key: string; text: string; seq?: number }[] {
+export function turnStarts(
+	entries: Entry[],
+): { key: string; text: string; seq?: number; at?: number }[] {
 	return entries.flatMap((entry) =>
 		entry.kind === "item" && entry.item.type === "userMessage"
-			? [{ key: entry.key, text: itemText(entry), seq: entry.seq }]
+			? [{ key: entry.key, text: itemText(entry), seq: entry.seq, at: entry.at }]
 			: [],
 	);
 }
 
-/** A turn on the rail: where its message is in the history, and its text. */
+/** A turn on the rail: where its message is in the history, its text, and when it was sent. */
 export interface RailTurn {
 	seq: number;
 	text: string;
+	/** Milliseconds since the epoch; unknown for none. */
+	at?: number;
 }
 
 /**
@@ -1352,13 +1366,17 @@ export interface RailTurn {
  * as a message just sent, in history order.
  */
 export function railTurns(
-	all: readonly RailTurn[] | undefined,
-	loaded: readonly { seq?: number; text: string }[],
+	all: readonly { seq: number; text: string; at?: string }[] | undefined,
+	loaded: readonly { seq?: number; text: string; at?: number }[],
 ): RailTurn[] {
-	const bySeq = new Map((all ?? []).map((turn) => [turn.seq, turn]));
+	const bySeq = new Map<number, RailTurn>();
+	for (const turn of all ?? []) {
+		const at = turn.at ? Date.parse(turn.at) : Number.NaN;
+		bySeq.set(turn.seq, { seq: turn.seq, text: turn.text, at: Number.isNaN(at) ? undefined : at });
+	}
 	for (const turn of loaded)
 		if (turn.seq !== undefined && !bySeq.has(turn.seq))
-			bySeq.set(turn.seq, { seq: turn.seq, text: turn.text });
+			bySeq.set(turn.seq, { seq: turn.seq, text: turn.text, at: turn.at });
 	return [...bySeq.values()].toSorted((a, b) => a.seq - b.seq);
 }
 

@@ -93,7 +93,7 @@ export const getStopChatWorkResponseMock = (overrideResponse: Partial<Extract<Ch
 
 export const getGetTaskOutputResponseMock = (overrideResponse: Partial<Extract<TaskOutput, object>> = {}): TaskOutput => ({availability: faker.string.alpha({length: {min: 10, max: 20}}), eof: faker.datatype.boolean(), nextCursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), taskId: faker.string.alpha({length: {min: 10, max: 20}}), text: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
-export const getGetChatTurnsResponseMock = (overrideResponse: Partial<Extract<ChatTurns, object>> = {}): ChatTurns => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({seq: faker.number.int(), text: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
+export const getGetChatTurnsResponseMock = (overrideResponse: Partial<Extract<ChatTurns, object>> = {}): ChatTurns => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({at: faker.date.past().toISOString().slice(0, 19) + 'Z', seq: faker.number.int(), text: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
 
 export const getGetChatUsageResponseMock = (overrideResponse: Partial<Extract<ChatUsage, object>> = {}): ChatUsage => ({costUsd: faker.helpers.arrayElement([faker.number.float({fractionDigits: 2}), null]), tokens: faker.helpers.arrayElement([faker.number.int(), null]), ...overrideResponse})
 

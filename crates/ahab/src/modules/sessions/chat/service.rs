@@ -1204,16 +1204,19 @@ impl ChatService {
     }
 
     /// The chat's turns, oldest first: each message the person sent, where
-    /// it is in the history and the start of its text, for jumping to it
-    /// before its page is loaded.
-    pub async fn turns(&self, chat: Uuid) -> Result<Vec<(i64, String)>, ServiceError> {
+    /// it is in the history, the start of its text and when it was sent,
+    /// for jumping to it before its page is loaded.
+    pub async fn turns(
+        &self,
+        chat: Uuid,
+    ) -> Result<Vec<(i64, String, OffsetDateTime)>, ServiceError> {
         self.get(chat).await?;
         Ok(self
             .repo
             .user_messages(chat)
             .await?
             .into_iter()
-            .map(|(seq, text)| (seq, text.chars().take(200).collect()))
+            .map(|(seq, text, at)| (seq, text.chars().take(200).collect(), at))
             .collect())
     }
 

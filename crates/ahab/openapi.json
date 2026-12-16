@@ -17243,12 +17243,17 @@
       },
       "ChatTurn": {
         "type": "object",
-        "description": "One turn: where its message is in the chat's history, and the start of\nits text (up to 200 characters).",
+        "description": "One turn: where its message is in the chat's history, and the start of\nits text (up to 200 characters), and when it was sent.",
         "required": [
           "seq",
-          "text"
+          "text",
+          "at"
         ],
         "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
           "seq": {
             "type": "integer",
             "format": "int64"

@@ -662,7 +662,8 @@
 	},
 	"turnRail": {
 		"label": "Turns",
-		"turnLabel": "Turn {{number}}: {{text}}"
+		"turnLabel": "Turn {{number}}: {{text}}",
+		"tooltip": "{{time}} · {{text}}"
 	},
 	"chatActions": {
 		"loadHistory": "Load earlier messages",

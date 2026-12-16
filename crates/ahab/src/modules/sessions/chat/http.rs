@@ -284,7 +284,7 @@ pub async fn get_chat_turns(
         .turns(id)
         .await?
         .into_iter()
-        .map(|(seq, text)| ChatTurnDto { seq, text })
+        .map(|(seq, text, at)| ChatTurnDto { seq, text, at })
         .collect();
     Ok(Json(ChatTurnsDto { items }))
 }

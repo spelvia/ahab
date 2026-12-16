@@ -112,8 +112,11 @@ pub trait ChatRepository: Send + Sync {
     /// Notes that someone named the chat, so an agent's title leaves it.
     async fn mark_named(&self, id: Uuid) -> Result<(), RepoError>;
     /// The person's messages in a chat, oldest first: where each is in
-    /// its history and its text.
-    async fn user_messages(&self, chat: Uuid) -> Result<Vec<(i64, String)>, RepoError>;
+    /// its history, its text and when it was kept.
+    async fn user_messages(
+        &self,
+        chat: Uuid,
+    ) -> Result<Vec<(i64, String, OffsetDateTime)>, RepoError>;
     async fn is_named(&self, id: Uuid) -> Result<bool, RepoError>;
     /// Stores only what an agent's event changes (`Chat::apply`): its state,
     /// status, turn and requests. Events arrive while other steps write the
@@ -979,16 +982,25 @@ impl ChatRepository for DbChatRepository {
         changed_one(changed, format_args!("chat {}", chat.id))
     }
 
-    async fn user_messages(&self, chat: Uuid) -> Result<Vec<(i64, String)>, RepoError> {
+    async fn user_messages(
+        &self,
+        chat: Uuid,
+    ) -> Result<Vec<(i64, String, OffsetDateTime)>, RepoError> {
         let rows = sqlx::query(
-            "SELECT seq, text FROM chat_messages WHERE chat_id = $1 AND role = $2 ORDER BY seq",
+            "SELECT seq, text, created_at FROM chat_messages WHERE chat_id = $1 AND role = $2 ORDER BY seq",
         )
         .bind(chat.to_string())
         .bind(MessageRole::User.as_str())
         .fetch_all(&self.db)
         .await?;
         rows.iter()
-            .map(|row| Ok((row.value("seq")?, row.value("text")?)))
+            .map(|row| {
+                Ok((
+                    row.value("seq")?,
+                    row.value("text")?,
+                    row.time("created_at")?,
+                ))
+            })
             .collect()
     }
 

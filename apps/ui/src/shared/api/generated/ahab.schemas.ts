@@ -1172,9 +1172,10 @@ export type ChatStopTarget = {
 
 /**
  * One turn: where its message is in the chat's history, and the start of
- * its text (up to 200 characters).
+ * its text (up to 200 characters), and when it was sent.
  */
 export interface ChatTurn {
+  at: string;
   seq: number;
   text: string;
 }

@@ -3,11 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { TurnRail } from "@/modules/sessions/chat/components/turn-rail";
+import { sentAt, TurnRail } from "@/modules/sessions/chat/components/turn-rail";
+import { formatDate } from "@/shared/i18n";
 
+const sent = new Date(2026, 11, 16, 14, 32).getTime();
+const longAgo = new Date(2025, 2, 3, 9, 0).getTime();
 const turns = [
-	{ seq: 1, text: "Make it fast" },
-	{ seq: 5, text: "Now add tests\nfor the pool" },
+	{ seq: 1, text: "Make it fast", at: longAgo },
+	{ seq: 5, text: "Now add tests\nfor the pool", at: sent },
 ];
 
 /** The window phone-sized, or not. */
@@ -23,13 +26,13 @@ function phone(matches: boolean) {
 	);
 }
 
-function setup(compact: boolean) {
+function setup(compact: boolean, shown = turns) {
 	const scroller = createRef<HTMLDivElement>();
 	render(
 		<div ref={scroller}>
 			<div data-seq="1" />
 			<div data-seq="5" />
-			<TurnRail chatId="c1" turns={turns} scroller={scroller} compact={compact} />
+			<TurnRail chatId="c1" turns={shown} scroller={scroller} compact={compact} />
 		</div>,
 	);
 	const scrolled = vi.fn<() => void>();
@@ -58,5 +61,61 @@ describe("TurnRail", () => {
 		phone(false);
 		setup(false);
 		expect(screen.getByRole("navigation", { name: "Turns" })).toBeInTheDocument();
+	});
+
+	it("opens the list at the latest turn, with when each was sent", async () => {
+		phone(true);
+		const scrolledTo: Element[] = [];
+		Element.prototype.scrollIntoView = function (this: Element) {
+			scrolledTo.push(this);
+		};
+		const many = Array.from({ length: 40 }, (_, index) => ({
+			seq: index * 2 + 10,
+			text: `Turn text ${index + 1}`,
+			at: sent,
+		}));
+		// None of them in view yet: the list opens at the latest.
+		const scroller = createRef<HTMLDivElement>();
+		render(
+			<div ref={scroller}>
+				<TurnRail chatId="c1" turns={[...turns, ...many]} scroller={scroller} compact />
+			</div>,
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Turns" }));
+		const list = await screen.findByRole("dialog");
+		const last = within(list).getByRole("button", { name: /Turn 42: Turn text 40/ });
+		expect(scrolledTo).toContain(last);
+		expect(within(last).getByText(sentAt(sent))).toBeInTheDocument();
+		const first = within(list).getByRole("button", { name: /Turn 1: Make it fast/ });
+		expect(within(first).getByText(sentAt(longAgo))).toBeInTheDocument();
+		Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+	});
+
+	it("marks every turn on the rail, however many, with its time in the tooltip", () => {
+		phone(false);
+		const many = Array.from({ length: 300 }, (_, index) => ({
+			seq: index + 10,
+			text: `Prompt ${index + 1}\nmore`,
+			at: sent,
+		}));
+		setup(false, many);
+		const rail = screen.getByRole("navigation", { name: "Turns" });
+		const marks = within(rail).getAllByRole("button");
+		expect(marks).toHaveLength(300);
+		expect(marks.at(-1)).toHaveAttribute("title", `${sentAt(sent)} · Prompt 300\nmore`);
+		expect(rail.style.getPropertyValue("--rail-turns")).toBe("300");
+	});
+});
+
+describe("sentAt", () => {
+	const now = new Date(2026, 11, 16, 18, 0);
+	it("is the time today, the day before, and the year in another year", () => {
+		expect(sentAt(sent, now)).toBe(formatDate(sent, { hour: "2-digit", minute: "2-digit" }));
+		const earlier = new Date(2026, 11, 3, 9, 0).getTime();
+		expect(sentAt(earlier, now)).toBe(formatDate(earlier, { day: "numeric", month: "short" }));
+		const older = new Date(2025, 2, 3).getTime();
+		expect(sentAt(older, now)).toBe(
+			formatDate(older, { day: "numeric", month: "short", year: "numeric" }),
+		);
 	});
 });

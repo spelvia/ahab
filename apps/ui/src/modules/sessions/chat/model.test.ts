@@ -797,3 +797,39 @@ it("puts every turn on the rail, loaded or not, with a message just sent", () =>
 	]);
 	expect(railTurns(undefined, [{ seq: 7, text: "Only" }])).toEqual([{ seq: 7, text: "Only" }]);
 });
+
+it("keeps when each turn was sent, from the server's list or the loaded history", () => {
+	const all = [{ seq: 3, text: "First", at: "2026-12-16T09:00:00Z" }];
+	expect(railTurns(all, [{ seq: 52, text: "Second", at: 1_000 }])).toEqual([
+		{ seq: 3, text: "First", at: Date.parse("2026-12-16T09:00:00Z") },
+		{ seq: 52, text: "Second", at: 1_000 },
+	]);
+	const sent = apply(
+		apply(empty, {
+			seq: 4,
+			event: { type: "itemStart", item: { type: "userMessage", id: "u", content: [] } },
+			at: "2026-12-16T09:00:00Z",
+		}),
+		{
+			seq: 5,
+			event: {
+				type: "itemEnd",
+				item: { type: "userMessage", id: "u", content: [{ type: "text", text: "Hi" }] },
+			},
+			at: "2026-12-16T09:00:05Z",
+		},
+	);
+	expect(turnStarts(sent.entries)).toEqual([
+		{ key: "item:u", text: "Hi", seq: 5, at: Date.parse("2026-12-16T09:00:00Z") },
+	]);
+});
+
+it("puts every one of a long chat's turns on the rail", () => {
+	const all = Array.from({ length: 500 }, (_, index) => ({
+		seq: index * 3 + 1,
+		text: `T${index}`,
+	}));
+	const turns = railTurns(all, [{ seq: 1_600, text: "Latest" }]);
+	expect(turns).toHaveLength(501);
+	expect(turns.at(-1)?.text).toBe("Latest");
+});

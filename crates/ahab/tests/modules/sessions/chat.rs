@@ -259,12 +259,23 @@ async fn lists_every_turn_of_a_chat_for_the_rail() {
         }
         tokio::time::sleep(Duration::from_millis(30)).await;
     }
+    let items = turns["items"].as_array().cloned().unwrap_or_default();
+    for item in &items {
+        assert!(
+            item["at"].as_str().is_some_and(|at| at.ends_with('Z')),
+            "{item}"
+        );
+    }
+    let shown: Vec<Value> = items
+        .iter()
+        .map(|item| json!({ "seq": item["seq"], "text": item["text"] }))
+        .collect();
     assert_eq!(
-        turns,
-        json!({ "items": [
-            { "seq": 1, "text": "Fix the flaky test" },
-            { "seq": 5, "text": "Now the other one" },
-        ] })
+        shown,
+        [
+            json!({ "seq": 1, "text": "Fix the flaky test" }),
+            json!({ "seq": 5, "text": "Now the other one" }),
+        ]
     );
 }
 

@@ -873,13 +873,15 @@ pub struct ChatTurnsDto {
 }
 
 /// One turn: where its message is in the chat's history, and the start of
-/// its text (up to 200 characters).
+/// its text (up to 200 characters), and when it was sent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ChatTurn)]
 pub struct ChatTurnDto {
     pub seq: i64,
     pub text: String,
+    #[serde(with = "crate::shared::time::rfc3339")]
+    pub at: OffsetDateTime,
 }
 
 /// The files a session's agents edited.
