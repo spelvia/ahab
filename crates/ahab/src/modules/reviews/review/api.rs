@@ -84,6 +84,14 @@ pub struct ReviewDto {
     /// The review this one is a part of, if it is one.
     #[serde(default)]
     pub part_of: Option<Uuid>,
+    /// When it was archived, if it is: listed apart until brought back by
+    /// hand or by new activity on it.
+    #[serde(default, with = "crate::shared::time::rfc3339::option")]
+    pub archived_at: Option<OffsetDateTime>,
+    /// Archived by Ahab after a while without activity (the reviews setting
+    /// `autoArchiveDays`), not by hand; absent when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_archived: bool,
     #[serde(with = "crate::shared::time::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "crate::shared::time::rfc3339")]
@@ -117,6 +125,8 @@ impl From<Review> for ReviewDto {
             questions: review.questions,
             parts: review.parts,
             part_of: review.part_of,
+            archived_at: review.archived.map(|archived| archived.at),
+            auto_archived: review.archived.is_some_and(|archived| archived.automatic),
             created_at: review.created_at,
             updated_at: review.updated_at,
         }

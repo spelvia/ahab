@@ -42,14 +42,19 @@ function review(fields: Partial<ReviewDto>): ReviewDto {
 
 function serve(items: ReviewDto[]) {
 	const removed: string[] = [];
+	const archived: string[] = [];
 	mockServer.use(
+		http.post("*/api/v1/reviews/:id/archive", ({ params }) => {
+			archived.push(String(params.id));
+			return HttpResponse.json(items[0]);
+		}),
 		http.get("*/api/v1/projects/p1/reviews", () => HttpResponse.json({ items })),
 		http.delete("*/api/v1/reviews/:id", ({ params }) => {
 			removed.push(String(params.id));
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
-	return removed;
+	return { removed, archived };
 }
 
 function show(onOpen = vi.fn<(comparison: Comparison) => void>()) {
@@ -90,7 +95,7 @@ describe("ReviewsView", () => {
 	});
 
 	it("removes a review once asked", async () => {
-		const removed = serve([review({ id: "r1", comments: 2 })]);
+		const { removed } = serve([review({ id: "r1", comments: 2 })]);
 		show();
 		await userEvent.click(await screen.findByRole("button", { name: "Remove review" }));
 		const dialog = await screen.findByRole("alertdialog");
@@ -104,5 +109,59 @@ describe("ReviewsView", () => {
 		show();
 		expect(await screen.findByText(/No reviews yet/)).toBeVisible();
 		expect(screen.getAllByRole("button", { name: "Start a review" })).not.toHaveLength(0);
+	});
+
+	it("names each review's repository, the project's own folder by the project's name", async () => {
+		serve([
+			review({ id: "r1", parts: ["r2"] }),
+			review({ id: "r2", repository: "api", partOf: "r1" }),
+			review({ id: "r3", repository: "web", name: "fix/y", head: "fix/y" }),
+		]);
+		show();
+		// Grouped by repository (the start): the project's folder first.
+		const groups = await screen.findAllByRole("region");
+		expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual(["demo", "web"]);
+		expect(within(groups[0] as HTMLElement).getByRole("listitem")).toHaveTextContent("demo, api");
+		expect(within(groups[1] as HTMLElement).getByRole("listitem")).toHaveTextContent("web");
+	});
+
+	it("sorts and groups as chosen, and remembers it", async () => {
+		serve([
+			review({ id: "r1", name: "b", head: "b", updatedAt: "2026-12-03T10:00:00Z" }),
+			review({ id: "r2", name: "a", head: "a", repository: "api" }),
+		]);
+		show();
+		await screen.findAllByRole("region");
+		await userEvent.click(screen.getByRole("button", { name: "Sort and group reviews" }));
+		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Nothing" }));
+		const list = await screen.findByRole("list", { name: "Reviews" });
+		// Latest activity first.
+		expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("main ← b");
+		await userEvent.click(screen.getByRole("button", { name: "Sort and group reviews" }));
+		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Name" }));
+		expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("main ← a");
+		expect(localStorage.getItem("ahab.preferences.v1")).toContain('"reviewListView"');
+	});
+
+	it("archives a review, and folds the archived away at the end", async () => {
+		const asked = serve([
+			review({ id: "r1" }),
+			review({
+				id: "r2",
+				name: "old",
+				head: "old",
+				archivedAt: at,
+				autoArchived: true,
+			}),
+		]);
+		show();
+		const list = await screen.findByRole("list", { name: "Reviews" });
+		expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+		await userEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
+		const archived = screen.getByRole("list", { name: "Archived reviews" });
+		expect(archived).toHaveTextContent("Auto-archived");
+		expect(within(archived).getByRole("button", { name: "Bring back main ← old" })).toBeVisible();
+		await userEvent.click(within(list).getByRole("button", { name: "Archive main ← feature/x" }));
+		await vi.waitFor(() => expect(asked.archived).toEqual(["r1"]));
 	});
 });

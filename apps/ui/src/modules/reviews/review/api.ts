@@ -13,6 +13,7 @@ import {
 	addReviewComment,
 	addReviewPart,
 	addReviewReply,
+	archiveReview,
 	deleteReview,
 	deleteReviewComment,
 	deleteReviewReply,
@@ -23,6 +24,7 @@ import {
 	patchReview,
 	patchReviewComment,
 	startReview,
+	unarchiveReview,
 	useGetReview,
 	useListReviews,
 	useReviewComments,
@@ -120,6 +122,16 @@ export function useRemoveReview(projectId: string) {
 		deleteReview(id).then(() =>
 			client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) }),
 		);
+}
+
+/** Archives a review, or brings one back; the project's list is read again. */
+export function useArchiveReview(projectId: string) {
+	const client = useQueryClient();
+	const refresh = () => client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) });
+	return {
+		archive: (id: string) => archiveReview(id).then(refresh),
+		unarchive: (id: string) => unarchiveReview(id).then(refresh),
+	};
 }
 
 /**

@@ -1,40 +1,53 @@
 import { cn } from "cn";
 import {
+	Archive,
+	ArchiveRestore,
 	Bot,
+	ChevronRight,
 	CircleHelp,
 	FolderGit2,
-	GitCompareArrows,
 	MessageSquare,
 	Plus,
 	Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { Comparison } from "@/modules/projects";
-import { useRemoveReview } from "@/modules/reviews/review/api";
+import { useArchiveReview, useRemoveReview } from "@/modules/reviews/review/api";
 import { ReviewPicker } from "@/modules/reviews/review/components/review-picker";
 import { type Review, useReviews } from "@/modules/reviews/review/hooks";
 import type { GitRepository, Project } from "@/shared/api/generated/ahab.schemas";
 import { ago } from "@/shared/format";
 import { useTranslation } from "@/shared/i18n";
+import {
+	type ReviewListView,
+	rememberReviewListView,
+	reviewListView,
+} from "@/shared/preferences/store";
 import { ConfirmDialog } from "@/shared/ui/confirm-dialog";
-import { IconButton } from "@/shared/ui/icon-button";
 import { PopoverSheet } from "@/shared/ui/popover-sheet";
 import { SidebarHeading } from "@/shared/ui/sidebar-heading";
 import { toastRefusal } from "@/shared/ui/toast";
+import { ViewOptions } from "@/shared/ui/view-options";
 
 /** What a review asks of you: comments to send, or questions the agent owes. */
 const waiting = (review: Review) => review.unsent > 0 || review.questions > 0;
 
 /** How many of the project's reviews ask something of you (the Reviews icon's count). */
 export function useWaitingReviews(projectId: string | undefined): number {
-	return useReviews(projectId).filter(waiting).length;
+	return useReviews(projectId).filter((review) => !review.archived && waiting(review)).length;
 }
+
+const SORTS: ReviewListView["sort"][] = ["activity", "created", "name"];
+const GROUPINGS: ReviewListView["group"][] = ["repository", "none"];
+
+const heading = "text-muted-foreground truncate px-3 pt-2 pb-0.5 text-[0.6875rem] font-medium";
 
 /**
  * The project's reviews, a view of their own: each comparison reviewed,
- * its summary's title, its comments and open questions; one opens again
- * where it was. A new one starts from the heading's +.
+ * its summary's title, its repository, comments and open questions, sorted
+ * and grouped as chosen (kept on this device); archived ones folded at the
+ * end. One opens again where it was; a new one starts from the heading's +.
  */
 export function ReviewsView({
 	project,
@@ -55,48 +68,151 @@ export function ReviewsView({
 	const { t } = useTranslation("reviews");
 	const reviews = useReviews(project.id);
 	const remove = useRemoveReview(project.id);
+	const archiving = useArchiveReview(project.id);
 	const [starting, setStarting] = useState(false);
 	const [removing, setRemoving] = useState<Review | null>(null);
+	const [view, setView] = useState(reviewListView);
+	const [showArchived, setShowArchived] = useState(false);
+	const choose = (next: ReviewListView) => {
+		setView(next);
+		rememberReviewListView(next);
+	};
+	/** Its comparison as it reads: base ← head (or the files as they are). */
+	const comparedOf = ({ comparison }: Review) =>
+		`${comparison.base} ← ${comparison.head ?? t("compareView.filesAsTheyAre", { name: comparison.name })}`;
+	/** A checkout's name: the project's own folder by the project's name. */
+	const repositoryName = (repository: string | undefined) => repository || project.name;
+
+	const sorted = useMemo(() => {
+		const name = (review: Review) =>
+			review.title ?? `${review.comparison.base} ${review.comparison.head ?? ""}`;
+		if (view.sort === "created")
+			return reviews.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
+		if (view.sort === "name") return reviews.toSorted((a, b) => name(a).localeCompare(name(b)));
+		return reviews.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+	}, [reviews, view.sort]);
+	const listed = sorted.filter((review) => !review.archived);
+	const archived = sorted.filter((review) => review.archived);
+	// By repository: the project's own folder first, then by name. One
+	// repository alone needs no heading.
+	const groups = useMemo(() => {
+		if (view.group !== "repository") return null;
+		const by = new Map<string, Review[]>();
+		for (const review of listed) {
+			const key = review.comparison.repository ?? "";
+			by.set(key, [...(by.get(key) ?? []), review]);
+		}
+		if (by.size < 2) return null;
+		return [...by.entries()].toSorted(([a], [b]) =>
+			a === "" ? -1 : b === "" ? 1 : a.localeCompare(b),
+		);
+	}, [listed, view.group]);
+
+	const row = (review: Review) => (
+		<li key={review.key}>
+			<ReviewRow
+				review={review}
+				checkouts={[review.comparison.repository, ...review.repositories].map(repositoryName)}
+				compared={comparedOf(review)}
+				onOpen={() => onOpen(review.comparison)}
+				onArchive={() =>
+					void (
+						review.archived ? archiving.unarchive(review.id) : archiving.archive(review.id)
+					).catch(toastRefusal)
+				}
+				onRemove={() => setRemoving(review)}
+			/>
+		</li>
+	);
+
 	return (
 		<div className="flex min-h-full flex-col">
 			<SidebarHeading
 				action={
-					<PopoverSheet
-						title={t("review.title")}
-						label={t("reviewsView.start")}
-						open={starting}
-						onOpenChange={setStarting}
-						contentClassName="w-80 p-3"
-						triggerClassName="text-muted-foreground hover:text-foreground grid size-6 place-items-center rounded-md [&_svg]:size-4"
-						trigger={<Plus />}
-					>
-						<ReviewPicker
-							project={project}
-							repositories={repositories}
-							inside={inside}
-							current={current}
-							onCompare={(comparison) => {
-								setStarting(false);
-								onOpen(comparison);
-							}}
+					<div className="flex items-center gap-0.5">
+						<ViewOptions
+							size="sm"
+							label={t("reviewsView.view.label")}
+							choices={[
+								{
+									title: t("reviewsView.view.sortBy"),
+									value: view.sort,
+									initial: "activity",
+									options: SORTS.map((option) => ({
+										value: option,
+										label: t(`reviewsView.view.sort.${option}`),
+									})),
+									onChange: (sort: ReviewListView["sort"]) => choose({ ...view, sort }),
+								},
+								{
+									title: t("reviewsView.view.groupBy"),
+									value: view.group,
+									initial: "repository",
+									options: GROUPINGS.map((option) => ({
+										value: option,
+										label: t(`reviewsView.view.group.${option}`),
+									})),
+									onChange: (group: ReviewListView["group"]) => choose({ ...view, group }),
+								},
+							]}
 						/>
-					</PopoverSheet>
+						<PopoverSheet
+							title={t("review.title")}
+							label={t("reviewsView.start")}
+							open={starting}
+							onOpenChange={setStarting}
+							contentClassName="w-80 p-3"
+							triggerClassName="text-muted-foreground hover:text-foreground grid size-6 place-items-center rounded-md [&_svg]:size-4"
+							trigger={<Plus />}
+						>
+							<ReviewPicker
+								project={project}
+								repositories={repositories}
+								inside={inside}
+								current={current}
+								onCompare={(comparison) => {
+									setStarting(false);
+									onOpen(comparison);
+								}}
+							/>
+						</PopoverSheet>
+					</div>
 				}
 			>
 				{t("reviewsSection.title")}
 			</SidebarHeading>
 			{reviews.length ? (
-				<ul aria-label={t("reviewsSection.title")} className="flex flex-col gap-1 px-2 pb-2">
-					{reviews.map((review) => (
-						<li key={review.key}>
-							<ReviewRow
-								review={review}
-								onOpen={() => onOpen(review.comparison)}
-								onRemove={() => setRemoving(review)}
-							/>
-						</li>
-					))}
-				</ul>
+				<>
+					{groups ? (
+						groups.map(([repository, items]) => (
+							<section key={repository} aria-label={repositoryName(repository)}>
+								<p className={heading}>{repositoryName(repository)}</p>
+								<ul>{items.map(row)}</ul>
+							</section>
+						))
+					) : listed.length ? (
+						<ul aria-label={t("reviewsSection.title")}>{listed.map(row)}</ul>
+					) : null}
+					{archived.length ? (
+						<div className="mt-2">
+							<button
+								type="button"
+								aria-expanded={showArchived}
+								onClick={() => setShowArchived((open) => !open)}
+								className="text-muted-foreground hover:text-foreground flex w-full items-center gap-1.5 px-3 py-1.5 text-xs"
+							>
+								<ChevronRight
+									className={cn("size-3.5 transition-transform", showArchived && "rotate-90")}
+								/>
+								<Archive className="size-3.5" />
+								{t("reviewsView.showArchived", { count: archived.length })}
+							</button>
+							{showArchived ? (
+								<ul aria-label={t("reviewsView.archived")}>{archived.map(row)}</ul>
+							) : null}
+						</div>
+					) : null}
+				</>
 			) : (
 				<div className="text-muted-foreground flex flex-col items-start gap-2 px-3 py-2 text-sm">
 					<p>{t("reviewsView.empty")}</p>
@@ -128,82 +244,127 @@ export function ReviewsView({
 	);
 }
 
+/** A review in the list, laid out as a session is in the Sessions view. */
 function ReviewRow({
 	review,
+	checkouts,
+	compared,
 	onOpen,
+	onArchive,
 	onRemove,
 }: {
 	review: Review;
+	/** Its repositories by name: its own, then its parts'. */
+	checkouts: string[];
+	compared: string;
 	onOpen: () => void;
+	onArchive: () => void;
 	onRemove: () => void;
 }) {
 	const { t } = useTranslation("reviews");
-	const { base, head, name, repository } = review.comparison;
-	const compared = `${base} ← ${head ?? t("compareView.filesAsTheyAre", { name })}`;
+	const title = review.title ?? compared;
+	// What it asks of you, as a session's dot says it needs you.
+	const dot = review.unsent
+		? "bg-warning"
+		: review.questions
+			? "bg-sky-500"
+			: "border border-muted-foreground/60";
+	const action =
+		"text-muted-foreground hover:text-foreground hover:bg-accent grid size-8 place-items-center rounded-md outline-none md:size-7";
 	return (
-		<div className="group border-border hover:bg-accent/40 relative rounded-md border">
+		<div className="group relative">
 			<button
 				type="button"
 				onClick={onOpen}
-				className="flex w-full min-w-0 flex-col gap-0.5 px-2 py-1.5 pr-7 text-left"
+				title={review.autoArchived ? t("reviewsView.autoArchivedTitle") : undefined}
+				className={cn(
+					"hover:bg-accent/60 focus-visible:ring-ring flex min-h-11 w-full items-start gap-2.5 py-1.5 pr-10 pl-4 text-left outline-none focus-visible:ring-1 focus-visible:ring-inset md:min-h-9",
+					review.archived && "text-muted-foreground",
+				)}
 			>
-				<span className="flex min-w-0 items-center gap-1.5">
-					<GitCompareArrows aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
-					<span
-						className={cn(
-							"truncate",
-							review.title ? "text-heading text-sm font-medium" : "font-mono text-xs",
+				<span className={cn("mt-1.5 size-2 shrink-0 rounded-full", dot)} aria-hidden />
+				<span className="min-w-0 flex-1">
+					<span className="flex items-center gap-1.5 text-[0.8125rem]">
+						<span className="truncate">{title}</span>
+						{review.agent ? (
+							<Bot
+								aria-label={t("reviewsView.agent")}
+								className="text-muted-foreground size-3 shrink-0"
+							/>
+						) : null}
+					</span>
+					<span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[0.6875rem]">
+						<FolderGit2 aria-hidden className="size-3 shrink-0" />
+						<span className="max-w-[60%] shrink-0 truncate" title={checkouts.join(", ")}>
+							{checkouts.join(", ")}
+						</span>
+						{review.title ? (
+							<>
+								<span aria-hidden>·</span>
+								<span className="truncate font-mono">{compared}</span>
+							</>
+						) : null}
+					</span>
+					<span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-[0.6875rem]">
+						{review.comments ? (
+							<span className="flex items-center gap-1">
+								<MessageSquare aria-hidden className="size-3" />
+								{t("reviewBar.comments", { count: review.comments })}
+							</span>
+						) : (
+							<span>{t("reviewsView.noComments")}</span>
 						)}
-					>
-						{review.title ?? compared}
+						{review.unsent ? (
+							<span className="text-warning font-medium">
+								{t("reviewBar.notSent", { count: review.unsent })}
+							</span>
+						) : null}
+						{review.questions ? (
+							<span className="flex items-center gap-1 font-medium text-sky-600 dark:text-sky-400">
+								<CircleHelp aria-hidden className="size-3" />
+								{t("reviewsView.questions", { count: review.questions })}
+							</span>
+						) : null}
+						{review.archived ? (
+							<span>
+								{review.autoArchived
+									? t("reviewsView.autoArchived")
+									: t("reviewsView.archivedState")}
+							</span>
+						) : null}
 					</span>
 				</span>
-				{review.title || repository ? (
-					<span className="text-muted-foreground truncate pl-5 font-mono text-[0.6875rem]">
-						{repository ? `${repository} · ` : ""}
-						{compared}
-					</span>
-				) : null}
-				<span className="text-muted-foreground flex flex-wrap items-center gap-x-2 pl-5 text-[0.6875rem]">
-					{review.comments ? (
-						<span className="flex items-center gap-1">
-							<MessageSquare aria-hidden className="size-3" />
-							{t("reviewBar.comments", { count: review.comments })}
-						</span>
-					) : (
-						<span>{t("reviewsView.noComments")}</span>
-					)}
-					{review.unsent ? (
-						<span className="font-medium text-amber-600 dark:text-amber-400">
-							{t("reviewBar.notSent", { count: review.unsent })}
-						</span>
-					) : null}
-					{review.questions ? (
-						<span className="flex items-center gap-1 font-medium text-sky-600 dark:text-sky-400">
-							<CircleHelp aria-hidden className="size-3" />
-							{t("reviewsView.questions", { count: review.questions })}
-						</span>
-					) : null}
-					{review.repositories.length ? (
-						<span
-							className="flex items-center gap-1"
-							title={[repository || ".", ...review.repositories].join(", ")}
-						>
-							<FolderGit2 aria-hidden className="size-3" />
-							{t("reviewsView.repositories", { count: review.repositories.length + 1 })}
-						</span>
-					) : null}
-					{review.agent ? <Bot aria-label={t("reviewsView.agent")} className="size-3" /> : null}
-					<span className="ml-auto">{ago(review.updatedAt)}</span>
+				{/* Its actions take the time's place on hover and focus. */}
+				<span className="text-muted-foreground min-w-6 shrink-0 text-right text-[0.6875rem] md:group-focus-within:invisible md:group-hover:invisible">
+					{ago(review.updatedAt)}
 				</span>
 			</button>
-			<IconButton
-				label={t("reviewsView.remove")}
-				onClick={onRemove}
-				className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-			>
-				<Trash2 />
-			</IconButton>
+			<div className="absolute top-1 right-1.5 flex items-center gap-0.5 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
+				<button
+					type="button"
+					aria-label={t(review.archived ? "reviewsView.unarchive" : "reviewsView.archive", {
+						title,
+					})}
+					title={t(review.archived ? "reviewsView.unarchiveTitle" : "reviewsView.archiveTitle")}
+					onClick={onArchive}
+					className={action}
+				>
+					{review.archived ? (
+						<ArchiveRestore className="size-3.5" />
+					) : (
+						<Archive className="size-3.5" />
+					)}
+				</button>
+				<button
+					type="button"
+					aria-label={t("reviewsView.remove")}
+					title={t("reviewsView.remove")}
+					onClick={onRemove}
+					className={action}
+				>
+					<Trash2 className="size-3.5" />
+				</button>
+			</div>
 		</div>
 	);
 }

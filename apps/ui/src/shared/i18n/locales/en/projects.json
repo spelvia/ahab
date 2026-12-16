@@ -582,6 +582,10 @@
 			"title": "Sessions",
 			"description": "When {{name}}'s sessions are archived by themselves, over Settings → Features → Sessions."
 		},
+		"reviews": {
+			"title": "Reviews",
+			"description": "When {{name}}'s reviews are archived by themselves, over Settings → Features → Git."
+		},
 		"general": {
 			"title": "General",
 			"name": "Name",

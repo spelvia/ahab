@@ -7,6 +7,7 @@
 		"switchOff": "{{feature}} off",
 		"open": "{{feature}}'s settings",
 		"detail": {
+			"reviews": "Reviews",
 			"back": "Features",
 			"settings": "Settings",
 			"noSettings": "It has no settings of its own.",
@@ -71,7 +72,8 @@
 			"largeDiffLines": "Fold diffs changing more lines than",
 			"startInProgress": "Move started tasks to In Progress",
 			"suggestReview": "Suggest In Review",
-			"autoArchiveDays": "Archive sessions after days without activity"
+			"autoArchiveDays": "Archive sessions after days without activity",
+			"reviewsAutoArchiveDays": "Archive reviews after days without activity"
 		},
 		"choices": {
 			"off": "Off",

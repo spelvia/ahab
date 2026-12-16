@@ -1,5 +1,5 @@
 use super::model::{
-    Author, Comment, CommentKind, Reply, Review, ReviewChat, ReviewMode, Side, Summary,
+    Archived, Author, Comment, CommentKind, Reply, Review, ReviewChat, ReviewMode, Side, Summary,
 };
 use crate::shared::{
     database::{Db, RowExt},
@@ -52,6 +52,15 @@ pub trait ReviewRepository: Send + Sync {
     ) -> Result<(), RepoError>;
     /// Makes review `part` the last part of review `id`.
     async fn add_part(&self, id: Uuid, part: Uuid, now: OffsetDateTime) -> Result<(), RepoError>;
+    /// Archives reviews `ids` at `at` (`automatic`: Ahab did, by itself).
+    async fn archive(
+        &self,
+        ids: &[Uuid],
+        at: OffsetDateTime,
+        automatic: bool,
+    ) -> Result<(), RepoError>;
+    /// Brings review `id` back, with the review it is part of and their parts.
+    async fn unarchive(&self, id: Uuid) -> Result<(), RepoError>;
 }
 
 pub struct DbReviews(pub Db);
@@ -78,7 +87,11 @@ macro_rules! reviews {
               WHERE c.review_id = r.id
               AND NOT EXISTS (SELECT 1 FROM review_replies p
                               WHERE p.comment_id = c.id AND p.author = 'agent')) AS questions,
-             (SELECT t.review_id FROM review_parts t WHERE t.part_id = r.id) AS part_of
+             (SELECT t.review_id FROM review_parts t WHERE t.part_id = r.id) AS part_of,
+             (SELECT a.archived_at FROM review_archives a WHERE a.review_id = r.id)
+              AS archived_at,
+             COALESCE((SELECT CAST(a.automatic AS INTEGER) FROM review_archives a
+                       WHERE a.review_id = r.id), 0) AS archived_automatic
              FROM reviews r ",
             $tail
         )
@@ -121,6 +134,13 @@ fn read_review(row: &sqlx::any::AnyRow) -> Result<Review, RepoError> {
         questions: row.value("questions")?,
         parts: Vec::new(),
         part_of: row.opt_uuid("part_of")?,
+        archived: match row.opt_time("archived_at")? {
+            Some(at) => Some(Archived {
+                at,
+                automatic: row.flag("archived_automatic")?,
+            }),
+            None => None,
+        },
         created_at: row.time("created_at")?,
         updated_at: row.time("updated_at")?,
     })
@@ -217,13 +237,14 @@ impl DbReviews {
         Ok(review)
     }
 
+    /// Activity on review `review`: its time, and it is archived no more.
     async fn touch(&self, review: Uuid, now: OffsetDateTime) -> Result<(), RepoError> {
         sqlx::query("UPDATE reviews SET updated_at=$1 WHERE id=$2")
             .bind(to_unix_micros(now))
             .bind(review.to_string())
             .execute(&self.0)
             .await?;
-        Ok(())
+        self.unarchive(review).await
     }
 }
 
@@ -316,13 +337,12 @@ impl ReviewRepository for DbReviews {
         self.with_parts(project, reviews).await
     }
     async fn rename(&self, id: Uuid, name: &str, now: OffsetDateTime) -> Result<(), RepoError> {
-        sqlx::query("UPDATE reviews SET name=$1, updated_at=$2 WHERE id=$3")
+        sqlx::query("UPDATE reviews SET name=$1 WHERE id=$2")
             .bind(name)
-            .bind(to_unix_micros(now))
             .bind(id.to_string())
             .execute(&self.0)
             .await?;
-        Ok(())
+        self.touch(id, now).await
     }
     async fn delete(&self, id: Uuid) -> Result<(), RepoError> {
         sqlx::query("DELETE FROM reviews WHERE id=$1")
@@ -534,5 +554,38 @@ impl ReviewRepository for DbReviews {
         .execute(&self.0)
         .await?;
         self.touch(id, now).await
+    }
+    async fn archive(
+        &self,
+        ids: &[Uuid],
+        at: OffsetDateTime,
+        automatic: bool,
+    ) -> Result<(), RepoError> {
+        for id in ids {
+            sqlx::query(
+                "INSERT INTO review_archives (review_id, archived_at, automatic) VALUES ($1, $2, $3)
+                 ON CONFLICT (review_id) DO UPDATE SET archived_at=$2, automatic=$3",
+            )
+            .bind(id.to_string())
+            .bind(to_unix_micros(at))
+            .bind(automatic)
+            .execute(&self.0)
+            .await?;
+        }
+        Ok(())
+    }
+    async fn unarchive(&self, id: Uuid) -> Result<(), RepoError> {
+        // The review across several repositories it is in: all of it.
+        sqlx::query(
+            "DELETE FROM review_archives WHERE review_id = $1
+             OR review_id IN (SELECT review_id FROM review_parts WHERE part_id = $1)
+             OR review_id IN (SELECT part_id FROM review_parts WHERE review_id = $1
+                              OR review_id IN (SELECT review_id FROM review_parts
+                                               WHERE part_id = $1))",
+        )
+        .bind(id.to_string())
+        .execute(&self.0)
+        .await?;
+        Ok(())
     }
 }

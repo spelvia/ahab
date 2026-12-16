@@ -106,6 +106,43 @@ pub async fn add_review_part(
     Ok(Json(state.reviews.add_part(id, body).await?.into()))
 }
 
+/// Archives a review: listed apart until brought back, by hand or by new
+/// activity on it. A review across several repositories goes with its parts.
+#[utoipa::path(
+    post,
+    path = "/api/v1/reviews/{id}/archive",
+    tag = "reviews.review",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "The review", body = ReviewDto),
+        (status = 404, description = "`review_not_found`", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn archive_review(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<ReviewDto>, ApiError> {
+    Ok(Json(state.reviews.archive(id, false).await?.into()))
+}
+
+/// Brings an archived review back to the list, with its parts.
+#[utoipa::path(
+    post,
+    path = "/api/v1/reviews/{id}/unarchive",
+    tag = "reviews.review",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "The review", body = ReviewDto),
+        (status = 404, description = "`review_not_found`", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn unarchive_review(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<ReviewDto>, ApiError> {
+    Ok(Json(state.reviews.unarchive(id).await?.into()))
+}
+
 #[utoipa::path(
     delete,
     path = "/api/v1/reviews/{id}",
@@ -242,6 +279,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_reviews, start_review))
         .routes(routes!(get_review, patch_review, delete_review))
         .routes(routes!(add_review_part))
+        .routes(routes!(archive_review))
+        .routes(routes!(unarchive_review))
         .routes(routes!(review_comments, add_review_comment))
         .routes(routes!(patch_review_comment, delete_review_comment))
         .routes(routes!(add_review_reply))

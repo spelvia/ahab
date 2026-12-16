@@ -161,13 +161,27 @@ beside **Add to "a chat"**. A review starts from the Git panel, the
 ### Reviews
 
 The **Reviews** view (in the right sidebar beside Git, or behind **More** on
-a phone) lists the project's reviews, the most recently changed first: each
-one's summary's first line (or what it compares), its repositories, how many
-comments it has, how many are not sent yet, how many questions the agent has
-not answered, and whether it has an agent of its own. Its icon counts the
-reviews that wait on you: comments to send, or questions open. A review
-opens again where it was; **+** starts a new one (which repository or
-worktree, and the two sides), and the bin removes one with its comments.
+a phone) lists the project's reviews: each one's summary's first line (or
+what it compares), its repositories (the project's own folder by the
+project's name), how many comments it has, how many are not sent yet, how
+many questions the agent has not answered, and whether it has an agent of
+its own. Its icon counts the reviews that wait on you: comments to send, or
+questions open. A review opens again where it was; **+** starts a new one
+(which repository or worktree, and the two sides), and the bin removes one
+with its comments.
+
+The button beside **+** sorts the reviews by latest activity (the start),
+date created or name, and groups them by repository (the start; the
+project's own folder first, and no headings while there is only one) or
+not at all. The choice is kept on this device.
+
+The archive button on a review puts it under **Archived** at the end of the
+list, folded; there, the same button brings it back. A review across several
+repositories is archived with its parts. Ahab also archives a review by
+itself after `autoArchiveDays` without activity (see [Settings](#settings)),
+unless comments wait to be sent or questions to be answered; it reads
+**Auto-archived**. A new comment or reply on an archived review brings it
+back; opening it to look does not.
 
 ### Across several repositories
 
@@ -218,3 +232,10 @@ project:
 | ---------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
 | `worktreeLevels` | `2`     | How many folders above the project's a worktree may be to be listed (0: only inside the project's folder).        |
 | `largeDiffLines` | `1500`  | In a comparison, a file changing more lines than this starts folded until you ask for its diff (0: never folded). |
+
+Below them, under **Reviews**, also for the server or for one project (in
+the project's settings):
+
+| Setting           | Default | What it does                                                                                                                                                     |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `autoArchiveDays` | `7`     | Archive a review after this many days without activity (comments, replies, its summary), unless comments wait to be sent or questions to be answered (0: never). |

@@ -62,8 +62,17 @@ pub struct Review {
     pub parts: Vec<Uuid>,
     /// The review this one is a part of, if it is one.
     pub part_of: Option<Uuid>,
+    /// When it was archived, if it is: listed apart until brought back.
+    pub archived: Option<Archived>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
+}
+
+/// A review's archiving: when, and whether Ahab did it by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Archived {
+    pub at: OffsetDateTime,
+    pub automatic: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -312,9 +321,83 @@ pub fn fork(text: &str) -> Result<String, DomainError> {
     }
 }
 
+/// The settings section that holds [`ARCHIVE_DAYS`].
+pub const SETTINGS: &str = "reviews";
+/// How many days without activity before a review is archived (0: never).
+pub const ARCHIVE_DAYS: &str = "autoArchiveDays";
+
+/// Whether Ahab archives review `review` (with its `parts`) now: it is not
+/// archived or a part of another, nothing in it waits on you (comments to
+/// send, questions unanswered), and nothing happened in it for `days` days
+/// (0: never).
+pub fn due(review: &Review, parts: &[Review], now: OffsetDateTime, days: i64) -> bool {
+    let all = || std::iter::once(review).chain(parts);
+    days > 0
+        && review.archived.is_none()
+        && review.part_of.is_none()
+        && all().all(|one| one.unsent == 0 && one.questions == 0)
+        && all()
+            .map(|one| one.updated_at)
+            .max()
+            .is_some_and(|at| now - at > time::Duration::days(days))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn review(days_ago: i64) -> Review {
+        let at = time::macros::datetime!(2026-12-16 12:00 UTC) - time::Duration::days(days_ago);
+        Review {
+            id: Uuid::now_v7(),
+            project_id: Uuid::now_v7(),
+            repository: String::new(),
+            name: "main".into(),
+            base: "main".into(),
+            head: "feature".into(),
+            mode: ReviewMode::PullRequest,
+            fork: None,
+            session: None,
+            summary: None,
+            chat: None,
+            comments: 0,
+            unsent: 0,
+            questions: 0,
+            parts: Vec::new(),
+            part_of: None,
+            archived: None,
+            created_at: at,
+            updated_at: at,
+        }
+    }
+
+    #[test]
+    fn only_reviews_left_alone_long_enough_are_archived() {
+        let now = time::macros::datetime!(2026-12-16 12:00 UTC);
+        assert!(due(&review(8), &[], now, 7));
+        assert!(!due(&review(6), &[], now, 7));
+        // 0 turns it off.
+        assert!(!due(&review(400), &[], now, 0));
+        // A part's activity counts for the review across repositories.
+        assert!(!due(&review(30), &[review(1)], now, 7));
+        // Something waiting on you keeps it: comments to send, questions.
+        let mut unsent = review(30);
+        unsent.unsent = 1;
+        assert!(!due(&unsent, &[], now, 7));
+        let mut asked = review(30);
+        asked.questions = 1;
+        assert!(!due(&review(30), &[asked], now, 7));
+        // Archived already, or a part (archived with its review).
+        let mut archived = review(30);
+        archived.archived = Some(Archived {
+            at: now,
+            automatic: false,
+        });
+        assert!(!due(&archived, &[], now, 7));
+        let mut part = review(30);
+        part.part_of = Some(Uuid::now_v7());
+        assert!(!due(&part, &[], now, 7));
+    }
 
     #[test]
     fn checkouts_stay_inside_the_project() {

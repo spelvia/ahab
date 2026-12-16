@@ -15,6 +15,8 @@ interface Preferences {
 	closedFolders?: string[];
 	/** How the Sessions view orders and groups sessions. */
 	sessionListView?: SessionListView;
+	/** How the Reviews view orders and groups the reviews. */
+	reviewListView?: ReviewListView;
 	/** How the file tree orders each folder's entries. */
 	fileTreeSort?: FileTreeSort;
 	/** A sound as notifications arrive, on this device. */
@@ -275,6 +277,19 @@ export function sessionListView(): SessionListView {
 
 export function rememberSessionListView(view: SessionListView) {
 	write((current) => ({ ...current, sessionListView: view }));
+}
+
+export interface ReviewListView {
+	sort: "activity" | "created" | "name";
+	group: "repository" | "none";
+}
+
+export function reviewListView(): ReviewListView {
+	return { sort: "activity", group: "repository", ...read().reviewListView };
+}
+
+export function rememberReviewListView(view: ReviewListView) {
+	write((current) => ({ ...current, reviewListView: view }));
 }
 
 export function closedFolders(): string[] {

@@ -30,7 +30,7 @@ const MODULES: [(&str, &[&str]); 10] = [
     ("projects", &["platform", "machines"]),
     ("sessions", &["platform", "machines", "projects"]),
     ("plugins", &["machines", "projects"]),
-    ("reviews", &["projects", "sessions"]),
+    ("reviews", &["platform", "projects", "sessions"]),
     ("tasks", &["projects", "sessions", "reviews"]),
     ("tools", &["machines", "projects", "sessions", "plugins"]),
     (

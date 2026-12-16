@@ -83,7 +83,7 @@ test("a review opens on its Overview: summary, comments by kind, replies", async
 	await expect(listed).toContainText("2 comments");
 	await expect(listed).toContainText("1 not sent");
 	await page.screenshot({ path: "test-results/reviews-view.png" });
-	await listed.getByRole("button", { name: /What changes/ }).click();
+	await listed.getByRole("button", { name: /^What changes/ }).click();
 
 	const overview = page.getByRole("heading", { name: "What changes" });
 	await expect(overview).toBeVisible();
@@ -158,6 +158,27 @@ test("a review opens on its Overview: summary, comments by kind, replies", async
 	await expect(overview).toBeVisible();
 });
 
+test("reviews archive by hand or after days alone, as Settings say", async ({ page }) => {
+	const project = await openRepository(page);
+	await startReview(page, project);
+	await page.goto(`/p/${project}`);
+	await page.getByRole("button", { name: "Reviews", exact: true }).click();
+	const list = page.getByRole("list", { name: "Reviews" });
+	await expect(list.getByRole("listitem")).toContainText("What changes");
+	await list.getByRole("button", { name: "Archive What changes" }).click();
+	await expect(list).toHaveCount(0);
+	await page.getByRole("button", { name: "Archived (1)" }).click();
+	const archived = page.getByRole("list", { name: "Archived reviews" });
+	await expect(archived).toContainText("Archived");
+	await archived.getByRole("button", { name: "Bring back What changes" }).click();
+	await expect(list.getByRole("listitem")).toContainText("What changes");
+
+	// How long a review is left alone before it is archived: Git's settings.
+	await page.goto("/settings/features/git");
+	await expect(page.getByRole("heading", { name: "Reviews" })).toBeVisible();
+	await expect(page.getByText("Archive reviews after days without activity")).toBeVisible();
+});
+
 test("a review takes in another repository of the project", async ({ page }) => {
 	const project = await openRepository(page);
 	// A repository nested in the project's folder, with the same branch.
@@ -209,9 +230,10 @@ test("a review takes in another repository of the project", async ({ page }) => 
 	await page.goto(`/p/${project}`);
 	await page.getByRole("button", { name: "Reviews", exact: true }).click();
 	const row = page.getByRole("list", { name: "Reviews" }).getByRole("listitem");
-	await expect(row).toContainText("2 repositories");
+	// Its repositories by name: the project's own folder, then the part's.
+	await expect(row).toContainText(/ahab-e2e-review-\w+, api/);
 	await expect(row).toContainText("3 comments");
-	await row.getByRole("button", { name: /What changes/ }).click();
+	await row.getByRole("button", { name: /^What changes/ }).click();
 
 	// The Overview holds every repository's comments, each where it is.
 	await expect(page.getByText("Behind a setting?")).toBeVisible();
@@ -250,7 +272,7 @@ test.describe("on a phone", () => {
 		await page.goto(`/p/${project}`);
 		await page.getByRole("tab", { name: /More/ }).click();
 		await page.getByRole("menuitem", { name: "Reviews" }).click();
-		await page.getByRole("button", { name: /What changes/ }).click();
+		await page.getByRole("button", { name: /^What changes/ }).click();
 		await page.getByRole("tab", { name: /Files changed/ }).click();
 
 		// No list beside the diffs: a Files bar opens them in a sheet.

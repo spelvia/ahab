@@ -4140,6 +4140,17 @@ export interface ReviewSummary {
 }
 
 export interface ReviewDto {
+  /**
+     * When it was archived, if it is: listed apart until brought back by
+     * hand or by new activity on it.
+     * @nullable
+     */
+  archivedAt?: string | null;
+  /**
+     * Archived by Ahab after a while without activity (the reviews setting
+     * `autoArchiveDays`), not by hand; absent when not.
+     */
+  autoArchived?: boolean;
   base: string;
   chat?: ReviewChatDto | null;
   /**

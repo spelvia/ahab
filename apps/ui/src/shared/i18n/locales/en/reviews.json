@@ -134,7 +134,31 @@
 			"action": "Remove"
 		},
 		"repositories_one": "{{count}} repository",
-		"repositories_other": "{{count}} repositories"
+		"repositories_other": "{{count}} repositories",
+		"view": {
+			"label": "Sort and group reviews",
+			"sortBy": "Sort by",
+			"groupBy": "Group by",
+			"sort": {
+				"activity": "Latest activity",
+				"created": "Date created",
+				"name": "Name"
+			},
+			"group": {
+				"repository": "Repository",
+				"none": "Nothing"
+			}
+		},
+		"archive": "Archive {{title}}",
+		"archiveTitle": "Archive",
+		"unarchive": "Bring back {{title}}",
+		"unarchiveTitle": "Bring back",
+		"showArchived_one": "Archived ({{count}})",
+		"showArchived_other": "Archived ({{count}})",
+		"archived": "Archived reviews",
+		"archivedState": "Archived",
+		"autoArchived": "Auto-archived",
+		"autoArchivedTitle": "Archived automatically after a while without activity; a new comment brings it back. Change how long under Settings → Features → Git."
 	},
 	"parts": {
 		"add": "Add a repository",

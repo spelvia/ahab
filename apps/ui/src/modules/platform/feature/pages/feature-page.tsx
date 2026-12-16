@@ -13,13 +13,13 @@ import { useTranslation } from "@/shared/i18n";
 const SETTINGS: Record<string, () => ReactNode> = {
 	sessions: () => <AgentEditorSettings />,
 	files: () => <EditorSettings />,
-	git: () => <SettingsFields section="git" />,
+	git: () => <GitSettings />,
 };
 
 /**
  * Settings → Features → a feature: whether it is on, and the settings that
  * belong to it (Sessions: the agent editor; Files: the file editor; Git:
- * worktrees and comparing).
+ * worktrees, comparing, and when reviews are archived).
  */
 export function FeaturePage({ id, children }: { id: string; children?: ReactNode }) {
 	const { t } = useTranslation("platform");
@@ -40,6 +40,20 @@ export function FeaturePage({ id, children }: { id: string; children?: ReactNode
 				<p className="text-muted-foreground text-sm">{t("features.detail.notFound")}</p>
 			)}
 		</section>
+	);
+}
+
+/** Git's settings, then those of its reviews. */
+function GitSettings() {
+	const { t } = useTranslation("platform");
+	return (
+		<>
+			<SettingsFields section="git" />
+			<section className="space-y-3">
+				<h2 className="text-heading text-base font-bold">{t("features.detail.reviews")}</h2>
+				<SettingsFields section="reviews" />
+			</section>
+		</>
 	);
 }
 

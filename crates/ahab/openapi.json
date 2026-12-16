@@ -12245,6 +12245,48 @@
         }
       }
     },
+    "/api/v1/reviews/{id}/archive": {
+      "post": {
+        "tags": [
+          "reviews.review"
+        ],
+        "summary": "Archives a review: listed apart until brought back, by hand or by new\nactivity on it. A review across several repositories goes with its parts.",
+        "operationId": "archive_review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reviews/{id}/comments": {
       "get": {
         "tags": [
@@ -12377,6 +12419,48 @@
             "description": "`validation_failed`: the repository is in it already, or it is a part itself",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews/{id}/unarchive": {
+      "post": {
+        "tags": [
+          "reviews.review"
+        ],
+        "summary": "Brings an archived review back to the list, with its parts.",
+        "operationId": "unarchive_review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_not_found`",
+            "content": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -22800,6 +22884,18 @@
           "updatedAt"
         ],
         "properties": {
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was archived, if it is: listed apart until brought back by\nhand or by new activity on it."
+          },
+          "autoArchived": {
+            "type": "boolean",
+            "description": "Archived by Ahab after a while without activity (the reviews setting\n`autoArchiveDays`), not by hand; absent when not."
+          },
           "base": {
             "type": "string"
           },

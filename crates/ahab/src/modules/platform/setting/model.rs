@@ -235,6 +235,22 @@ pub const SESSIONS: Section = Section {
     }],
 };
 
+/// Reviews' settings (under Git).
+pub const REVIEWS: Section = Section {
+    id: "reviews",
+    name: "Reviews",
+    fields: &[Field {
+        name: "autoArchiveDays",
+        description: "Archive reviews with no activity for this many days, unless comments wait to be sent or questions to be answered (0: never).",
+        kind: Kind::Integer {
+            default: 7,
+            min: 0,
+            max: 365,
+        },
+        per_project: true,
+    }],
+};
+
 pub const TASKS: Section = Section {
     id: "tasks",
     name: "Tasks",
@@ -284,7 +300,7 @@ pub const AGENTS: Section = Section {
     ],
 };
 
-pub const SECTIONS: &[Section] = &[EDITOR, GIT, SESSIONS, TASKS, AGENTS];
+pub const SECTIONS: &[Section] = &[EDITOR, GIT, REVIEWS, SESSIONS, TASKS, AGENTS];
 
 pub fn find(id: &str) -> Option<&'static Section> {
     SECTIONS.iter().find(|section| section.id == id)

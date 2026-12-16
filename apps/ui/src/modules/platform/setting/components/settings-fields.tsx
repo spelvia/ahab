@@ -23,11 +23,19 @@ const LABELS = [
 	"startInProgress",
 	"suggestReview",
 	"autoArchiveDays",
+	"reviewsAutoArchiveDays",
 ] as const;
+
+/** Fields named alike in several sections: their label in one of them. */
+const IN_SECTION: Record<string, Record<string, (typeof LABELS)[number]>> = {
+	reviews: { autoArchiveDays: "reviewsAutoArchiveDays" },
+};
 
 const CHOICES = ["off", "afterDelay", "onFocusChange", "queue", "interrupt"] as const;
 
-function labelOf(name: string): string {
+function labelOf(name: string, section: string): string {
+	const own = IN_SECTION[section]?.[name];
+	if (own) return t(`platform:settingsFields.labels.${own}`);
 	return (LABELS as readonly string[]).includes(name)
 		? t(`platform:settingsFields.labels.${name as (typeof LABELS)[number]}`)
 		: name;
@@ -86,11 +94,12 @@ export function SettingsFields({
 			{shown.map((field) => (
 				<li key={field.name} className="flex items-center gap-4 px-3 py-3.5">
 					<div className="min-w-0 flex-1">
-						<p className="text-heading text-sm font-semibold">{labelOf(field.name)}</p>
+						<p className="text-heading text-sm font-semibold">{labelOf(field.name, section)}</p>
 						<p className="text-muted-foreground text-sm text-pretty">{field.description}</p>
 					</div>
 					<Control
 						field={field}
+						section={section}
 						value={project ? own[field.name] : values[field.name]}
 						inherited={project ? (server[field.name] ?? field.default) : undefined}
 						disabled={change.isPending}
@@ -111,19 +120,21 @@ function shownValue(field: SettingField, value: unknown): string {
 
 function Control({
 	field,
+	section,
 	value,
 	inherited,
 	disabled,
 	onChange,
 }: {
 	field: SettingField;
+	section: string;
 	value: unknown;
 	/** For a project: the value it has until set (the server's). */
 	inherited?: unknown;
 	disabled: boolean;
 	onChange: (value: unknown) => void;
 }) {
-	const label = labelOf(field.name);
+	const label = labelOf(field.name, section);
 	if (inherited !== undefined) {
 		// A project's: as the server says, or its own.
 		const options =

@@ -304,6 +304,7 @@ pub fn build_state_with(
         )),
         Arc::clone(&projects),
         Arc::clone(&chats),
+        Arc::clone(&core_settings),
         Arc::clone(&clock),
     ));
     AppState {
@@ -658,6 +659,7 @@ pub async fn listen(
         });
     state.terminals.spawn_background(Arc::clone(&state.chats));
     state.archiving.spawn_background();
+    state.reviews.spawn_background();
     state.plugin_host.spawn_background();
     state.problems.spawn_background();
     Ok(Started {

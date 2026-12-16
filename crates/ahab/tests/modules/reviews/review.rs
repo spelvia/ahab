@@ -341,3 +341,105 @@ async fn a_review_takes_in_other_repositories_as_its_parts() {
         json!([])
     );
 }
+
+/// Starts a review of `head` (in `repository`, if given), its last activity
+/// `days_ago` days back.
+async fn old_review(
+    server: &TestServer,
+    head: &str,
+    repository: Option<&str>,
+    days_ago: i64,
+) -> String {
+    let mut comparison = json!({"name":head,"base":"main","head":head,"mode":"pullRequest"});
+    if let Some(repository) = repository {
+        comparison["repository"] = json!(repository);
+    }
+    let (_, review) = server.post("/projects/app/reviews", comparison).await;
+    let id = review["id"].as_str().unwrap().to_owned();
+    set_activity(server, &id, days_ago).await;
+    id
+}
+
+async fn set_activity(server: &TestServer, id: &str, days_ago: i64) {
+    let at = ahab::shared::time::Clock::now(&server.clock) - time::Duration::days(days_ago);
+    sqlx::query("UPDATE reviews SET updated_at=$1 WHERE id=$2")
+        .bind(ahab::shared::time::to_unix_micros(at))
+        .bind(id)
+        .execute(&server.db())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn reviews_left_alone_are_archived_until_taken_up_again() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let (status, body) = server
+        .patch("/settings/reviews", json!({ "autoArchiveDays": 7 }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let old = old_review(&server, "old", None, 30).await;
+    let recent = old_review(&server, "recent", None, 2).await;
+    // Comments to send, or a question unanswered: kept, however old.
+    let unsent = old_review(&server, "unsent", None, 0).await;
+    let comment = json!({"path":"","side":"new","startLine":0,"endLine":0,"diff":"","body":"Look"});
+    server
+        .post(&format!("/reviews/{unsent}/comments"), comment)
+        .await;
+    set_activity(&server, &unsent, 30).await;
+    // Across repositories: a part's activity counts, and they go together.
+    let whole = old_review(&server, "whole", None, 30).await;
+    let (_, joined) = server
+        .post(
+            &format!("/reviews/{whole}/parts"),
+            json!({"repository":"api","name":"whole","base":"main","head":"whole","mode":"pullRequest"}),
+        )
+        .await;
+    let part = joined["parts"][0].as_str().unwrap().to_owned();
+    set_activity(&server, &whole, 30).await;
+    set_activity(&server, &part, 3).await;
+
+    assert_eq!(server.state.reviews.sweep().await.unwrap(), 1);
+    let review = |id: String| {
+        let server = &server;
+        async move { server.get(&format!("/reviews/{id}")).await.1 }
+    };
+    let archived = review(old.clone()).await;
+    assert!(archived["archivedAt"].is_string(), "{archived}");
+    assert_eq!(archived["autoArchived"], true);
+    for kept in [&recent, &unsent, &whole, &part] {
+        assert!(review(kept.clone()).await["archivedAt"].is_null(), "{kept}");
+    }
+    assert_eq!(server.state.reviews.sweep().await.unwrap(), 0);
+
+    // New activity brings it back: a comment on it.
+    let comment =
+        json!({"path":"","side":"new","startLine":0,"endLine":0,"diff":"","body":"Again"});
+    let (status, _) = server
+        .post(&format!("/reviews/{old}/comments"), comment)
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(review(old.clone()).await["archivedAt"].is_null());
+
+    // By hand: a part takes its whole review along, and either brings both back.
+    let (status, by_hand) = server
+        .post(&format!("/reviews/{part}/archive"), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{by_hand}");
+    assert!(by_hand["archivedAt"].is_string());
+    assert!(by_hand.get("autoArchived").is_none(), "{by_hand}");
+    assert!(review(whole.clone()).await["archivedAt"].is_string());
+    let (status, back) = server
+        .post(&format!("/reviews/{whole}/unarchive"), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert!(back["archivedAt"].is_null());
+    assert!(review(part.clone()).await["archivedAt"].is_null());
+
+    // Opening it again (starting its comparison) leaves it where it is.
+    server
+        .post(&format!("/reviews/{recent}/archive"), json!({}))
+        .await;
+    old_review(&server, "recent", None, 2).await;
+    assert!(review(recent).await["archivedAt"].is_string());
+}

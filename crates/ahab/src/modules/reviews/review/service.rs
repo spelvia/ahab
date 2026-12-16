@@ -5,7 +5,8 @@ use super::model::{
     self, Author, Comment, CommentKind, Reply, Review, ReviewChat, ReviewMode, Side,
 };
 use super::store::ReviewRepository;
-use crate::modules::projects::ProjectService;
+use crate::modules::platform::CoreSettingService;
+use crate::modules::projects::{ProjectService, ProjectState};
 use crate::modules::sessions::ChatService;
 use crate::shared::error::{FieldError, ServiceError};
 use crate::shared::time::Clock;
@@ -34,10 +35,16 @@ fn comment_not_found() -> ServiceError {
     }
 }
 
+/// How long after the server starts the first sweep for old reviews runs.
+const FIRST_SWEEP: std::time::Duration = std::time::Duration::from_mins(2);
+/// How often reviews are swept after that.
+const SWEEP_EVERY: std::time::Duration = std::time::Duration::from_hours(1);
+
 pub struct ReviewService {
     repo: Arc<dyn ReviewRepository>,
     projects: Arc<ProjectService>,
     chats: Arc<ChatService>,
+    settings: Arc<CoreSettingService>,
     clock: Arc<dyn Clock>,
 }
 
@@ -46,12 +53,14 @@ impl ReviewService {
         repo: Arc<dyn ReviewRepository>,
         projects: Arc<ProjectService>,
         chats: Arc<ChatService>,
+        settings: Arc<CoreSettingService>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             repo,
             projects,
             chats,
+            settings,
             clock,
         }
     }
@@ -111,6 +120,7 @@ impl ReviewService {
             questions: 0,
             parts: Vec::new(),
             part_of: None,
+            archived: None,
             created_at: now,
             updated_at: now,
         };
@@ -228,6 +238,92 @@ impl ReviewService {
         self.repo.delete(id).await?;
         self.announce(&review);
         Ok(())
+    }
+
+    /// Archives a review, listed apart until brought back (by hand, or by
+    /// new activity on it); a review across several repositories goes with
+    /// its parts, and a part takes the review it is in along.
+    pub async fn archive(&self, id: Uuid, automatic: bool) -> Result<Review, ServiceError> {
+        let mut review = self.get(id).await?;
+        if let Some(whole) = review.part_of {
+            review = self.get(whole).await?;
+        }
+        let mut ids = vec![review.id];
+        ids.extend(&review.parts);
+        self.repo.archive(&ids, self.clock.now(), automatic).await?;
+        self.announce(&review);
+        self.get(id).await
+    }
+
+    /// Brings an archived review back to the list, with its parts.
+    pub async fn unarchive(&self, id: Uuid) -> Result<Review, ServiceError> {
+        let review = self.get(id).await?;
+        self.repo.unarchive(id).await?;
+        self.announce(&review);
+        self.get(id).await
+    }
+
+    /// Archives every active project's reviews left alone for its reviews
+    /// setting `autoArchiveDays` (see [`model::due`]). How many were. A
+    /// project that cannot be swept is skipped.
+    pub async fn sweep(&self) -> Result<usize, ServiceError> {
+        let mut archived = 0;
+        for project in self.projects.list(ProjectState::Active).await? {
+            match self.sweep_project(project.id).await {
+                Ok(count) => archived += count,
+                Err(error) => {
+                    tracing::warn!(project = %project.id, %error, "cannot archive a project's old reviews");
+                }
+            }
+        }
+        Ok(archived)
+    }
+
+    async fn sweep_project(&self, project: Uuid) -> Result<usize, ServiceError> {
+        let days = self
+            .settings
+            .get(model::SETTINGS, Some(project))
+            .await?
+            .effective
+            .get(model::ARCHIVE_DAYS)
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(0);
+        if days <= 0 {
+            return Ok(0);
+        }
+        let reviews = self.repo.list(project).await?;
+        let now = self.clock.now();
+        let mut archived = 0;
+        for review in &reviews {
+            let parts: Vec<Review> = reviews
+                .iter()
+                .filter(|part| review.parts.contains(&part.id))
+                .cloned()
+                .collect();
+            if !model::due(review, &parts, now, days) {
+                continue;
+            }
+            self.archive(review.id, true).await?;
+            tracing::info!(review = %review.id, %project, days, "archived a review without activity");
+            archived += 1;
+        }
+        Ok(archived)
+    }
+
+    /// Sweeps two minutes after the server starts and then every hour, for
+    /// as long as it runs.
+    pub fn spawn_background(self: &Arc<Self>) {
+        let service = Arc::clone(self);
+        tokio::spawn(async move {
+            let mut every =
+                tokio::time::interval_at(tokio::time::Instant::now() + FIRST_SWEEP, SWEEP_EVERY);
+            loop {
+                every.tick().await;
+                if let Err(error) = service.sweep().await {
+                    tracing::warn!(%error, "cannot archive old reviews");
+                }
+            }
+        });
     }
 
     pub async fn comments(&self, review: Uuid) -> Result<Vec<Comment>, ServiceError> {

@@ -47,6 +47,14 @@ function Details({ project }: { project: Project }) {
 					<SettingsFields section="sessions" project={project.id} />
 				</Section>
 			)}
+			{archived ? null : (
+				<Section
+					title={t("projectPage.reviews.title")}
+					description={t("projectPage.reviews.description", { name: project.name })}
+				>
+					<SettingsFields section="reviews" project={project.id} />
+				</Section>
+			)}
 			<Lifecycle project={project} />
 		</div>
 	);

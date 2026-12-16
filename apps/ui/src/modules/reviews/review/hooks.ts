@@ -40,6 +40,11 @@ export interface Review {
 	title?: string;
 	/** It has a chat with its own agent. */
 	agent: boolean;
+	/** Archived: listed apart until brought back. */
+	archived: boolean;
+	/** Archived by Ahab after a while without activity, not by hand. */
+	autoArchived: boolean;
+	createdAt: string;
 	updatedAt: string;
 }
 
@@ -208,6 +213,9 @@ export function useReviews(projectId: string | undefined): Review[] {
 					questions: sum((item) => item.questions ?? 0),
 					title: titleOf(review.summary?.body),
 					agent: Boolean(review.chat),
+					archived: Boolean(review.archivedAt),
+					autoArchived: Boolean(review.autoArchived),
+					createdAt: review.createdAt,
 					updatedAt: all.map((item) => item.updatedAt).reduce((a, b) => (a > b ? a : b)),
 				};
 			});

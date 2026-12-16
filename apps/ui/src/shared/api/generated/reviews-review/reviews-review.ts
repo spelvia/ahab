@@ -748,6 +748,81 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getPatchReviewMutationOptions(options), queryClient);
     }
+    export const getArchiveReviewUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/reviews/${id}/archive`
+}
+
+/**
+ * @summary Archives a review: listed apart until brought back, by hand or by new
+activity on it. A review across several repositories goes with its parts.
+ */
+export const archiveReview = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ReviewDto> => {
+
+  return apiFetch<ReviewDto>(getArchiveReviewUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getArchiveReviewMutationKey = () => ['archiveReview'] as const;
+
+export const getArchiveReviewMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveReview>>, TError,ArchiveReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveReview>>, TError,ArchiveReviewMutationVariables, TContext> => {
+
+const mutationKey = getArchiveReviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveReview>>, ArchiveReviewMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  archiveReview(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveReviewMutationResult = NonNullable<Awaited<ReturnType<typeof archiveReview>>>
+
+    export type ArchiveReviewMutationError = ErrorType<Problem>
+    export type ArchiveReviewMutationVariables = {id: string}
+
+    /**
+ * @summary Archives a review: listed apart until brought back, by hand or by new
+activity on it. A review across several repositories goes with its parts.
+ */
+export const useArchiveReview = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveReview>>, TError,ArchiveReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof archiveReview>>,
+        TError,
+        ArchiveReviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getArchiveReviewMutationOptions(options), queryClient);
+    }
     export const getReviewCommentsUrl = (id: string,) => {
 
 
@@ -976,4 +1051,75 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getAddReviewPartMutationOptions(options), queryClient);
+    }
+    export const getUnarchiveReviewUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/reviews/${id}/unarchive`
+}
+
+/**
+ * @summary Brings an archived review back to the list, with its parts.
+ */
+export const unarchiveReview = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ReviewDto> => {
+
+  return apiFetch<ReviewDto>(getUnarchiveReviewUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getUnarchiveReviewMutationKey = () => ['unarchiveReview'] as const;
+
+export const getUnarchiveReviewMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unarchiveReview>>, TError,UnarchiveReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unarchiveReview>>, TError,UnarchiveReviewMutationVariables, TContext> => {
+
+const mutationKey = getUnarchiveReviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unarchiveReview>>, UnarchiveReviewMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  unarchiveReview(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnarchiveReviewMutationResult = NonNullable<Awaited<ReturnType<typeof unarchiveReview>>>
+
+    export type UnarchiveReviewMutationError = ErrorType<Problem>
+    export type UnarchiveReviewMutationVariables = {id: string}
+
+    /** @summary Brings an archived review back to the list, with its parts. */
+export const useUnarchiveReview = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unarchiveReview>>, TError,UnarchiveReviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unarchiveReview>>,
+        TError,
+        UnarchiveReviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnarchiveReviewMutationOptions(options), queryClient);
     }
