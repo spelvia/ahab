@@ -98,9 +98,10 @@ export function TurnRail({
 			)}
 			trigger={<ListOrdered aria-hidden className="size-4" />}
 		>
-			<ol ref={opened} className="grid gap-0.5">
+			{/* One column no wider than the list: a long prompt is cut short, its time kept at the right. */}
+			<ol ref={opened} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 overflow-x-hidden">
 				{turns.map((turn, index) => (
-					<li key={turn.seq}>
+					<li key={turn.seq} className="min-w-0">
 						<button
 							type="button"
 							onClick={() => {
@@ -110,7 +111,7 @@ export function TurnRail({
 							aria-label={label(index, turn.text)}
 							aria-current={turn.seq === current ? "true" : undefined}
 							className={cn(
-								"hover:bg-accent focus-visible:ring-ring flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2",
+								"hover:bg-accent focus-visible:ring-ring flex min-h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2",
 								turn.seq === current && "bg-accent",
 							)}
 						>

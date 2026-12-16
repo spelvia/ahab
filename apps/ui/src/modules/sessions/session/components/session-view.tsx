@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { Bot, SquareTerminal } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ChatView, StartForm, useStartChatIn } from "@/modules/sessions/chat";
 import { draftStore } from "@/modules/sessions/reference";
@@ -39,11 +39,6 @@ interface SessionViewProps {
 	onActivity?: () => void;
 	/** Inside something else (a task's panel): its chats made compact. */
 	compact?: boolean;
-	/**
-	 * Controls floating at its top right, over the chat or terminal on the
-	 * right (a session inside a task: what its window's tab and tab bar hold).
-	 */
-	overlay?: ReactNode;
 }
 
 export function SessionView(props: SessionViewProps) {
@@ -65,7 +60,6 @@ function SessionBody({
 	onGone,
 	onActivity,
 	compact,
-	overlay,
 }: Omit<SessionViewProps, "sessionId"> & { data: Session }) {
 	const sessionId = data.id;
 	const [dropping, setDropping] = useState(false);
@@ -100,10 +94,6 @@ function SessionBody({
 		openNewChat();
 	};
 
-	// The controls float over the pane on the right: a chat keeps them in its
-	// scroller; anything else has them over it, a terminal's text below them.
-	const right = newChat ? undefined : (beside ?? active);
-	const chatOverlay = right?.kind === "chat" ? overlay : undefined;
 	const pane = (part: Part) =>
 		part.kind === "chat" ? (
 			<ChatView
@@ -117,7 +107,6 @@ function SessionBody({
 				root={root}
 				onOpenFile={onOpenFile}
 				compact={compact}
-				overlay={part.key === right?.key ? chatOverlay : undefined}
 				archivedActions={
 					archived ? (
 						<ArchivedActions sessionId={sessionId} title={data.title} onGone={onGone} />
@@ -125,9 +114,7 @@ function SessionBody({
 				}
 			/>
 		) : (
-			<div key={part.key} className={cn("h-full", overlay && part.key === right?.key && "pt-11")}>
-				<TerminalView terminal={part.terminal} root={root} onOpenFile={onOpenFile} />
-			</div>
+			<TerminalView key={part.key} terminal={part.terminal} root={root} onOpenFile={onOpenFile} />
 		);
 
 	return (
@@ -177,9 +164,6 @@ function SessionBody({
 						onNewTerminal={newTerminal}
 					/>
 				)}
-				{overlay && !chatOverlay ? (
-					<div className="absolute top-1.5 right-1.5 z-10 min-w-0">{overlay}</div>
-				) : null}
 				{dropping ? (
 					<div
 						aria-hidden

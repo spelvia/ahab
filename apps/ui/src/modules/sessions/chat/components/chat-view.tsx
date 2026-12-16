@@ -101,7 +101,6 @@ export function ChatView({
 	onFork,
 	onSent,
 	compact = false,
-	overlay,
 }: {
 	chatId: string;
 	/** Its session: context added to it is kept under it. */
@@ -123,11 +122,6 @@ export function ChatView({
 	 * the screen, and a new request takes the focus only from within it.
 	 */
 	compact?: boolean;
-	/**
-	 * Controls floating at the top right of its messages (a session's, inside
-	 * a task): they stay put as it scrolls, and the first message starts below them.
-	 */
-	overlay?: ReactNode;
 }) {
 	const { t } = useTranslation("sessions");
 	const session = useChat(chatId);
@@ -678,17 +672,11 @@ export function ChatView({
 									setAway(scrolled(view, paging.current) > 200);
 								}}
 							>
-								{overlay ? (
-									// Inside the scroller, so a wheel over them still scrolls it.
-									<div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-end">
-										<div className="pointer-events-auto mt-1.5 mr-1.5 h-fit min-w-0">{overlay}</div>
-									</div>
-								) : null}
 								<div
 									className={cn(
 										"mx-auto flex max-w-3xl flex-col gap-5",
 										compact ? "px-3 pb-4 @[640px]:px-6" : "px-4 pb-10 sm:px-6 md:px-10",
-										overlay ? "pt-11" : viewing ? "pt-4" : "pt-1",
+										viewing ? "pt-4" : "pt-1",
 									)}
 								>
 									{subagent ? (

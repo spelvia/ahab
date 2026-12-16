@@ -57,6 +57,26 @@ describe("TurnRail", () => {
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
+	it("cuts a long prompt short in the phone's list, its time kept at the right", async () => {
+		phone(true);
+		const long = { seq: 5, text: "x".repeat(400), at: sent };
+		setup(false, [long]);
+		await userEvent.click(screen.getByRole("button", { name: "Turns" }));
+		const list = await screen.findByRole("dialog");
+		const row = within(list).getByRole("button", { name: /Turn 1:/ });
+		// The list is one column no wider than itself: no sideways scroll.
+		const ol = row.closest("ol");
+		expect(ol).toHaveClass("grid-cols-[minmax(0,1fr)]", "min-w-0", "overflow-x-hidden");
+		expect(row.closest("li")).toHaveClass("min-w-0");
+		expect(row).toHaveClass("min-w-0", "w-full");
+		const prompt = within(row).getByText(long.text);
+		expect(prompt).toHaveClass("min-w-0", "flex-1", "truncate");
+		const time = within(row).getByText(sentAt(sent));
+		expect(time).toHaveClass("shrink-0");
+		// The time comes last, at the right.
+		expect(row.lastElementChild).toBe(time);
+	});
+
 	it("keeps the rail beside the list where there is room", () => {
 		phone(false);
 		setup(false);
