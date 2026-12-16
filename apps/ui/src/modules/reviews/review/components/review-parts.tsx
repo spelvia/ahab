@@ -154,6 +154,7 @@ export function PartFiles({
 	onState,
 	onWritten,
 	only,
+	visible,
 	folded,
 	onFold,
 }: {
@@ -164,6 +165,8 @@ export function PartFiles({
 	focused?: string;
 	/** One file at a time: the element of the one shown (none here: the part shows nothing). */
 	only?: string;
+	/** The files the filters let through, by element (absent: every one). */
+	visible?: ReadonlySet<string>;
 	folded?: boolean;
 	onFold?: () => void;
 	onState: (key: string, state: PartState) => void;
@@ -197,14 +200,15 @@ export function PartFiles({
 		void notes.add(note).then((written) => {
 			if (written) onWritten(written, now ?? false);
 		});
-	const shownFiles =
-		only === undefined
-			? data?.files
-			: data?.files.filter((file) => `compare-${key}-${file.path}` === only);
-	// One file at a time, and it is another repository's: nothing of this one.
-	if (only !== undefined && !shownFiles?.length) return null;
+	const shownFiles = data?.files.filter(
+		(file) =>
+			(only === undefined || `compare-${key}-${file.path}` === only) &&
+			(!visible || visible.has(`compare-${key}-${file.path}`)),
+	);
+	// One file at a time, or filtered, and none of it shows: nothing of this one.
+	if ((only !== undefined || visible) && !shownFiles?.length) return null;
 	return (
-		<section aria-label={name} className="flex flex-col gap-3">
+		<section id={`repo-${key}`} aria-label={name} className="flex scroll-mt-3 flex-col gap-3">
 			<RepositoryHeading
 				name={name}
 				comparison={comparison}

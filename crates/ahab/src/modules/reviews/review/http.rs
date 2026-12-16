@@ -74,7 +74,7 @@ pub async fn get_review(
     params(("id" = Uuid, Path)),
     request_body = ReviewPatch,
     responses(
-        (status = 200, description = "Changed: its name, summary, chat or base", body = ReviewDto),
+        (status = 200, description = "Changed: its name, summary, chat, base or head", body = ReviewDto),
         (status = 404, description = "`review_not_found`, `chat_not_found`", body = Problem),
         (status = 409, description = "`review_exists`: another review compares that base already", body = Problem),
         (status = 422, description = "`validation_failed`", body = Problem),

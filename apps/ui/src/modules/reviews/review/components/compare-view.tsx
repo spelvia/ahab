@@ -1,15 +1,15 @@
 import { cn } from "cn";
 import {
-	ArrowLeftRight,
 	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
 	ChevronsDownUp,
 	ChevronsUpDown,
-	FileText,
-	FolderGit2,
+	GalleryVertical,
 	GitCommitHorizontal,
 	ListTree,
+	PanelLeftClose,
+	PanelLeftOpen,
 } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
@@ -18,7 +18,6 @@ import {
 	type Comparison,
 	comparisonKey,
 	Counts,
-	RefSide,
 	type ReviewNote,
 	useCommitDetail,
 	useCompare,
@@ -27,19 +26,28 @@ import {
 import {
 	useActivityEvents,
 	useComparisonReview,
+	useChangeSides,
 	useRecordFork,
+	useRemoveReview,
 	useReview,
 	writeComment,
 } from "@/modules/reviews/review/api";
 import {
 	CompareFiles,
 	CompareFilesPane,
+	FileFilterMenu,
+	type FilterFacets,
 	type FolderCommenting,
 } from "@/modules/reviews/review/components/compare-files";
 import { FileDiff } from "@/modules/reviews/review/components/file-diff";
 import { type ActivityCommit, ReviewOverview } from "@/modules/reviews/review/components/overview";
 import { ReviewStart } from "@/modules/reviews/review/components/review-agent";
 import { pending, ReviewBar } from "@/modules/reviews/review/components/review-bar";
+import {
+	type GitRow,
+	ReviewGit,
+	type SidesChange,
+} from "@/modules/reviews/review/components/review-git";
 import {
 	AddRepository,
 	PartFiles,
@@ -58,14 +66,18 @@ import {
 } from "@/modules/reviews/review/hooks";
 import {
 	checkoutName,
+	extensionOf,
+	type FileFilters,
+	filterCount,
+	NO_FILTERS,
 	onFolder,
+	passes,
 	type SentComment,
 	submitPrompt,
 } from "@/modules/reviews/review/model";
 import type {
 	GitChange,
 	GitCommit,
-	GitComparison,
 	GitDiffGroup,
 	ReviewCommentDto,
 	ReviewEventDto,
@@ -82,7 +94,7 @@ import {
 	reviewOneFile,
 } from "@/shared/preferences/store";
 import { FileIcon } from "@/shared/ui/file-icon";
-import type { PickerOption } from "@/shared/ui/picker";
+import { IconButton } from "@/shared/ui/icon-button";
 import { Sheet, SheetContent, SheetTrigger } from "@/shared/ui/sheet";
 import { toast, toastRefusal } from "@/shared/ui/toast";
 
@@ -535,6 +547,7 @@ export function CompareView({
 			file: { ...file, path: within(several, repository, file.path) },
 			element: `compare-${key}-${file.path}`,
 			viewed: viewed.has(file.path),
+			repo: key,
 		}));
 		for (const part of parts) {
 			const state = partStates[part.key];
@@ -545,6 +558,7 @@ export function CompareView({
 					file: { ...file, path: within(several, part.comparison.repository, file.path) },
 					element: `compare-${part.key}-${file.path}`,
 					viewed: partViewed.has(file.path),
+					repo: part.key,
 				});
 		}
 		return all;
@@ -553,29 +567,74 @@ export function CompareView({
 		() => new Set(listed.filter((item) => item.viewed).map((item) => item.file.path)),
 		[listed],
 	);
+	// The files the filters let through, in the list and the diffs both.
+	const [filters, setFilters] = useState<FileFilters>(NO_FILTERS);
+	const filtering = filterCount(filters) > 0;
+	const shown = useMemo(
+		() =>
+			filtering
+				? listed.filter((item) =>
+						passes(filters, {
+							repository: item.repo,
+							path: item.file.path,
+							status: item.file.status,
+							viewed: item.viewed,
+							comments: counts.get(item.file.path) ?? 0,
+						}),
+					)
+				: listed,
+		[filtering, filters, listed, counts],
+	);
+	const visible = useMemo(
+		() => (filtering ? new Set(shown.map((item) => item.element)) : undefined),
+		[filtering, shown],
+	);
+	const facets = useMemo<FilterFacets>(() => {
+		const tally = (values: string[]) => {
+			const map = new Map<string, number>();
+			for (const value of values) map.set(value, (map.get(value) ?? 0) + 1);
+			return [...map.entries()].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+		};
+		return {
+			repositories: [
+				{ key, name: checkoutName(repository) || t("compareView.projectFolder") },
+				...parts.map((part) => ({
+					key: part.key,
+					name: checkoutName(part.comparison.repository) || t("compareView.projectFolder"),
+				})),
+			],
+			extensions: tally(listed.map((item) => extensionOf(item.file.path))).map(
+				([extension, count]) => ({ extension, count }),
+			),
+			statuses: tally(listed.map((item) => item.file.status)).map(([status, count]) => ({
+				status,
+				count,
+			})),
+		};
+	}, [key, repository, parts, listed, t]);
 	// One file at a time (this device's choice): the one shown, by its element.
 	const [oneFile, setOneFile] = useState(reviewOneFile);
 	const [chosenFile, setChosenFile] = useState<string>();
 	const shownAt = Math.max(
 		0,
-		listed.findIndex((item) => item.element === chosenFile),
+		shown.findIndex((item) => item.element === chosenFile),
 	);
-	const shownFile = oneFile ? listed[shownAt]?.element : undefined;
+	const shownFile = oneFile ? shown[shownAt]?.element : undefined;
 	const goToFile = (at: number) => {
-		const item = listed[(at + listed.length) % listed.length];
+		const item = shown[(at + shown.length) % shown.length];
 		if (!item) return;
 		setChosenFile(item.element);
 		scroller.current?.scrollTo({ top: 0 });
 	};
 	// Ticked Viewed, one file at a time: on to the next one not viewed yet.
-	const shownViewed = oneFile ? listed[shownAt]?.viewed : undefined;
+	const shownViewed = oneFile ? shown[shownAt]?.viewed : undefined;
 	const [lastViewed, setLastViewed] = useState({ file: shownFile, viewed: shownViewed });
 	if (lastViewed.file !== shownFile || lastViewed.viewed !== shownViewed) {
 		setLastViewed({ file: shownFile, viewed: shownViewed });
 		// The same file, just ticked: not one picked that was viewed already.
 		if (lastViewed.file === shownFile && shownViewed && lastViewed.viewed === false) {
-			const next = listed.findIndex((item, index) => index > shownAt && !item.viewed);
-			if (next >= 0) setChosenFile(listed[next]?.element);
+			const next = shown.findIndex((item, index) => index > shownAt && !item.viewed);
+			if (next >= 0) setChosenFile(shown[next]?.element);
 		}
 	}
 	// Repositories whose commits are folded away in Commits.
@@ -612,11 +671,7 @@ export function CompareView({
 	// Each side can be changed here, to any of the checkout's branches or
 	// latest commits (a range). The files as they are come with the branch
 	// checked out; an older review of them alone keeps that choice.
-	const {
-		refs,
-		files: asTheyAre,
-		worktreeOf,
-	} = useRefOptions(projectId, repository, comparison.name);
+	const { worktreeOf } = useRefOptions(projectId, repository, comparison.name);
 	// Across every repository of the review: its commits, files and lines.
 	const totals = {
 		commits:
@@ -628,88 +683,85 @@ export function CompareView({
 		removed: lineCount(listed, "removed"),
 		viewed: listedViewed.size,
 	};
-	// The review's repositories: each one's branches and counts; the own one's sides change here.
+	const changeSides = useChangeSides(projectId);
+	const removeReview = useRemoveReview(projectId);
+	/**
+	 * Changes what a repository compares. A review of one repository
+	 * compares other sides as another review (as before); a review across
+	 * several changes its own, its comments kept.
+	 */
+	const onSides = (row: GitRow, change: SidesChange) => {
+		const own = row.key === key;
+		const next = {
+			...(change.base === undefined ? {} : { base: change.base }),
+			...(change.head === undefined ? {} : { head: change.head || undefined }),
+		};
+		if (own && !parts.length) {
+			// Compared where it is checked out, so its uncommitted files count.
+			const at = change.head ? worktreeOf(change.head) : undefined;
+			setComparison({
+				...comparison,
+				...next,
+				...(at === undefined ? {} : { repository: at || undefined }),
+			});
+			return;
+		}
+		const id = own ? current?.id : parts.find((part) => part.key === row.key)?.review.id;
+		if (!id) return;
+		changeSides(id, change).then(() => {
+			if (own) setComparison({ ...comparison, ...next });
+		}, toastRefusal);
+	};
+	/** Shows a repository's changes in Files changed. */
+	const openRepository = (row: GitRow) => {
+		setTab("files");
+		setFolded((set) => {
+			const next = new Set(set);
+			next.delete(row.key);
+			return next;
+		});
+		if (oneFile) {
+			const first = shown.find((item) => item.repo === row.key);
+			if (first) setChosenFile(first.element);
+			return;
+		}
+		setTimeout(() => {
+			const heading = document.getElementById(`repo-${row.key}`);
+			if (heading) pinTo(heading);
+			else scroller.current?.scrollTo({ top: 0 });
+		}, 50);
+	};
+	const gitRows: GitRow[] = [
+		{ key, comparison, data, part: false, comments: notes.items.length },
+		...parts.map((part) => ({
+			key: part.key,
+			comparison: part.comparison,
+			data: partStates[part.key]?.compared,
+			part: true,
+			comments: part.review.comments,
+		})),
+	];
 	const gitSection = (
-		<section aria-labelledby="review-git" className="flex flex-col gap-2">
-			<div className="flex items-center gap-2">
-				<h3 id="review-git" className="text-heading mr-auto text-sm font-semibold">
-					{t("overview.git")}
-				</h3>
-				{current ? (
+		<ReviewGit
+			projectId={projectId}
+			rows={gitRows}
+			asTheyAre={!parts.length}
+			onOpen={openRepository}
+			onChange={onSides}
+			onRemove={(row) => {
+				const part = parts.find((item) => item.key === row.key);
+				if (part) void removeReview(part.review.id).catch(toastRefusal);
+			}}
+			addRepository={
+				current ? (
 					<AddRepository
 						projectId={projectId}
 						review={current}
 						taken={[repository ?? "", ...parts.map((part) => part.comparison.repository ?? "")]}
 					/>
-				) : null}
-			</div>
-			<ul className="border-border divide-border bg-card divide-y rounded-lg border">
-				<li className="flex min-w-0 flex-col gap-1.5 px-3 py-2">
-					<RepositoryLine
-						name={checkoutName(repository) || t("compareView.projectFolder")}
-						path={repository}
-						data={data}
-					/>
-					<div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-						<Side
-							label={t("compareView.base")}
-							value={base}
-							projectId={projectId}
-							repository={repository}
-							options={refs}
-							// Either side may be the other's branch: one of its earlier commits
-							// against its latest, say.
-							onChange={(next) => setComparison({ ...comparison, base: next })}
-						/>
-						<button
-							type="button"
-							disabled={!head}
-							onClick={() => head && setComparison({ ...comparison, base: head, head: base })}
-							aria-label={t("compareView.swap")}
-							title={head ? t("compareView.swap") : t("compareView.cannotSwap")}
-							className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2 disabled:opacity-40"
-						>
-							<ArrowLeftRight className="size-4" />
-						</button>
-						<Side
-							label={t("compareView.compare")}
-							value={head ?? ""}
-							projectId={projectId}
-							repository={repository}
-							options={head ? refs : [asTheyAre, ...refs]}
-							onChange={(next) => {
-								// Compared where it is checked out, so its uncommitted files count.
-								const at = next ? worktreeOf(next) : undefined;
-								setComparison({
-									...comparison,
-									head: next || undefined,
-									...(at === undefined ? {} : { repository: at || undefined }),
-								});
-							}}
-						/>
-					</div>
-					{data?.behind ? (
-						<p className="text-muted-foreground text-xs">
-							{t("compareView.behind", { count: data.behind, base })}
-						</p>
-					) : null}
-				</li>
-				{parts.map((part) => (
-					<li key={part.key} className="flex min-w-0 flex-col gap-1 px-3 py-2">
-						<RepositoryLine
-							name={checkoutName(part.comparison.repository) || t("compareView.projectFolder")}
-							path={part.comparison.repository}
-							data={partStates[part.key]?.compared}
-						/>
-						<p className="text-muted-foreground truncate font-mono text-xs">
-							{part.comparison.base} ←{" "}
-							{part.comparison.head ??
-								t("compareView.filesAsTheyAre", { name: part.comparison.name })}
-						</p>
-					</li>
-				))}
-			</ul>
-		</section>
+				) : undefined
+			}
+		/>
 	);
 	return (
 		<div
@@ -769,20 +821,6 @@ export function CompareView({
 							</Count>
 						) : null}
 					</Tab>
-					{tab === "files" ? (
-						<span className="ml-auto flex items-center gap-0.5">
-							{current ? (
-								<AddRepository
-									projectId={projectId}
-									review={current}
-									taken={[
-										repository ?? "",
-										...parts.map((part) => part.comparison.repository ?? ""),
-									]}
-								/>
-							) : null}
-						</span>
-					) : null}
 					{tab === "commits" && parts.length ? (
 						<button
 							type="button"
@@ -802,33 +840,37 @@ export function CompareView({
 							{commitsFolded.size ? t("compareView.unfoldAll") : t("compareView.foldAll")}
 						</button>
 					) : null}
-					{tab === "files" && listed.length > 1 ? (
-						<button
-							type="button"
-							aria-pressed={oneFile}
-							title={t("compareView.oneFileHint")}
-							onClick={() => {
-								setOneFile(!oneFile);
-								rememberReviewOneFile(!oneFile);
-							}}
-							className={cn(
-								"hover:text-foreground hover:bg-accent flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
-								oneFile ? "bg-accent text-foreground" : "text-muted-foreground",
+					{tab === "files" ? (
+						<span className="ml-auto flex items-center gap-0.5">
+							{filtering ? (
+								<span className="text-muted-foreground mr-1 text-xs tabular-nums">
+									{t("filters.shown", { shown: shown.length, count: listed.length })}
+								</span>
+							) : null}
+							{listed.length > 1 ? (
+								<FileFilterMenu filters={filters} facets={facets} onChange={setFilters} />
+							) : null}
+							{listed.length > 1 ? (
+								<IconButton
+									label={t("compareView.oneFileHint")}
+									pressed={oneFile}
+									onClick={() => {
+										setOneFile(!oneFile);
+										rememberReviewOneFile(!oneFile);
+									}}
+								>
+									<GalleryVertical />
+								</IconButton>
+							) : null}
+							{phone ? null : (
+								<IconButton
+									label={list ? t("compareView.hideList") : t("compareView.showList")}
+									pressed={list}
+									onClick={() => setList((value) => !value)}
+								>
+									{list ? <PanelLeftClose /> : <PanelLeftOpen />}
+								</IconButton>
 							)}
-						>
-							<FileText aria-hidden className="size-3.5" />
-							{t("compareView.oneFile")}
-						</button>
-					) : null}
-					{tab === "files" && !phone ? (
-						<span className="flex items-center gap-0.5">
-							<button
-								type="button"
-								onClick={() => setList((value) => !value)}
-								className="text-muted-foreground hover:text-foreground hover:bg-accent rounded-md px-2 py-1 text-xs"
-							>
-								{list ? t("compareView.hideList") : t("compareView.showList")}
-							</button>
 						</span>
 					) : null}
 				</div>
@@ -934,7 +976,7 @@ export function CompareView({
 					{list && !phone && listed.length ? (
 						<CompareFilesPane>
 							<CompareFiles
-								files={listed.map((item) => item.file)}
+								files={shown.map((item) => item.file)}
 								viewed={listedViewed}
 								comments={counts}
 								onCommentFolder={folderCommentable}
@@ -951,7 +993,7 @@ export function CompareView({
 					>
 						{phone && listed.length ? (
 							<PhoneFiles
-								files={listed.map((item) => item.file)}
+								files={shown.map((item) => item.file)}
 								viewed={listedViewed}
 								comments={counts}
 								onCommentFolder={folderCommentable}
@@ -972,8 +1014,8 @@ export function CompareView({
 									{t("compareView.previousFile")}
 								</button>
 								<span className="text-muted-foreground min-w-0 flex-1 truncate text-center">
-									{t("compareView.fileOf", { at: shownAt + 1, count: listed.length })} ·{" "}
-									<span className="text-foreground font-mono">{listed[shownAt]?.file.path}</span>
+									{t("compareView.fileOf", { at: shownAt + 1, count: shown.length })} ·{" "}
+									<span className="text-foreground font-mono">{shown[shownAt]?.file.path}</span>
 								</span>
 								<button
 									type="button"
@@ -986,15 +1028,19 @@ export function CompareView({
 							</div>
 						) : null}
 						<div className="flex flex-col gap-3 p-3">
+							{filtering && !shown.length ? <Note>{t("filters.none")}</Note> : null}
 							{parts.length &&
-							(shownFile === undefined || shownFile.startsWith(`compare-${key}-`)) ? (
-								<RepositoryHeading
-									name={checkoutName(repository) || t("compareView.projectFolder")}
-									comparison={comparison}
-									data={data}
-									folded={shownFile === undefined && folded.has(key)}
-									onFold={shownFile === undefined ? () => fold(key) : undefined}
-								/>
+							(shownFile === undefined || shownFile.startsWith(`compare-${key}-`)) &&
+							(!visible || shown.some((item) => item.repo === key)) ? (
+								<div id={`repo-${key}`} className="scroll-mt-3">
+									<RepositoryHeading
+										name={checkoutName(repository) || t("compareView.projectFolder")}
+										comparison={comparison}
+										data={data}
+										folded={shownFile === undefined && folded.has(key)}
+										onFold={shownFile === undefined ? () => fold(key) : undefined}
+									/>
+								</div>
 							) : null}
 							{!data ? (
 								<Note>
@@ -1021,7 +1067,8 @@ export function CompareView({
 								data.files
 									.filter(
 										(file) =>
-											shownFile === undefined || shownFile === `compare-${key}-${file.path}`,
+											(shownFile === undefined || shownFile === `compare-${key}-${file.path}`) &&
+											(!visible || visible.has(`compare-${key}-${file.path}`)),
 									)
 									.map((file) => (
 										<FileDiff
@@ -1057,6 +1104,7 @@ export function CompareView({
 									onState={onPartState}
 									onWritten={partWritten(part)}
 									only={shownFile}
+									visible={visible}
 									folded={shownFile === undefined && folded.has(part.key)}
 									onFold={shownFile === undefined ? () => fold(part.key) : undefined}
 								/>
@@ -1159,31 +1207,6 @@ function Behind({
 				) : null}
 			</div>
 		</div>
-	);
-}
-
-/** `options` with `value` among them: a side may be a tag or commit no list has. */
-/** One side of the comparison: a branch, or a commit from its history. */
-function Side({
-	label,
-	...props
-}: {
-	label: string;
-	projectId: string;
-	repository?: string;
-	value: string;
-	options: PickerOption[];
-	onChange: (value: string) => void;
-}) {
-	return (
-		<span className="flex min-w-0 items-center gap-1.5">
-			<span className="text-muted-foreground text-xs">{label}</span>
-			<RefSide
-				label={label}
-				{...props}
-				className="bg-muted text-foreground max-w-72 font-mono text-xs [&>span]:truncate"
-			/>
-		</span>
 	);
 }
 
@@ -1313,40 +1336,5 @@ function CommitFiles({
 				</li>
 			))}
 		</ul>
-	);
-}
-
-/** A repository of the review: its name, with its commits, files and lines once read. */
-function RepositoryLine({
-	name,
-	path,
-	data,
-}: {
-	name: string;
-	path?: string;
-	data: GitComparison | undefined;
-}) {
-	const { t } = useTranslation("reviews");
-	return (
-		<p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
-			<span className="flex min-w-0 items-center gap-1.5" title={path || undefined}>
-				<FolderGit2 aria-hidden className="text-muted-foreground size-4 shrink-0" />
-				<span className="text-heading truncate font-semibold">{name}</span>
-			</span>
-			{data ? (
-				<span className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs">
-					<span>{t("compareView.commits", { count: data.ahead })}</span>
-					<span>{t("compareView.files", { count: data.files.length })}</span>
-					<span className="font-mono tabular-nums">
-						<span className="text-success">+{data.added}</span>{" "}
-						<span className="text-destructive">−{data.removed}</span>
-					</span>
-				</span>
-			) : (
-				<span className="text-muted-foreground text-xs">
-					{t("state.loading", { ns: "common" })}
-				</span>
-			)}
-		</p>
 	);
 }

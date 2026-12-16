@@ -259,6 +259,8 @@ pub enum EventKind {
     Renamed,
     /// Compared with another base (`from`, `to`).
     Base,
+    /// Comparing another head (`from`, `to`).
+    Head,
     /// A repository taken in (`added`) or out (`removed`), with its `review`.
     Part,
     /// Archived (by Ahab: left alone for long).
@@ -274,6 +276,7 @@ impl EventKind {
             Self::Summary => "summary",
             Self::Renamed => "renamed",
             Self::Base => "base",
+            Self::Head => "head",
             Self::Part => "part",
             Self::Archived => "archived",
             Self::Unarchived => "unarchived",
@@ -287,6 +290,7 @@ impl EventKind {
             "summary" => Self::Summary,
             "renamed" => Self::Renamed,
             "base" => Self::Base,
+            "head" => Self::Head,
             "part" => Self::Part,
             "archived" => Self::Archived,
             "unarchived" => Self::Unarchived,

@@ -129,6 +129,20 @@ export function useChangeReview() {
 		});
 }
 
+/**
+ * Changes what a review (or a part of one) compares, its comments kept; the
+ * review and the project's list are read again.
+ */
+export function useChangeSides(projectId: string) {
+	const client = useQueryClient();
+	return (id: string, sides: { base?: string; head?: string }) =>
+		patchReview(id, sides).then((review) => {
+			client.setQueryData(getGetReviewQueryKey(id), review);
+			void client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) });
+			return review;
+		});
+}
+
 /** Removes a review with its comments; the project's list is read again. */
 export function useRemoveReview(projectId: string) {
 	const client = useQueryClient();

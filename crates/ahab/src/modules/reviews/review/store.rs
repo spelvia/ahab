@@ -29,6 +29,15 @@ pub trait ReviewRepository: Send + Sync {
         fork: Option<&str>,
         now: OffsetDateTime,
     ) -> Result<(), RepoError>;
+    /// Compares review `id`'s base with another head, from `fork` there
+    /// (none: forgotten).
+    async fn set_head(
+        &self,
+        id: Uuid,
+        head: &str,
+        fork: Option<&str>,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError>;
     async fn delete(&self, id: Uuid) -> Result<(), RepoError>;
     async fn comments(&self, review: Uuid) -> Result<Vec<Comment>, RepoError>;
     async fn comment(&self, id: Uuid) -> Result<Option<Comment>, RepoError>;
@@ -374,6 +383,27 @@ impl ReviewRepository for DbReviews {
     ) -> Result<(), RepoError> {
         sqlx::query("UPDATE reviews SET base=$1 WHERE id=$2")
             .bind(base)
+            .bind(id.to_string())
+            .execute(&self.0)
+            .await?;
+        sqlx::query("DELETE FROM review_forks WHERE review_id=$1")
+            .bind(id.to_string())
+            .execute(&self.0)
+            .await?;
+        if let Some(fork) = fork {
+            self.set_fork(id, fork).await?;
+        }
+        self.touch(id, now).await
+    }
+    async fn set_head(
+        &self,
+        id: Uuid,
+        head: &str,
+        fork: Option<&str>,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError> {
+        sqlx::query("UPDATE reviews SET head=$1 WHERE id=$2")
+            .bind(head)
             .bind(id.to_string())
             .execute(&self.0)
             .await?;

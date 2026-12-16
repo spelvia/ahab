@@ -121,10 +121,14 @@ The comparison opens as a page of its own, with three tabs:
   document as it is now, block by block (a paragraph, a list, a table, a
   code block), each block added marked green and each removed one red,
   before what replaced it. Comments are written on its lines, in the diff.
-  **One file at a time** shows a single file with **Previous** and **Next**
-  above it; ticking it **Viewed** moves on to the next one not viewed yet.
-  This device remembers the choice. In a review across several repositories,
-  each repository's heading folds its files away.
+  The filter button narrows the list and the diffs both: to files not viewed
+  yet, files with comments, some repositories, file types (by extension) or
+  kinds of change (added, modified, deleted…); it counts the filters on and
+  clears them. The **Single file** button shows one file at a time, with
+  **Previous** and **Next** above it; ticking it **Viewed** moves on to the
+  next one not viewed yet. This device remembers that choice. The panel
+  button hides or shows the file list. In a review across several
+  repositories, each repository's heading folds its files away.
 - **Commits**: the commits in _compare_ that are not in _base_; each opens
   its own changes. In a review across several repositories each one's
   commits sit under its name, which folds them; **Fold all** and **Unfold
@@ -217,8 +221,9 @@ back; opening it to look does not.
 ### Across several repositories
 
 A change often spans repositories in the project's folder: a server and its
-client, say. **Add a repository** in **Files changed** takes another one into
-the review, compared as a review starts, on the same branch when it has it.
+client, say. **Add a repository** takes another one into
+the review, compared as a review starts, on the same branch when it has it;
+it is in the Overview's **Git** section.
 Each repository is then a section of **Files changed** under its name, and
 the tree names its files within the project's folder (`api/server.ts`). Each
 keeps its own comparison, comments and files viewed; the **Overview** and the
@@ -245,9 +250,13 @@ viewed), and:
   its scope, risk and tasks, a few bullets on its parts, and a diagram only
   where one explains it faster.
 - **Git**: each repository of the review, by its folder's name, with its
-  base and compared branch, its commits, files and lines. The first one's
-  sides change here: pick another branch or commit for either, or swap them.
-  **Add a repository** takes in another one.
+  base and compared branch, its commits, files and lines. Clicking one shows
+  its changes in **Files changed**. Its pencil changes what it compares:
+  another branch or commit on either side, or the two swapped. In a review
+  of one repository that compares other sides as another review, as the Git
+  panel does; in a review across several, the repository's own comparison
+  changes, its comments kept. The × takes a repository out of the review,
+  with its comments, and **Add a repository** takes in another one.
 - **Agents**: the agent sessions behind the changes, when the review is
   linked to a task: each session that worked on the task (or a task under
   it), not one that only refined it, with those tasks and how many branches

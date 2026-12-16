@@ -95,6 +95,7 @@ test("a review opens on its Overview: summary, activity, comments and submitting
 	// One set of counts, and the Git section with each repository's branches.
 	await expect(page.getByText("0 of 1 viewed")).toBeVisible();
 	const git = page.getByRole("region", { name: "Git" });
+	await git.getByRole("button", { name: /^Change what .* compares$/ }).click();
 	await expect(git.getByRole("button", { name: "Swap the sides" })).toBeVisible();
 	// Its activity: the commit, the summary written, the comments with their replies.
 	await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
@@ -252,18 +253,53 @@ test("a review takes in another repository of the project", async ({ page }) => 
 	await expect(files.getByText("cache.ts")).toBeVisible();
 	await page.screenshot({ path: "test-results/review-two-repositories.png" });
 
+	// Filtered by repository: the list and the diffs show api's alone.
+	await page.getByRole("button", { name: "Filter the files" }).click();
+	await page.getByRole("menuitemcheckbox", { name: "api" }).click();
+	await page.keyboard.press("Escape");
+	await expect(page.getByText("1 of 2 files shown")).toBeVisible();
+	await expect(files.getByText("cache.ts")).toBeHidden();
+	await expect(section.getByRole("region", { name: "server.ts" })).toBeVisible();
+	await page.screenshot({ path: "test-results/review-filtered.png" });
+	await page.getByRole("button", { name: "Filter the files" }).click();
+	await page.getByRole("menuitem", { name: "Clear the filters" }).click();
+	await expect(files.getByText("cache.ts")).toBeVisible();
+
+	// The Overview's Git section lists both; a row leads to its changes.
+	await page.getByRole("tab", { name: /Overview/ }).click();
+	const repositories = page.getByRole("region", { name: "Git" });
+	await expect(repositories.getByRole("listitem")).toHaveCount(2);
+	await page.screenshot({ path: "test-results/review-git.png" });
+	await repositories.getByRole("button", { name: "Show api's changes in Files changed" }).click();
+	await expect(page.getByRole("tab", { name: /Files changed/ })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await expect(section).toBeVisible();
+
 	// Taken out again, with its comments.
 	await section.getByRole("button", { name: "Take api out of the review" }).click();
 	await page.getByRole("alertdialog").getByRole("button", { name: "Take out" }).click();
 	await expect(section).toBeHidden();
 	await expect(page.getByText("Behind a setting?")).toBeHidden();
-	// Its repository can come back in, compared as a review starts: the same branch there.
+	// Its repository can come back in from the Git section, compared as a review starts: the
+	// same branch there. Files changed has no such button.
+	await expect(page.getByRole("button", { name: "Add a repository" })).toHaveCount(0);
+	await page.getByRole("tab", { name: /Overview/ }).click();
 	await page.getByRole("button", { name: "Add a repository" }).click();
 	const adding = page.getByRole("dialog");
 	await expect(adding.getByText("api", { exact: true })).toBeVisible();
 	await expect(adding.getByText("feature/cache")).toBeVisible();
 	await page.screenshot({ path: "test-results/review-add-repository.png" });
 	await adding.getByRole("button", { name: "Compare", exact: true }).click();
+	await expect(repositories.getByRole("listitem")).toHaveCount(2);
+	// Taken out from the Git section too.
+	await repositories.getByRole("button", { name: "Take api out of the review" }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Take out" }).click();
+	await expect(repositories.getByRole("listitem")).toHaveCount(1);
+	await repositories.getByRole("button", { name: "Add a repository" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Compare", exact: true }).click();
+	await page.getByRole("tab", { name: /Files changed/ }).click();
 	await expect(section).toBeVisible();
 	await expect(section.getByRole("region", { name: "server.ts" })).toBeVisible();
 });

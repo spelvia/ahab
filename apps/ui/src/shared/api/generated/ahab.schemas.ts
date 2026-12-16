@@ -4266,8 +4266,8 @@ export interface ReviewEventDto {
   data: ReviewEventDtoData;
   id: string;
   /**
-     * `summary` (`written`), `renamed` (`from`, `to`), `base` (`from`,
-     * `to`), `part` (`added` or `removed`: the repository, with its
+     * `summary` (`written`), `renamed` (`from`, `to`), `base` and `head`
+     * (`from`, `to`), `part` (`added` or `removed`: the repository, with its
      * `review`), `archived`, `unarchived` or `sent` (`comment`, `to`: the
      * chat).
      */
@@ -4333,11 +4333,17 @@ export interface ReviewPatch {
   base?: string | null;
   chat?: ReviewChatDto | null;
   /**
-     * With `base`: the commit the work starts after there (where the head
-     * leaves the new base); absent, the fork kept is forgotten.
+     * With `base` or `head`: the commit the work starts after there
+     * (where the head leaves the base); absent, the fork kept is forgotten.
      * @nullable
      */
   fork?: string | null;
+  /**
+     * What it compares, another branch or commit: its comments stay.
+     * Refused (`review_exists`) when another review compares that already.
+     * @nullable
+     */
+  head?: string | null;
   /** @nullable */
   name?: string | null;
   /**

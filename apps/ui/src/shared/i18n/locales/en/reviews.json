@@ -19,7 +19,7 @@
 		"files_other": "{{count}} files",
 		"filter": "Filter files",
 		"fold": "Fold",
-		"hideList": "Hide files",
+		"hideList": "Hide the file list",
 		"largeFolded_one": "This file changes {{count}} line: its diff is folded until you ask for it.",
 		"largeFolded_other": "This file changes {{count}} lines: its diff is folded until you ask for it.",
 		"moreCommits": "Only the newest 250 commits are listed.",
@@ -34,7 +34,7 @@
 		"repositories_other": "{{count}} repositories",
 		"resizeList": "Resize the changed files",
 		"showDiff": "Show the diff",
-		"showList": "Show files",
+		"showList": "Show the file list",
 		"swap": "Swap the sides",
 		"swapTo": "See what {{base}} adds to {{head}}",
 		"unfold": "Unfold",
@@ -45,8 +45,8 @@
 		"commentOnFileHint": "A comment or a question on the file as a whole, not lines of it",
 		"rendered": "Read it rendered",
 		"renderedHint": "Read the document's changes rendered: blocks added marked green, removed ones red. Comments on lines need the diff.",
-		"oneFile": "One file at a time",
-		"oneFileHint": "Show one file at a time, with the next and previous ones a click away, instead of every file below each other",
+		"oneFile": "Single file",
+		"oneFileHint": "Single file: show one file at a time, with Previous and Next",
 		"previousFile": "Previous file",
 		"nextFile": "Next file",
 		"fileOf": "File {{at}} of {{count}}",
@@ -220,5 +220,32 @@
 	"files": {
 		"commentFolder": "Comment on {{folder}}",
 		"commentOnFolder": "Comment on the folder {{folder}} as a whole"
+	},
+	"git": {
+		"openHint": "Show {{name}}'s changes in Files changed",
+		"changeSides": "Change what {{name}} compares"
+	},
+	"filters": {
+		"title": "Filter the files",
+		"show": "Show only",
+		"unviewed": "Not viewed yet",
+		"commented": "With comments",
+		"repository": "Repository",
+		"extension": "File type",
+		"noExtension": "No extension",
+		"status": "Change",
+		"statusName": {
+			"added": "Added",
+			"modified": "Modified",
+			"deleted": "Deleted",
+			"renamed": "Renamed",
+			"copied": "Copied",
+			"untracked": "New, not tracked",
+			"typeChanged": "Type changed",
+			"conflicted": "Conflicted"
+		},
+		"clear": "Clear the filters",
+		"none": "No file matches the filters.",
+		"shown": "{{shown}} of {{count}} files shown"
 	}
 }

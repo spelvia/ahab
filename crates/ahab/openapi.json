@@ -12223,7 +12223,7 @@
         },
         "responses": {
           "200": {
-            "description": "Changed: its name, summary, chat or base",
+            "description": "Changed: its name, summary, chat, base or head",
             "content": {
               "application/json": {
                 "schema": {
@@ -23265,7 +23265,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`summary` (`written`), `renamed` (`from`, `to`), `base` (`from`,\n`to`), `part` (`added` or `removed`: the repository, with its\n`review`), `archived`, `unarchived` or `sent` (`comment`, `to`: the\nchat)."
+            "description": "`summary` (`written`), `renamed` (`from`, `to`), `base` and `head`\n(`from`, `to`), `part` (`added` or `removed`: the repository, with its\n`review`), `archived`, `unarchived` or `sent` (`comment`, `to`: the\nchat)."
           },
           "reviewId": {
             "type": "string",
@@ -23394,7 +23394,14 @@
               "string",
               "null"
             ],
-            "description": "With `base`: the commit the work starts after there (where the head\nleaves the new base); absent, the fork kept is forgotten."
+            "description": "With `base` or `head`: the commit the work starts after there\n(where the head leaves the base); absent, the fork kept is forgotten."
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it compares, another branch or commit: its comments stay.\nRefused (`review_exists`) when another review compares that already."
           },
           "name": {
             "type": [

@@ -134,3 +134,57 @@ export function checkoutName(path: string | null | undefined): string {
 export function onFolder(comment: Pick<ReviewCommentDto, "path">): boolean {
 	return comment.path.endsWith("/");
 }
+
+/** What Files changed shows: every file, or those the filters let through. */
+export interface FileFilters {
+	/** The repositories shown, by their comparison's key (none: every one). */
+	repositories: readonly string[];
+	/** The extensions shown, as `extensionOf` names them (none: every one). */
+	extensions: readonly string[];
+	/** The statuses shown, `added`, `modified`… (none: every one). */
+	statuses: readonly string[];
+	/** Only files with comments. */
+	commented: boolean;
+	/** Only files not ticked Viewed. */
+	unviewed: boolean;
+}
+
+export const NO_FILTERS: FileFilters = {
+	repositories: [],
+	extensions: [],
+	statuses: [],
+	commented: false,
+	unviewed: false,
+};
+
+/** How many filters are on. */
+export function filterCount(filters: FileFilters): number {
+	return (
+		filters.repositories.length +
+		filters.extensions.length +
+		filters.statuses.length +
+		(filters.commented ? 1 : 0) +
+		(filters.unviewed ? 1 : 0)
+	);
+}
+
+/** A file's extension, lower case, as a filter names it: `.ts`, or `""` for none. */
+export function extensionOf(path: string): string {
+	const name = path.split("/").at(-1) ?? "";
+	const dot = name.lastIndexOf(".");
+	return dot > 0 ? name.slice(dot).toLowerCase() : "";
+}
+
+/** Whether a file of the review passes the filters. */
+export function passes(
+	filters: FileFilters,
+	file: { repository: string; path: string; status: string; viewed: boolean; comments: number },
+): boolean {
+	if (filters.repositories.length && !filters.repositories.includes(file.repository)) return false;
+	if (filters.extensions.length && !filters.extensions.includes(extensionOf(file.path)))
+		return false;
+	if (filters.statuses.length && !filters.statuses.includes(file.status)) return false;
+	if (filters.commented && !file.comments) return false;
+	if (filters.unviewed && file.viewed) return false;
+	return true;
+}

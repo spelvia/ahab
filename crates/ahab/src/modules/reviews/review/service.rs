@@ -174,7 +174,7 @@ impl ReviewService {
         Ok(self.repo.list(project).await?)
     }
 
-    /// Changes its name, summary, chat or base; what is absent stays.
+    /// Changes its name, summary, chat, base or head; what is absent stays.
     pub async fn change(
         &self,
         id: Uuid,
@@ -187,8 +187,15 @@ impl ReviewService {
             .map(|base| model::text("base", &base, 255, true))
             .transpose()?
             .filter(|base| *base != review.base);
+        let head = patch
+            .head
+            .map(|head| model::text("head", &head, 255, true))
+            .transpose()?
+            .filter(|head| *head != review.head);
         let fork = patch.fork.as_deref().map(model::fork).transpose()?;
-        if let Some(base) = &base {
+        if base.is_some() || head.is_some() {
+            let base = base.as_ref().unwrap_or(&review.base);
+            let head = head.as_ref().unwrap_or(&review.head);
             // One review per comparison: the other one is to be taken apart first.
             let taken = self
                 .repo
@@ -199,7 +206,7 @@ impl ReviewService {
                     other.id != review.id
                         && other.repository == review.repository
                         && other.base == *base
-                        && other.head == review.head
+                        && other.head == *head
                         && other.mode == review.mode
                 });
             if let Some(other) = taken {
@@ -261,6 +268,16 @@ impl ReviewService {
         }
         if let Some(chat) = chat {
             self.repo.set_chat(id, Some(chat), now).await?;
+        }
+        if let Some(head) = head {
+            self.repo.set_head(id, &head, fork.as_deref(), now).await?;
+            self.note(
+                id,
+                EventKind::Head,
+                actor,
+                json!({"from": review.head, "to": head}),
+            )
+            .await?;
         }
         if let Some(base) = base {
             self.repo.set_base(id, &base, fork.as_deref(), now).await?;

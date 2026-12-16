@@ -363,6 +363,9 @@ async fn a_review_keeps_its_activity() {
     server.patch(&path, json!({"name":"feature/y"})).await;
     let (status, _) = server.patch(&path, json!({"base":"develop"})).await;
     assert_eq!(status, StatusCode::OK);
+    let (status, moved) = server.patch(&path, json!({"head":"feature/z"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(moved["head"], "feature/z");
     let api = json!({"repository":"api","name":"feature/x","base":"main",
                      "head":"feature/x","mode":"pullRequest"});
     let (_, joined) = server.post(&format!("/reviews/{id}/parts"), api).await;
@@ -399,6 +402,7 @@ async fn a_review_keeps_its_activity() {
             "summary",
             "renamed",
             "base",
+            "head",
             "part",
             "base",
             "sent",
@@ -413,9 +417,13 @@ async fn a_review_keeps_its_activity() {
         json!({"from":"feature/x","to":"feature/y"})
     );
     assert_eq!(items[2]["data"], json!({"from":"main","to":"develop"}));
-    assert_eq!(items[3]["data"], json!({"added":"api","review":part}));
-    assert_eq!(items[4]["reviewId"], part.as_str());
-    assert_eq!(items[5]["data"], json!({"comment":comment,"to":"Agent"}));
+    assert_eq!(
+        items[3]["data"],
+        json!({"from":"feature/x","to":"feature/z"})
+    );
+    assert_eq!(items[4]["data"], json!({"added":"api","review":part}));
+    assert_eq!(items[5]["reviewId"], part.as_str());
+    assert_eq!(items[6]["data"], json!({"comment":comment,"to":"Agent"}));
 
     // A part taken out shows on the review it was in.
     server.delete(&format!("/reviews/{part}")).await;

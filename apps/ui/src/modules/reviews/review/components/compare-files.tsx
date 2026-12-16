@@ -6,17 +6,29 @@ import {
 	ChevronsUpDown,
 	Folder,
 	FolderOpen,
+	ListFilter,
 	MessageSquare,
 	MessageSquarePlus,
 	Search,
 	Send,
+	X,
 } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import { Counts, statusLetter, type TreeNode, tree } from "@/modules/projects";
+import { type FileFilters, filterCount, NO_FILTERS } from "@/modules/reviews/review/model";
 import type { GitChange } from "@/shared/api/generated/ahab.schemas";
 import { useTranslation } from "@/shared/i18n";
 import { compareFilesWidth, rememberCompareFilesWidth } from "@/shared/preferences/store";
+import {
+	DropdownMenu,
+	DropdownMenuCheckboxItem,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
 import { FileIcon } from "@/shared/ui/file-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
@@ -318,5 +330,163 @@ function FolderComment({
 				</span>
 			</PopoverContent>
 		</Popover>
+	);
+}
+
+/** Ticking a filter keeps the menu open, to tick several. */
+function keepOpen(event: Event) {
+	event.preventDefault();
+}
+
+/** What the filter menu offers: the repositories, extensions and statuses of the review's files. */
+export interface FilterFacets {
+	repositories: readonly { key: string; name: string }[];
+	extensions: readonly { extension: string; count: number }[];
+	statuses: readonly { status: string; count: number }[];
+}
+
+/**
+ * Filters the changed files, the list and the diffs both: by repository
+ * (a review across several), extension, status, those with comments and
+ * those not viewed yet. A badge counts the filters on.
+ */
+export function FileFilterMenu({
+	filters,
+	facets,
+	onChange,
+}: {
+	filters: FileFilters;
+	facets: FilterFacets;
+	onChange: (filters: FileFilters) => void;
+}) {
+	const { t } = useTranslation("reviews");
+	const on = filterCount(filters);
+	const toggle = (
+		field: "repositories" | "extensions" | "statuses",
+		value: string,
+		checked: boolean,
+	) =>
+		onChange({
+			...filters,
+			[field]: checked
+				? [...filters[field], value]
+				: filters[field].filter((item) => item !== value),
+		});
+	const statusNames: Record<string, string> = {
+		added: t("filters.statusName.added"),
+		modified: t("filters.statusName.modified"),
+		deleted: t("filters.statusName.deleted"),
+		renamed: t("filters.statusName.renamed"),
+		copied: t("filters.statusName.copied"),
+		untracked: t("filters.statusName.untracked"),
+		typeChanged: t("filters.statusName.typeChanged"),
+		conflicted: t("filters.statusName.conflicted"),
+	};
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				aria-label={t("filters.title")}
+				title={t("filters.title")}
+				className={cn(
+					"hover:text-foreground hover:bg-accent relative grid size-7 place-items-center rounded-md",
+					on ? "text-primary" : "text-muted-foreground",
+				)}
+			>
+				<ListFilter className="size-4" />
+				{on ? (
+					<span className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 grid size-3.5 place-items-center rounded-full text-[0.5625rem] font-semibold tabular-nums">
+						{on}
+					</span>
+				) : null}
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-auto">
+				<DropdownMenuLabel>{t("filters.show")}</DropdownMenuLabel>
+				<DropdownMenuCheckboxItem
+					checked={filters.unviewed}
+					onSelect={keepOpen}
+					onCheckedChange={(checked) => onChange({ ...filters, unviewed: checked === true })}
+				>
+					{t("filters.unviewed")}
+				</DropdownMenuCheckboxItem>
+				<DropdownMenuCheckboxItem
+					checked={filters.commented}
+					onSelect={keepOpen}
+					onCheckedChange={(checked) => onChange({ ...filters, commented: checked === true })}
+				>
+					{t("filters.commented")}
+				</DropdownMenuCheckboxItem>
+				{facets.repositories.length > 1 ? (
+					<>
+						<DropdownMenuSeparator />
+						<DropdownMenuLabel>{t("filters.repository")}</DropdownMenuLabel>
+						{facets.repositories.map((repository) => (
+							<DropdownMenuCheckboxItem
+								key={repository.key}
+								checked={filters.repositories.includes(repository.key)}
+								onSelect={keepOpen}
+								onCheckedChange={(checked) =>
+									toggle("repositories", repository.key, checked === true)
+								}
+							>
+								<span className="truncate">{repository.name}</span>
+							</DropdownMenuCheckboxItem>
+						))}
+					</>
+				) : null}
+				{facets.extensions.length > 1 ? (
+					<>
+						<DropdownMenuSeparator />
+						<DropdownMenuLabel>{t("filters.extension")}</DropdownMenuLabel>
+						{facets.extensions.map(({ extension, count }) => (
+							<DropdownMenuCheckboxItem
+								key={extension || "none"}
+								checked={filters.extensions.includes(extension)}
+								onSelect={keepOpen}
+								onCheckedChange={(checked) => toggle("extensions", extension, checked === true)}
+							>
+								<span className="min-w-0 flex-1 truncate font-mono text-xs">
+									{extension || t("filters.noExtension")}
+								</span>
+								<span className="text-muted-foreground text-xs tabular-nums">{count}</span>
+							</DropdownMenuCheckboxItem>
+						))}
+					</>
+				) : null}
+				{facets.statuses.length > 1 ? (
+					<>
+						<DropdownMenuSeparator />
+						<DropdownMenuLabel>{t("filters.status")}</DropdownMenuLabel>
+						{facets.statuses.map(({ status, count }) => (
+							<DropdownMenuCheckboxItem
+								key={status}
+								checked={filters.statuses.includes(status)}
+								onSelect={keepOpen}
+								onCheckedChange={(checked) => toggle("statuses", status, checked === true)}
+							>
+								<span
+									className={cn(
+										"w-3 shrink-0 text-center font-mono text-[0.625rem] font-bold",
+										STATUS_TONE[status] ?? "text-amber-500",
+									)}
+								>
+									{statusLetter(status)}
+								</span>
+								<span className="min-w-0 flex-1">{statusNames[status] ?? status}</span>
+								<span className="text-muted-foreground text-xs tabular-nums">{count}</span>
+							</DropdownMenuCheckboxItem>
+						))}
+					</>
+				) : null}
+				{on ? (
+					<>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem onSelect={() => onChange(NO_FILTERS)}>
+							<X aria-hidden className="size-3.5" />
+							{t("filters.clear")}
+						</DropdownMenuItem>
+					</>
+				) : null}
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
