@@ -183,7 +183,8 @@ jobs:
   # The install script, run as users run it (`curl … | sh`) on each OS it
   # supports: macOS's /bin/sh is Bash 3.2, which reads some non-ASCII bytes
   # after `$name` as part of the name, depending on the locale. So each
-  # locale a user might have, and the latest release's archive.
+  # locale a user might have, with the newest release candidate and, once
+  # there is one, the latest stable release.
   install-script:
     name: Install script (${{ matrix.os }}, ${{ matrix.locale }})
     runs-on: ${{ matrix.os }}
@@ -199,7 +200,36 @@ jobs:
           persist-credentials: false
       - name: Syntax
         run: sh -n scripts/install.sh
+      # The newest release candidate is always installed by its version;
+      # the latest stable release, through `releases/latest`, once one exists.
+      - name: Find the releases
+        id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          releases=$(gh api "repos/$REPOSITORY/releases" --jq '[.[] | select(.draft | not)]')
+          pre=$(printf '%s' "$releases" | jq -r '[.[] | select(.prerelease)][0].tag_name // ""')
+          stable=$(printf '%s' "$releases" | jq -r '[.[] | select(.prerelease | not)][0].tag_name // ""')
+          echo "pre=$pre" >> "$GITHUB_OUTPUT"
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+          echo "Newest release candidate: ${pre:-none}; latest stable release: ${stable:-none}"
+      - name: Install the newest release candidate
+        if: steps.releases.outputs.pre != ''
+        env:
+          LOCALE: ${{ matrix.locale }}
+          AHAB_VERSION: ${{ steps.releases.outputs.pre }}
+          AHAB_NO_MODIFY_PATH: "1"
+        run: |
+          dir="$RUNNER_TEMP/pre"
+          if [ "$LOCALE" = unset ]; then
+            env -u LANG -u LC_ALL -u LC_CTYPE AHAB_INSTALL_DIR="$dir" sh < scripts/install.sh
+          else
+            env LANG="$LOCALE" LC_ALL="$LOCALE" LC_CTYPE="$LOCALE" AHAB_INSTALL_DIR="$dir" sh < scripts/install.sh
+          fi
+          "$dir/ahab" --version
       - name: Install the latest release
+        if: steps.releases.outputs.stable != ''
         env:
           LOCALE: ${{ matrix.locale }}
           AHAB_NO_MODIFY_PATH: "1"
@@ -217,6 +247,8 @@ jobs:
         if: matrix.locale == 'en_US.UTF-8'
         env:
           AHAB_NO_MODIFY_PATH: "1"
+          # The stable release when there is one, else the newest candidate.
+          AHAB_VERSION: ${{ steps.releases.outputs.stable == '' && steps.releases.outputs.pre || '' }}
         run: |
           command="AHAB_INSTALL_DIR='$RUNNER_TEMP/tty' sh < scripts/install.sh"
           if [ "$(uname -s)" = Darwin ]; then
