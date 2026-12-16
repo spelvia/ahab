@@ -883,6 +883,8 @@ export interface ReviewNote {
 	outdated?: boolean;
 	/** Written by an agent reviewing the changes, not the person. */
 	agent?: boolean;
+	/** The head's commit it was written on, when known. */
+	headCommit?: string;
 	/**
 	 * The checkout it is in, in a review across several repositories: one
 	 * of its parts' (absent: the review's own).
@@ -895,37 +897,56 @@ export function isMarkdownPath(path: string): boolean {
 	return /\.(md|markdown|mdx)$/i.test(path);
 }
 
+/** A block of a Markdown document: its text, and the lines it spans (from 1). */
+export interface MarkdownBlock {
+	text: string;
+	start: number;
+	end: number;
+}
+
 /**
  * A Markdown document's blocks, as it renders them: runs of lines between
  * blank lines, a fenced code block whole (blank lines and all).
  */
-export function markdownBlocks(text: string): string[] {
-	const blocks: string[] = [];
+export function markdownBlocks(text: string): MarkdownBlock[] {
+	const blocks: MarkdownBlock[] = [];
 	let block: string[] = [];
+	let start = 0;
 	let fence: string | undefined;
-	for (const line of lines(text)) {
+	const close = (end: number) => {
+		if (block.length) blocks.push({ text: block.join("\n"), start, end });
+		block = [];
+	};
+	lines(text).forEach((line, index) => {
+		const number = index + 1;
 		const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
 		if (fence) {
 			block.push(line);
 			if (mark?.startsWith(fence)) fence = undefined;
-			continue;
+			return;
 		}
 		if (mark) fence = mark;
 		if (!line.trim() && !fence) {
-			if (block.length) blocks.push(block.join("\n"));
-			block = [];
-			continue;
+			close(number - 1);
+			return;
 		}
+		if (!block.length) start = number;
 		block.push(line);
-	}
-	if (block.length) blocks.push(block.join("\n"));
+	});
+	close(start + block.length - 1);
 	return blocks;
 }
 
-/** A block of a Markdown document's changes: as it was, added or removed. */
+/**
+ * A block of a Markdown document's changes: as it was, added or removed,
+ * with the lines it spans on its side (the old one for a removed block).
+ */
 export interface MarkdownChange {
 	kind: "same" | "added" | "removed";
 	text: string;
+	side: "new" | "old";
+	start: number;
+	end: number;
 }
 
 /**
@@ -933,10 +954,34 @@ export interface MarkdownChange {
  * blocks kept, and those removed (each before what replaced it) and added.
  */
 export function markdownChanges(before: string, after: string): MarkdownChange[] {
+	const old = markdownBlocks(before);
+	const now = markdownBlocks(after);
 	const changes: MarkdownChange[] = [];
-	for (const part of diffArrays(markdownBlocks(before), markdownBlocks(after))) {
-		const kind = part.added ? "added" : part.removed ? "removed" : "same";
-		for (const text of part.value) changes.push({ kind, text });
+	let [atOld, atNew] = [0, 0];
+	const parts = diffArrays(
+		old.map((block) => block.text),
+		now.map((block) => block.text),
+	);
+	for (const part of parts) {
+		for (let index = 0; index < part.value.length; index++) {
+			if (part.removed) {
+				const block = old[atOld++];
+				if (block) changes.push({ kind: "removed", side: "old", ...block });
+				continue;
+			}
+			const block = now[atNew++];
+			if (!part.added) atOld++;
+			if (block) changes.push({ kind: part.added ? "added" : "same", side: "new", ...block });
+		}
 	}
 	return changes;
+}
+
+/** A Markdown block as the lines a comment on it quotes, unified diff style. */
+export function markdownBlockDiff(change: MarkdownChange): string {
+	const mark = change.kind === "added" ? "+" : change.kind === "removed" ? "-" : " ";
+	return change.text
+		.split("\n")
+		.map((line) => `${mark}${line}`)
+		.join("\n");
 }

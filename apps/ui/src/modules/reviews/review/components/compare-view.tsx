@@ -29,9 +29,11 @@ import {
 	useChangeSides,
 	useRecordFork,
 	useRemoveReview,
+	useTakeOutOwn,
 	useReview,
 	writeComment,
 } from "@/modules/reviews/review/api";
+import { type CommitScopeAt, CommitScope } from "@/modules/reviews/review/components/commit-scope";
 import {
 	CompareFiles,
 	CompareFilesPane,
@@ -78,7 +80,6 @@ import {
 import type {
 	GitChange,
 	GitCommit,
-	GitDiffGroup,
 	ReviewCommentDto,
 	ReviewEventDto,
 } from "@/shared/api/generated/ahab.schemas";
@@ -229,7 +230,6 @@ export function CompareView({
 	projectId,
 	comparison: initial,
 	onOpenFile,
-	onOpenDiff,
 	renderContributors,
 }: {
 	projectId: string;
@@ -238,8 +238,6 @@ export function CompareView({
 	renderContributors?: (reviewId: string) => React.ReactNode;
 	/** Opens a file of the checkout (`path` relative to its repository). */
 	onOpenFile?: (path: string) => void;
-	/** Opens one file's diff as a window (a commit's). */
-	onOpenDiff?: (change: GitChange, group: GitDiffGroup, commit?: string) => void;
 }) {
 	const { t } = useTranslation("reviews");
 	const [comparison, setComparison] = useState(initial);
@@ -489,6 +487,7 @@ export function CompareView({
 			);
 			return;
 		}
+		setScope(undefined);
 		setTab("files");
 		// The file first, so its diff loads; then the comment within it.
 		const fileKey = partFor(note.repository)?.key ?? key;
@@ -529,6 +528,14 @@ export function CompareView({
 		return map;
 	}, [allNotes, several, repository]);
 	const [tab, setTab] = useState<"overview" | "files" | "commits">("overview");
+	// Files changed for one commit, opened from Commits.
+	const [scope, setScope] = useState<CommitScopeAt>();
+	// Where Commits was scrolled to, kept while another tab shows.
+	const commitsScroll = useRef(0);
+	const openCommit = (at: CommitScopeAt) => {
+		setScope(at);
+		setTab("files");
+	};
 	const [list, setList] = useState(() => !narrow());
 	// A phone lists the files in a sheet from the bottom, not beside the diffs.
 	const phone = usePhone();
@@ -685,6 +692,7 @@ export function CompareView({
 	};
 	const changeSides = useChangeSides(projectId);
 	const removeReview = useRemoveReview(projectId);
+	const takeOutOwn = useTakeOutOwn(projectId);
 	/**
 	 * Changes what a repository compares. A review of one repository
 	 * compares other sides as another review (as before); a review across
@@ -714,6 +722,7 @@ export function CompareView({
 	};
 	/** Shows a repository's changes in Files changed. */
 	const openRepository = (row: GitRow) => {
+		setScope(undefined);
 		setTab("files");
 		setFolded((set) => {
 			const next = new Set(set);
@@ -741,6 +750,35 @@ export function CompareView({
 			comments: part.review.comments,
 		})),
 	];
+	/** Back where Commits was scrolled to, when it shows again. */
+	const keepCommitsScroll = (element: HTMLDivElement | null) => {
+		if (element) element.scrollTop = commitsScroll.current;
+	};
+	const scopePart =
+		scope && scope.repo !== key ? parts.find((part) => part.key === scope.repo) : undefined;
+	const scopeView =
+		tab === "files" && scope && (scope.repo === key || scopePart) ? (
+			<CommitScope
+				key={`${scope.repo}:${scope.hash}`}
+				projectId={projectId}
+				repoKey={scope.repo}
+				comparison={scopePart?.comparison ?? comparison}
+				several={parts.length > 0}
+				commits={(scopePart ? partStates[scopePart.key]?.commits : data?.commits) ?? []}
+				at={scope}
+				list={list && !phone}
+				largeDiff={largeDiff}
+				onMove={setScope}
+				onClose={() => setScope(undefined)}
+				onWritten={(written, now) =>
+					scopePart ? partWritten(scopePart)(written, now) : now && send([sentOf(written)])
+				}
+			/>
+		) : null;
+	const filterMenu =
+		listed.length > 1 ? (
+			<FileFilterMenu filters={filters} facets={facets} onChange={setFilters} />
+		) : null;
 	const gitSection = (
 		<ReviewGit
 			projectId={projectId}
@@ -750,7 +788,17 @@ export function CompareView({
 			onChange={onSides}
 			onRemove={(row) => {
 				const part = parts.find((item) => item.key === row.key);
-				if (part) void removeReview(part.review.id).catch(toastRefusal);
+				if (part) {
+					void removeReview(part.review.id).catch(toastRefusal);
+					return;
+				}
+				// The review's own: the next repository takes its place.
+				const next = parts[0];
+				if (!current || !next) return;
+				takeOutOwn(current.id, next.key).then(() => {
+					const { repository: at, base: from, head: to, name } = next.comparison;
+					setComparison({ ...comparison, repository: at, name, base: from, head: to });
+				}, toastRefusal);
 			}}
 			addRepository={
 				current ? (
@@ -804,7 +852,13 @@ export function CompareView({
 						{t("compareView.overviewTab")}
 						{allItems.length ? <Count>{allItems.length}</Count> : null}
 					</Tab>
-					<Tab active={tab === "files"} onClick={() => setTab("files")}>
+					<Tab
+						active={tab === "files"}
+						onClick={() => {
+							setScope(undefined);
+							setTab("files");
+						}}
+					>
 						{t("compareView.filesTab")}
 						{data ? <Count>{listed.length}</Count> : null}
 					</Tab>
@@ -842,15 +896,14 @@ export function CompareView({
 					) : null}
 					{tab === "files" ? (
 						<span className="ml-auto flex items-center gap-0.5">
-							{filtering ? (
+							{filtering && !scopeView ? (
 								<span className="text-muted-foreground mr-1 text-xs tabular-nums">
 									{t("filters.shown", { shown: shown.length, count: listed.length })}
 								</span>
 							) : null}
-							{listed.length > 1 ? (
-								<FileFilterMenu filters={filters} facets={facets} onChange={setFilters} />
-							) : null}
-							{listed.length > 1 ? (
+							{/* In the file list while it shows, here while it is hidden. */}
+							{list || phone || scopeView ? null : filterMenu}
+							{listed.length > 1 && !scopeView ? (
 								<IconButton
 									label={t("compareView.oneFileHint")}
 									pressed={oneFile}
@@ -912,7 +965,11 @@ export function CompareView({
 					/>
 				) : parts.length ? (
 					// Across several repositories: each one's commits under its name.
-					<div className="min-h-0 flex-1 overflow-auto">
+					<div
+						ref={keepCommitsScroll}
+						onScroll={(event) => (commitsScroll.current = event.currentTarget.scrollTop)}
+						className="min-h-0 flex-1 overflow-auto"
+					>
 						{[
 							{
 								key,
@@ -951,10 +1008,7 @@ export function CompareView({
 										repository={section.repository}
 										commits={section.commits}
 										more={section.more}
-										onOpenDiff={
-											// A commit's diff opens in the review's own repository's window only.
-											section.repository === repository ? onOpenDiff : undefined
-										}
+										onOpen={(hash, path) => openCommit({ repo: section.key, hash, path })}
 									/>
 								) : (
 									<Note>{t("state.loading", { ns: "common" })}</Note>
@@ -963,14 +1017,22 @@ export function CompareView({
 						))}
 					</div>
 				) : (
-					<Commits
-						projectId={projectId}
-						repository={repository}
-						commits={data.commits}
-						more={data.moreCommits}
-						onOpenDiff={onOpenDiff}
-					/>
+					<div
+						ref={keepCommitsScroll}
+						onScroll={(event) => (commitsScroll.current = event.currentTarget.scrollTop)}
+						className="flex min-h-0 flex-1 flex-col overflow-auto"
+					>
+						<Commits
+							projectId={projectId}
+							repository={repository}
+							commits={data.commits}
+							more={data.moreCommits}
+							onOpen={(hash, path) => openCommit({ repo: key, hash, path })}
+						/>
+					</div>
 				)
+			) : scopeView ? (
+				scopeView
 			) : (
 				<div className="flex min-h-0 flex-1">
 					{list && !phone && listed.length ? (
@@ -984,6 +1046,7 @@ export function CompareView({
 									scrollTo(path);
 									if (narrow()) setList(false);
 								}}
+								tools={filterMenu}
 							/>
 						</CompareFilesPane>
 					) : null}
@@ -1001,6 +1064,7 @@ export function CompareView({
 									// Once the sheet is gone, so the diffs scroll as they are.
 									requestAnimationFrame(() => scrollTo(path))
 								}
+								tools={filterMenu}
 							/>
 						) : null}
 						{shownFile !== undefined ? (
@@ -1128,12 +1192,14 @@ function PhoneFiles({
 	comments,
 	onCommentFolder,
 	onPick,
+	tools,
 }: {
 	files: GitChange[];
 	viewed: ReadonlySet<string>;
 	comments: ReadonlyMap<string, number>;
 	onCommentFolder?: FolderCommenting;
 	onPick: (path: string) => void;
+	tools?: React.ReactNode;
 }) {
 	const { t } = useTranslation("reviews");
 	const [open, setOpen] = useState(false);
@@ -1162,6 +1228,7 @@ function PhoneFiles({
 								setOpen(false);
 								onPick(path);
 							}}
+							tools={tools}
 						/>
 					</div>
 				</SheetContent>
@@ -1253,42 +1320,54 @@ function Commits({
 	repository,
 	commits,
 	more,
-	onOpenDiff,
+	onOpen,
 }: {
 	projectId: string;
 	repository?: string;
 	commits: GitCommit[];
 	more: boolean;
-	onOpenDiff?: (change: GitChange, group: GitDiffGroup, commit?: string) => void;
+	/** Shows a commit in Files changed (`path`: at that file). */
+	onOpen: (hash: string, path?: string) => void;
 }) {
 	const { t } = useTranslation("reviews");
 	const [open, setOpen] = useState<string>();
 	if (commits.length === 0) return <Note>{t("compareView.noCommits")}</Note>;
 	return (
-		<ol className="min-h-0 flex-1 overflow-auto p-3">
+		<ol className="p-3">
 			{commits.map((commit) => (
 				<li key={commit.hash} className="border-border border-b last:border-b-0">
-					<button
-						type="button"
-						onClick={() => setOpen(open === commit.hash ? undefined : commit.hash)}
-						aria-expanded={open === commit.hash}
-						className="hover:bg-accent/40 flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left"
-					>
-						<GitCommitHorizontal aria-hidden className="text-muted-foreground size-4 shrink-0" />
-						<span className="min-w-0 flex-1">
-							<span className="block truncate text-sm">{commit.subject}</span>
-							<span className="text-muted-foreground text-xs">
-								{commit.author} · {ago(commit.time * 1000)}
+					<div className="flex min-w-0 items-center gap-1">
+						<button
+							type="button"
+							onClick={() => onOpen(commit.hash)}
+							title={t("commitScope.open")}
+							className="hover:bg-accent/40 flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left"
+						>
+							<GitCommitHorizontal aria-hidden className="text-muted-foreground size-4 shrink-0" />
+							<span className="min-w-0 flex-1">
+								<span className="block truncate text-sm">{commit.subject}</span>
+								<span className="text-muted-foreground text-xs">
+									{commit.author} · {ago(commit.time * 1000)}
+								</span>
 							</span>
-						</span>
-						<span className="text-muted-foreground shrink-0 font-mono text-xs">{commit.short}</span>
-					</button>
+							<span className="text-muted-foreground shrink-0 font-mono text-xs">
+								{commit.short}
+							</span>
+						</button>
+						<IconButton
+							label={open === commit.hash ? t("commitScope.hideFiles") : t("commitScope.showFiles")}
+							pressed={open === commit.hash}
+							onClick={() => setOpen(open === commit.hash ? undefined : commit.hash)}
+						>
+							{open === commit.hash ? <ChevronDown /> : <ChevronRight />}
+						</IconButton>
+					</div>
 					{open === commit.hash ? (
 						<CommitFiles
 							projectId={projectId}
 							repository={repository}
 							hash={commit.hash}
-							onOpenDiff={onOpenDiff}
+							onOpen={(path) => onOpen(commit.hash, path)}
 						/>
 					) : null}
 				</li>
@@ -1304,12 +1383,12 @@ function CommitFiles({
 	projectId,
 	repository,
 	hash,
-	onOpenDiff,
+	onOpen,
 }: {
 	projectId: string;
 	repository?: string;
 	hash: string;
-	onOpenDiff?: (change: GitChange, group: GitDiffGroup, commit?: string) => void;
+	onOpen: (path: string) => void;
 }) {
 	const { t } = useTranslation("reviews");
 	const detail = useCommitDetail(projectId, repository, hash);
@@ -1325,8 +1404,7 @@ function CommitFiles({
 				<li key={file.path}>
 					<button
 						type="button"
-						disabled={!onOpenDiff}
-						onClick={() => onOpenDiff?.(file, "commit", hash)}
+						onClick={() => onOpen(file.path)}
 						className="hover:bg-accent/40 flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-0.5 text-left text-xs"
 					>
 						<FileIcon path={file.path} className="size-3.5 shrink-0" />

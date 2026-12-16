@@ -4,6 +4,7 @@ import {
 	checkoutOf,
 	isMarkdownPath,
 	markdownBlocks,
+	markdownBlockDiff,
 	markdownChanges,
 	selectedLines,
 	comparisonKey,
@@ -432,10 +433,10 @@ describe("checkoutOf", () => {
 describe("markdownChanges", () => {
 	it("splits a document into blocks, a fenced code block whole", () => {
 		expect(markdownBlocks("# Title\n\nOne\ntwo\n\n```sh\na\n\nb\n```\n\n- x\n- y\n")).toEqual([
-			"# Title",
-			"One\ntwo",
-			"```sh\na\n\nb\n```",
-			"- x\n- y",
+			{ text: "# Title", start: 1, end: 1 },
+			{ text: "One\ntwo", start: 3, end: 4 },
+			{ text: "```sh\na\n\nb\n```", start: 6, end: 10 },
+			{ text: "- x\n- y", start: 12, end: 13 },
 		]);
 	});
 
@@ -443,12 +444,15 @@ describe("markdownChanges", () => {
 		expect(
 			markdownChanges("# Title\n\nOld text.\n\nEnd\n", "# Title\n\nNew text.\n\nEnd\n\nMore\n"),
 		).toEqual([
-			{ kind: "same", text: "# Title" },
-			{ kind: "removed", text: "Old text." },
-			{ kind: "added", text: "New text." },
-			{ kind: "same", text: "End" },
-			{ kind: "added", text: "More" },
+			{ kind: "same", side: "new", text: "# Title", start: 1, end: 1 },
+			{ kind: "removed", side: "old", text: "Old text.", start: 3, end: 3 },
+			{ kind: "added", side: "new", text: "New text.", start: 3, end: 3 },
+			{ kind: "same", side: "new", text: "End", start: 5, end: 5 },
+			{ kind: "added", side: "new", text: "More", start: 7, end: 7 },
 		]);
+		expect(markdownBlockDiff({ kind: "added", side: "new", text: "a\nb", start: 1, end: 2 })).toBe(
+			"+a\n+b",
+		);
 		expect(isMarkdownPath("docs/README.md")).toBe(true);
 		expect(isMarkdownPath("src/a.rs")).toBe(false);
 	});

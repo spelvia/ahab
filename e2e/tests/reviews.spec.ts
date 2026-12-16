@@ -116,6 +116,11 @@ test("a review opens on its Overview: summary, activity, comments and submitting
 	await page.screenshot({ path: "test-results/review-summary-editing.png" });
 	await page.getByRole("button", { name: "Cancel" }).click();
 	await expect(overview).toBeVisible();
+	// The summary folds away, and back.
+	await page.getByRole("button", { name: "Summary", expanded: true }).click();
+	await expect(overview).toBeHidden();
+	await page.getByRole("button", { name: "Summary", expanded: false }).click();
+	await expect(overview).toBeVisible();
 
 	// A comment on the review as a whole, from the bottom of its activity.
 	await page.getByRole("textbox", { name: "Comment on the review" }).fill("Add a test for it");
@@ -144,6 +149,17 @@ test("a review opens on its Overview: summary, activity, comments and submitting
 	await expect
 		.poll(async () => (await files.boundingBox())?.width ?? 0)
 		.toBeGreaterThan(before + 100);
+
+	// A commit, from Commits, shows in Files changed on its own, until back to all changes.
+	await page.getByRole("tab", { name: /Commits/ }).click();
+	await page.getByRole("button", { name: /Clear the cache on write/ }).click();
+	const commit = page.getByRole("toolbar", { name: "Commit" });
+	await expect(commit).toContainText("Clear the cache on write");
+	await expect(commit).toContainText("1 of 1");
+	await expect(page.getByRole("region", { name: "cache.ts" })).toBeVisible();
+	await page.screenshot({ path: "test-results/review-commit.png" });
+	await commit.getByRole("button", { name: "All changes" }).click();
+	await expect(commit).toBeHidden();
 
 	// Chosen lines take a comment, pending until submitted.
 	await page.getByRole("button", { name: "Choose line 4" }).click();
@@ -302,6 +318,71 @@ test("a review takes in another repository of the project", async ({ page }) => 
 	await page.getByRole("tab", { name: /Files changed/ }).click();
 	await expect(section).toBeVisible();
 	await expect(section.getByRole("region", { name: "server.ts" })).toBeVisible();
+
+	// The review's own repository can go too: api takes its place.
+	await page.getByRole("tab", { name: /Overview/ }).click();
+	await repositories.getByRole("button", { name: "Take This folder out of the review" }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Take out" }).click();
+	await expect(repositories.getByRole("listitem")).toHaveCount(1);
+	await expect(repositories.getByRole("listitem")).toContainText("api");
+	await expect(page.getByText(/took out the repository This folder/)).toBeVisible();
+	await page.getByRole("tab", { name: /Files changed/ }).click();
+	await expect(page.getByRole("region", { name: "server.ts" })).toBeVisible();
+	await expect(files.getByText("cache.ts")).toHaveCount(0);
+});
+
+test("a Markdown file reads rendered, and its blocks take comments", async ({ page }) => {
+	const folder = mkdtempSync(join(tmpdir(), "ahab-e2e-review-md-"));
+	const git = (...args: string[]) =>
+		execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
+			cwd: folder,
+		});
+	git("init", "-q", "-b", "main");
+	writeFileSync(join(folder, "README.md"), "# Cache\n\nKeeps answers.\n");
+	git("add", ".");
+	git("commit", "-q", "-m", "Start");
+	git("checkout", "-q", "-b", "docs");
+	writeFileSync(
+		join(folder, "README.md"),
+		"# Cache\n\nKeeps answers for a minute.\n\n- `clear` empties it\n",
+	);
+	git("commit", "-q", "-am", "Explain the cache");
+	git("checkout", "-q", "main");
+	const opened = await page.request.post("/api/v1/projects/open", { data: { path: folder } });
+	const { project } = (await opened.json()) as { project: { id: string } };
+	await page.request.post(`/api/v1/projects/${project.id}/reviews`, {
+		data: { name: "docs", base: "main", head: "docs", mode: "pullRequest" },
+	});
+
+	await page.setViewportSize({ width: 1500, height: 900 });
+	await page.goto(`/p/${project.id}`);
+	await page.getByRole("button", { name: "Reviews", exact: true }).click();
+	await page
+		.getByRole("list", { name: "Reviews" })
+		.getByRole("listitem")
+		.getByRole("button")
+		.first()
+		.click();
+	await page.getByRole("tab", { name: /Files changed/ }).click();
+	const file = page.getByRole("region", { name: "README.md" });
+	// Rendered at first: the list item as a list, not its source line.
+	const added = file.getByRole("group", { name: "Added" });
+	await expect(added.getByRole("listitem")).toContainText("clear empties it");
+	await expect(file.getByRole("button", { name: "Read it rendered" })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	// A block takes a comment on its lines.
+	await added.last().hover();
+	await file.getByRole("button", { name: "Comment on line 5" }).click();
+	await file.getByRole("textbox", { name: "Comment" }).fill("Say what it returns");
+	await file.getByRole("button", { name: "Add to review" }).click();
+	await expect(file.getByText("Say what it returns")).toBeVisible();
+	await page.screenshot({ path: "test-results/review-markdown.png" });
+	// Its source is a click away, the comment on the same line.
+	await file.getByRole("button", { name: "Read it rendered" }).click();
+	await expect(file.getByText("- `clear` empties it")).toBeVisible();
+	await expect(file.getByText("Say what it returns")).toBeVisible();
 });
 
 test.describe("on a phone", () => {

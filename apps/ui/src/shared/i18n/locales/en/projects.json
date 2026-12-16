@@ -860,6 +860,8 @@
 	},
 	"markdownDiff": {
 		"added": "Added",
-		"removed": "Removed"
+		"removed": "Removed",
+		"commentBlock": "Comment on {{lines}}",
+		"elsewhere": "On lines between the blocks"
 	}
 }

@@ -62,7 +62,7 @@ const GROUPS = {
 } as const satisfies Record<GitDiffGroup, string>;
 
 /** "line 12" or "lines 12–15"; no line (0): the file as a whole. */
-function linesLabel(start: number, end: number): string {
+export function linesLabel(start: number, end: number): string {
 	if (start === 0) return translate("diffView.wholeFile", { ns: "projects" });
 	return start === end
 		? translate("diffView.line", { ns: "projects", line: start })
@@ -617,7 +617,7 @@ export function DiffView({
 const NO_NOTES: readonly ReviewNote[] = [];
 
 /** The comments on a file as a whole (no lines), above its lines, and the box writing one. */
-function FileComments({
+export function FileComments({
 	notes,
 	focused,
 	writing,
@@ -883,7 +883,7 @@ function HunkBar({
  * A review comment under the lines it is about, as a card: its lines, the
  * comment, whether it went to a chat yet; edited in place or deleted.
  */
-function ReviewComment({
+export function ReviewComment({
 	note,
 	lines,
 	focused,
@@ -974,7 +974,7 @@ function ReviewComment({
 }
 
 /** Writing a comment on the lines chosen: Ctrl or ⌘ Enter adds it, Escape gives up. */
-function CommentBox({
+export function CommentBox({
 	lines,
 	initial = "",
 	onSave,

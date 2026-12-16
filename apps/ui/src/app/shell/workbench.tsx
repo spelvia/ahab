@@ -462,26 +462,6 @@ export function WorkbenchPage({
 		},
 		[prefix],
 	);
-	const openCommitDiff = useCallback(
-		(
-			checkout: string | undefined,
-			change: { path: string; oldPath?: string | null },
-			commit: string,
-		) => {
-			if (!project) return;
-			tiles?.openDiff({
-				projectId: project.id,
-				path: change.path,
-				oldPath: change.oldPath ?? undefined,
-				group: "commit",
-				commit,
-				prefix: checkout ? "" : prefix,
-				repository: checkout,
-			});
-			if (phone) setScreen("work");
-		},
-		[phone, prefix, project, tiles],
-	);
 	// A branch's page in the Git panel, asked from elsewhere (a task's branch).
 	const [gitReveal, setGitReveal] = useState<{ repository: string; branch: string; at: number }>();
 	const openBranch = useCallback(
@@ -517,7 +497,6 @@ export function WorkbenchPage({
 			onNewTerminal: on.terminal ? newTerminal : undefined,
 			onImportSessions: importSessions,
 			onOpenCheckoutFile: openCheckoutFile,
-			onOpenCommitDiff: openCommitDiff,
 			onOpenSessionIn: openSessionIn,
 			onOpenBranch: openBranch,
 			// A phone shows one window at a time: nothing to keep beside.
@@ -540,7 +519,6 @@ export function WorkbenchPage({
 			newTerminal,
 			importSessions,
 			openCheckoutFile,
-			openCommitDiff,
 			openSessionIn,
 			openBranch,
 			openTaskWindow,

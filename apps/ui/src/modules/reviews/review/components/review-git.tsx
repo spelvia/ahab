@@ -16,7 +16,7 @@ export interface GitRow {
 	comparison: Comparison;
 	/** Its comparison as read: commits, files and lines. */
 	data: GitComparison | undefined;
-	/** A part of the review (another repository's), which can be taken out. */
+	/** A part of the review (another repository's), not its own. */
 	part: boolean;
 	/** Its comments, which go with it when it is taken out. */
 	comments: number;
@@ -29,7 +29,8 @@ export type SidesChange = { base?: string; head?: string };
  * The review's repositories, as a merge request's branches: each one's
  * name, what it compares and how much changed. A row leads to its changes
  * in Files changed; the pencil changes its sides (a branch or commit on
- * either, or swapped), the × takes a part out of the review.
+ * either, or swapped), the × takes it out of the review (any of several:
+ * the review's own gives its place to the next).
  */
 export function ReviewGit({
 	projectId,
@@ -52,14 +53,17 @@ export function ReviewGit({
 }) {
 	const { t } = useTranslation("reviews");
 	return (
-		<section aria-labelledby="review-git" className="flex flex-col gap-2">
-			<div className="flex items-center gap-2">
+		<section
+			aria-labelledby="review-git"
+			className="border-border bg-card flex flex-col overflow-hidden rounded-lg border"
+		>
+			<header className="border-border flex min-h-10 items-center gap-2 border-b px-3 py-1.5">
 				<h3 id="review-git" className="text-heading mr-auto text-sm font-semibold">
 					{t("overview.git")}
 				</h3>
 				{addRepository}
-			</div>
-			<ul className="border-border bg-card divide-border divide-y overflow-hidden rounded-lg border">
+			</header>
+			<ul className="divide-border divide-y">
 				{rows.map((row) => (
 					<li key={row.key}>
 						<Row
@@ -68,7 +72,7 @@ export function ReviewGit({
 							asTheyAre={asTheyAre}
 							onOpen={() => onOpen(row)}
 							onChange={(change) => onChange(row, change)}
-							onRemove={row.part ? () => onRemove(row) : undefined}
+							onRemove={rows.length > 1 ? () => onRemove(row) : undefined}
 						/>
 					</li>
 				))}
@@ -121,21 +125,21 @@ function Row({
 							<span aria-hidden>←</span>
 							<Branch>{head}</Branch>
 						</span>
+						<span className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs tabular-nums">
+							{data ? (
+								<>
+									<span>{t("compareView.commits", { count: data.ahead })}</span>
+									<span>{t("compareView.files", { count: data.files.length })}</span>
+									<span className="font-mono">
+										<span className="text-success">+{data.added}</span>{" "}
+										<span className="text-destructive">−{data.removed}</span>
+									</span>
+								</>
+							) : (
+								t("state.loading", { ns: "common" })
+							)}
+						</span>
 					</span>
-					{data ? (
-						<span className="text-muted-foreground hidden shrink-0 items-center gap-3 text-xs tabular-nums sm:flex">
-							<span>{t("compareView.commits", { count: data.ahead })}</span>
-							<span>{t("compareView.files", { count: data.files.length })}</span>
-							<span className="font-mono">
-								<span className="text-success">+{data.added}</span>{" "}
-								<span className="text-destructive">−{data.removed}</span>
-							</span>
-						</span>
-					) : (
-						<span className="text-muted-foreground shrink-0 text-xs">
-							{t("state.loading", { ns: "common" })}
-						</span>
-					)}
 					<ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0" />
 				</button>
 				<IconButton

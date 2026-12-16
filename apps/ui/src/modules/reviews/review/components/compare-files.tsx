@@ -127,6 +127,7 @@ export function CompareFiles({
 	comments,
 	onCommentFolder,
 	onPick,
+	tools,
 }: {
 	files: GitChange[];
 	viewed: ReadonlySet<string>;
@@ -135,6 +136,8 @@ export function CompareFiles({
 	/** Commenting on a folder, in a review. */
 	onCommentFolder?: FolderCommenting;
 	onPick: (path: string) => void;
+	/** More beside the name filter: the review's filters. */
+	tools?: ReactNode;
 }) {
 	const { t } = useTranslation("reviews");
 	const [filter, setFilter] = useState("");
@@ -251,6 +254,7 @@ export function CompareFiles({
 						)}
 					</button>
 				) : null}
+				{tools}
 			</div>
 			<ul className="min-h-0 flex-1 overflow-auto py-1">{nodes(shown, 0)}</ul>
 		</>

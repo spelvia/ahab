@@ -39,6 +39,15 @@ pub trait ReviewRepository: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<(), RepoError>;
     async fn delete(&self, id: Uuid) -> Result<(), RepoError>;
+    /// Takes review `whole`'s own repository out of it: its part `part`
+    /// takes its place (its comparison, comments, fork and activity), and
+    /// `whole` keeps its ID, name, summary, chat and the rest of its parts.
+    async fn take_place(
+        &self,
+        whole: Uuid,
+        part: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError>;
     async fn comments(&self, review: Uuid) -> Result<Vec<Comment>, RepoError>;
     async fn comment(&self, id: Uuid) -> Result<Option<Comment>, RepoError>;
     async fn add_comment(&self, comment: &Comment) -> Result<(), RepoError>;
@@ -423,6 +432,61 @@ impl ReviewRepository for DbReviews {
             .await?;
         Ok(())
     }
+    async fn take_place(
+        &self,
+        whole: Uuid,
+        part: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<(), RepoError> {
+        let id = whole;
+        let (whole, part) = (whole.to_string(), part.to_string());
+        let mut transaction = self.0.begin().await?;
+        let row = sqlx::query("SELECT repository, base, head, mode FROM reviews WHERE id=$1")
+            .bind(&part)
+            .fetch_one(&mut *transaction)
+            .await?;
+        let (repository, base, head, mode): (String, String, String, String) = (
+            row.value("repository")?,
+            row.value("base")?,
+            row.value("head")?,
+            row.value("mode")?,
+        );
+        for statement in [
+            "DELETE FROM review_comments WHERE review_id=$1",
+            "DELETE FROM review_forks WHERE review_id=$1",
+        ] {
+            sqlx::query(statement)
+                .bind(&whole)
+                .execute(&mut *transaction)
+                .await?;
+        }
+        for statement in [
+            "UPDATE review_comments SET review_id=$1 WHERE review_id=$2",
+            "UPDATE review_forks SET review_id=$1 WHERE review_id=$2",
+            "UPDATE review_events SET review_id=$1 WHERE review_id=$2",
+        ] {
+            sqlx::query(statement)
+                .bind(&whole)
+                .bind(&part)
+                .execute(&mut *transaction)
+                .await?;
+        }
+        // Gone first, so its comparison is free for the review to take.
+        sqlx::query("DELETE FROM reviews WHERE id=$1")
+            .bind(&part)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query("UPDATE reviews SET repository=$1, base=$2, head=$3, mode=$4 WHERE id=$5")
+            .bind(&repository)
+            .bind(&base)
+            .bind(&head)
+            .bind(&mode)
+            .bind(&whole)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        self.touch(id, now).await
+    }
     async fn comments(&self, review: Uuid) -> Result<Vec<Comment>, RepoError> {
         let mut comments = sqlx::query(comments!(
             "WHERE c.review_id=$1 ORDER BY c.created_at, c.id"
@@ -627,7 +691,7 @@ impl ReviewRepository for DbReviews {
     async fn add_part(&self, id: Uuid, part: Uuid, now: OffsetDateTime) -> Result<(), RepoError> {
         sqlx::query(
             "INSERT INTO review_parts (part_id, review_id, position)
-             VALUES ($1, $2, (SELECT COUNT(*) FROM review_parts WHERE review_id = $2))
+             VALUES ($1, $2, (SELECT COALESCE(MAX(position) + 1, 0) FROM review_parts WHERE review_id = $2))
              ON CONFLICT (part_id) DO NOTHING",
         )
         .bind(part.to_string())

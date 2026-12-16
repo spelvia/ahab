@@ -117,11 +117,14 @@ The comparison opens as a page of its own, with three tabs:
   ticked **Viewed**, as in a review; this browser remembers it for that
   comparison. A file changing more lines than `largeDiffLines` (see
   [Settings](#settings)) starts folded, with **Show the diff**, as drawing it
-  is slow. A Markdown file's book button reads its changes rendered: the
-  document as it is now, block by block (a paragraph, a list, a table, a
-  code block), each block added marked green and each removed one red,
-  before what replaced it. Comments are written on its lines, in the diff.
-  The filter button narrows the list and the diffs both: to files not viewed
+  is slow. A Markdown file reads rendered at first: the document as it is
+  now, block by block (a paragraph, a list, a table, a code block), each
+  block added marked green and each removed one red, before what replaced
+  it. Each block takes a comment on its lines (its comment button shows on
+  hover), shown below it, and the same comment shows on those lines in the
+  source. The book button switches to its source, line by line, and back.
+  The filter button, beside the tree's search (in the bar above while the
+  tree is hidden), narrows the list and the diffs both: to files not viewed
   yet, files with comments, some repositories, file types (by extension) or
   kinds of change (added, modified, deleted…); it counts the filters on and
   clears them. The **Single file** button shows one file at a time, with
@@ -129,10 +132,15 @@ The comparison opens as a page of its own, with three tabs:
   next one not viewed yet. This device remembers that choice. The panel
   button hides or shows the file list. In a review across several
   repositories, each repository's heading folds its files away.
-- **Commits**: the commits in _compare_ that are not in _base_; each opens
-  its own changes. In a review across several repositories each one's
-  commits sit under its name, which folds them; **Fold all** and **Unfold
-  all** do every repository at once.
+- **Commits**: the commits in _compare_ that are not in _base_. Clicking one
+  shows its changes alone in **Files changed**, its files beside its diffs,
+  under a bar with the commit, the arrows to the newer and older one, and
+  **All changes** to go back; its chevron lists its files, each opening the
+  commit at that file. Comments written there keep the commit they were
+  written on. Back in **Commits**, the list is where it was left. In a
+  review across several repositories each one's commits sit under its name,
+  which folds them; **Fold all** and **Unfold all** do every repository at
+  once.
 
 ## Reviewing with an agent
 
@@ -230,14 +238,17 @@ keeps its own comparison, comments and files viewed; the **Overview** and the
 bar at the bottom hold every repository's comments, and submitting them
 names each one's repository. The summary and the session are the review's:
 asked to summarise, the agent reads every repository's changes. The × beside
-a section takes that repository out of the review, with its comments. The
+a section takes that repository out of the review, with its comments; any of
+them can go, the first one too, whose place the next one takes (the review
+keeps its name, summary, session and activity). The
 **Commits** tab lists each repository's commits under its name.
 
 ### The Overview
 
 The **Overview** tab shows the review's name, its counts across every
 repository (commits, repositories, files, lines added and removed, files
-viewed), and:
+viewed), then **Agents** and **Git** side by side (one above the other on a
+narrow screen), the **Summary** and the **Activity**:
 
 - **Summary**: what the changes do, in Markdown, as a merge request's
   description. Click it to edit it in place; while editing, **Write with
@@ -248,7 +259,8 @@ viewed), and:
   request's description: a heading of what the change does (the review's
   title in **Reviews**), a few sentences on what changes and why, a line with
   its scope, risk and tasks, a few bullets on its parts, and a diagram only
-  where one explains it faster.
+  where one explains it faster. Its heading folds it away, and this device
+  remembers that.
 - **Git**: each repository of the review, by its folder's name, with its
   base and compared branch, its commits, files and lines. Clicking one shows
   its changes in **Files changed**. Its pencil changes what it compares:
@@ -256,7 +268,8 @@ viewed), and:
   of one repository that compares other sides as another review, as the Git
   panel does; in a review across several, the repository's own comparison
   changes, its comments kept. The × takes a repository out of the review,
-  with its comments, and **Add a repository** takes in another one.
+  with its comments (the first one too: the next takes its place), and
+  **Add a repository** takes in another one.
 - **Agents**: the agent sessions behind the changes, when the review is
   linked to a task: each session that worked on the task (or a task under
   it), not one that only refined it, with those tasks and how many branches

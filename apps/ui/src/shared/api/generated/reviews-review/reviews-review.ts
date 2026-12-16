@@ -1166,6 +1166,83 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getAddReviewPartMutationOptions(options), queryClient);
     }
+    export const getTakeOutReviewRepositoryUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/reviews/${id}/repository`
+}
+
+/**
+ * @summary Takes a review's own repository out of it, with that repository's
+comments: its first other repository takes its place, and the review keeps
+its name, summary, chat, activity and other repositories.
+ */
+export const takeOutReviewRepository = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ReviewDto> => {
+
+  return apiFetch<ReviewDto>(getTakeOutReviewRepositoryUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getTakeOutReviewRepositoryMutationKey = () => ['takeOutReviewRepository'] as const;
+
+export const getTakeOutReviewRepositoryMutationOptions = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof takeOutReviewRepository>>, TError,TakeOutReviewRepositoryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof takeOutReviewRepository>>, TError,TakeOutReviewRepositoryMutationVariables, TContext> => {
+
+const mutationKey = getTakeOutReviewRepositoryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof takeOutReviewRepository>>, TakeOutReviewRepositoryMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  takeOutReviewRepository(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TakeOutReviewRepositoryMutationResult = NonNullable<Awaited<ReturnType<typeof takeOutReviewRepository>>>
+
+    export type TakeOutReviewRepositoryMutationError = ErrorType<Problem>
+    export type TakeOutReviewRepositoryMutationVariables = {id: string}
+
+    /**
+ * @summary Takes a review's own repository out of it, with that repository's
+comments: its first other repository takes its place, and the review keeps
+its name, summary, chat, activity and other repositories.
+ */
+export const useTakeOutReviewRepository = <TError = ErrorType<Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof takeOutReviewRepository>>, TError,TakeOutReviewRepositoryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof takeOutReviewRepository>>,
+        TError,
+        TakeOutReviewRepositoryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTakeOutReviewRepositoryMutationOptions(options), queryClient);
+    }
     export const getUnarchiveReviewUrl = (id: string,) => {
 
 

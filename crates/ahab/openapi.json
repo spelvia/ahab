@@ -12531,6 +12531,68 @@
         }
       }
     },
+    "/api/v1/reviews/{id}/repository": {
+      "delete": {
+        "tags": [
+          "reviews.review"
+        ],
+        "summary": "Takes a review's own repository out of it, with that repository's\ncomments: its first other repository takes its place, and the review keeps\nits name, summary, chat, activity and other repositories.",
+        "operationId": "take_out_review_repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review, now of its first other repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`review_has_comments`: an agent may not drop the person's comments",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`review_not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`: the review has no other repository, or is a part itself",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reviews/{id}/unarchive": {
       "post": {
         "tags": [

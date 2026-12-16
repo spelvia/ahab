@@ -94,6 +94,14 @@ export const getAddReviewPartResponseReviewSummaryMock = (overrideResponse: Part
 
 export const getAddReviewPartResponseMock = (overrideResponse: Partial<Extract<ReviewDto, object>> = {}): ReviewDto => ({archivedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), autoArchived: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), base: faker.string.alpha({length: {min: 10, max: 20}}), chat: faker.helpers.arrayElement([{...getAddReviewPartResponseReviewChatDtoMock()},null,]), comments: faker.number.int(), createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', fork: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), head: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), id: faker.string.uuid(), mode: faker.string.alpha({length: {min: 10, max: 20}}), name: faker.string.alpha({length: {min: 10, max: 20}}), partOf: faker.helpers.arrayElement([faker.string.uuid(), null]), parts: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), projectId: faker.string.uuid(), questions: faker.helpers.arrayElement([faker.number.int(), undefined]), repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), session: faker.helpers.arrayElement([{...getAddReviewPartResponseReviewSessionMock()},null,]), summary: faker.helpers.arrayElement([{...getAddReviewPartResponseReviewSummaryMock()},null,]), unsent: faker.number.int(), updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
 
+export const getTakeOutReviewRepositoryResponseReviewChatDtoMock = (overrideResponse: Partial<ReviewChatDto> = {}): ReviewChatDto => ({...{chatId: faker.string.uuid(), sessionId: faker.string.uuid()}, ...overrideResponse});
+
+export const getTakeOutReviewRepositoryResponseReviewSessionMock = (overrideResponse: Partial<ReviewSession> = {}): ReviewSession => ({...{sessionId: faker.string.uuid(), title: faker.string.alpha({length: {min: 10, max: 20}})}, ...overrideResponse});
+
+export const getTakeOutReviewRepositoryResponseReviewSummaryMock = (overrideResponse: Partial<ReviewSummary> = {}): ReviewSummary => ({...{body: faker.string.alpha({length: {min: 10, max: 20}}), updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z'}, ...overrideResponse});
+
+export const getTakeOutReviewRepositoryResponseMock = (overrideResponse: Partial<Extract<ReviewDto, object>> = {}): ReviewDto => ({archivedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]), autoArchived: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]), base: faker.string.alpha({length: {min: 10, max: 20}}), chat: faker.helpers.arrayElement([{...getTakeOutReviewRepositoryResponseReviewChatDtoMock()},null,]), comments: faker.number.int(), createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z', fork: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), head: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), id: faker.string.uuid(), mode: faker.string.alpha({length: {min: 10, max: 20}}), name: faker.string.alpha({length: {min: 10, max: 20}}), partOf: faker.helpers.arrayElement([faker.string.uuid(), null]), parts: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), projectId: faker.string.uuid(), questions: faker.helpers.arrayElement([faker.number.int(), undefined]), repository: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), null]), session: faker.helpers.arrayElement([{...getTakeOutReviewRepositoryResponseReviewSessionMock()},null,]), summary: faker.helpers.arrayElement([{...getTakeOutReviewRepositoryResponseReviewSummaryMock()},null,]), unsent: faker.number.int(), updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
+
 export const getUnarchiveReviewResponseReviewChatDtoMock = (overrideResponse: Partial<ReviewChatDto> = {}): ReviewChatDto => ({...{chatId: faker.string.uuid(), sessionId: faker.string.uuid()}, ...overrideResponse});
 
 export const getUnarchiveReviewResponseReviewSessionMock = (overrideResponse: Partial<ReviewSession> = {}): ReviewSession => ({...{sessionId: faker.string.uuid(), title: faker.string.alpha({length: {min: 10, max: 20}})}, ...overrideResponse});
@@ -265,6 +273,18 @@ export const getAddReviewPartMockHandler = (overrideResponse?: ReviewDto | ((inf
   }, options)
 }
 
+export const getTakeOutReviewRepositoryMockHandler = (overrideResponse?: ReviewDto | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<ReviewDto> | ReviewDto), options?: RequestHandlerOptions) => {
+  return http.delete<{ id: string }>('*/api/v1/reviews/:id/repository', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getTakeOutReviewRepositoryResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getUnarchiveReviewMockHandler = (overrideResponse?: ReviewDto | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<ReviewDto> | ReviewDto), options?: RequestHandlerOptions) => {
   return http.post<{ id: string }>('*/api/v1/reviews/:id/unarchive', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
 
@@ -291,5 +311,6 @@ export const getReviewsReviewMock = () => [
   getAddReviewCommentMockHandler(),
   getReviewEventsMockHandler(),
   getAddReviewPartMockHandler(),
+  getTakeOutReviewRepositoryMockHandler(),
   getUnarchiveReviewMockHandler()
 ]

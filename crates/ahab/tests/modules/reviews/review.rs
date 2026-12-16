@@ -343,6 +343,93 @@ async fn a_review_takes_in_other_repositories_as_its_parts() {
 }
 
 #[tokio::test]
+async fn a_review_lets_go_of_its_own_repository() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let (_, review) = server
+        .post(
+            "/projects/app/reviews",
+            json!({"name":"feature/x","base":"main","head":"feature/x","mode":"pullRequest"}),
+        )
+        .await;
+    let id = review["id"].as_str().unwrap().to_owned();
+    let own = format!("/reviews/{id}/repository");
+    // Alone, nothing takes its place: deleting it is the way.
+    assert_eq!(
+        server.delete(&own).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    server
+        .patch(&format!("/reviews/{id}"), json!({"summary":"# Both"}))
+        .await;
+    let comment = |body: &str| {
+        json!({"path":"src/main.rs","side":"new","startLine":1,"endLine":1,
+               "diff":"+x","body":body})
+    };
+    server
+        .post(&format!("/reviews/{id}/comments"), comment("Own"))
+        .await;
+    let parts = format!("/reviews/{id}/parts");
+    let (_, joined) = server
+        .post(
+            &parts,
+            json!({"repository":"api","name":"fix","base":"main","head":"fix",
+                   "mode":"pullRequest"}),
+        )
+        .await;
+    let api = joined["parts"][0].as_str().unwrap().to_owned();
+    server
+        .post(&format!("/reviews/{api}/comments"), comment("Api"))
+        .await;
+    let (_, joined) = server
+        .post(
+            &parts,
+            json!({"repository":"web","name":"main","base":"main","mode":"pullRequest"}),
+        )
+        .await;
+    let web = joined["parts"][1].as_str().unwrap().to_owned();
+
+    // Its first part takes its place, comments and all; the review keeps its
+    // ID, summary and other parts.
+    let (status, now) = server.delete(&own).await;
+    assert_eq!(status, StatusCode::OK, "{now}");
+    assert_eq!(now["id"], id.as_str());
+    assert_eq!(now["repository"], "api");
+    assert_eq!(now["head"], "fix");
+    assert_eq!(now["summary"]["body"], "# Both");
+    assert_eq!(now["parts"], json!([web]));
+    let left = server.get(&format!("/reviews/{id}/comments")).await.1;
+    let bodies: Vec<_> = left["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["body"].clone())
+        .collect();
+    assert_eq!(bodies, vec![json!("Api")]);
+    assert_eq!(
+        server.get(&format!("/reviews/{api}")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    // The comparison it left is free to review again.
+    let (status, _) = server
+        .post(
+            "/projects/app/reviews",
+            json!({"name":"feature/x","base":"main","head":"feature/x","mode":"pullRequest"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    // A part has no own repository to let go of: its removal takes it out.
+    assert_eq!(
+        server.delete(&format!("/reviews/{web}/repository")).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let kinds = server.get(&format!("/reviews/{id}/events")).await.1;
+    let last = kinds["items"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["kind"], "part");
+    assert_eq!(last["data"]["removed"], "");
+}
+
+#[tokio::test]
 async fn a_review_keeps_its_activity() {
     let server = TestServer::start().await;
     server.stored_project("app").await;

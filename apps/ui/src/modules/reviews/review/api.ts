@@ -24,6 +24,7 @@ import {
 	patchReview,
 	patchReviewComment,
 	startReview,
+	takeOutReviewRepository,
 	unarchiveReview,
 	useGetReview,
 	useListReviews,
@@ -150,6 +151,27 @@ export function useRemoveReview(projectId: string) {
 		deleteReview(id).then(() =>
 			client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) }),
 		);
+}
+
+/**
+ * Takes a review's own repository out of it: its first other repository
+ * (compared as `key`) takes its place, with that one's comments. The review,
+ * its comments and the project's list are read again.
+ */
+export function useTakeOutOwn(projectId: string) {
+	const client = useQueryClient();
+	return (id: string, key: string) =>
+		takeOutReviewRepository(id).then((review) => {
+			client.setQueryData(getGetReviewQueryKey(id), review);
+			// That comparison's review is this one now, not the part it was.
+			client.setQueryData(["review-of", key], review);
+			void client.invalidateQueries({ queryKey: getListReviewsQueryKey(projectId) });
+			void client.invalidateQueries({
+				predicate: (query) =>
+					typeof query.queryKey[0] === "string" && query.queryKey[0].startsWith("/api/v1/reviews/"),
+			});
+			return review;
+		});
 }
 
 /** Archives a review, or brings one back; the project's list is read again. */

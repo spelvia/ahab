@@ -82,6 +82,7 @@ function noteOf(comment: ReviewCommentDto): ReviewNote {
 		// A question of before (one kind of comment now) was asked of the agent as it was written.
 		sentTo: comment.sentTo ?? (comment.kind === "question" ? "agent" : undefined),
 		agent: comment.author === "agent",
+		headCommit: comment.headCommit ?? undefined,
 	};
 }
 

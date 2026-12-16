@@ -19,6 +19,7 @@ interface Preferences {
 	reviewListView?: ReviewListView;
 	/** Files changed shows one file at a time, not all of them below each other. */
 	reviewOneFile?: boolean;
+	reviewSummaryFolded?: boolean;
 	/** How the file tree orders each folder's entries. */
 	fileTreeSort?: FileTreeSort;
 	/** A sound as notifications arrive, on this device. */
@@ -298,6 +299,15 @@ export function reviewOneFile(): boolean {
 
 export function rememberReviewOneFile(one: boolean) {
 	write((current) => ({ ...current, reviewOneFile: one }));
+}
+
+/** Whether a review's summary is folded away on its Overview. */
+export function reviewSummaryFolded(): boolean {
+	return read().reviewSummaryFolded === true;
+}
+
+export function rememberReviewSummaryFolded(folded: boolean) {
+	write((current) => ({ ...current, reviewSummaryFolded: folded }));
 }
 
 export function rememberReviewListView(view: ReviewListView) {

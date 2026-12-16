@@ -3,6 +3,8 @@ import {
 	Archive,
 	ArchiveRestore,
 	Bot,
+	ChevronDown,
+	ChevronRight,
 	FileCode2,
 	FileText,
 	Folder,
@@ -37,6 +39,7 @@ import type {
 } from "@/shared/api/generated/ahab.schemas";
 import { ago } from "@/shared/format";
 import { useTranslation } from "@/shared/i18n";
+import { rememberReviewSummaryFolded, reviewSummaryFolded } from "@/shared/preferences/store";
 import { Button } from "@/shared/ui/button";
 import { Markdown } from "@/shared/ui/markdown";
 import { toastRefusal } from "@/shared/ui/toast";
@@ -210,12 +213,15 @@ export function ReviewOverview({
 					</p>
 				) : null}
 			</header>
+			{/* Side by side when both show, on a wide enough screen. */}
+			<div className="grid items-start gap-6 md:[&:has(>:nth-child(2))]:grid-cols-2">
+				{contributors}
+				{git}
+			</div>
 			<Summary
 				review={review}
 				onGenerate={asked ? (guide) => onAsk(summaryPrompt(asked, guide)) : undefined}
 			/>
-			{git}
-			{contributors}
 			<section aria-labelledby="review-activity" className="flex flex-col gap-3">
 				<div className="flex flex-wrap items-center gap-2">
 					<h3 id="review-activity" className="text-heading mr-auto text-sm font-semibold">
@@ -340,10 +346,13 @@ function Happened({
 				return t("overview.event.renamed", { from: text("from"), to: text("to") });
 			case "base":
 				return t("overview.event.base", { from: text("from"), to: text("to") });
-			case "part":
+			case "part": {
+				const path = data.added === undefined ? text("removed") : text("added");
+				const repository = checkoutName(path) || t("compareView.projectFolder");
 				return data.added === undefined
-					? t("overview.event.partRemoved", { repository: checkoutName(text("removed")) })
-					: t("overview.event.partAdded", { repository: checkoutName(text("added")) });
+					? t("overview.event.partRemoved", { repository })
+					: t("overview.event.partAdded", { repository });
+			}
 			case "archived":
 				return event.actor === "ahab"
 					? t("overview.event.autoArchived")
@@ -517,10 +526,17 @@ function Summary({
 	const [saving, setSaving] = useState(false);
 	// Asked when the summary was this; it shows a note until it changes.
 	const [askedAt, setAskedAt] = useState<string | null>();
+	const [folded, setFolded] = useState(reviewSummaryFolded);
+	const fold = (value: boolean) => {
+		setFolded(value);
+		rememberReviewSummaryFolded(value);
+	};
 	const summary = review?.summary ?? undefined;
 	const waiting = askedAt !== undefined && askedAt === (summary?.updatedAt ?? null);
 	const edit = () => {
-		if (review && editing === undefined) setEditing(summary?.body ?? "");
+		if (!review || editing !== undefined) return;
+		fold(false);
+		setEditing(summary?.body ?? "");
 	};
 	const generate = () => {
 		if (!onGenerate || editing === undefined) return;
@@ -541,17 +557,35 @@ function Summary({
 			aria-labelledby="review-summary"
 			className="border-border bg-card flex flex-col rounded-lg border"
 		>
-			<header className="border-border flex min-h-10 items-center gap-2 border-b px-3 py-1.5">
-				<h3 id="review-summary" className="text-heading mr-auto text-sm font-semibold">
-					{t("overview.summary")}
-				</h3>
+			<header
+				className={cn(
+					"border-border flex min-h-10 items-center gap-2 px-1.5 py-1.5",
+					!folded && "border-b",
+				)}
+			>
+				<button
+					type="button"
+					onClick={() => fold(!folded)}
+					aria-expanded={!folded}
+					title={folded ? t("overview.unfoldSummary") : t("overview.foldSummary")}
+					className="hover:bg-accent/60 mr-auto flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5"
+				>
+					{folded ? (
+						<ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0" />
+					) : (
+						<ChevronDown aria-hidden className="text-muted-foreground size-4 shrink-0" />
+					)}
+					<h3 id="review-summary" className="text-heading text-sm font-semibold">
+						{t("overview.summary")}
+					</h3>
+				</button>
 				{summary && editing === undefined ? (
-					<span className="text-muted-foreground text-xs">
+					<span className="text-muted-foreground pr-1.5 text-xs">
 						{t("overview.updated", { when: ago(summary.updatedAt) })}
 					</span>
 				) : null}
 			</header>
-			{editing !== undefined ? (
+			{folded && editing === undefined ? null : editing !== undefined ? (
 				<div className="flex flex-col gap-2 p-3">
 					<textarea
 						value={editing}

@@ -1,4 +1,15 @@
 {
+	"commitScope": {
+		"title": "Commit",
+		"open": "Show this commit's changes in Files changed",
+		"showFiles": "Show the commit's files",
+		"hideFiles": "Hide the commit's files",
+		"newer": "Newer commit",
+		"older": "Older commit",
+		"position": "{{at}} of {{count}}",
+		"all": "All changes",
+		"noFiles": "This commit changes no files."
+	},
 	"compareView": {
 		"addsNothing": "{{head}} adds nothing to {{base}}",
 		"base": "Base",
@@ -44,7 +55,8 @@
 		"commentOnFile": "Comment on this file",
 		"commentOnFileHint": "A comment or a question on the file as a whole, not lines of it",
 		"rendered": "Read it rendered",
-		"renderedHint": "Read the document's changes rendered: blocks added marked green, removed ones red. Comments on lines need the diff.",
+		"renderedHint": "Read the document's changes rendered: blocks added marked green, removed ones red, each block taking comments.",
+		"sourceHint": "Reading it rendered: click to read its source, line by line.",
 		"oneFile": "Single file",
 		"oneFileHint": "Single file: show one file at a time, with Previous and Next",
 		"previousFile": "Previous file",
@@ -93,6 +105,8 @@
 	"overview": {
 		"noComments": "No activity yet. Comment on lines or files in Files changed, or on the whole review below.",
 		"summary": "Summary",
+		"foldSummary": "Fold the summary",
+		"unfoldSummary": "Unfold the summary",
 		"updated": "Updated {{when}}",
 		"edit": "Edit the summary",
 		"noSummary": "No summary yet. Click here to write one, or let the agent write it.",

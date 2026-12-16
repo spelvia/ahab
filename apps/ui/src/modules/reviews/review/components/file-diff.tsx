@@ -88,10 +88,10 @@ export function FileDiff({
 	const [open, setOpen] = useState<boolean>();
 	// Writing a comment on the file as a whole.
 	const [commenting, setCommenting] = useState(false);
-	// A Markdown file's changes read rendered, not as lines (comments need its lines).
+	// A Markdown file's changes read rendered at first; its source is a click away.
 	const markdown = isMarkdownPath(file.path) && file.status !== "deleted";
-	const [renderedChoice, setRendered] = useState(false);
-	const rendered = markdown && renderedChoice && !commenting;
+	const [renderedChoice, setRendered] = useState(true);
+	const rendered = markdown && renderedChoice;
 	const mine = notes.filter((note) => note.path === file.path);
 	const holdsFocused = mine.some((note) => note.id === focused);
 	const changedLines = (file.added ?? 0) + (file.removed ?? 0);
@@ -140,7 +140,7 @@ export function FileDiff({
 						}}
 						aria-pressed={rendered}
 						aria-label={t("compareView.rendered")}
-						title={t("compareView.renderedHint")}
+						title={rendered ? t("compareView.sourceHint") : t("compareView.renderedHint")}
 						className={cn(
 							"hover:text-foreground hover:bg-accent grid size-6 place-items-center rounded",
 							rendered ? "bg-accent text-foreground" : "text-muted-foreground",
@@ -151,10 +151,7 @@ export function FileDiff({
 				) : null}
 				<button
 					type="button"
-					onClick={() => {
-						setCommenting(true);
-						setRendered(false);
-					}}
+					onClick={() => setCommenting(true)}
 					aria-label={t("compareView.commentOnFile")}
 					title={t("compareView.commentOnFileHint")}
 					className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-6 place-items-center rounded"
@@ -193,6 +190,15 @@ export function FileDiff({
 						oldPath={file.oldPath ?? undefined}
 						base={from}
 						head={head}
+						review={{
+							notes: mine,
+							focused,
+							add: review.add,
+							update: review.update,
+							remove: review.remove,
+							commentingFile: commenting,
+							onCommentingFileDone: () => setCommenting(false),
+						}}
 					/>
 				) : seen ? (
 					<DiffView

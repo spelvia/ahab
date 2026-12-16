@@ -347,6 +347,51 @@ impl ReviewService {
         self.get(id).await
     }
 
+    /// Takes review `id`'s own repository out of it, with that
+    /// repository's comments: its first part takes its place, and the review
+    /// keeps its name, summary, chat, activity and other parts. A review of
+    /// one repository has none to take its place: it is deleted instead. An
+    /// agent (`actor`) may not drop the person's comments this way.
+    pub async fn take_out_own(&self, id: Uuid, actor: Actor) -> Result<Review, ServiceError> {
+        let review = self.get(id).await?;
+        let Some(&first) = review.parts.first() else {
+            return Err(ServiceError::Invalid(vec![FieldError::new(
+                "repository",
+                "This review has no other repository to take its place: delete it instead.",
+            )]));
+        };
+        if review.part_of.is_some() {
+            return Err(ServiceError::Invalid(vec![FieldError::new(
+                "repository",
+                "This review is a part of another: delete it to take it out.",
+            )]));
+        }
+        if matches!(actor, Actor::Agent(_))
+            && self
+                .repo
+                .comments(id)
+                .await?
+                .iter()
+                .any(|comment| comment.author == Author::Person)
+        {
+            return Err(ServiceError::Forbidden {
+                code: "review_has_comments",
+                message: "This repository holds the person's comments: only they take it out."
+                    .into(),
+            });
+        }
+        self.repo.take_place(id, first, self.clock.now()).await?;
+        self.note(
+            id,
+            EventKind::Part,
+            actor,
+            json!({"removed": review.repository, "review": id}),
+        )
+        .await?;
+        self.announce(&review);
+        self.get(id).await
+    }
+
     /// Removes a review with its comments; a review across several
     /// repositories goes with its parts, and a part is taken out of the
     /// review it is in. An agent (`agent`) removes a whole review only while

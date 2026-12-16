@@ -175,6 +175,30 @@ pub async fn delete_review(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Takes a review's own repository out of it, with that repository's
+/// comments: its first other repository takes its place, and the review keeps
+/// its name, summary, chat, activity and other repositories.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/reviews/{id}/repository",
+    tag = "reviews.review",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "The review, now of its first other repository", body = ReviewDto),
+        (status = 403, description = "`review_has_comments`: an agent may not drop the person's comments", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "`review_not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`validation_failed`: the review has no other repository, or is a part itself", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn take_out_review_repository(
+    State(state): State<AppState>,
+    caller: Caller,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Json<ReviewDto>, ApiError> {
+    let actor = Actor::of(caller.task_session());
+    Ok(Json(state.reviews.take_out_own(id, actor).await?.into()))
+}
+
 /// What happened to a review besides its comments and replies (and to its
 /// parts), for its activity.
 #[utoipa::path(
@@ -326,6 +350,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_reviews, start_review))
         .routes(routes!(get_review, patch_review, delete_review))
         .routes(routes!(add_review_part))
+        .routes(routes!(take_out_review_repository))
         .routes(routes!(archive_review))
         .routes(routes!(unarchive_review))
         .routes(routes!(review_events))

@@ -70,12 +70,6 @@ export interface WorkbenchContext {
 	onOpenFileDiff?: (path: string) => Promise<void>;
 	/** Open a file of a checkout, `path` relative to its repository (a comparison's). */
 	onOpenCheckoutFile?: (repository: string | undefined, path: string) => void;
-	/** Open one file's diff of a commit in `repository` (a comparison's commits). */
-	onOpenCommitDiff?: (
-		repository: string | undefined,
-		change: { path: string; oldPath?: string | null },
-		commit: string,
-	) => void;
 	onOpenFile: (path: string, line?: number) => void;
 	/** Open a comparison's window: a review (a task's). */
 	/** A branch's page in the Git panel (a task's branch); `repository`: its checkout. */
@@ -378,14 +372,8 @@ function TaskPanel({ api, params }: IDockviewPanelProps<{ projectId: string; tas
 
 /** A comparison's window. */
 function ComparePanel({ api, params }: IDockviewPanelProps<{ comparison: Comparison }>) {
-	const {
-		project,
-		onOpenCheckoutFile,
-		onOpenCommitDiff,
-		onOpenSessionIn,
-		onOpenTaskWindow,
-		onShowTask,
-	} = useContext(Workbench);
+	const { project, onOpenCheckoutFile, onOpenSessionIn, onOpenTaskWindow, onShowTask } =
+		useContext(Workbench);
 	const tasksReady = useFeatureFlags()("tasks", false);
 	if (!project || !params.comparison) return null;
 	const { repository } = params.comparison;
@@ -397,12 +385,6 @@ function ComparePanel({ api, params }: IDockviewPanelProps<{ comparison: Compari
 			comparison={params.comparison}
 			onOpenFile={
 				inside && onOpenCheckoutFile ? (path) => onOpenCheckoutFile(repository, path) : undefined
-			}
-			onOpenDiff={
-				onOpenCommitDiff
-					? (change, _group, commit) =>
-							commit ? onOpenCommitDiff(repository, change, commit) : undefined
-					: undefined
 			}
 			renderContributors={
 				tasksReady
