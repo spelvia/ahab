@@ -304,15 +304,17 @@ export function sessionTaskTree(
 }
 
 /**
- * The bar's chip for a session: its primary task unless it is `current`
- * (the task the session shows in), and how many other linked tasks there
- * are, `current` left out.
+ * The chip beside a session's Tasks button, and how many other linked tasks
+ * that button counts. In its window, the chip is its primary task. Inside a
+ * task (`current`, the task it shows in) there is no chip at all, whichever
+ * task is primary: the button alone counts the linked tasks but that one,
+ * and its list shows them all, the primary one first.
  */
 export function chipTask(
 	tree: SessionTaskTree,
 	current: string | undefined,
 ): { shown: Task | undefined; more: number } {
-	const shown = tree.primary && tree.primary.id !== current ? tree.primary : undefined;
+	const shown = current === undefined ? tree.primary : undefined;
 	const more = tree.linked.filter((task) => task.id !== current && task !== shown).length;
 	return { shown, more };
 }

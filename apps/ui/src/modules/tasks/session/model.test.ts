@@ -292,6 +292,18 @@ describe("chipTask", () => {
 		const tasks = [task(1), task(2, 1)];
 		const tree = sessionTaskTree("s1", [link("t2"), link("t1")], tasks);
 		expect(chipTask(tree, "t1")).toEqual({ shown: undefined, more: 1 });
-		expect(chipTask(tree, "t2")).toEqual({ shown: tasks[0], more: 0 });
+		expect(chipTask(tree, "t2")).toEqual({ shown: undefined, more: 1 });
+	});
+
+	it("shows no chip inside a task, only the count of the others", () => {
+		const tasks = [task(1), task(9, 1), task(16, 1), task(20)];
+		const tree = sessionTaskTree(
+			"s1",
+			[link("t20"), link("t9"), link("t1", "s1", true), link("t16")],
+			tasks,
+		);
+		expect(tree.primary).toBe(tasks[0]);
+		expect(chipTask(tree, "t1")).toEqual({ shown: undefined, more: 3 });
+		expect(chipTask(tree, undefined)).toEqual({ shown: tasks[0], more: 3 });
 	});
 });

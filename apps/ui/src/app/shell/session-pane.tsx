@@ -21,7 +21,7 @@ import { useTranslation } from "@/shared/i18n";
  * A session's linked tasks (while Tasks is on): its primary task's chip
  * and the Tasks button. Beside a session window's tab, in a phone's
  * session header and in a task's agent tab, where `currentTask` (that
- * task) is not the chip.
+ * task) leaves the button alone, counting the others.
  */
 export function FrontSessionTasks({
 	sessionId,
@@ -54,14 +54,15 @@ export function FrontSessionTasks({
  * A session as it shows wherever it shows: its window, or a task's agent
  * tab. Its chats and terminals with the workbench's file opening, terminals
  * and phone layout; while `active`, where context goes (the context
- * target). `bar`: the session's own row above it (where a window has its
- * tab and the tab bar's end): which of its chats and terminals shows, the
- * context waiting in its composer, its linked tasks and its actions.
+ * target). `controls`: what a window has in its tab and the tab bar's end
+ * (which of its chats and terminals shows, the context waiting in its
+ * composer, its linked tasks and its actions), floating at the top right of
+ * its chat rather than in a row of their own above it.
  */
 export function SessionPane({
 	sessionId,
 	active = true,
-	bar = false,
+	controls = false,
 	currentTask,
 	compact,
 	onGone,
@@ -69,8 +70,8 @@ export function SessionPane({
 }: {
 	sessionId: string;
 	active?: boolean;
-	bar?: boolean;
-	/** The task it shows in: not among the bar's chips. */
+	controls?: boolean;
+	/** The task it shows in: no chip beside its Tasks button. */
 	currentTask?: string;
 	compact?: boolean;
 	onGone?: () => void;
@@ -85,7 +86,7 @@ export function SessionPane({
 	useEffect(() => {
 		if (chatIn && active) touchChatTarget(chatIn, sessionId);
 	}, [active, chatIn, sessionId]);
-	const view = (
+	return (
 		<SessionView
 			sessionId={sessionId}
 			project={project}
@@ -96,19 +97,21 @@ export function SessionPane({
 			onOpenFileDiff={onOpenFileDiff}
 			onGone={onGone}
 			onActivity={onActivity}
+			overlay={
+				controls && session.data ? (
+					<SessionControls session={session.data} currentTask={currentTask} onGone={onGone} />
+				) : undefined
+			}
 		/>
-	);
-	if (!bar || !session.data) return view;
-	return (
-		<div className="flex h-full min-h-0 flex-col">
-			<SessionBar session={session.data} currentTask={currentTask} onGone={onGone} />
-			<div className="min-h-0 flex-1">{view}</div>
-		</div>
 	);
 }
 
-/** A session's row above it, outside its own window: what that window's tab and tab bar hold. */
-function SessionBar({
+/**
+ * A session's controls outside its own window, floating over its chat: what
+ * that window's tab and tab bar hold. The chevron picks which of its chats
+ * and terminals shows (and starts another); renaming takes their place.
+ */
+function SessionControls({
 	session,
 	currentTask,
 	onGone,
@@ -121,44 +124,46 @@ function SessionBar({
 	const { phone, terminals } = useContext(Workbench);
 	const [renaming, setRenaming] = useState(false);
 	return (
-		<div className="border-border flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12">
+		<div
+			role="toolbar"
+			aria-label={t("sessionHeader.controls")}
+			className="border-border bg-background/80 supports-[backdrop-filter]:bg-background/65 flex h-8 max-w-full min-w-0 items-center gap-0.5 rounded-lg border px-0.5 shadow-sm backdrop-blur-sm pointer-coarse:h-11"
+		>
 			{renaming ? (
 				<TitleField
 					session={session}
 					onDone={() => setRenaming(false)}
-					className="min-w-0 flex-1"
+					className="w-64 max-w-full min-w-0"
 				/>
 			) : (
 				<>
 					<SessionPartPicker session={session} phone={phone} terminals={terminals} />
 					<HeldContext sessionId={session.id} />
-					<span className="ml-auto flex min-w-0 items-center gap-0.5">
-						<FrontSessionTasks sessionId={session.id} currentTask={currentTask} />
-						<SessionMenu
-							session={session}
-							terminals={terminals}
-							onRename={() => setRenaming(true)}
-							onArchived={onGone}
-							onDeleted={onGone}
-							trigger={
-								<button
-									type="button"
-									aria-label={t("sessionHeader.actions")}
-									title={t("sessionHeader.actions")}
-									className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-7 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2"
-								>
-									<MoreHorizontal className="size-4" />
-								</button>
-							}
-						/>
-					</span>
+					<FrontSessionTasks sessionId={session.id} currentTask={currentTask} />
+					<SessionMenu
+						session={session}
+						terminals={terminals}
+						onRename={() => setRenaming(true)}
+						onArchived={onGone}
+						onDeleted={onGone}
+						trigger={
+							<button
+								type="button"
+								aria-label={t("sessionHeader.actions")}
+								title={t("sessionHeader.actions")}
+								className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-7 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-10"
+							>
+								<MoreHorizontal className="size-4" />
+							</button>
+						}
+					/>
 				</>
 			)}
 		</div>
 	);
 }
 
-/** A session in a task's agent tab or dock: as its window shows it, with the window's tab and tab bar as its bar. */
+/** A session in a task's agent tab or dock: as its window shows it, its window's tab and tab bar floating over its chat. */
 export function taskSessionPane({
 	sessionId,
 	taskId,
@@ -171,7 +176,13 @@ export function taskSessionPane({
 	active?: boolean;
 }) {
 	return (
-		<SessionPane sessionId={sessionId} bar currentTask={taskId} compact={compact} active={active} />
+		<SessionPane
+			sessionId={sessionId}
+			controls
+			currentTask={taskId}
+			compact={compact}
+			active={active}
+		/>
 	);
 }
 
