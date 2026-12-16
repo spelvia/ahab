@@ -280,6 +280,12 @@ export function useUnsentCount(key: string): number {
 	return reviews.find((review) => review.key === key)?.unsent ?? 0;
 }
 
+/** The session something was sent to. */
+export interface SentTo {
+	sessionId: string;
+	title: string;
+}
+
 /** A session comments can go to: its chat, by title. */
 export interface ReviewTarget {
 	sessionId: string;
@@ -312,8 +318,8 @@ export function useReviewAgent(
 	const [draft, setDraft] = useState<{
 		text: string;
 		at: number;
-		/** Once it starts, with its title. */
-		sent?: (title: string) => void;
+		/** Once it starts, with the session. */
+		sent?: (session: SentTo) => void;
 	}>();
 	const sessions = useSessions(projectId).data?.items;
 	// Sessions with a chat to write to, the most recently active first.
@@ -365,16 +371,16 @@ export function useReviewAgent(
 			await change(review.id, { chat: { sessionId: session.id, chatId: started.id } }).catch(
 				toastRefusal,
 			);
-		draft?.sent?.(session.title || title);
+		draft?.sent?.({ sessionId: session.id, title: session.title || title });
 		setDraft(undefined);
 	};
 	/**
 	 * Sends `text` to the review's session (`to`: another one, chosen for it
 	 * from now on; `"new"`: a new one, started for it); `then`, with the
-	 * session's title, once it went. Without a session yet the text waits in
+	 * session, once it went. Without a session yet the text waits in
 	 * its start form (`then` once it starts); false then.
 	 */
-	const ask = async (text: string, then?: (title: string) => void, to?: ReviewTarget | "new") => {
+	const ask = async (text: string, then?: (session: SentTo) => void, to?: ReviewTarget | "new") => {
 		const into = to === "new" ? undefined : (to ?? target);
 		if (!into || to === "new") {
 			setDraft({ text, at: Date.now(), sent: then });
@@ -383,7 +389,7 @@ export function useReviewAgent(
 		if (to && into.chatId !== chosen?.chatId && !(await choose(into))) return false;
 		return postChatMessage(into.chatId, text).then(
 			() => {
-				then?.(into.title);
+				then?.({ sessionId: into.sessionId, title: into.title });
 				return true;
 			},
 			(error: Error) => {

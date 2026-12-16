@@ -91,7 +91,17 @@ const comments = [
 	}),
 ];
 
-function setup({ summary }: { summary?: string } = {}) {
+function commitAt(index: number): ActivityCommit["commit"] {
+	return {
+		hash: String(index).padStart(40, "a"),
+		short: `c${index}`,
+		subject: `Change ${index}`,
+		author: "Sam",
+		time: Date.parse(at) / 1000 - 600 + index,
+	} as ActivityCommit["commit"];
+}
+
+function setup({ summary, many }: { summary?: string; many?: boolean } = {}) {
 	const notes = {
 		items: comments,
 		reply: vi.fn<OverviewNotes["reply"]>(async () => true),
@@ -105,7 +115,7 @@ function setup({ summary }: { summary?: string } = {}) {
 		<ReviewOverview
 			review={review(summary)}
 			comparison={comparison}
-			data={undefined}
+			totals={{ commits: 26, repositories: 2, files: 3, added: 10, removed: 1, viewed: 0 }}
 			notes={notes}
 			events={[
 				{
@@ -134,17 +144,21 @@ function setup({ summary }: { summary?: string } = {}) {
 					createdAt: "2026-12-01T10:02:01Z",
 				},
 			]}
-			commits={[
-				{
-					commit: {
-						hash: "a".repeat(40),
-						short: "aaaaaaa",
-						subject: "Add the cache",
-						author: "Sam",
-						time: Date.parse(at) / 1000 - 60,
-					} as ActivityCommit["commit"],
-				},
-			]}
+			commits={
+				many
+					? Array.from({ length: 8 }, (_, index) => ({ commit: commitAt(index) }))
+					: [
+							{
+								commit: {
+									hash: "a".repeat(40),
+									short: "aaaaaaa",
+									subject: "Add the cache",
+									author: "Sam",
+									time: Date.parse(at) / 1000 - 60,
+								} as ActivityCommit["commit"],
+							},
+						]
+			}
 			outdated={new Set(["c1"])}
 			onAsk={onAsk}
 			onComment={onComment}
@@ -173,6 +187,24 @@ describe("ReviewOverview", () => {
 		// A comment on lines leads to them.
 		await userEvent.click(screen.getByRole("button", { name: "src/cache.rs:3-4" }));
 		expect(onJump).toHaveBeenCalledWith("c1");
+	});
+
+	it("counts across every repository, once", () => {
+		setup();
+		expect(screen.getByText("26 commits")).toBeInTheDocument();
+		expect(screen.getByText("2 repositories")).toBeInTheDocument();
+		expect(screen.getByText("0 of 3 viewed")).toBeInTheDocument();
+	});
+
+	it("folds a long run of commits, the rest a click away", async () => {
+		setup({ many: true });
+		expect(screen.getByText("8 commits")).toBeInTheDocument();
+		expect(screen.getByText("Change 4")).toBeInTheDocument();
+		expect(screen.queryByText("Change 5")).not.toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Show 3 more commits" }));
+		expect(screen.getByText("Change 7")).toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+		expect(screen.queryByText("Change 7")).not.toBeInTheDocument();
 	});
 
 	it("opens the summary for editing when clicked, and saves it", async () => {

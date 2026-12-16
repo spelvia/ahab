@@ -92,6 +92,10 @@ test("a review opens on its Overview: summary, activity, comments and submitting
 		"aria-selected",
 		"true",
 	);
+	// One set of counts, and the Git section with each repository's branches.
+	await expect(page.getByText("0 of 1 viewed")).toBeVisible();
+	const git = page.getByRole("region", { name: "Git" });
+	await expect(git.getByRole("button", { name: "Swap the sides" })).toBeVisible();
 	// Its activity: the commit, the summary written, the comments with their replies.
 	await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
 	await expect(page.getByText("Clear the cache on write")).toBeVisible();
@@ -147,7 +151,9 @@ test("a review opens on its Overview: summary, activity, comments and submitting
 	await page.getByRole("button", { name: "Add to review" }).click();
 	await expect(page.locator("p", { hasText: "Why return the length?" })).toBeVisible();
 
-	// The bar at the bottom submits the pending ones: with no session yet, its start form holds them.
+	// The bar at the bottom says where the pending ones go: with no session yet, a new one,
+	// whose start form holds them.
+	await expect(page.getByRole("button", { name: /^To\s*A new session$/ })).toBeVisible();
 	await page.getByRole("button", { name: "Submit 3 comments" }).click();
 	const starting = page.getByRole("dialog", { name: "Start the review's session" });
 	await expect(starting).toBeVisible();

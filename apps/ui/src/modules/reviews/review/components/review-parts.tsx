@@ -39,6 +39,8 @@ export interface PartState {
 	commits?: GitCommit[];
 	/** More commits than listed. */
 	more?: boolean;
+	/** Its comparison as read: how many commits, lines added and removed. */
+	compared?: GitComparison;
 }
 
 /** The comparison a part's section reads: one query, shared by every tab. */
@@ -71,7 +73,12 @@ export function PartWatch({
 	const tellState = useEffectEvent(onState);
 	useEffect(() => {
 		if (data)
-			tellState(part.key, { files: data.files, commits: data.commits, more: data.moreCommits });
+			tellState(part.key, {
+				files: data.files,
+				commits: data.commits,
+				more: data.moreCommits,
+				compared: data,
+			});
 	}, [part.key, data]);
 	return null;
 }

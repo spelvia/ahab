@@ -49,7 +49,9 @@
 		"oneFileHint": "Show one file at a time, with the next and previous ones a click away, instead of every file below each other",
 		"previousFile": "Previous file",
 		"nextFile": "Next file",
-		"fileOf": "File {{at}} of {{count}}"
+		"fileOf": "File {{at}} of {{count}}",
+		"foldAll": "Fold all",
+		"unfoldAll": "Unfold all"
 	},
 	"review": {
 		"checkout": "Checkout",
@@ -71,13 +73,19 @@
 		"sentTo": "Sent to “{{title}}”",
 		"submit_one": "Submit {{count}} comment",
 		"submit_other": "Submit {{count}} comments",
-		"to": "To {{title}}",
-		"toNew": "To a new session",
-		"chooseSession": "Which session gets the comments: the review's from now on.",
 		"newSession": "A new session",
 		"addToReview": "Add to review",
 		"commentNow": "Comment now",
-		"commentNowHint": "Sends it to the review's session now, on its own."
+		"commentNowHint": "Sends it to the review's session now, on its own.",
+		"toLabel": "To",
+		"chooseSession": "Where the comments go",
+		"chooseSessionHint": "Where submitted comments go: the review's session. Another one chosen here becomes the review's; a new one starts as you submit.",
+		"submitHint": "Sends the pending comments to “{{title}}” as one message: it works through them and replies to each.",
+		"submitNewHint": "Opens a form to start the review's session, holding the pending comments as its first message.",
+		"sentToast_one": "Sent {{count}} comment to “{{title}}”",
+		"sentToast_other": "Sent {{count}} comments to “{{title}}”",
+		"sentToastBody": "It works through them and replies to each here.",
+		"open": "Open the session"
 	},
 	"reviewsSection": {
 		"title": "Reviews"
@@ -131,7 +139,12 @@
 			"ahab": "Ahab"
 		},
 		"composer": "Comment on the review as a whole… Ctrl+Enter adds it to the review",
-		"composerLabel": "Comment on the review"
+		"composerLabel": "Comment on the review",
+		"git": "Git",
+		"showCommits_one": "Show {{count}} more commit",
+		"showCommits_other": "Show {{count}} more commits",
+		"hideCommits": "Show fewer",
+		"viewed": "{{viewed}} of {{count}} viewed"
 	},
 	"agent": {
 		"ask": "Ask the agent about these changes, or what to do with them…",

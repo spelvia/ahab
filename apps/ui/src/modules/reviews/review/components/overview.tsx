@@ -30,7 +30,6 @@ import {
 } from "@/modules/reviews/review/model";
 import type {
 	GitCommit,
-	GitComparison,
 	ReviewCommentDto,
 	ReviewDto,
 	ReviewEventDto,
@@ -47,6 +46,17 @@ export type OverviewNotes = Pick<
 	ReturnType<typeof useReviewNotes>,
 	"items" | "reply" | "remove" | "removeReply"
 >;
+
+/** A review's counts across every repository. */
+export interface ReviewTotals {
+	commits: number;
+	repositories: number;
+	files: number;
+	added: number;
+	removed: number;
+	/** Files ticked Viewed. */
+	viewed: number;
+}
 
 /** A commit of the review, with the checkout it is in (a part's, across several repositories). */
 export interface ActivityCommit {
@@ -128,7 +138,8 @@ function timeline(
 export function ReviewOverview({
 	review,
 	comparison,
-	data,
+	totals,
+	git,
 	notes,
 	events,
 	commits,
@@ -148,8 +159,10 @@ export function ReviewOverview({
 	parts?: readonly Comparison[];
 	/** The comparison of the part a comment is on (absent: the review's own). */
 	partOf?: (comment: ReviewCommentDto) => Comparison | undefined;
-	/** The comparison, once read: its commits, files and lines. */
-	data: GitComparison | undefined;
+	/** Its counts across every repository, once read. */
+	totals?: ReviewTotals;
+	/** Its repositories and their branches, as the window shows them. */
+	git?: React.ReactNode;
 	notes: OverviewNotes;
 	/** What happened to it besides comments, in order. */
 	events: readonly ReviewEventDto[];
@@ -174,33 +187,34 @@ export function ReviewOverview({
 		() => timeline(review, comments, events, commits),
 		[review, comments, events, commits],
 	);
-	const head = comparison.head ?? t("compareView.filesAsTheyAre", { name: comparison.name });
 	return (
 		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-5">
 			<header className="flex flex-col gap-1.5">
 				<h2 className="text-heading text-lg font-semibold text-balance">
 					{review?.name ?? comparison.name}
 				</h2>
-				<p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-					<span className="font-mono">
-						{comparison.base} ← {head}
-					</span>
-					{data ? (
-						<>
-							<span>{t("compareView.commits", { count: data.ahead })}</span>
-							<span>{t("compareView.files", { count: data.files.length })}</span>
-							<span className="font-mono tabular-nums">
-								<span className="text-success">+{data.added}</span>{" "}
-								<span className="text-destructive">−{data.removed}</span>
-							</span>
-						</>
-					) : null}
-				</p>
+				{totals ? (
+					<p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+						<span>{t("compareView.commits", { count: totals.commits })}</span>
+						{totals.repositories > 1 ? (
+							<span>{t("compareView.repositories", { count: totals.repositories })}</span>
+						) : null}
+						<span>{t("compareView.files", { count: totals.files })}</span>
+						<span className="font-mono tabular-nums">
+							<span className="text-success">+{totals.added}</span>{" "}
+							<span className="text-destructive">−{totals.removed}</span>
+						</span>
+						{totals.files ? (
+							<span>{t("overview.viewed", { viewed: totals.viewed, count: totals.files })}</span>
+						) : null}
+					</p>
+				) : null}
 			</header>
 			<Summary
 				review={review}
 				onGenerate={asked ? (guide) => onAsk(summaryPrompt(asked, guide)) : undefined}
 			/>
+			{git}
 			{contributors}
 			<section aria-labelledby="review-activity" className="flex flex-col gap-3">
 				<div className="flex flex-wrap items-center gap-2">
@@ -311,31 +325,9 @@ function Happened({
 				})}
 			</Line>
 		);
-	if (entry.type === "commits")
-		return (
-			<div className="flex flex-col gap-1">
-				<Line icon={<GitCommitHorizontal className="size-3" />} at={entry.at}>
-					{t("overview.commits", { count: entry.commits.length })}
-				</Line>
-				<ul className="flex flex-col gap-0.5">
-					{entry.commits.map(({ commit, repository }) => (
-						<li
-							key={`${repository ?? ""}:${commit.hash}`}
-							className="flex min-w-0 items-center gap-2 text-xs"
-						>
-							<span className="text-muted-foreground shrink-0 font-mono">{commit.short}</span>
-							{repository ? (
-								<span className="text-muted-foreground shrink-0 font-mono">
-									{checkoutName(repository)}
-								</span>
-							) : null}
-							<span className="min-w-0 truncate">{commit.subject}</span>
-						</li>
-					))}
-				</ul>
-			</div>
-		);
+	if (entry.type === "commits") return <CommitsEntry entry={entry} />;
 	const { event } = entry;
+
 	const data = event.data as Record<string, unknown>;
 	const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string) : "");
 	const what = (() => {
@@ -389,6 +381,50 @@ function Happened({
 			</span>{" "}
 			{what}
 		</Line>
+	);
+}
+
+/** Commits in a row beyond which the rest folds, as a merge request's do. */
+const COMMITS_SHOWN = 5;
+
+/** Commits in a row: the first few, the rest a click away. */
+function CommitsEntry({ entry }: { entry: Extract<Entry, { type: "commits" }> }) {
+	const { t } = useTranslation("reviews");
+	const [all, setAll] = useState(false);
+	const shown = all ? entry.commits : entry.commits.slice(0, COMMITS_SHOWN);
+	const hidden = entry.commits.length - shown.length;
+	return (
+		<div className="flex flex-col gap-1">
+			<Line icon={<GitCommitHorizontal className="size-3" />} at={entry.at}>
+				{t("overview.commits", { count: entry.commits.length })}
+			</Line>
+			<ul className="flex flex-col gap-0.5">
+				{shown.map(({ commit, repository }) => (
+					<li
+						key={`${repository ?? ""}:${commit.hash}`}
+						className="flex min-w-0 items-center gap-2 text-xs"
+					>
+						<span className="text-muted-foreground shrink-0 font-mono">{commit.short}</span>
+						{repository ? (
+							<span className="text-muted-foreground shrink-0 font-mono">
+								{checkoutName(repository)}
+							</span>
+						) : null}
+						<span className="min-w-0 truncate">{commit.subject}</span>
+					</li>
+				))}
+			</ul>
+			{hidden > 0 || (all && entry.commits.length > COMMITS_SHOWN) ? (
+				<button
+					type="button"
+					onClick={() => setAll(!all)}
+					aria-expanded={all}
+					className="text-primary w-fit text-xs hover:underline"
+				>
+					{all ? t("overview.hideCommits") : t("overview.showCommits", { count: hidden })}
+				</button>
+			) : null}
+		</div>
 	);
 }
 

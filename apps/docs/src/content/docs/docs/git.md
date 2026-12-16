@@ -104,8 +104,7 @@ except for a worktree whose head is detached.
 A comparison shows what _compare_ adds since it split from _base_
 (`base...compare`), as GitHub's and GitLab's _Files changed_ do.
 
-The comparison opens as a page of its own: _base ← compare_ (swap them with one click, or pick another branch for either side there), the number of commits and files and the lines added and removed,
-and three tabs:
+The comparison opens as a page of its own, with three tabs:
 
 - **Overview**: the review at a glance, as a merge request shows it (see
   [The Overview](#the-overview)). A comparison opens on it.
@@ -127,7 +126,9 @@ and three tabs:
   This device remembers the choice. In a review across several repositories,
   each repository's heading folds its files away.
 - **Commits**: the commits in _compare_ that are not in _base_; each opens
-  its own changes.
+  its own changes. In a review across several repositories each one's
+  commits sit under its name, which folds them; **Fold all** and **Unfold
+  all** do every repository at once.
 
 ## Reviewing with an agent
 
@@ -151,13 +152,15 @@ One written before its file changed again reads **Changed since**.
 
 The bar at the bottom of the review, whichever tab shows, counts the
 comments and those pending; it lists them all, and its arrows, or `n` and
-`p`, go to the next and previous. **Submit** sends the pending ones to the
-review's session as one message: the review, each comment's place and lines,
-and how to reply to each. The agent works through them in order, makes the
-change each asks for or answers it, and replies to every one (see the
-[command line](/docs/installation/cli/#project-reviews)). The arrow beside
-**Submit** chooses another session, which is the review's from then on, or
-starts a new one.
+`p`, go to the next and previous. Beside **Submit**, **To** says where the
+pending comments go: the review's session by name, or **A new session**.
+Choose another session there and it is the review's from then on; choose
+**A new session** and submitting opens a form to start one. **Submit** sends
+the pending comments as one message: the review, each comment's place and
+lines, and how to reply to each. A note then says where they went, with a
+button that opens that session. The agent works through them in order,
+makes the change each asks for or answers it, and replies to every one (see
+the [command line](/docs/installation/cli/#project-reviews)).
 
 The review's session is the one chosen for it, else the session it was
 started from (a task's agent that started it, say), else none: the first
@@ -227,7 +230,9 @@ a section takes that repository out of the review, with its comments. The
 
 ### The Overview
 
-The **Overview** tab shows the review's name, what it compares, and:
+The **Overview** tab shows the review's name, its counts across every
+repository (commits, repositories, files, lines added and removed, files
+viewed), and:
 
 - **Summary**: what the changes do, in Markdown, as a merge request's
   description. Click it to edit it in place; while editing, **Write with
@@ -239,6 +244,10 @@ The **Overview** tab shows the review's name, what it compares, and:
   title in **Reviews**), a few sentences on what changes and why, a line with
   its scope, risk and tasks, a few bullets on its parts, and a diagram only
   where one explains it faster.
+- **Git**: each repository of the review, by its folder's name, with its
+  base and compared branch, its commits, files and lines. The first one's
+  sides change here: pick another branch or commit for either, or swap them.
+  **Add a repository** takes in another one.
 - **Agents**: the agent sessions behind the changes, when the review is
   linked to a task: each session that worked on the task (or a task under
   it), not one that only refined it, with those tasks and how many branches
@@ -247,7 +256,8 @@ The **Overview** tab shows the review's name, what it compares, and:
   messages for this: it comes from the links agents make as they work (see
   [Tasks](/docs/)).
 - **Activity**: everything tied to the review as it grows, oldest first, as
-  a merge request's: its commits (those in a row as one entry), its comments
+  a merge request's: its commits (those in a row as one entry, folded past
+  five: **Show more commits** lists the rest), its comments
   with their replies, and what happened to it, by you, an agent or Ahab: the
   summary written, the base changed, a repository taken in or out, comments
   sent, archived and brought back. A comment on lines or a file leads to it

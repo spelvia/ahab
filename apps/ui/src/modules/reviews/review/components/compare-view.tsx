@@ -1,9 +1,13 @@
 import { cn } from "cn";
 import {
 	ArrowLeftRight,
+	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
+	ChevronsDownUp,
+	ChevronsUpDown,
 	FileText,
+	FolderGit2,
 	GitCommitHorizontal,
 	ListTree,
 } from "lucide-react";
@@ -61,11 +65,13 @@ import {
 import type {
 	GitChange,
 	GitCommit,
+	GitComparison,
 	GitDiffGroup,
 	ReviewCommentDto,
 	ReviewEventDto,
 } from "@/shared/api/generated/ahab.schemas";
 import { explain } from "@/shared/api/problems";
+import { useChatContext } from "@/shared/chat-context/context";
 import { ago } from "@/shared/format";
 import { useTranslation } from "@/shared/i18n";
 import { usePhone } from "@/shared/media";
@@ -78,7 +84,7 @@ import {
 import { FileIcon } from "@/shared/ui/file-icon";
 import type { PickerOption } from "@/shared/ui/picker";
 import { Sheet, SheetContent, SheetTrigger } from "@/shared/ui/sheet";
-import { toastRefusal } from "@/shared/ui/toast";
+import { toast, toastRefusal } from "@/shared/ui/toast";
 
 /** Lines added or removed in `listed`'s files, all told. */
 function lineCount(listed: readonly { file: GitChange }[], which: "added" | "removed"): number {
@@ -284,6 +290,9 @@ export function CompareView({
 			setPartStates((states) => ({ ...states, [partKey]: { ...states[partKey], ...state } })),
 		[],
 	);
+	const chat = useChatContext();
+	// The next comments sent start a new session, chosen in the bar.
+	const [fresh, setFresh] = useState(false);
 	const asked = current
 		? { id: current.id, comparison, parts: parts.map((part) => part.comparison) }
 		: undefined;
@@ -294,10 +303,22 @@ export function CompareView({
 	const send = (comments: readonly SentComment[], to?: ReviewTarget | "new") => {
 		if (!asked || !comments.length) return;
 		const ids = comments.map((comment) => comment.id);
-		void agent.ask(submitPrompt(asked, comments), (title) => notes.markSent(ids, title), to);
+		void agent.ask(
+			submitPrompt(asked, comments),
+			(session) => {
+				notes.markSent(ids, session.title);
+				setFresh(false);
+				toast(t("reviewBar.sentToast", { count: ids.length, title: session.title }), {
+					body: t("reviewBar.sentToastBody"),
+					tone: "success",
+					action: chat ? { label: t("reviewBar.open"), run: () => chat.show(session) } : undefined,
+				});
+			},
+			to ?? (fresh ? "new" : undefined),
+		);
 	};
-	/** Sends the pending comments, from Files changed or the Overview. */
-	const submit = (to?: ReviewTarget, fresh?: boolean) => {
+	/** Sends the pending comments where the bar says, from any tab. */
+	const submit = () => {
 		const waiting = allNotes.filter(pending);
 		send(
 			waiting.map((note) => ({
@@ -309,8 +330,16 @@ export function CompareView({
 				body: note.comment,
 				repository: note.repository,
 			})),
-			fresh ? "new" : to,
 		);
+	};
+	/** Where the next comments go: a session, the review's from now on, or a new one. */
+	const chooseTarget = (to: ReviewTarget | "new") => {
+		if (to === "new") {
+			setFresh(true);
+			return;
+		}
+		setFresh(false);
+		void agent.choose(to);
 	};
 	/** A comment on the review's own lines or files; `now`: sent at once, on its own. */
 	const addNote = (note: Omit<ReviewNote, "id">, now?: boolean) =>
@@ -549,6 +578,15 @@ export function CompareView({
 			if (next >= 0) setChosenFile(listed[next]?.element);
 		}
 	}
+	// Repositories whose commits are folded away in Commits.
+	const [commitsFolded, setCommitsFolded] = useState<ReadonlySet<string>>(new Set());
+	const foldCommits = (which: string) =>
+		setCommitsFolded((set) => {
+			const next = new Set(set);
+			if (next.has(which)) next.delete(which);
+			else next.add(which);
+			return next;
+		});
 	// Repositories whose files are folded away, a review across several.
 	const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
 	const fold = (which: string) =>
@@ -579,6 +617,100 @@ export function CompareView({
 		files: asTheyAre,
 		worktreeOf,
 	} = useRefOptions(projectId, repository, comparison.name);
+	// Across every repository of the review: its commits, files and lines.
+	const totals = {
+		commits:
+			(data?.ahead ?? 0) +
+			parts.reduce((sum, part) => sum + (partStates[part.key]?.compared?.ahead ?? 0), 0),
+		repositories: parts.length + 1,
+		files: listed.length,
+		added: lineCount(listed, "added"),
+		removed: lineCount(listed, "removed"),
+		viewed: listedViewed.size,
+	};
+	// The review's repositories: each one's branches and counts; the own one's sides change here.
+	const gitSection = (
+		<section aria-labelledby="review-git" className="flex flex-col gap-2">
+			<div className="flex items-center gap-2">
+				<h3 id="review-git" className="text-heading mr-auto text-sm font-semibold">
+					{t("overview.git")}
+				</h3>
+				{current ? (
+					<AddRepository
+						projectId={projectId}
+						review={current}
+						taken={[repository ?? "", ...parts.map((part) => part.comparison.repository ?? "")]}
+					/>
+				) : null}
+			</div>
+			<ul className="border-border divide-border bg-card divide-y rounded-lg border">
+				<li className="flex min-w-0 flex-col gap-1.5 px-3 py-2">
+					<RepositoryLine
+						name={checkoutName(repository) || t("compareView.projectFolder")}
+						path={repository}
+						data={data}
+					/>
+					<div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+						<Side
+							label={t("compareView.base")}
+							value={base}
+							projectId={projectId}
+							repository={repository}
+							options={refs}
+							// Either side may be the other's branch: one of its earlier commits
+							// against its latest, say.
+							onChange={(next) => setComparison({ ...comparison, base: next })}
+						/>
+						<button
+							type="button"
+							disabled={!head}
+							onClick={() => head && setComparison({ ...comparison, base: head, head: base })}
+							aria-label={t("compareView.swap")}
+							title={head ? t("compareView.swap") : t("compareView.cannotSwap")}
+							className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2 disabled:opacity-40"
+						>
+							<ArrowLeftRight className="size-4" />
+						</button>
+						<Side
+							label={t("compareView.compare")}
+							value={head ?? ""}
+							projectId={projectId}
+							repository={repository}
+							options={head ? refs : [asTheyAre, ...refs]}
+							onChange={(next) => {
+								// Compared where it is checked out, so its uncommitted files count.
+								const at = next ? worktreeOf(next) : undefined;
+								setComparison({
+									...comparison,
+									head: next || undefined,
+									...(at === undefined ? {} : { repository: at || undefined }),
+								});
+							}}
+						/>
+					</div>
+					{data?.behind ? (
+						<p className="text-muted-foreground text-xs">
+							{t("compareView.behind", { count: data.behind, base })}
+						</p>
+					) : null}
+				</li>
+				{parts.map((part) => (
+					<li key={part.key} className="flex min-w-0 flex-col gap-1 px-3 py-2">
+						<RepositoryLine
+							name={checkoutName(part.comparison.repository) || t("compareView.projectFolder")}
+							path={part.comparison.repository}
+							data={partStates[part.key]?.compared}
+						/>
+						<p className="text-muted-foreground truncate font-mono text-xs">
+							{part.comparison.base} ←{" "}
+							{part.comparison.head ??
+								t("compareView.filesAsTheyAre", { name: part.comparison.name })}
+						</p>
+					</li>
+				))}
+			</ul>
+		</section>
+	);
 	return (
 		<div
 			tabIndex={-1}
@@ -607,71 +739,14 @@ export function CompareView({
 						focused={focused}
 						target={agent.target}
 						options={agent.options}
+						fresh={fresh}
+						onChoose={chooseTarget}
 						onJump={jump}
 						onSubmit={submit}
 					/>
 				</div>
 			) : null}
-			<header className="border-border flex flex-col gap-2 border-b px-4 py-3">
-				<div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-					<Side
-						label={t("compareView.base")}
-						value={base}
-						projectId={projectId}
-						repository={repository}
-						options={refs}
-						// Either side may be the other's branch: one of its earlier commits
-						// against its latest, say.
-						onChange={(next) => setComparison({ ...comparison, base: next })}
-					/>
-					<button
-						type="button"
-						disabled={!head}
-						onClick={() => head && setComparison({ ...comparison, base: head, head: base })}
-						aria-label={t("compareView.swap")}
-						title={head ? t("compareView.swap") : t("compareView.cannotSwap")}
-						className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2 disabled:opacity-40"
-					>
-						<ArrowLeftRight className="size-4" />
-					</button>
-					<Side
-						label={t("compareView.compare")}
-						value={head ?? ""}
-						projectId={projectId}
-						repository={repository}
-						options={head ? refs : [asTheyAre, ...refs]}
-						onChange={(next) => {
-							// Compared where it is checked out, so its uncommitted files count.
-							const at = next ? worktreeOf(next) : undefined;
-							setComparison({
-								...comparison,
-								head: next || undefined,
-								...(at === undefined ? {} : { repository: at || undefined }),
-							});
-						}}
-					/>
-				</div>
-				{data ? (
-					<p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-						<span>{t("compareView.commits", { count: data.ahead })}</span>
-						{data.behind ? (
-							<span>{t("compareView.behind", { count: data.behind, base })}</span>
-						) : null}
-						{parts.length ? (
-							<span>{t("compareView.repositories", { count: parts.length + 1 })}</span>
-						) : null}
-						<span>{t("compareView.files", { count: listed.length })}</span>
-						<span className="font-mono tabular-nums">
-							<span className="text-success">+{lineCount(listed, "added")}</span>{" "}
-							<span className="text-destructive">−{lineCount(listed, "removed")}</span>
-						</span>
-						{listed.length ? (
-							<span>
-								{t("compareView.viewedCount", { viewed: listedViewed.size, count: listed.length })}
-							</span>
-						) : null}
-					</p>
-				) : null}
+			<header className="border-border flex flex-col gap-2 border-b px-4 py-2">
 				<div className="flex items-center gap-1">
 					<Tab active={tab === "overview"} onClick={() => setTab("overview")}>
 						{t("compareView.overviewTab")}
@@ -707,6 +782,25 @@ export function CompareView({
 								/>
 							) : null}
 						</span>
+					) : null}
+					{tab === "commits" && parts.length ? (
+						<button
+							type="button"
+							onClick={() =>
+								setCommitsFolded(
+									commitsFolded.size ? new Set() : new Set([key, ...parts.map((part) => part.key)]),
+								)
+							}
+							title={commitsFolded.size ? t("compareView.unfoldAll") : t("compareView.foldAll")}
+							className="text-muted-foreground hover:text-foreground hover:bg-accent ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-xs"
+						>
+							{commitsFolded.size ? (
+								<ChevronsUpDown aria-hidden className="size-3.5" />
+							) : (
+								<ChevronsDownUp aria-hidden className="size-3.5" />
+							)}
+							{commitsFolded.size ? t("compareView.unfoldAll") : t("compareView.foldAll")}
+						</button>
 					) : null}
 					{tab === "files" && listed.length > 1 ? (
 						<button
@@ -744,7 +838,8 @@ export function CompareView({
 					<ReviewOverview
 						review={current}
 						comparison={comparison}
-						data={data}
+						totals={data ? totals : undefined}
+						git={gitSection}
 						notes={{ ...notes, items: allItems }}
 						events={events ?? NO_EVENTS}
 						commits={activityCommits}
@@ -791,14 +886,24 @@ export function CompareView({
 							})),
 						].map((section) => (
 							<section key={section.key} aria-label={section.repository || undefined}>
-								<h3
-									className="text-heading bg-muted/40 border-border sticky top-0 z-10 flex items-center gap-1.5 border-b px-4 py-1.5 text-sm font-semibold"
-									title={section.repository || undefined}
-								>
-									{checkoutName(section.repository) || t("compareView.projectFolder")}
-									<Count>{section.commits?.length ?? "…"}</Count>
+								<h3 className="bg-muted/40 border-border sticky top-0 z-10 border-b text-sm font-semibold">
+									<button
+										type="button"
+										onClick={() => foldCommits(section.key)}
+										aria-expanded={!commitsFolded.has(section.key)}
+										title={section.repository || undefined}
+										className="text-heading hover:bg-accent/40 flex w-full items-center gap-1.5 px-3 py-1.5 text-left"
+									>
+										{commitsFolded.has(section.key) ? (
+											<ChevronRight aria-hidden className="text-muted-foreground size-4" />
+										) : (
+											<ChevronDown aria-hidden className="text-muted-foreground size-4" />
+										)}
+										{checkoutName(section.repository) || t("compareView.projectFolder")}
+										<Count>{section.commits?.length ?? "…"}</Count>
+									</button>
 								</h3>
-								{section.commits ? (
+								{commitsFolded.has(section.key) ? null : section.commits ? (
 									<Commits
 										projectId={projectId}
 										repository={section.repository}
@@ -1208,5 +1313,40 @@ function CommitFiles({
 				</li>
 			))}
 		</ul>
+	);
+}
+
+/** A repository of the review: its name, with its commits, files and lines once read. */
+function RepositoryLine({
+	name,
+	path,
+	data,
+}: {
+	name: string;
+	path?: string;
+	data: GitComparison | undefined;
+}) {
+	const { t } = useTranslation("reviews");
+	return (
+		<p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
+			<span className="flex min-w-0 items-center gap-1.5" title={path || undefined}>
+				<FolderGit2 aria-hidden className="text-muted-foreground size-4 shrink-0" />
+				<span className="text-heading truncate font-semibold">{name}</span>
+			</span>
+			{data ? (
+				<span className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs">
+					<span>{t("compareView.commits", { count: data.ahead })}</span>
+					<span>{t("compareView.files", { count: data.files.length })}</span>
+					<span className="font-mono tabular-nums">
+						<span className="text-success">+{data.added}</span>{" "}
+						<span className="text-destructive">−{data.removed}</span>
+					</span>
+				</span>
+			) : (
+				<span className="text-muted-foreground text-xs">
+					{t("state.loading", { ns: "common" })}
+				</span>
+			)}
+		</p>
 	);
 }

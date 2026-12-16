@@ -1,5 +1,14 @@
 import { cn } from "cn";
-import { Check, ChevronDown, ChevronUp, ListChecks, MessageSquare, Plus, Send } from "lucide-react";
+import {
+	Bot,
+	Check,
+	ChevronDown,
+	ChevronUp,
+	ListChecks,
+	MessageSquare,
+	Plus,
+	Send,
+} from "lucide-react";
 
 import type { ReviewNote } from "@/modules/projects";
 import type { ReviewTarget } from "@/modules/reviews/review/hooks";
@@ -26,14 +35,17 @@ export function pending(note: Pick<ReviewNote, "sentTo" | "agent">): boolean {
 /**
  * A review's comments at a glance, kept at the bottom whichever tab shows:
  * how many and how many pending, the previous and next one (`p` and `n`),
- * every one listed with where it is, and submitting the pending ones to the
- * review's session (or, chosen here, another one: the review's from then on).
+ * every one listed with where it is, and submitting the pending ones. Where
+ * they go shows beside Submit: the review's session, chosen there (another
+ * one becomes the review's), or a new one, started as they are submitted.
  */
 export function ReviewBar({
 	notes,
 	focused,
 	target,
 	options,
+	fresh,
+	onChoose,
 	onJump,
 	onSubmit,
 }: {
@@ -44,9 +56,13 @@ export function ReviewBar({
 	target?: ReviewTarget;
 	/** Sessions the comments could go to instead. */
 	options: readonly ReviewTarget[];
+	/** The next submit starts a new session. */
+	fresh: boolean;
+	/** Makes a session the review's (`"new"`: the next submit starts one). */
+	onChoose: (to: ReviewTarget | "new") => void;
 	onJump: (id: string) => void;
-	/** Submits the pending comments (`to`: another session, the review's from now on; `fresh`: a new one). */
-	onSubmit: (to?: ReviewTarget, fresh?: boolean) => void;
+	/** Submits the pending comments where the bar says. */
+	onSubmit: () => void;
 }) {
 	const { t } = useTranslation("reviews");
 	const waiting = notes.filter(pending);
@@ -124,32 +140,27 @@ export function ReviewBar({
 				</button>
 			</span>
 			{waiting.length ? (
-				<span className="inline-flex overflow-hidden rounded-md">
-					<button
-						type="button"
-						onClick={() => onSubmit()}
-						title={target ? t("reviewBar.to", { title: target.title }) : t("reviewBar.toNew")}
-						className="bg-primary text-primary-foreground hover:bg-primary/90 flex max-w-72 items-center gap-1.5 px-3 py-1 text-xs font-medium"
-					>
-						<Send aria-hidden className="size-3.5 shrink-0" />
-						<span className="truncate">{t("reviewBar.submit", { count: waiting.length })}</span>
-					</button>
+				<span className="flex min-w-0 items-center gap-1.5">
 					<DropdownMenu>
 						<DropdownMenuTrigger
-							aria-label={t("reviewBar.chooseSession")}
 							title={t("reviewBar.chooseSession")}
-							className="bg-primary text-primary-foreground hover:bg-primary/90 border-primary-foreground/20 border-l px-1.5"
+							className="border-border hover:bg-accent flex max-w-56 min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
 						>
-							<ChevronDown className="size-3.5" />
+							<Bot aria-hidden className="text-primary size-3.5 shrink-0" />
+							<span className="text-muted-foreground shrink-0">{t("reviewBar.toLabel")}</span>
+							<span className="min-w-0 truncate font-medium">
+								{fresh || !target ? t("reviewBar.newSession") : target.title}
+							</span>
+							<ChevronDown aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
 						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end" side="top" className="max-h-80 w-72 overflow-auto">
+						<DropdownMenuContent align="end" side="top" className="max-h-80 w-80 overflow-auto">
 							<DropdownMenuLabel className="text-muted-foreground text-xs font-normal text-pretty">
-								{t("reviewBar.chooseSession")}
+								{t("reviewBar.chooseSessionHint")}
 							</DropdownMenuLabel>
 							<DropdownMenuSeparator />
 							{options.map((option) => (
-								<DropdownMenuItem key={option.chatId} onSelect={() => onSubmit(option)}>
-									{option.chatId === target?.chatId ? (
+								<DropdownMenuItem key={option.chatId} onSelect={() => onChoose(option)}>
+									{!fresh && option.chatId === target?.chatId ? (
 										<Check aria-hidden className="size-3.5" />
 									) : (
 										<span aria-hidden className="size-3.5" />
@@ -157,12 +168,30 @@ export function ReviewBar({
 									<span className="min-w-0 flex-1 truncate">{option.title}</span>
 								</DropdownMenuItem>
 							))}
-							<DropdownMenuItem onSelect={() => onSubmit(undefined, true)}>
-								<Plus aria-hidden className="size-3.5" />
+							{options.length ? <DropdownMenuSeparator /> : null}
+							<DropdownMenuItem onSelect={() => onChoose("new")}>
+								{fresh || !target ? (
+									<Check aria-hidden className="size-3.5" />
+								) : (
+									<Plus aria-hidden className="size-3.5" />
+								)}
 								{t("reviewBar.newSession")}
 							</DropdownMenuItem>
 						</DropdownMenuContent>
 					</DropdownMenu>
+					<button
+						type="button"
+						onClick={onSubmit}
+						title={
+							fresh || !target
+								? t("reviewBar.submitNewHint")
+								: t("reviewBar.submitHint", { title: target.title })
+						}
+						className="bg-primary text-primary-foreground hover:bg-primary/90 flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium"
+					>
+						<Send aria-hidden className="size-3.5 shrink-0" />
+						{t("reviewBar.submit", { count: waiting.length })}
+					</button>
 				</span>
 			) : null}
 		</div>
