@@ -57,7 +57,7 @@ import {
 	rectangularSelection,
 } from "@codemirror/view";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 
 import {
 	type CodeActionRequest,
@@ -1006,8 +1006,11 @@ export const CodeEditor = forwardRef<EditorHandle, CodeEditorProps>(
 	function CodeEditor(props, ref) {
 		const box = useRef<HTMLDivElement>(null);
 		const view = useRef<EditorView | null>(null);
+		// The props of the last render, for the editor made once per file.
 		const latest = useRef(props);
-		latest.current = props;
+		useLayoutEffect(() => {
+			latest.current = props;
+		});
 		const compartments = useRef({
 			readOnly: new Compartment(),
 			settings: new Compartment(),
@@ -1026,29 +1029,28 @@ export const CodeEditor = forwardRef<EditorHandle, CodeEditorProps>(
 		const commands = useRef<Commands>(BUILT_IN);
 		const { projectId, path, readOnly, settings, fill = true, language } = props;
 
-		const report = (target: EditorView) => {
-			const onSelect = latest.current.onSelect;
-			if (!onSelect) return;
-			const { state } = target;
-			const lines = lineSelections(state.doc, state.selection.ranges);
-			if (!lines.length || pointerDown.current) return onSelect(null);
-			const head = state.selection.main.head;
-			const coords = target.coordsAtPos(head) ?? target.coordsAtPos(state.selection.main.to);
-			const outer = box.current?.getBoundingClientRect();
-			if (!coords || !outer) return onSelect(null);
-			onSelect({
-				lines,
-				top: Math.max(0, coords.bottom - outer.top + 4),
-				left: Math.max(0, Math.min(coords.left - outer.left, outer.width - 240)),
-			});
-		};
-
 		// The editor, made once per file.
 		useEffect(() => {
 			const parent = box.current;
 			if (!parent) return;
 			const { readOnly: ro, settings: initialSettings, fill: fills = true } = latest.current;
 			const c = compartments.current;
+			const report = (target: EditorView) => {
+				const onSelect = latest.current.onSelect;
+				if (!onSelect) return;
+				const { state } = target;
+				const lines = lineSelections(state.doc, state.selection.ranges);
+				if (!lines.length || pointerDown.current) return onSelect(null);
+				const head = state.selection.main.head;
+				const coords = target.coordsAtPos(head) ?? target.coordsAtPos(state.selection.main.to);
+				const outer = box.current?.getBoundingClientRect();
+				if (!coords || !outer) return onSelect(null);
+				onSelect({
+					lines,
+					top: Math.max(0, coords.bottom - outer.top + 4),
+					left: Math.max(0, Math.min(coords.left - outer.left, outer.width - 240)),
+				});
+			};
 			let highlightSession: HighlightSession | null = null;
 			let languageService: LanguageService | null = null;
 			let stopDiagnostics: (() => void) | undefined;
@@ -1251,7 +1253,7 @@ export const CodeEditor = forwardRef<EditorHandle, CodeEditorProps>(
 
 			// Highlighting and tooling for this document.
 			const handle: EditorDocument = {
-				path: latest.current.path,
+				path,
 				text: () => created.state.doc.toString(),
 				get version() {
 					return versions.current.version;
@@ -1322,7 +1324,7 @@ export const CodeEditor = forwardRef<EditorHandle, CodeEditorProps>(
 				stopStatus?.();
 				languageService?.dispose?.();
 				languageService = openLanguageService({
-					projectId: latest.current.projectId,
+					projectId,
 					document: handle,
 					readOnly: readOnlyNow,
 					edit: (edits) => {
@@ -1423,6 +1425,8 @@ export const CodeEditor = forwardRef<EditorHandle, CodeEditorProps>(
 				cancelled = true;
 				stopFollowing?.();
 			};
+			// Another file makes the editor again: Vim goes on the new one.
+			// oxlint-disable-next-line react/exhaustive-effect-dependencies
 		}, [vimOn, projectId, path]);
 
 		// A line asked for: shown, selected and marked a moment.

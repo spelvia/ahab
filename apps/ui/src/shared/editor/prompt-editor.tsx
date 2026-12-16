@@ -13,7 +13,7 @@ import {
 	keymap,
 	placeholder as placeholderText,
 } from "@codemirror/view";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 
 export interface PromptEditorHandle {
 	focus: () => void;
@@ -76,8 +76,11 @@ export const PromptEditor = forwardRef<
 	const host = useRef<HTMLDivElement>(null);
 	const view = useRef<EditorView | null>(null);
 	// Read by the editor's handlers, which outlive a render.
+	// The callbacks of the last render, for the editor made once below.
 	const latest = useRef({ onChange, onSubmit, onPasteFiles, onCursor });
-	latest.current = { onChange, onSubmit, onPasteFiles, onCursor };
+	useLayoutEffect(() => {
+		latest.current = { onChange, onSubmit, onPasteFiles, onCursor };
+	});
 	const config = useRef({ placeholder: new Compartment(), editable: new Compartment() });
 
 	useImperativeHandle(
@@ -146,7 +149,7 @@ export const PromptEditor = forwardRef<
 			view.current = null;
 		};
 		// Made once; what changes later is applied below.
-		// oxlint-disable-next-line react-hooks/exhaustive-deps
+		// oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
 	}, []);
 
 	// A value set from outside (cleared once sent) replaces the text.
