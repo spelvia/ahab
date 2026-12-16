@@ -1,5 +1,5 @@
 import { ArrowUpRight, Import, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { AgentIcon, agentLabel } from "@/modules/machines";
 import { StoredConversation } from "@/modules/sessions/chat";
@@ -61,9 +61,9 @@ export function ImportPreview({
 
 	// Once imported, the list shows it in Ahab.
 	const finished = progress.data?.finished;
+	const showImported = useEffectEvent(invalidate);
 	useEffect(() => {
-		if (finished) invalidate();
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- once per finished import
+		if (finished) showImported();
 	}, [finished]);
 
 	// More of it as its end comes into sight.

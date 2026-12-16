@@ -6,6 +6,7 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useEffectEvent,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -298,9 +299,12 @@ export function TasksWindow({
 	const selectedTask = selected ? items.find((item) => item.id === selected) : undefined;
 	// A task's own window is titled after the task it shows.
 	const titled = selectedTask && `${selectedTask.number}\n${selectedTask.title}`;
+	// Told as its number or title changes.
+	const tellTitle = useEffectEvent(() => {
+		if (selectedTask) onTitle?.(selectedTask);
+	});
 	useEffect(() => {
-		if (selectedTask && only) onTitle?.(selectedTask);
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- told as its number or title changes
+		if (titled && only) tellTitle();
 	}, [titled, only]);
 	// ⤢ widens the panel over the whole window (the chat dock then sits beside the details).
 	const [wide, setWide] = useState(false);

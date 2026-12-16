@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ArrowLeftRight, Bot, GitCommitHorizontal, ListTree } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { useSettings } from "@/modules/platform";
 import {
@@ -55,6 +55,14 @@ function lineCount(listed: readonly { file: GitChange }[], which: "added" | "rem
 }
 
 /** Whether the screen is too narrow for two columns or the file list beside the diffs. */
+/**
+ * A file's path in the file list. In a review across `several` repositories
+ * it is named within the project's folder: its checkout's folder first.
+ */
+function within(several: boolean, checkout: string | undefined, path: string): string {
+	return several && checkout ? `${checkout}/${path}` : path;
+}
+
 function narrow(): boolean {
 	return typeof window !== "undefined" && window.innerWidth < 900;
 }
@@ -167,13 +175,17 @@ export function CompareView({
 	const recordFork = useRecordFork(projectId, key, input);
 	const seenFork =
 		review.data && data && data.ahead > 0 && data.from !== data.headCommit ? data.from : undefined;
+	// Once per fork seen.
+	const forkSeen = useEffectEvent((fork: string) => void recordFork(fork));
 	useEffect(() => {
-		if (seenFork && seenFork !== since) void recordFork(seenFork);
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- once per fork seen
+		if (seenFork && seenFork !== since) forkSeen(seenFork);
 	}, [seenFork, since]);
 	// The files ticked in this comparison: read again when the sides or mode change.
 	const [ticked, setTicked] = useState(() => ({ key, set: new Set(gitViewed(key)) }));
-	const viewed: ReadonlySet<string> = ticked.key === key ? ticked.set : new Set(gitViewed(key));
+	const viewed: ReadonlySet<string> = useMemo(
+		() => (ticked.key === key ? ticked.set : new Set(gitViewed(key))),
+		[ticked, key],
+	);
 	const setViewed = (set: Set<string>) => setTicked({ key, set });
 	const notes = useReviewNotes(key, projectId, comparison, data?.headCommit);
 	// The review as it is now: its summary and chat, written from anywhere.
@@ -280,19 +292,15 @@ export function CompareView({
 		const next = allNotes[(at + by + allNotes.length) % allNotes.length];
 		if (next) jump(next.id);
 	};
-	// In a review across several repositories the file list names each file
-	// within the project's folder: its checkout's folder first.
-	const within = (checkout: string | undefined, path: string) =>
-		parts.length && checkout ? `${checkout}/${path}` : path;
+	const several = parts.length > 0;
 	const counts = useMemo(() => {
 		const map = new Map<string, number>();
 		for (const note of allNotes) {
-			const path = within(note.repository ?? repository, note.path);
+			const path = within(several, note.repository ?? repository, note.path);
 			map.set(path, (map.get(path) ?? 0) + 1);
 		}
 		return map;
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- `within` follows the parts
-	}, [allNotes, parts.length, repository]);
+	}, [allNotes, several, repository]);
 	const [tab, setTab] = useState<"overview" | "files" | "commits">("overview");
 	const [list, setList] = useState(() => !narrow());
 	// A phone lists the files in a sheet from the bottom, not beside the diffs.
@@ -304,12 +312,12 @@ export function CompareView({
 		rememberGitViewed(key, [...next]);
 		setViewed(next);
 	};
-	const files = data?.files ?? [];
+	const files = data?.files;
 	// Every file of the review for the list: the review's own repository's,
 	// then each part's, named within the project's folder when there are parts.
 	const listed = useMemo(() => {
-		const all = files.map((file) => ({
-			file: { ...file, path: within(repository, file.path) },
+		const all = (files ?? []).map((file) => ({
+			file: { ...file, path: within(several, repository, file.path) },
 			element: `compare-${key}-${file.path}`,
 			viewed: viewed.has(file.path),
 		}));
@@ -317,14 +325,13 @@ export function CompareView({
 			const state = partStates[part.key];
 			for (const file of state?.files ?? [])
 				all.push({
-					file: { ...file, path: within(part.comparison.repository, file.path) },
+					file: { ...file, path: within(several, part.comparison.repository, file.path) },
 					element: `compare-${part.key}-${file.path}`,
 					viewed: state?.viewed.has(file.path) ?? false,
 				});
 		}
 		return all;
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- `within` follows the parts
-	}, [files, parts, partStates, viewed, key, repository]);
+	}, [files, parts, several, partStates, viewed, key, repository]);
 	const listedViewed = useMemo(
 		() => new Set(listed.filter((item) => item.viewed).map((item) => item.file.path)),
 		[listed],
@@ -592,7 +599,7 @@ export function CompareView({
 							) : data.files.length === 0 ? (
 								<Note>{t("compareView.noFiles")}</Note>
 							) : (
-								files.map((file) => (
+								data.files.map((file) => (
 									<FileDiff
 										key={`${data.from}:${data.headCommit ?? ""}:${file.path}`}
 										id={`compare-${key}-${file.path}`}

@@ -502,7 +502,8 @@ function FileText({
 	// Found once per text from disk and per change of the languages known.
 	const detected = useMemo(
 		() => syntax?.detect(path, content),
-		// oxlint-disable-next-line react-hooks/exhaustive-deps
+		// `languages` and `patternLanguage` change what `detect` finds.
+		// oxlint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
 		[syntax, path, content, languages, patternLanguage],
 	);
 	const shownLanguage =
@@ -726,9 +727,11 @@ function FileText({
 					? "viewing"
 					: "readOnly";
 	const encoding = encodingOf(content);
+	// Its parts, not the object made again each render.
+	const { useTabs, tabSize, source: indentationSource } = indentation;
 	useEffect(() => {
 		fileStatusStore.set(statusKey, {
-			indentation,
+			indentation: { useTabs, tabSize, source: indentationSource },
 			encoding,
 			lineEnding,
 			language: {
@@ -749,12 +752,11 @@ function FileText({
 			setIndentation: setChosenIndentation,
 			setLineEnding: editing ? (ending) => acts.current.convert(ending) : undefined,
 		});
-		// oxlint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		statusKey,
-		indentation.useTabs,
-		indentation.tabSize,
-		indentation.source,
+		useTabs,
+		tabSize,
+		indentationSource,
 		encoding,
 		lineEnding,
 		languages,

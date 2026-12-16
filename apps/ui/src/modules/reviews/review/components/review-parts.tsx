@@ -1,5 +1,5 @@
 import { FolderGit2, Plus, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import {
 	type Comparison,
@@ -108,15 +108,17 @@ export function PartFiles({
 	const notes = useReviewNotes(key, projectId, comparison, data?.headCommit);
 	const recordFork = useRecordFork(projectId, key, reviewInput(comparison));
 	const seenFork = data && data.ahead > 0 && data.from !== data.headCommit ? data.from : undefined;
+	// Once per fork seen.
+	const forkSeen = useEffectEvent((fork: string) => void recordFork(fork));
 	useEffect(() => {
-		if (seenFork && seenFork !== review.fork) void recordFork(seenFork);
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- once per fork seen
+		if (seenFork && seenFork !== review.fork) forkSeen(seenFork);
 	}, [seenFork, review.fork]);
 	const [viewed, setViewed] = useState<ReadonlySet<string>>(() => new Set(gitViewed(key)));
 	const files = data?.files;
+	// Told as they change.
+	const tellState = useEffectEvent(onState);
 	useEffect(() => {
-		onState(key, { files: files ?? [], viewed });
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- told as they change
+		tellState(key, { files: files ?? [], viewed });
 	}, [key, files, viewed]);
 	const [removing, setRemoving] = useState(false);
 	const remove = useRemoveReview(projectId);

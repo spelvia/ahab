@@ -19,17 +19,21 @@ function useHighlight(
 	text: string | undefined,
 	as: HighlightAs | undefined,
 ): HighlightToken[] | null {
-	const key = as ? ("language" in as ? `l:${as.language}` : `p:${as.path}`) : "";
+	const language = as && "language" in as ? as.language : undefined;
+	const path = as && "path" in as ? as.path : undefined;
+	const key = language !== undefined ? `l:${language}` : path !== undefined ? `p:${path}` : "";
 	const [found, setFound] = useState<{
 		text: string;
 		key: string;
 		tokens: HighlightToken[] | null;
 	}>();
 	useEffect(() => {
-		if (!as || text === undefined || !text) return;
+		const target =
+			language !== undefined ? { language } : path !== undefined ? { path } : undefined;
+		if (!target || text === undefined || !text) return;
 		let live = true;
 		void loadSyntax()
-			.then((syntax) => syntax.highlight(text, as))
+			.then((syntax) => syntax.highlight(text, target))
 			.then((tokens) => {
 				if (live) setFound({ text, key, tokens });
 			})
@@ -39,9 +43,7 @@ function useHighlight(
 		return () => {
 			live = false;
 		};
-		// `key` stands for `as`.
-		// oxlint-disable-next-line react-hooks/exhaustive-deps
-	}, [text, key]);
+	}, [text, key, language, path]);
 	return found && found.text === text && found.key === key ? found.tokens : null;
 }
 

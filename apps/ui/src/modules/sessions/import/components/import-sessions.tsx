@@ -8,7 +8,7 @@ import {
 	Import,
 	RefreshCw,
 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 
 import { AgentIcon, agentLabel } from "@/modules/machines";
 import {
@@ -109,13 +109,17 @@ export function ImportSessions({
 	const running = Boolean(progress.data && !progress.data.finished);
 	const finished = progress.data?.finished;
 
-	// Once it finishes, the lists show what is in Ahab now, and the
-	// imported sessions are no longer chosen.
+	// Once it finishes, the imported sessions are no longer chosen (set while
+	// rendering, so no render shows them chosen) and the lists show what is in
+	// Ahab now.
+	const [seenFinished, setSeenFinished] = useState(finished);
+	if (finished !== seenFinished) {
+		setSeenFinished(finished);
+		if (finished) setPicks({});
+	}
+	const showImported = useEffectEvent(invalidate);
 	useEffect(() => {
-		if (!finished) return;
-		setPicks({});
-		invalidate();
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- once per finished import
+		if (finished) showImported();
 	}, [finished]);
 
 	const agents = overview.data?.agents ?? [];

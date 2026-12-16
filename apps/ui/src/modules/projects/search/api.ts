@@ -104,6 +104,22 @@ async function stream(projectId: string, body: string, signal: AbortSignal) {
 	return lines(response.body);
 }
 
+/** Runs a search, telling `dispatch` each frame as it comes, until it ends or is aborted. */
+async function search(
+	projectId: string,
+	body: string,
+	signal: AbortSignal,
+	dispatch: (action: Action) => void,
+) {
+	try {
+		for await (const line of await stream(projectId, body, signal)) {
+			dispatch({ type: "frame", frame: JSON.parse(line) as SearchFrame });
+		}
+	} catch (error) {
+		if (!signal.aborted) dispatch({ type: "failed", error });
+	}
+}
+
 /**
  * A project's search results for `query`, while it is not empty, shown
  * as the machine finds them. A new query, or leaving, cancels the search
@@ -111,28 +127,20 @@ async function stream(projectId: string, body: string, signal: AbortSignal) {
  */
 export function useSearch(projectId: string, query: SearchQuery) {
 	const [state, dispatch] = useReducer(reduce, idle);
+	// The query as sent: a new one only when something in it changed.
 	const body = JSON.stringify(query);
+	const empty = !query.query;
 
 	useEffect(() => {
-		if (!query.query) {
+		if (empty) {
 			dispatch({ type: "idle" });
 			return;
 		}
 		const abort = new AbortController();
 		dispatch({ type: "start" });
-		void (async () => {
-			try {
-				for await (const line of await stream(projectId, body, abort.signal)) {
-					dispatch({ type: "frame", frame: JSON.parse(line) as SearchFrame });
-				}
-			} catch (error) {
-				if (!abort.signal.aborted) dispatch({ type: "failed", error });
-			}
-		})();
+		void search(projectId, body, abort.signal, dispatch);
 		return () => abort.abort();
-		// `body` stands for the query.
-		// oxlint-disable-next-line react-hooks/exhaustive-deps
-	}, [projectId, body]);
+	}, [projectId, body, empty]);
 
 	return {
 		data: state.data,

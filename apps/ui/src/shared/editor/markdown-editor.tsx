@@ -46,7 +46,7 @@ import {
 	type ViewUpdate,
 	WidgetType,
 } from "@codemirror/view";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 const theme = EditorView.theme({
 	"&": { fontSize: "inherit", backgroundColor: "transparent" },
@@ -628,8 +628,11 @@ export function MarkdownEditor({
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const view = useRef<EditorView | null>(null);
+	// The callbacks of the last render, for the editor made once below.
 	const latest = useRef({ onChange, onBlur, onFiles });
-	latest.current = { onChange, onBlur, onFiles };
+	useLayoutEffect(() => {
+		latest.current = { onChange, onBlur, onFiles };
+	});
 	const config = useRef({
 		placeholder: new Compartment(),
 		editable: new Compartment(),
@@ -731,7 +734,7 @@ export function MarkdownEditor({
 			view.current = null;
 		};
 		// Made once; what changes later is applied below.
-		// oxlint-disable-next-line react-hooks/exhaustive-deps
+		// oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
 	}, []);
 
 	// A value changed from outside (an agent's edit, another task) replaces the text.
