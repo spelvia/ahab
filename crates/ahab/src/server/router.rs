@@ -74,10 +74,15 @@ struct ApiDoc;
 
 fn api(state: Option<&AppState>) -> (Router<AppState>, utoipa::openapi::OpenApi) {
     let mut tasks = crate::modules::tasks::routes();
+    let mut reviews = crate::modules::reviews::routes();
     if let Some(state) = state {
         tasks = tasks.route_layer(axum::middleware::from_fn_with_state(
-            Arc::clone(&state.features),
-            require_tasks,
+            (Arc::clone(&state.features), "tasks"),
+            require_feature,
+        ));
+        reviews = reviews.route_layer(axum::middleware::from_fn_with_state(
+            (Arc::clone(&state.features), "reviews"),
+            require_feature,
         ));
     }
     OpenApiRouter::with_openapi(ApiDoc::openapi())
@@ -87,7 +92,7 @@ fn api(state: Option<&AppState>) -> (Router<AppState>, utoipa::openapi::OpenApi)
         .merge(crate::modules::machines::routes())
         .merge(crate::modules::projects::routes())
         .merge(crate::modules::sessions::routes())
-        .merge(crate::modules::reviews::routes())
+        .merge(reviews)
         .merge(tasks)
         .merge(crate::modules::plugins::routes())
         .merge(crate::modules::clients::routes())
@@ -173,24 +178,24 @@ impl MakeRequestId for MakeRequestUuidV7 {
     }
 }
 
-async fn require_tasks(
-    axum::extract::State(features): axum::extract::State<
+/// Refuses the routes of a core feature (`tasks`, `reviews`) switched off.
+async fn require_feature(
+    axum::extract::State((features, id)): axum::extract::State<(
         Arc<crate::modules::platform::FeatureService>,
-    >,
+        &'static str,
+    )>,
     request: Request,
     next: axum::middleware::Next,
 ) -> Result<axum::response::Response, ApiError> {
-    if features
-        .list()
-        .await?
-        .iter()
-        .any(|(feature, on)| feature.id == "tasks" && *on)
-    {
+    let listed = features.list().await?;
+    let found = listed.iter().find(|(feature, _)| feature.id == id);
+    if found.is_none_or(|(_, on)| *on) {
         Ok(next.run(request).await)
     } else {
+        let name = found.map_or(id, |(feature, _)| feature.name);
         Err(crate::shared::error::ServiceError::Forbidden {
             code: "feature_disabled",
-            message: "Tasks is disabled in Settings → Features.".to_owned(),
+            message: format!("{name} is disabled in Settings → Features."),
         }
         .into())
     }

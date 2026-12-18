@@ -144,7 +144,12 @@ The comparison opens as a page of its own, with three tabs:
 
 ## Reviewing with an agent
 
-A comparison is also a review. Choose lines by clicking anywhere on them:
+A comparison is also a review, while **Reviews** is on in **Settings →
+Features** (it needs Git). Switched off, for everyone, a comparison shows
+only its **Files changed** and **Commits**, with no Overview, comments or
+submitting; the **Reviews** view and the reviews on tasks are hidden, and the
+server refuses the review requests (`ahab reviews` included) until it is on
+again. The reviews are kept meanwhile. Choose lines by clicking anywhere on them:
 drag over several, or click one and Shift-click another; on a phone, tap
 the first and then the last (a touch that scrolls chooses nothing, and the
 keyboard waits for a tap on the box). A box opens under them for your
@@ -295,14 +300,14 @@ above the other:
 In **Settings → Features → Git**, for the server or for one
 project:
 
-| Setting          | Default | What it does                                                                                                      |
-| ---------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| `worktreeLevels` | `2`     | How many folders above the project's a worktree may be to be listed (0: only inside the project's folder).        |
-| `largeDiffLines` | `1500`  | In a comparison, a file changing more lines than this starts folded until you ask for its diff (0: never folded). |
+| Setting          | Default | What it does                                                                                               |
+| ---------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
+| `worktreeLevels` | `2`     | How many folders above the project's a worktree may be to be listed (0: only inside the project's folder). |
 
-Below them, under **Reviews**, also for the server or for one project (in
-the project's settings):
+In **Settings → Features → Reviews**, also for the server or for one project
+(in the project's settings); `largeDiffLines` is kept with Git's settings:
 
 | Setting           | Default | What it does                                                                                                                                                     |
 | ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `autoArchiveDays` | `7`     | Archive a review after this many days without activity (comments, replies, its summary), unless comments wait to be sent or questions to be answered (0: never). |
+| `largeDiffLines`  | `1500`  | In a comparison, a file changing more lines than this starts folded until you ask for its diff (0: never folded).                                                |

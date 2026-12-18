@@ -9,7 +9,7 @@ pub struct Feature {
     pub required: bool,
 }
 
-pub const FEATURES: [Feature; 6] = [
+pub const FEATURES: [Feature; 7] = [
     Feature {
         id: "sessions",
         name: "Sessions",
@@ -38,6 +38,13 @@ pub const FEATURES: [Feature; 6] = [
         id: "git",
         name: "Git",
         description: "Changes, commits, branches, history and the branch in the title bar.",
+        required: false,
+    },
+    Feature {
+        id: "reviews",
+        name: "Reviews",
+        description: "Comparisons kept with their summary, comments and activity, reviewed with an \
+                      agent. Needs Git.",
         required: false,
     },
     Feature {

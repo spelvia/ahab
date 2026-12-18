@@ -195,10 +195,43 @@ test("reviews archive by hand or after days alone, as Settings say", async ({ pa
 	await archived.getByRole("button", { name: "Bring back What changes" }).click();
 	await expect(list.getByRole("listitem")).toContainText("What changes");
 
-	// How long a review is left alone before it is archived: Git's settings.
-	await page.goto("/settings/features/git");
-	await expect(page.getByRole("heading", { name: "Reviews" })).toBeVisible();
+	// Reviews have their own settings: how long one is left alone before it is archived.
+	await page.goto("/settings/features/reviews");
+	await expect(page.getByRole("heading", { name: "Reviews", level: 1 })).toBeVisible();
 	await expect(page.getByText("Archive reviews after days without activity")).toBeVisible();
+	await expect(page.getByText("Fold diffs changing more lines than")).toBeVisible();
+	await page.goto("/settings/features/git");
+	await expect(page.getByText("Archive reviews after days without activity")).toHaveCount(0);
+});
+
+test("reviews switch off: a comparison is its files and commits alone", async ({ page }) => {
+	const project = await openRepository(page);
+	await startReview(page, project);
+	await page.goto("/settings/features/reviews");
+	const toggle = page.getByRole("switch", { name: /Reviews/ });
+	await expect(toggle).toBeChecked();
+	try {
+		await toggle.click();
+		await expect
+			.poll(async () => (await page.request.get(`/api/v1/projects/${project}/reviews`)).status())
+			.toBe(403);
+		await page.goto(`/p/${project}`);
+		await expect(page.getByRole("navigation", { name: "Left views" })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Reviews", exact: true })).toHaveCount(0);
+		// Compared from the Git view: its files and commits, no Overview, nothing to comment.
+		await page.getByRole("button", { name: "Git", exact: true }).click();
+		await page.getByRole("button", { name: "Compare feature/cache" }).first().click();
+		await expect(page.getByRole("tab", { name: /Files changed/ })).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await expect(page.getByRole("tab", { name: /Overview/ })).toHaveCount(0);
+		await expect(page.getByRole("region", { name: "cache.ts" })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Comment on this file" })).toHaveCount(0);
+		await page.screenshot({ path: "test-results/review-off.png" });
+	} finally {
+		await page.request.put("/api/v1/features/reviews", { data: { enabled: true } });
+	}
 });
 
 test("a review takes in another repository of the project", async ({ page }) => {

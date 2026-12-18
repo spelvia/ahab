@@ -18,7 +18,9 @@ async fn core_features_switch_off_and_on_but_sessions_stays() {
         .collect();
     assert_eq!(
         ids,
-        ["sessions", "tasks", "terminal", "files", "git", "search"]
+        [
+            "sessions", "tasks", "terminal", "files", "git", "reviews", "search"
+        ]
     );
     assert!(
         listed["items"]

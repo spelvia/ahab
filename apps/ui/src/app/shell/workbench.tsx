@@ -154,24 +154,24 @@ export function WorkbenchPage({
 	const filesOn = flag("files");
 	const gitOn = flag("git");
 	const searchOn = flag("search");
+	// Reviews are of Git's changes: they go with it. Not before the features
+	// say so: off, their requests are refused.
+	const reviewsOn = gitOn && flag("reviews", false);
 	const on = useMemo(
 		() => ({
 			tasks: tasksOn,
 			terminal: terminalOn,
 			files: filesOn,
 			git: gitOn,
+			reviews: reviewsOn,
 			search: searchOn,
 		}),
-		[tasksOn, terminalOn, filesOn, gitOn, searchOn],
+		[tasksOn, terminalOn, filesOn, gitOn, reviewsOn, searchOn],
 	);
 	const hint = useHints();
 	const bars = useSidebars(
 		extras.views.map((view) => view.key),
-		[
-			...(["tasks", "files", "git", "search"] as const).filter((view) => !on[view]),
-			// Reviews are of Git's changes: they go with it.
-			...(on.git ? [] : ["reviews"]),
-		],
+		(["tasks", "files", "git", "reviews", "search"] as const).filter((view) => !on[view]),
 	);
 	// Phones show one list at a time: sessions, files, Git or search.
 	const [phoneView, setPhoneView] = useState<PhoneView>("sessions");
@@ -199,7 +199,7 @@ export function WorkbenchPage({
 	// Each session's task, for the Sessions view to group by while Tasks is on.
 	const taskOf = useSessionTasks(data?.id ?? "", tasksReady && Boolean(data));
 	// Reviews asking something of you: comments to send, questions open.
-	const waitingReviews = useWaitingReviews(on.git ? project?.id : undefined);
+	const waitingReviews = useWaitingReviews(on.reviews ? project?.id : undefined);
 	// A task's address on a phone opens it in the Tasks tab, full screen.
 	const shownTask = tasksReady ? taskNumber : undefined;
 	const [taskShown, setTaskShown] = useState<string>();
@@ -927,11 +927,7 @@ export function WorkbenchPage({
 	// A phone's list: sessions, tasks, files, Git or search.
 	const phoneViews = (["sessions", "tasks", "files", "git", "reviews", "search"] as const).filter(
 		(item) =>
-			item === "sessions"
-				? true
-				: item === "tasks"
-					? tasksReady && Boolean(project)
-					: on[item === "reviews" ? "git" : item],
+			item === "sessions" ? true : item === "tasks" ? tasksReady && Boolean(project) : on[item],
 	);
 	// Sessions, Tasks and Files are tabs, their names in full; Git, Search
 	// and plugins' views and windows are behind More.

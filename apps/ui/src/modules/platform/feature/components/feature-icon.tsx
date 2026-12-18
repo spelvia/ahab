@@ -1,6 +1,7 @@
 import {
 	FolderTree,
 	GitBranch,
+	GitPullRequestArrow,
 	type LucideIcon,
 	MessagesSquare,
 	Search,
@@ -14,6 +15,7 @@ const ICONS: Record<string, LucideIcon> = {
 	terminal: SquareTerminal,
 	files: FolderTree,
 	git: GitBranch,
+	reviews: GitPullRequestArrow,
 	search: Search,
 };
 

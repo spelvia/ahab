@@ -13,13 +13,17 @@ import { useTranslation } from "@/shared/i18n";
 const SETTINGS: Record<string, () => ReactNode> = {
 	sessions: () => <AgentEditorSettings />,
 	files: () => <EditorSettings />,
-	git: () => <GitSettings />,
+	git: () => <SettingsFields section="git" except={REVIEW_GIT_FIELDS} />,
+	reviews: () => <ReviewSettings />,
 };
+
+/** Git's settings that are about reviewing its changes: shown with Reviews'. */
+const REVIEW_GIT_FIELDS = ["largeDiffLines"];
 
 /**
  * Settings → Features → a feature: whether it is on, and the settings that
  * belong to it (Sessions: the agent editor; Files: the file editor; Git:
- * worktrees, comparing, and when reviews are archived).
+ * worktrees; Reviews: folding large diffs, and when reviews are archived).
  */
 export function FeaturePage({ id, children }: { id: string; children?: ReactNode }) {
 	const { t } = useTranslation("platform");
@@ -43,16 +47,12 @@ export function FeaturePage({ id, children }: { id: string; children?: ReactNode
 	);
 }
 
-/** Git's settings, then those of its reviews. */
-function GitSettings() {
-	const { t } = useTranslation("platform");
+/** Reviews' settings: how their diffs show (kept with Git's), then when they are archived. */
+function ReviewSettings() {
 	return (
 		<>
-			<SettingsFields section="git" />
-			<section className="space-y-3">
-				<h2 className="text-heading text-base font-bold">{t("features.detail.reviews")}</h2>
-				<SettingsFields section="reviews" />
-			</section>
+			<SettingsFields section="git" only={REVIEW_GIT_FIELDS} />
+			<SettingsFields section="reviews" />
 		</>
 	);
 }

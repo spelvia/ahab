@@ -17,6 +17,7 @@ import { useContext, useEffect, useState } from "react";
 import { HeldContext } from "@/app/shell/session-pane";
 import { absolutePath, fileTooltip, sessionTooltip } from "@/app/shell/tab-tooltip";
 import { Workbench } from "@/app/shell/workbench-tiles";
+import { useFeatureFlags } from "@/modules/platform";
 import { isPreview, keepOpen, useUnsaved } from "@/modules/projects";
 import { useUnsentCount } from "@/modules/reviews";
 import {
@@ -353,7 +354,9 @@ function OtherTab({ tab }: { tab: IDockviewPanelHeaderProps }) {
 /** A comparison's tab: its comments not sent yet are counted on it. */
 function CompareTab({ tab }: { tab: IDockviewPanelHeaderProps }) {
 	const { t } = useTranslation("shell");
-	const unsent = useUnsentCount(tab.api.id);
+	const flag = useFeatureFlags();
+	// Off, Reviews' requests are refused: nothing is counted.
+	const unsent = useUnsentCount(flag("git") && flag("reviews", false) ? tab.api.id : "");
 	return (
 		<TabFrame
 			tab={tab}

@@ -1,3 +1,4 @@
+import { useFeatureFlags } from "@/modules/platform";
 import { type Comparison, DiffView } from "@/modules/projects";
 import { CompareView } from "@/modules/reviews";
 import { ReviewContributors } from "@/modules/tasks/integration/components/review-contributors";
@@ -17,6 +18,9 @@ export function TaskGitView({
 	tab: TaskGitTab;
 	onOpenSession?: (sessionId: string) => void;
 }) {
+	const flag = useFeatureFlags();
+	// Off, Reviews' requests are refused: the comparison alone.
+	const reviewing = flag("git") && flag("reviews", false);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			{tab.kind === "commit" ? (
@@ -34,13 +38,20 @@ export function TaskGitView({
 					key={tab.id}
 					projectId={projectId}
 					comparison={tab.comparison}
-					renderContributors={(reviewId) => (
-						<ReviewContributors
-							projectId={projectId}
-							reviewId={reviewId}
-							onOpenSession={onOpenSession ? (session) => onOpenSession(session.id) : undefined}
-						/>
-					)}
+					reviewing={reviewing}
+					renderContributors={
+						reviewing
+							? (reviewId) => (
+									<ReviewContributors
+										projectId={projectId}
+										reviewId={reviewId}
+										onOpenSession={
+											onOpenSession ? (session) => onOpenSession(session.id) : undefined
+										}
+									/>
+								)
+							: undefined
+					}
 				/>
 			)}
 		</div>

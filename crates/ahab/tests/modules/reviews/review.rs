@@ -430,6 +430,39 @@ async fn a_review_lets_go_of_its_own_repository() {
 }
 
 #[tokio::test]
+async fn reviews_switched_off_are_refused() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    let start = json!({"name":"x","base":"main","head":"x","mode":"pullRequest"});
+    let (_, review) = server.post("/projects/app/reviews", start.clone()).await;
+    let id = review["id"].as_str().unwrap().to_owned();
+    server
+        .put("/features/reviews", json!({"enabled": false}))
+        .await;
+    for path in ["/projects/app/reviews".to_owned(), format!("/reviews/{id}")] {
+        let (status, problem) = server.get(&path).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path} {problem}");
+        assert_eq!(problem["code"], "feature_disabled");
+        assert_eq!(
+            problem["detail"],
+            "Reviews is disabled in Settings → Features."
+        );
+    }
+    assert_eq!(
+        server.post("/projects/app/reviews", start).await.0,
+        StatusCode::FORBIDDEN
+    );
+    // Back on, as they were.
+    server
+        .put("/features/reviews", json!({"enabled": true}))
+        .await;
+    assert_eq!(
+        server.get(&format!("/reviews/{id}")).await.0,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
 async fn a_review_keeps_its_activity() {
     let server = TestServer::start().await;
     server.stored_project("app").await;

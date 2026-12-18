@@ -77,7 +77,8 @@ export function FileDiff({
 	notes: readonly ReviewNote[];
 	/** The comment jumped to: its file opens to show it. */
 	focused?: string;
-	review: {
+	/** Commenting, in a review (absent: a comparison alone, while Reviews is off). */
+	review?: {
 		/** Adds it to the review, pending until sent (`now`: sent at once, on its own). */
 		add: (note: Omit<ReviewNote, "id">, now?: boolean) => void;
 		update: (id: string, comment: string) => void;
@@ -149,15 +150,17 @@ export function FileDiff({
 						<BookOpen className="size-3.5" />
 					</button>
 				) : null}
-				<button
-					type="button"
-					onClick={() => setCommenting(true)}
-					aria-label={t("compareView.commentOnFile")}
-					title={t("compareView.commentOnFileHint")}
-					className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-6 place-items-center rounded"
-				>
-					<MessageSquarePlus className="size-3.5" />
-				</button>
+				{review ? (
+					<button
+						type="button"
+						onClick={() => setCommenting(true)}
+						aria-label={t("compareView.commentOnFile")}
+						title={t("compareView.commentOnFileHint")}
+						className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-6 place-items-center rounded"
+					>
+						<MessageSquarePlus className="size-3.5" />
+					</button>
+				) : null}
 				{onOpenFile ? (
 					<button
 						type="button"
@@ -190,15 +193,19 @@ export function FileDiff({
 						oldPath={file.oldPath ?? undefined}
 						base={from}
 						head={head}
-						review={{
-							notes: mine,
-							focused,
-							add: review.add,
-							update: review.update,
-							remove: review.remove,
-							commentingFile: commenting,
-							onCommentingFileDone: () => setCommenting(false),
-						}}
+						review={
+							review
+								? {
+										notes: mine,
+										focused,
+										add: review.add,
+										update: review.update,
+										remove: review.remove,
+										commentingFile: commenting,
+										onCommentingFileDone: () => setCommenting(false),
+									}
+								: undefined
+						}
 					/>
 				) : seen ? (
 					<DiffView
@@ -210,15 +217,19 @@ export function FileDiff({
 						base={from}
 						head={head}
 						embedded
-						review={{
-							notes: mine,
-							focused,
-							add: review.add,
-							update: review.update,
-							remove: review.remove,
-							commentingFile: commenting,
-							onCommentingFileDone: () => setCommenting(false),
-						}}
+						review={
+							review
+								? {
+										notes: mine,
+										focused,
+										add: review.add,
+										update: review.update,
+										remove: review.remove,
+										commentingFile: commenting,
+										onCommentingFileDone: () => setCommenting(false),
+									}
+								: undefined
+						}
 					/>
 				) : (
 					// About its height, so what is below it stays where it is when it loads.

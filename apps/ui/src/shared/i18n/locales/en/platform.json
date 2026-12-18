@@ -7,7 +7,6 @@
 		"switchOff": "{{feature}} off",
 		"open": "{{feature}}'s settings",
 		"detail": {
-			"reviews": "Reviews",
 			"back": "Features",
 			"settings": "Settings",
 			"noSettings": "It has no settings of its own.",

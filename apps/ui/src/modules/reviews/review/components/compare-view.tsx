@@ -231,9 +231,15 @@ export function CompareView({
 	comparison: initial,
 	onOpenFile,
 	renderContributors,
+	reviewing = true,
 }: {
 	projectId: string;
 	comparison: Comparison;
+	/**
+	 * Kept as a review (its Overview, comments and submitting them); off
+	 * while Reviews is, it is a comparison alone: its files and commits.
+	 */
+	reviewing?: boolean;
 	/** The agent sessions behind a review's changes, for its Overview (the app's). */
 	renderContributors?: (reviewId: string) => React.ReactNode;
 	/** Opens a file of the checkout (`path` relative to its repository). */
@@ -248,12 +254,12 @@ export function CompareView({
 	// Its review keeps where the head left the base: once the head is merged
 	// into it, the review shows the changes since then, not nothing.
 	const input = reviewInput(comparison);
-	const review = useComparisonReview(projectId, key, input);
+	const review = useComparisonReview(projectId, key, input, reviewing);
 	const since = review.data?.fork ?? undefined;
 	const compared = useCompare(
 		projectId,
 		{ repository, base, head, mode, since },
-		!review.isPending,
+		!reviewing || !review.isPending,
 	);
 	const data = compared.data;
 	const recordFork = useRecordFork(projectId, key, input);
@@ -262,8 +268,8 @@ export function CompareView({
 	// Once per fork seen.
 	const forkSeen = useEffectEvent((fork: string) => void recordFork(fork));
 	useEffect(() => {
-		if (seenFork && seenFork !== since) forkSeen(seenFork);
-	}, [seenFork, since]);
+		if (reviewing && seenFork && seenFork !== since) forkSeen(seenFork);
+	}, [reviewing, seenFork, since]);
 	// The files ticked in this comparison: read again when the sides or mode change.
 	const [ticked, setTicked] = useState(() => ({ key, set: new Set(gitViewed(key)) }));
 	const viewed: ReadonlySet<string> = useMemo(
@@ -271,7 +277,7 @@ export function CompareView({
 		[ticked, key],
 	);
 	const setViewed = (set: Set<string>) => setTicked({ key, set });
-	const notes = useReviewNotes(key, projectId, comparison, data?.headCommit);
+	const notes = useReviewNotes(key, projectId, comparison, data?.headCommit, reviewing);
 	// The review as it is now: its summary and chat, written from anywhere.
 	const current = useReview(projectId, review.data).data ?? review.data;
 	const agent = useReviewAgent(projectId, current, comparison.session);
@@ -515,7 +521,7 @@ export function CompareView({
 	const several = parts.length > 0;
 	/** Commenting on a folder of the file list, where it can be (not a checkout's own). */
 	const folderCommentable = (folder: string) =>
-		folderTarget(folder)
+		reviewing && folderTarget(folder)
 			? (body: string, now: boolean) => commentOnFolder(folder, body, now)
 			: undefined;
 	const counts = useMemo(() => {
@@ -527,7 +533,9 @@ export function CompareView({
 		}
 		return map;
 	}, [allNotes, several, repository]);
-	const [tab, setTab] = useState<"overview" | "files" | "commits">("overview");
+	const [tab, setTab] = useState<"overview" | "files" | "commits">(
+		reviewing ? "overview" : "files",
+	);
 	// Files changed for one commit, opened from Commits.
 	const [scope, setScope] = useState<CommitScopeAt>();
 	// Where Commits was scrolled to, kept while another tab shows.
@@ -764,6 +772,7 @@ export function CompareView({
 				repoKey={scope.repo}
 				comparison={scopePart?.comparison ?? comparison}
 				several={parts.length > 0}
+				reviewing={reviewing}
 				commits={(scopePart ? partStates[scopePart.key]?.commits : data?.commits) ?? []}
 				at={scope}
 				list={list && !phone}
@@ -830,8 +839,10 @@ export function CompareView({
 					onChanged={onChanged}
 				/>
 			))}
-			<ReviewStart projectId={projectId} reviewId={current?.id} agent={agent} />
-			{allNotes.length ? (
+			{reviewing ? (
+				<ReviewStart projectId={projectId} reviewId={current?.id} agent={agent} />
+			) : null}
+			{reviewing && allNotes.length ? (
 				// Kept at the bottom, whichever tab shows.
 				<div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 px-3">
 					<ReviewBar
@@ -848,10 +859,12 @@ export function CompareView({
 			) : null}
 			<header className="border-border flex flex-col gap-2 border-b px-4 py-2">
 				<div className="flex items-center gap-1">
-					<Tab active={tab === "overview"} onClick={() => setTab("overview")}>
-						{t("compareView.overviewTab")}
-						{allItems.length ? <Count>{allItems.length}</Count> : null}
-					</Tab>
+					{reviewing ? (
+						<Tab active={tab === "overview"} onClick={() => setTab("overview")}>
+							{t("compareView.overviewTab")}
+							{allItems.length ? <Count>{allItems.length}</Count> : null}
+						</Tab>
+					) : null}
 					<Tab
 						active={tab === "files"}
 						onClick={() => {
@@ -1146,7 +1159,7 @@ export function CompareView({
 											head={data.worktree ? undefined : (data.headCommit ?? undefined)}
 											notes={ownNotes}
 											focused={focused}
-											review={{ ...notes, add: addNote }}
+											review={reviewing ? { ...notes, add: addNote } : undefined}
 											viewed={viewed.has(file.path)}
 											largeDiff={largeDiff}
 											onViewed={() => toggleViewed(file.path)}

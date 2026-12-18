@@ -147,9 +147,11 @@ export function useReviewNotes(
 	projectId: string,
 	comparison: Comparison,
 	headCommit?: string | null,
+	/** Off while Reviews is: no comments. */
+	enabled = true,
 ) {
 	useBringIn(projectId);
-	const review = useComparisonReview(projectId, key, reviewInput(comparison));
+	const review = useComparisonReview(projectId, key, reviewInput(comparison), enabled);
 	const comments = useComments(review.data?.id);
 	const items = comments.list.data?.items;
 	const list = useMemo<ReviewNote[]>(() => (items ?? []).map(noteOf), [items]);

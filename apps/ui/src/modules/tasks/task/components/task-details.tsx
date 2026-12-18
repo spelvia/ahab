@@ -29,6 +29,7 @@ import {
 	type ReactNode,
 } from "react";
 
+import { useFeatureFlags } from "@/modules/platform";
 import { attachToTask } from "@/modules/tasks/attachment";
 import { useEditCycles } from "@/modules/tasks/cycle";
 import {
@@ -922,6 +923,9 @@ function TaskFields({
 }) {
 	const { t } = useTranslation("tasks");
 	const { openBranch } = useActions();
+	const flag = useFeatureFlags();
+	// Off, Reviews' requests are refused: the task lists none.
+	const reviewsOn = flag("git") && flag("reviews", false);
 	const references = useReferences(task.id).list.data;
 	const [added, setAdded] = useState<FieldKind | null>(null);
 	const [addingLink, setAddingLink] = useState(false);
@@ -952,7 +956,7 @@ function TaskFields({
 				headingId={ids.branches}
 				onOpenBranch={openBranch}
 			/>
-			<TaskReviews key={`reviews-${task.id}`} task={task} readOnly={frozen} />
+			{reviewsOn ? <TaskReviews key={`reviews-${task.id}`} task={task} readOnly={frozen} /> : null}
 			<div data-focus-fallback={ids.link} className="contents">
 				<TaskExternalLinks
 					taskId={task.id}

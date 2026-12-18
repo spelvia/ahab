@@ -77,11 +77,18 @@ export function useProjectReviews(projectId: string | undefined) {
  * The review of a comparison: kept from before, or started as it opens.
  * `key` names the comparison (one review each).
  */
-export function useComparisonReview(projectId: string, key: string, input: ReviewInput) {
-	useReviewUpdates(projectId);
+export function useComparisonReview(
+	projectId: string,
+	key: string,
+	input: ReviewInput,
+	/** Off while Reviews is: a comparison alone, no review started. */
+	enabled = true,
+) {
+	useReviewUpdates(enabled ? projectId : undefined);
 	return useQuery({
 		queryKey: ["review-of", key],
 		queryFn: () => startReview(projectId, input),
+		enabled,
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,
 	});

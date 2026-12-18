@@ -374,8 +374,12 @@ function TaskPanel({ api, params }: IDockviewPanelProps<{ projectId: string; tas
 function ComparePanel({ api, params }: IDockviewPanelProps<{ comparison: Comparison }>) {
 	const { project, onOpenCheckoutFile, onOpenSessionIn, onOpenTaskWindow, onShowTask } =
 		useContext(Workbench);
-	const tasksReady = useFeatureFlags()("tasks", false);
-	if (!project || !params.comparison) return null;
+	const flag = useFeatureFlags();
+	const tasksReady = flag("tasks", false);
+	// Reviewed, or compared alone while Reviews is off; known before it opens.
+	const reviewing = flag("git") && flag("reviews", false);
+	const known = flag("reviews", true) === flag("reviews", false);
+	if (!project || !params.comparison || !known) return null;
 	const { repository } = params.comparison;
 	// Only a checkout inside the project's folder has files it can open.
 	const inside = !repository?.startsWith("../");
@@ -383,11 +387,12 @@ function ComparePanel({ api, params }: IDockviewPanelProps<{ comparison: Compari
 		<CompareView
 			projectId={project.id}
 			comparison={params.comparison}
+			reviewing={reviewing}
 			onOpenFile={
 				inside && onOpenCheckoutFile ? (path) => onOpenCheckoutFile(repository, path) : undefined
 			}
 			renderContributors={
-				tasksReady
+				tasksReady && reviewing
 					? (reviewId) => (
 							<ReviewContributors
 								projectId={project.id}

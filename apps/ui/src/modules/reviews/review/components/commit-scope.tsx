@@ -34,6 +34,7 @@ export function CommitScope({
 	repoKey,
 	comparison,
 	several,
+	reviewing,
 	commits,
 	at,
 	list,
@@ -48,6 +49,8 @@ export function CommitScope({
 	comparison: Comparison;
 	/** The review has several repositories: the commit's is named. */
 	several: boolean;
+	/** Kept as a review: comments written on its lines (off while Reviews is). */
+	reviewing: boolean;
 	/** The repository's commits, newest first. */
 	commits: readonly GitCommit[];
 	at: CommitScopeAt;
@@ -68,7 +71,7 @@ export function CommitScope({
 	const from = commit?.parents[0] ?? EMPTY_TREE;
 	const files = useMemo(() => detail?.files ?? [], [detail]);
 	// Comments go to the repository's review, written on this commit.
-	const notes = useReviewNotes(repoKey, projectId, comparison, hash);
+	const notes = useReviewNotes(repoKey, projectId, comparison, hash, reviewing);
 	// Only those written on this commit: others' lines are the branch's.
 	const mine = useMemo<ReviewNote[]>(
 		() => notes.list.filter((note) => note.headCommit === hash && note.path),
@@ -174,14 +177,18 @@ export function CommitScope({
 									from={from}
 									head={hash}
 									notes={mine}
-									review={{
-										add: (note, now) =>
-											void notes.add(note).then((written) => {
-												if (written) onWritten(written, Boolean(now));
-											}),
-										update: notes.update,
-										remove: notes.remove,
-									}}
+									review={
+										reviewing
+											? {
+													add: (note, now) =>
+														void notes.add(note).then((written) => {
+															if (written) onWritten(written, Boolean(now));
+														}),
+													update: notes.update,
+													remove: notes.remove,
+												}
+											: undefined
+									}
 									viewed={viewed.has(file.path)}
 									largeDiff={largeDiff}
 									onViewed={() =>
