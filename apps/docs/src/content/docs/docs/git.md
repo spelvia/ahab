@@ -247,8 +247,8 @@ keeps its name, summary, session and activity). The
 
 The **Overview** tab shows the review's name, its counts across every
 repository (commits, repositories, files, lines added and removed, files
-viewed), then **Agents** and **Git** side by side (one above the other on a
-narrow screen), the **Summary** and the **Activity**:
+viewed), then the **Summary**, **Git**, **Agents** and the **Activity**, one
+above the other:
 
 - **Summary**: what the changes do, in Markdown, as a merge request's
   description. Click it to edit it in place; while editing, **Write with
@@ -259,7 +259,8 @@ narrow screen), the **Summary** and the **Activity**:
   request's description: a heading of what the change does (the review's
   title in **Reviews**), a few sentences on what changes and why, a line with
   its scope, risk and tasks, a few bullets on its parts, and a diagram only
-  where one explains it faster. Its heading folds it away, and this device
+  where one explains it faster. A long one shows its first lines, faded
+  out, with **Show all**. Its heading folds it away, and this device
   remembers that.
 - **Git**: each repository of the review, by its folder's name, with its
   base and compared branch, its commits, files and lines. Clicking one shows

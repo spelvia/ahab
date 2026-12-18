@@ -107,6 +107,8 @@
 		"summary": "Summary",
 		"foldSummary": "Fold the summary",
 		"unfoldSummary": "Unfold the summary",
+		"summaryMore": "Show all",
+		"summaryLess": "Show less",
 		"updated": "Updated {{when}}",
 		"edit": "Edit the summary",
 		"noSummary": "No summary yet. Click here to write one, or let the agent write it.",

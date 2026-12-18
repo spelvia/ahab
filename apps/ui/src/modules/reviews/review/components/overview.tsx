@@ -17,7 +17,7 @@ import {
 	Trash2,
 	UserRound,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Comparison } from "@/modules/projects";
 import { useChangeReview } from "@/modules/reviews/review/api";
@@ -213,15 +213,12 @@ export function ReviewOverview({
 					</p>
 				) : null}
 			</header>
-			{/* Side by side when both show, on a wide enough screen. */}
-			<div className="grid items-start gap-6 md:[&:has(>:nth-child(2))]:grid-cols-2">
-				{contributors}
-				{git}
-			</div>
 			<Summary
 				review={review}
 				onGenerate={asked ? (guide) => onAsk(summaryPrompt(asked, guide)) : undefined}
 			/>
+			{git}
+			{contributors}
 			<section aria-labelledby="review-activity" className="flex flex-col gap-3">
 				<div className="flex flex-wrap items-center gap-2">
 					<h3 id="review-activity" className="text-heading mr-auto text-sm font-semibold">
@@ -628,7 +625,7 @@ function Summary({
 					className={cn("group relative px-4 py-3", review && "hover:bg-accent/30 cursor-text")}
 				>
 					{summary ? (
-						<Markdown text={summary.body} className="text-sm" />
+						<SummaryText body={summary.body} />
 					) : (
 						<p className="text-muted-foreground text-sm text-pretty">{t("overview.noSummary")}</p>
 					)}
@@ -654,6 +651,55 @@ function Summary({
 		</section>
 	);
 }
+
+/**
+ * A summary's text, cut at a height so the Overview stays short: faded out
+ * at the bottom, with **Show all** (and **Show less**) when it runs longer.
+ */
+function SummaryText({ body }: { body: string }) {
+	const { t } = useTranslation("reviews");
+	const box = useRef<HTMLDivElement>(null);
+	const [long, setLong] = useState(false);
+	const [whole, setWhole] = useState(false);
+	useEffect(() => {
+		const element = box.current;
+		if (!element || typeof ResizeObserver === "undefined") return;
+		const measure = () => setLong(element.scrollHeight > SUMMARY_HEIGHT + 8);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(element.firstElementChild ?? element);
+		return () => observer.disconnect();
+		// Its size, not its text, is what the observer follows.
+	}, []);
+	const cut = long && !whole;
+	return (
+		<div className="flex flex-col gap-1">
+			<div
+				ref={box}
+				style={cut ? { maxHeight: SUMMARY_HEIGHT } : undefined}
+				className={cn(
+					"overflow-hidden",
+					cut && "[mask-image:linear-gradient(to_bottom,black_70%,transparent)]",
+				)}
+			>
+				<Markdown text={body} className="text-sm" />
+			</div>
+			{long ? (
+				<button
+					type="button"
+					onClick={() => setWhole(!whole)}
+					aria-expanded={whole}
+					className="text-primary w-fit text-xs font-medium hover:underline"
+				>
+					{whole ? t("overview.summaryLess") : t("overview.summaryMore")}
+				</button>
+			) : null}
+		</div>
+	);
+}
+
+/** How tall a summary shows before **Show all**, in pixels (about twelve lines). */
+const SUMMARY_HEIGHT = 240;
 
 /** One comment: who wrote it, where, what was said, and its replies. */
 function CommentCard({
