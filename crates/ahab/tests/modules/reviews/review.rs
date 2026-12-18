@@ -621,3 +621,33 @@ async fn reviews_left_alone_are_archived_until_taken_up_again() {
     old_review(&server, "recent", None, 2).await;
     assert!(review(recent).await["archivedAt"].is_string());
 }
+
+#[tokio::test]
+async fn a_review_started_from_a_task_takes_its_title() {
+    let server = TestServer::start().await;
+    server.stored_project("app").await;
+    // Started from its branch: named after it.
+    let branch = json!({"name":"feature/x","base":"main","head":"feature/x","mode":"pullRequest"});
+    let (_, review) = server.post("/projects/app/reviews", branch).await;
+    let id = review["id"].as_str().unwrap().to_owned();
+    assert_eq!(review["name"], "feature/x");
+    // Started again from its task: renamed after the task, and noted.
+    let titled = json!({"name":"Sign in with a passkey","base":"main","head":"feature/x",
+                        "mode":"pullRequest"});
+    let (status, renamed) = server.post("/projects/app/reviews", titled.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed["id"], id.as_str());
+    assert_eq!(renamed["name"], "Sign in with a passkey");
+    let (_, events) = server.get(&format!("/reviews/{id}/events")).await;
+    assert_eq!(events["items"][0]["kind"], "renamed");
+    assert_eq!(
+        events["items"][0]["data"],
+        json!({"from": "feature/x", "to": "Sign in with a passkey"})
+    );
+    // A name someone chose stays.
+    server
+        .patch(&format!("/reviews/{id}"), json!({"name":"Passkeys"}))
+        .await;
+    let (_, kept) = server.post("/projects/app/reviews", titled).await;
+    assert_eq!(kept["name"], "Passkeys");
+}

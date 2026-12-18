@@ -500,7 +500,9 @@ A review is a comparison kept on the server with its comments, the same in
 every browser. Its head is a branch: the review follows it as it moves, and
 each comment notes the commit it was written on. `reviews start` keeps (or
 finds) the review of the branch checked out here against its default base
-(see [Project reviews](#project-reviews)) and links it to the task; `reviews show` prints its comments for an agent to
+(see [Project reviews](#project-reviews)) and links it to the task. It is named
+after the task's title (a review still named after its branch is renamed; a name
+someone chose stays); `reviews show` prints its comments for an agent to
 work through. Work across several repositories of the project is one review:
 `reviews start --linked` takes every branch linked to the task and the tasks
 under it (one per repository), starts the review of this folder's (or the

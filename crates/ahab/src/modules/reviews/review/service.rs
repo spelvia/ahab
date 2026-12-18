@@ -102,7 +102,15 @@ impl ReviewService {
     }
 
     /// The review of a comparison: kept from before, or started now.
-    pub async fn start(&self, project: Uuid, input: ReviewInput) -> Result<Review, ServiceError> {
+    /// Starts the comparison's review, or keeps the one it has. A kept review
+    /// still named after its head takes the name asked for (a task's title);
+    /// a name someone chose stays.
+    pub async fn start(
+        &self,
+        project: Uuid,
+        input: ReviewInput,
+        actor: Actor,
+    ) -> Result<Review, ServiceError> {
         self.projects.get(project).await?;
         let mode = match input.mode.as_str() {
             "pullRequest" => ReviewMode::PullRequest,
@@ -158,6 +166,18 @@ impl ReviewService {
         if let Some(fork) = fork.filter(|fork| kept.fork.as_ref() != Some(fork)) {
             self.repo.set_fork(kept.id, &fork).await?;
             kept.fork = Some(fork);
+        }
+        if kept.id != review.id && kept.name == kept.head && kept.name != review.name {
+            self.repo.rename(kept.id, &review.name, now).await?;
+            self.note(
+                kept.id,
+                EventKind::Renamed,
+                actor,
+                json!({"from": kept.name, "to": review.name}),
+            )
+            .await?;
+            kept.name = review.name;
+            self.announce(&kept);
         }
         if kept.id == review.id {
             self.announce(&kept);
@@ -329,7 +349,7 @@ impl ReviewService {
                 refuse("That repository is in this review already.")
             };
         }
-        let part = self.start(review.project_id, input).await?;
+        let part = self.start(review.project_id, input, actor).await?;
         if !part.parts.is_empty() || part.part_of.is_some() {
             return refuse("That comparison is reviewed on its own already.");
         }

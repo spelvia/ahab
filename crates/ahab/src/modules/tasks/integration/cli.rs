@@ -612,6 +612,7 @@ pub async fn reviews(
             // Git is read here, where the branch is.
             let folder = here(client.json())?;
             let input = git::comparison(client, &folder, &checkout, base, &head, since).await?;
+            let input = titled(input, &task);
             let review = client
                 .send(
                     Method::POST,
@@ -686,9 +687,9 @@ pub async fn reviews(
                 } else {
                     git::checkout_folder(client, project, checkout).await?
                 };
-                inputs.push(
-                    git::comparison(client, &folder, checkout, base.clone(), branch, None).await?,
-                );
+                let input =
+                    git::comparison(client, &folder, checkout, base.clone(), branch, None).await?;
+                inputs.push(titled(input, &task));
             }
             let mut inputs = inputs.into_iter();
             let first = inputs.next().unwrap_or_default();
@@ -821,4 +822,14 @@ pub fn print_reviews(client: &Client, answer: &Value) -> Result<(), Exit> {
         }
     });
     Ok(())
+}
+
+/// A review started from a task takes its title as its name (one still named
+/// after its branch is renamed; a name someone chose stays).
+fn titled(mut input: Value, task: &TaskDto) -> Value {
+    let title: String = task.title.trim().chars().take(200).collect();
+    if !title.is_empty() {
+        input["name"] = json!(title);
+    }
+    input
 }

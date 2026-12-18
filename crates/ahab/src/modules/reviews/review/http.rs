@@ -43,11 +43,18 @@ pub async fn list_reviews(
 )]
 pub async fn start_review(
     State(state): State<AppState>,
+    caller: Caller,
     PathParams(project): PathParams<String>,
     JsonBody(body): JsonBody<ReviewInput>,
 ) -> Result<Json<ReviewDto>, ApiError> {
     let project = state.projects.find(&project).await?;
-    Ok(Json(state.reviews.start(project.id, body).await?.into()))
+    Ok(Json(
+        state
+            .reviews
+            .start(project.id, body, Actor::of(caller.task_session()))
+            .await?
+            .into(),
+    ))
 }
 
 #[utoipa::path(

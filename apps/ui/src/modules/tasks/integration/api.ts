@@ -77,7 +77,7 @@ export function useTaskBranches(id: string) {
  * A task's reviews, with those of the tasks under it, and starting one:
  * the comparison kept (or found), then linked to the task.
  */
-export function useTaskReviews(task: { id: string; projectId: string }) {
+export function useTaskReviews(task: { id: string; projectId: string; title: string }) {
 	const client = useQueryClient();
 	const { id } = task;
 	useEffect(() => {
@@ -95,9 +95,14 @@ export function useTaskReviews(task: { id: string; projectId: string }) {
 	const refresh = () => void client.invalidateQueries({ queryKey: getTaskReviewsQueryKey(id) });
 	return {
 		list: useReviewList(id),
-		/** Starts (or finds) the comparison's review and links it; answers it. */
+		/**
+		 * Starts (or finds) the comparison's review and links it; answers it.
+		 * It takes the task's title as its name (one still named after its
+		 * branch is renamed; a name someone chose stays).
+		 */
 		start: async (input: ReviewInput) => {
-			const review = await startProjectReview(task.projectId, input);
+			const name = task.title.trim().slice(0, 200) || input.name;
+			const review = await startProjectReview(task.projectId, { ...input, name });
 			await linkTaskReview(id, review.id);
 			refresh();
 			return review;
