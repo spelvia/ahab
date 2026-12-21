@@ -2,7 +2,7 @@
 # built UI.
 # Build from the repository root: docker build -f docker/Dockerfile .
 
-FROM node:26.14.0-trixie-slim AS ui
+FROM node:26.15.0-trixie-slim AS ui
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/ui/package.json apps/ui/
