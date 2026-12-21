@@ -12,7 +12,7 @@ import {
 	Save,
 	X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useEditorSettings } from "@/modules/platform";
 import {
@@ -97,6 +97,13 @@ import { toast, toastError } from "@/shared/ui/toast";
 function isMarkdown(path: string): boolean {
 	return /\.(md|markdown|mdx)$/i.test(path);
 }
+
+/** The PDF viewer, loaded the first time a PDF opens: PDF.js stays out of the app's first load. */
+const PdfView = lazy(() =>
+	import("@/modules/projects/files/components/pdf-view").then((module) => ({
+		default: module.PdfView,
+	})),
+);
 
 const VIEWS: { id: MarkdownView; icon: React.ReactNode; wide?: boolean }[] = [
 	{ id: "source", icon: <Code2 /> },
@@ -244,8 +251,9 @@ function ProjectFileView({
 	const svg = /\.svg$/i.test(path);
 	const [source, setSource] = useState(false);
 	const image = !line && ((svg && !source) || /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(path));
+	const pdf = /\.pdf$/i.test(path);
 	const [failed, setFailed] = useState<string>();
-	const file = useFile(projectId, path, !image);
+	const file = useFile(projectId, path, !image && !pdf);
 	const markdown = isMarkdown(path);
 	const [chosen, setView] = useState(savedMarkdownView);
 	// Asked to show a line: markdown shows its source, where lines are, until
@@ -323,7 +331,11 @@ function ProjectFileView({
 					</div>
 				) : null}
 			</nav>
-			{image ? (
+			{pdf ? (
+				<Suspense fallback={<Note>{t("state.loading", { ns: "common" })}</Note>}>
+					<PdfView projectId={projectId} path={path} />
+				</Suspense>
+			) : image ? (
 				failed === path ? (
 					<Note>{t("fileView.imageFailed")}</Note>
 				) : (

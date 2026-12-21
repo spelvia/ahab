@@ -6162,6 +6162,11 @@ export type ProjectImageParams = {
   path?: string;
 };
 
+export type ProjectPdfParams = {
+  /** Relative to the project, with `/`; empty for its root. */
+  path?: string;
+};
+
 export type ListProblemsParams = {
   /** The lowest severity: `error`, `warning`, `information`, `hint`. */
   severity?: string;

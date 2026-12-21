@@ -407,3 +407,40 @@ async fn an_older_machine_is_never_asked_to_write() {
     assert!(daemon.asked_for("fs.watch").is_empty());
     assert!(daemon.asked_for("fs.move").is_empty());
 }
+
+#[tokio::test]
+async fn a_pdf_is_read_whole_for_the_viewer() {
+    let server = TestServer::start().await;
+    let _daemon = local_daemon(&server).await;
+    let (_dir, path) = folder();
+    let bytes = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\n%%EOF\n";
+    std::fs::write(std::path::Path::new(&path).join("guide.pdf"), bytes).unwrap();
+    let id = project(&server, &path).await;
+
+    let response = server
+        .http()
+        .get(format!(
+            "{}/api/v1/projects/{id}/pdf?path=guide.pdf",
+            server.url
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()["content-type"].to_str().unwrap(),
+        "application/pdf"
+    );
+    assert_eq!(response.bytes().await.unwrap().as_ref(), bytes);
+
+    // Only a PDF, and only inside the project's folder.
+    let (status, problem) = server
+        .get(&format!("/projects/{id}/pdf?path=src/main.rs"))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{problem}");
+    assert_eq!(problem["code"], "not_a_pdf");
+    let (status, _) = server
+        .get(&format!("/projects/{id}/pdf?path=../secret.pdf"))
+        .await;
+    assert!(status.is_client_error(), "{status}");
+}

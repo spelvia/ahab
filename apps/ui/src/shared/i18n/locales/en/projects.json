@@ -1,4 +1,14 @@
 {
+	"pdfView": {
+		"toolbar": "PDF",
+		"page": "Page {{at}} of {{count}}",
+		"pageLabel": "Page {{page}}",
+		"zoomIn": "Zoom in",
+		"zoomOut": "Zoom out",
+		"fitWidth": "Fit the width",
+		"failed": "Couldn’t open this PDF: it may be damaged, or not a PDF.",
+		"tooLarge": "This PDF is larger than 10 MiB; Ahab shows smaller ones for now."
+	},
 	"fileView": {
 		"external": {
 			"gone": "This file outside the project is no longer available: the language server that pointed at it stopped. Go to its definition again.",

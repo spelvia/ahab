@@ -9524,6 +9524,54 @@
         }
       }
     },
+    "/api/v1/projects/{id}/pdf": {
+      "get": {
+        "tags": [
+          "projects.files"
+        ],
+        "summary": "A project's PDF document, for the file viewer to draw.",
+        "operationId": "project_pdf",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The project's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Relative to the project, with `/`; empty for its root.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document's bytes",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "409": {
+            "description": "`not_a_pdf`, `file_too_large` (over 10 MiB), `not_a_file`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/problems": {
       "get": {
         "tags": [

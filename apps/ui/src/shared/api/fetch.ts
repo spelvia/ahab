@@ -80,3 +80,24 @@ export async function apiFetch<T>(
 	}
 	return body as T;
 }
+
+/**
+ * Fetches `url`'s bytes whole (a document to draw, not JSON or text); a
+ * refusal is an {@link ApiError} with the server's problem, as with
+ * {@link apiFetch}.
+ */
+export async function apiBytes(url: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+	let response: Response;
+	try {
+		response = await globalThis.fetch(new URL(url, globalThis.location?.origin), { signal });
+	} catch (error) {
+		if (signal?.aborted) throw error;
+		throw new ApiError(0, undefined, t("errors.serverUnreachable"));
+	}
+	if (!response.ok) {
+		const problem = (await response.json().catch(() => undefined)) as Problem | undefined;
+		if (response.status === 401 && problem?.code === "not_paired") markNotPaired();
+		throw new ApiError(response.status, problem);
+	}
+	return response.arrayBuffer();
+}

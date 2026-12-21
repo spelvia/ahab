@@ -54,6 +54,8 @@ export const getRenameFileResponseMock = (overrideResponse: Partial<Extract<Move
 
 export const getProjectImageResponseMock = (): Blob => (new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]))
 
+export const getProjectPdfResponseMock = (): Blob => (new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]))
+
 
 export const getListFoldersMockHandler = (overrideResponse?: FolderListing | ((info: Parameters<HttpResponseResolver<{ machine: string }>>[0]) => Promise<FolderListing> | FolderListing), options?: RequestHandlerOptions) => {
   return http.get<{ machine: string }>('*/api/v1/machines/:machine/fs/directories', async (info: Parameters<HttpResponseResolver<{ machine: string }>>[0]) => {
@@ -173,6 +175,19 @@ export const getProjectImageMockHandler = (overrideResponse?: Blob | ((info: Par
       })
   }, options)
 }
+
+export const getProjectPdfMockHandler = (overrideResponse?: Blob | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<Blob> | Blob), options?: RequestHandlerOptions) => {
+  return http.get<{ id: string }>('*/api/v1/projects/:id/pdf', async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+
+  const binaryBody = overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getProjectPdfResponseMock();
+    return new HttpResponse(binaryBody,
+      { status: 200,
+        headers: { 'Content-Type': 'application/pdf' }
+      })
+  }, options)
+}
 export const getProjectsFilesMock = () => [
   getListFoldersMockHandler(),
   getHomeFolderMockHandler(),
@@ -183,5 +198,6 @@ export const getProjectsFilesMock = () => [
   getCreateFileMockHandler(),
   getMoveFileMockHandler(),
   getRenameFileMockHandler(),
-  getProjectImageMockHandler()
+  getProjectImageMockHandler(),
+  getProjectPdfMockHandler()
 ]

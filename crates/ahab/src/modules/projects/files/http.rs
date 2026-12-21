@@ -172,6 +172,34 @@ pub async fn project_image(
     ))
 }
 
+/// A project's PDF document, for the file viewer to draw.
+#[utoipa::path(
+    get, path = "/api/v1/projects/{id}/pdf", tag = "projects.files",
+    params(("id" = Uuid, Path, description = "The project's ID"), PathQuery),
+    responses((status = 200, description = "The document's bytes", content_type = "application/pdf"),
+              (status = 409, description = "`not_a_pdf`, `file_too_large` (over 10 MiB), `not_a_file`", body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn project_pdf(
+    State(state): State<AppState>,
+    PathParams(id): PathParams<Uuid>,
+    QueryParams(query): QueryParams<PathQuery>,
+) -> Result<impl IntoResponse, ApiError> {
+    let bytes = state.files.pdf(id, &query.path).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/pdf"),
+            // Read by the viewer as data, never run as a page of its own.
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "sandbox; default-src 'none'",
+            ),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CACHE_CONTROL, "private, no-cache"),
+        ],
+        bytes,
+    ))
+}
+
 /// Saves a file: atomically, and only over the version the edit
 /// started from (`expectedVersion`); a file changed meanwhile (by an agent,
 /// Git or another client) is refused with `file_changed`. Without
@@ -335,6 +363,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_folders))
         .routes(routes!(list_files, create_file))
         .routes(routes!(project_image))
+        .routes(routes!(project_pdf))
         .routes(routes!(read_file, save_file, delete_file))
         .routes(routes!(rename_file))
         .routes(routes!(move_file))

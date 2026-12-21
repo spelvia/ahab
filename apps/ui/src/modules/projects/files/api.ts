@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { editorConfig, type Move } from "@/modules/projects/files/model";
+import { apiBytes } from "@/shared/api/fetch";
 import {
 	deleteFile,
 	getListFilesQueryKey,
+	getProjectPdfQueryKey,
+	getProjectPdfUrl,
 	listFiles,
 	moveFile,
 	readFile,
@@ -20,6 +23,20 @@ import {
 import { useInvalidate } from "@/shared/api/invalidate";
 import { isExternal, loadExternalFile } from "@/shared/editor/registry";
 import { t } from "@/shared/i18n";
+
+/**
+ * A PDF document's bytes in a project, for the viewer to draw (up to 10
+ * MiB); read again when its window opens again.
+ */
+export function usePdf(projectId: string, path: string) {
+	return useQuery({
+		queryKey: getProjectPdfQueryKey(projectId, { path }),
+		queryFn: ({ signal }) => apiBytes(getProjectPdfUrl(projectId, { path }), signal),
+		retry: false,
+		refetchOnWindowFocus: false,
+		gcTime: 0,
+	});
+}
 
 /** A folder's entries in a project. */
 export function useFiles(projectId: string, path: string) {

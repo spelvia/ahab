@@ -93,7 +93,6 @@ impl FileService {
         project: Uuid,
         path: &str,
     ) -> Result<(Vec<u8>, &'static str), ServiceError> {
-        use base64::Engine as _;
         let extension = std::path::Path::new(path)
             .extension()
             .and_then(|ext| ext.to_str())
@@ -115,6 +114,27 @@ impl FileService {
                 });
             }
         };
+        Ok((self.bytes(project, path).await?, mime))
+    }
+
+    /// Bytes of a PDF document, for the file viewer.
+    pub async fn pdf(&self, project: Uuid, path: &str) -> Result<Vec<u8>, ServiceError> {
+        let pdf = std::path::Path::new(path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
+        if !pdf {
+            return Err(ServiceError::Conflict {
+                code: "not_a_pdf",
+                message: "That is not a PDF document.".into(),
+            });
+        }
+        self.bytes(project, path).await
+    }
+
+    /// A file's bytes whole, as its machine reads a preview's (up to 10 MiB).
+    async fn bytes(&self, project: Uuid, path: &str) -> Result<Vec<u8>, ServiceError> {
+        use base64::Engine as _;
         let project = self.projects.get(project).await?;
         let data: String = self
             .ask(
@@ -123,10 +143,9 @@ impl FileService {
                 json!({ "project": project.id, "path": path }),
             )
             .await?;
-        let bytes = base64::engine::general_purpose::STANDARD
+        base64::engine::general_purpose::STANDARD
             .decode(data)
-            .map_err(|error| ServiceError::Internal(error.to_string()))?;
-        Ok((bytes, mime))
+            .map_err(|error| ServiceError::Internal(error.to_string()))
     }
 
     /// The version of a file now, if its machine can say: `None` when the
