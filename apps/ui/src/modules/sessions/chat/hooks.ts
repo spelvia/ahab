@@ -262,9 +262,15 @@ export function useFollowEnd(hold: () => boolean) {
 	 * the reader, it stops. Content moving under it does not stop it.
 	 * Returns how far from the end it is.
 	 */
+	const lastTop = useRef(0);
 	const scrolled = useCallback((view: HTMLElement, paging = false) => {
 		const below = view.scrollHeight - view.scrollTop - view.clientHeight;
-		if (below < AT_END_PX && !paging) {
+		// Moving up, the reader is leaving the end, even within reach of it:
+		// a wheel's smooth scroll goes on without more wheel events, and
+		// following again on its first steps pulled it back down.
+		const up = view.scrollTop < lastTop.current - 1;
+		lastTop.current = view.scrollTop;
+		if (below < AT_END_PX && !paging && !(up && (readUp.current || reading.current))) {
 			following.current = true;
 			readUp.current = false;
 		} else if (reading.current || readUp.current) following.current = false;

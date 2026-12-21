@@ -182,6 +182,39 @@ test("a chat shown again, after another window was in front, is at its end", asy
 	await expect.poll(() => belowEnd(page)).toBeLessThan(80);
 });
 
+test("a chat scrolled up a little stays there, the smooth scroll after a wheel included", async ({
+	page,
+}) => {
+	const project = await openProject(page);
+	await stubSessions(page, project, [fakeSession(project, "s-up", "Fix the parser")]);
+	await page.goto(`/p/${project}`);
+	await page
+		.getByRole("list", { name: "Sessions" })
+		.getByRole("button", { name: /^Fix the parser Claude Code/ })
+		.dblclick();
+	await expect(page.getByText("Fix the parser: answer 40.")).toBeVisible();
+	await expect.poll(() => belowEnd(page)).toBeLessThan(80);
+	const view = page.locator("[data-chat-scroll]:visible");
+	await view.hover();
+	// One notch of the wheel, then the browser's smooth scroll carrying it
+	// on with no more wheel events: past where the button to the end shows.
+	await page.mouse.wheel(0, -30);
+	await view.evaluate(
+		(node) =>
+			new Promise<void>((done) => {
+				let steps = 6;
+				const step = () => {
+					node.scrollBy({ top: -40 });
+					if (--steps > 0) setTimeout(step, 50);
+					else done();
+				};
+				step();
+			}),
+	);
+	await page.waitForTimeout(500);
+	expect(await belowEnd(page)).toBeGreaterThan(200);
+});
+
 test("a chat's tab chosen again, after another chat's, is at its end", async ({ page }) => {
 	const project = await openProject(page);
 	await stubSessions(page, project, [
