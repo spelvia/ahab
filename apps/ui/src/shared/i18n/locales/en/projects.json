@@ -6,6 +6,7 @@
 		"zoomIn": "Zoom in",
 		"zoomOut": "Zoom out",
 		"fitWidth": "Fit the width",
+		"refresh": "Read the PDF again",
 		"failed": "Couldn’t open this PDF: it may be damaged, or not a PDF.",
 		"tooLarge": "This PDF is larger than 10 MiB; Ahab shows smaller ones for now."
 	},

@@ -43,8 +43,9 @@ formatting). See [LSPs and Problems](/docs/language-tools/).
   around in, as images do.
 - **PDFs** open in a viewer ([PDF.js](https://mozilla.github.io/pdf.js/)):
   their pages one after another, the page you are on, zoom and fit to the
-  width; their text can be selected and their links followed. PDFs up to
-  10 MiB are shown.
+  width; their text can be selected and their links followed. A PDF changed
+  on disk is read again with the refresh button. PDFs up to 10 MiB are
+  shown.
 - Files over 2 MB show their first part and say so; they cannot be edited.
   Binary files are not shown.
 

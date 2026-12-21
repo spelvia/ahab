@@ -7,7 +7,8 @@
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
-import { Minus, MoveHorizontal, Plus } from "lucide-react";
+import { cn } from "cn";
+import { Minus, MoveHorizontal, Plus, RefreshCw } from "lucide-react";
 // oxlint-disable-next-line import/default -- Vite gives a `?url` import its address as the default
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -47,6 +48,8 @@ export function PdfView({ projectId, path }: { projectId: string; path: string }
 	const [at, setAt] = useState(1);
 	const [near, setNear] = useState<ReadonlySet<number>>(new Set([1, 2]));
 	const scroller = useRef<HTMLDivElement | null>(null);
+	// Where the window was scrolled when the PDF was read again: kept across it.
+	const kept = useRef<number | null>(null);
 	// The pages' box, once the document is read: measured from then on.
 	const [box, setBox] = useState<HTMLDivElement | null>(null);
 	const keepBox = useCallback((element: HTMLDivElement | null) => {
@@ -102,6 +105,10 @@ export function PdfView({ projectId, path }: { projectId: string; path: string }
 	const pageWidth = Math.round(width * zoom);
 	const goTo = (page: number) =>
 		scroller.current?.querySelector(`[data-page="${page}"]`)?.scrollIntoView({ block: "start" });
+	const refresh = () => {
+		kept.current = scroller.current?.scrollTop ?? null;
+		void pdf.refetch();
+	};
 	const step = (by: 1 | -1) => {
 		const index = ZOOMS.findIndex((value) => value >= zoom - 0.001);
 		const next =
@@ -130,6 +137,10 @@ export function PdfView({ projectId, path }: { projectId: string; path: string }
 				<span className="text-muted-foreground mr-auto tabular-nums" aria-live="polite">
 					{pages ? t("pdfView.page", { at, count: pages }) : null}
 				</span>
+				<IconButton label={t("pdfView.refresh")} disabled={pdf.isFetching} onClick={refresh}>
+					<RefreshCw className={cn(pdf.isFetching && "animate-spin")} />
+				</IconButton>
+				<span className="bg-border mx-1 h-4 w-px" aria-hidden />
 				<IconButton
 					label={t("pdfView.zoomOut")}
 					disabled={zoom <= SMALLEST}
@@ -153,7 +164,12 @@ export function PdfView({ projectId, path }: { projectId: string; path: string }
 					// above it would start the document over each time.
 					suspense={false}
 					file={file}
-					onLoadSuccess={(document) => setPages(document.numPages)}
+					onLoadSuccess={(document) => {
+						setPages(document.numPages);
+						const top = kept.current;
+						kept.current = null;
+						if (top !== null) requestAnimationFrame(() => scroller.current?.scrollTo({ top }));
+					}}
 					onItemClick={({ pageNumber }) => goTo(pageNumber)}
 					externalLinkTarget="_blank"
 					loading={<Note>{t("state.loading", { ns: "common" })}</Note>}

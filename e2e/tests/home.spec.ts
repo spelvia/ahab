@@ -72,6 +72,11 @@ test("a PDF opens in its viewer: its pages, their text, zoomed", async ({ page }
 	await page.screenshot({ path: "test-results/pdf-view.png" });
 	await page.getByRole("button", { name: "Fit the width" }).click();
 	await expect(page.getByText("100%")).toBeVisible();
+	// Changed on disk, it is read again when asked.
+	writeFileSync(join(folder, "guide.pdf"), pdf(["Hello again", "The second page", "A third page"]));
+	await page.getByRole("button", { name: "Read the PDF again" }).click();
+	await expect(page.getByText("Page 1 of 3")).toBeVisible();
+	await expect(page.getByText("Hello again")).toBeVisible();
 });
 
 test("Settings lists this computer as an online machine", async ({ page }) => {
