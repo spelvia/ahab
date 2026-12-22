@@ -1090,6 +1090,93 @@ pub struct StoredSideWork {
     pub tasks: Vec<stubb::observation::task::Summary>,
 }
 
+/// The most a subagent's or task's description, or its progress, takes in an
+/// observation: agents without one repeat the whole command there.
+const OBSERVED_TEXT: usize = 300;
+/// The most an observation's tasks take, in bytes: well under what the
+/// daemon's outbox lets a live event take, and less for it to send again at
+/// every change.
+const OBSERVED_TASKS: usize = 512 * 1024;
+/// What each command is cut to when a chat's tasks together take more.
+const OBSERVED_COMMAND: usize = 500;
+
+/// Cuts `text` to at most `most` bytes, at a character, marking the cut.
+fn shorten(text: &mut String, most: usize) {
+    if text.len() > most {
+        text.truncate(text.floor_char_boundary(most));
+        text.push('…');
+    }
+}
+
+/// Makes an observation small enough to send, however long the chat:
+/// descriptions are cut; then, only while its tasks take more than
+/// [`OBSERVED_TASKS`], finished tasks' commands, the others' commands, and
+/// last the finished tasks themselves, the first `seen` first. What is still
+/// at work always stays.
+fn fit_observation(
+    agents: &mut [stubb::observation::agent::Summary],
+    tasks: &mut Vec<stubb::observation::task::Summary>,
+    seen: &HashMap<String, usize>,
+) {
+    use stubb::observation::task::{Kind, Status, Summary};
+
+    let finished = |task: &Summary| {
+        matches!(
+            task.status,
+            Status::Completed | Status::Failed | Status::Stopped
+        )
+    };
+    let size = |task: &Summary| serde_json::to_vec(task).map_or(0, |bytes| bytes.len() + 1);
+    for agent in agents {
+        if let Some(text) = &mut agent.description {
+            shorten(text, OBSERVED_TEXT);
+        }
+    }
+    for task in tasks.iter_mut() {
+        if let Some(text) = &mut task.description {
+            shorten(text, OBSERVED_TEXT);
+        }
+        if let Some(text) = task.progress.as_mut().and_then(|it| it.summary.as_mut()) {
+            shorten(text, OBSERVED_TEXT);
+        }
+    }
+    let mut total: usize = tasks.iter().map(size).sum();
+    for cut_finished in [true, false] {
+        if total <= OBSERVED_TASKS {
+            return;
+        }
+        for task in tasks.iter_mut() {
+            if finished(task) == cut_finished
+                && let Kind::Command { command } = &mut task.kind
+            {
+                shorten(command, OBSERVED_COMMAND);
+            }
+        }
+        total = tasks.iter().map(size).sum();
+    }
+    if total <= OBSERVED_TASKS {
+        return;
+    }
+    let mut oldest: Vec<(usize, String, usize)> = tasks
+        .iter()
+        .filter(|task| finished(task))
+        .map(|task| {
+            let order = seen.get(&task.id).copied().unwrap_or_default();
+            (order, task.id.clone(), size(task))
+        })
+        .collect();
+    oldest.sort();
+    let mut dropped = std::collections::HashSet::new();
+    for (_, id, bytes) in oldest {
+        if total <= OBSERVED_TASKS {
+            break;
+        }
+        total -= bytes;
+        dropped.insert(id);
+    }
+    tasks.retain(|task| !dropped.contains(&task.id));
+}
+
 /// Follows a chat's subagents and background tasks (Stubb's observation),
 /// where its agent tells them: after any change, the whole picture (every
 /// agent and task, with its state) goes to the server as a live-only
@@ -1110,7 +1197,14 @@ fn observe(id: Uuid, session: &stubb::Session, emit: Emit) {
                 emit(data, false);
             }
         };
-        let tell = |snapshot: &stubb::observation::Snapshot| {
+        // The order tasks were first seen in: they tell no time themselves.
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        let mut tell = |mut snapshot: stubb::observation::Snapshot| {
+            for task in &snapshot.tasks {
+                let next = seen.len();
+                seen.entry(task.id.clone()).or_insert(next);
+            }
+            fit_observation(&mut snapshot.agents, &mut snapshot.tasks, &seen);
             send(json!({
                 "type": "observation",
                 "rootAgentId": snapshot.root_agent_id,
@@ -1138,7 +1232,7 @@ fn observe(id: Uuid, session: &stubb::Session, emit: Emit) {
         let mut root = String::new();
         if let Ok(snapshot) = session.snapshot().await {
             root.clone_from(&snapshot.root_agent_id);
-            tell(&snapshot);
+            tell(snapshot);
         }
         loop {
             match records.recv().await {
@@ -1160,7 +1254,7 @@ fn observe(id: Uuid, session: &stubb::Session, emit: Emit) {
             match session.snapshot().await {
                 Ok(snapshot) => {
                     root.clone_from(&snapshot.root_agent_id);
-                    tell(&snapshot);
+                    tell(snapshot);
                 }
                 Err(error) => {
                     tracing::debug!(chat = %id, %error, "no snapshot of the chat's agents and tasks");
@@ -1276,6 +1370,75 @@ mod tests {
         drop(providers);
         host.retire_unused_providers().await;
         assert!(host.providers.lock().await.is_empty());
+    }
+
+    fn observed_task(id: usize, status: &str, command: &str) -> stubb::observation::task::Summary {
+        serde_json::from_value(json!({
+            "id": format!("t{id}"),
+            "ownerAgentId": "root",
+            "parentId": null,
+            "origin": null,
+            "kind": {"type": "command", "command": command},
+            "description": command,
+            "background": true,
+            "ambient": null,
+            "status": status,
+            "output": "unknown",
+            "progress": {"summary": command},
+        }))
+        .unwrap()
+    }
+
+    fn tasks_size(tasks: &[stubb::observation::task::Summary]) -> usize {
+        serde_json::to_vec(tasks).unwrap().len()
+    }
+
+    #[test]
+    fn a_small_observation_keeps_its_commands_whole() {
+        let command = "é".repeat(5_000);
+        let mut tasks = vec![observed_task(0, "completed", &command)];
+        fit_observation(&mut [], &mut tasks, &HashMap::new());
+        let task = serde_json::to_value(&tasks[0]).unwrap();
+        assert_eq!(task["kind"]["command"], json!(command));
+        for text in [&task["description"], &task["progress"]["summary"]] {
+            let text = text.as_str().unwrap();
+            assert!(text.len() <= OBSERVED_TEXT + '…'.len_utf8());
+            assert!(text.ends_with('…'));
+        }
+    }
+
+    #[test]
+    fn a_long_chats_observation_fits_and_keeps_every_task_it_can() {
+        // As seen: 112 tasks whose commands write whole files.
+        let command = "x".repeat(40_000);
+        let mut tasks: Vec<_> = (0..112)
+            .map(|id| observed_task(id, "completed", &command))
+            .collect();
+        tasks.push(observed_task(112, "running", &command));
+        fit_observation(&mut [], &mut tasks, &HashMap::new());
+        assert_eq!(tasks.len(), 113);
+        assert!(tasks_size(&tasks) <= OBSERVED_TASKS + 2);
+        // The one at work gives way last.
+        let running = serde_json::to_value(&tasks[112]).unwrap();
+        assert_eq!(running["kind"]["command"], json!(command));
+    }
+
+    #[test]
+    fn the_first_finished_tasks_go_when_nothing_else_fits() {
+        let command = "x".repeat(2_000);
+        let mut tasks: Vec<_> = (0..2_000)
+            .map(|id| {
+                let status = if id == 0 { "running" } else { "completed" };
+                observed_task(id, status, &command)
+            })
+            .collect();
+        let seen = (0..2_000).map(|id| (format!("t{id}"), id)).collect();
+        fit_observation(&mut [], &mut tasks, &seen);
+        assert!(tasks_size(&tasks) <= OBSERVED_TASKS + 2);
+        let ids: Vec<&str> = tasks.iter().map(|task| task.id.as_str()).collect();
+        assert_eq!(ids[0], "t0");
+        assert!(!ids.contains(&"t1"));
+        assert_eq!(ids.last(), Some(&"t1999"));
     }
 
     #[test]

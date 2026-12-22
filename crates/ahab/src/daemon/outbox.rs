@@ -326,6 +326,7 @@ impl Outbox {
             }
             let size = line(&event).len();
             if size > LIVE_BYTES {
+                tracing::warn!(kind, size, "a live event is too large to send; dropped it");
                 return;
             }
             while inner.live_bytes + size > LIVE_BYTES || inner.live.len() >= LIVE_COUNT {
