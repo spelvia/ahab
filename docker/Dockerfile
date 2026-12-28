@@ -2,7 +2,7 @@
 # built UI.
 # Build from the repository root: docker build -f docker/Dockerfile .
 
-FROM node:26.14.0-trixie-slim AS ui
+FROM node:26.15.1-trixie-slim AS ui
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/ui/package.json apps/ui/
@@ -22,7 +22,7 @@ COPY docs/releases docs/releases
 COPY --from=ui /src/apps/ui/dist apps/ui/dist
 RUN cargo build --release --locked --bin ahab
 
-FROM debian:trixie-20261123-slim
+FROM debian:trixie-20261218-slim
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates tini \
     && rm -rf /var/lib/apt/lists/*
