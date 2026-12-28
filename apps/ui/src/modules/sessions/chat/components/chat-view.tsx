@@ -1084,7 +1084,7 @@ export function ChatView({
 														{
 															onSuccess: () => {
 																if (isAcp) void nativeModes.refetch();
-																else if (data) remember(data.agent, { mode });
+																if (data) remember(data.agent, { mode });
 															},
 															onError: toastError,
 														},

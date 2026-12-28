@@ -310,12 +310,7 @@ pub async fn list_models(
     PathParams((id, agent)): PathParams<(Uuid, String)>,
     QueryParams(query): QueryParams<ModelsQuery>,
 ) -> Result<Json<ModelListDto>, ApiError> {
-    let (items, fetched_at, refreshing) = state.chats.models(id, &agent, query.refresh).await?;
-    Ok(Json(ModelListDto {
-        items,
-        fetched_at,
-        refreshing,
-    }))
+    Ok(Json(state.chats.models(id, &agent, query.refresh).await?))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -629,7 +624,7 @@ pub async fn list_agent_defaults(
     put,
     path = "/api/v1/agent-defaults/{agent}",
     tag = "sessions.chat",
-    params(("agent" = String, Path, description = "`claude-code`, `codex` or `pi`")),
+    params(("agent" = String, Path, description = "`claude-code`, `codex`, `pi` or an added agent (`acp:…`)")),
     request_body = SaveDefaultsDto,
     responses(
         (status = 200, description = "Saved", body = DefaultsDto),

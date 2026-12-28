@@ -340,7 +340,15 @@ fn reply(method: &str, params: &Value, live: &[String], installed: &HashSet<Stri
         "chats.modes" => json!({"current":"ask","available":[
             {"id":"ask","name":"Ask","description":null},
             {"id":"retired","name":"Retired","description":null},
+            {"id":"auto-approve","name":"Auto Approve","description":null},
         ]}),
+        // An added agent's catalog tells its own modes.
+        "agents.catalog" if params["added"].is_object() => json!({ "models": [], "modes": {
+            "current": "ask", "available": [
+                { "id": "ask", "name": "Ask", "description": null },
+                { "id": "auto-approve", "name": "Auto Approve", "description": null },
+            ],
+        } }),
         "chats.live" => json!({ "chats": live }),
         "attachments.put" => json!({
             "id": "01a1db75-0000-7000-8000-000000000001", "name": params["name"],

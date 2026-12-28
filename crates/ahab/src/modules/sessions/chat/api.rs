@@ -63,14 +63,19 @@ pub struct ForkChatRequest {
     pub turn: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct SessionModeOption {
     pub id: String,
     pub name: String,
     pub description: Option<String>,
+    /// In it the agent asks nothing before it acts, as far as Ahab knows the
+    /// mode by its ID (`chat::model::bypasses`).
+    #[serde(default)]
+    pub bypass: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
+/// An added agent's own modes, and the one it is (or a new chat starts) in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct SessionModes {
     pub current: String,
     pub available: Vec<SessionModeOption>,
@@ -231,8 +236,7 @@ pub struct Started {
     /// The agent runs without asking (Pi).
     #[serde(default)]
     pub unrestricted: bool,
-    /// The chat's saved mode the agent rejected on resume; it runs in
-    /// `mode` instead.
+    /// The chat's mode the agent rejected; it runs in `mode` instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode_unavailable: Option<String>,
     /// The mode the agent runs in, when `mode_unavailable` is set (`None`
@@ -511,7 +515,8 @@ pub struct ChatDto {
     pub effort: Option<String>,
     /// What the agent may do without asking: Claude Code `plan`, `ask`,
     /// `acceptEdits` or `bypass`; Codex `readOnly`, `ask`, `workspace` or
-    /// `fullAccess`; none for Pi.
+    /// `fullAccess`; an added agent's own mode, by its ID, when one was
+    /// chosen; none for Pi.
     #[schema(example = "ask")]
     pub mode: Option<String>,
     pub state: ChatStateDto,
@@ -658,6 +663,11 @@ pub struct ModelListDto {
     pub fetched_at: OffsetDateTime,
     /// They are being read again in the background.
     pub refreshing: bool,
+    /// The permission modes of an added agent, which are its own, by name;
+    /// absent for the built-in agents, whose modes Ahab knows, and when it
+    /// tells none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modes: Option<SessionModes>,
 }
 
 /// What an agent starts with unless chosen otherwise: the last model,

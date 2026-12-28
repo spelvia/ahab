@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::modules::sessions::chat::api::{
-    AnswerDto, DecisionDto, EffortDto, FastModeDto, ModelDto,
+    AnswerDto, DecisionDto, EffortDto, FastModeDto, ModelDto, SessionModes,
 };
 
 use crate::shared::error::{DomainError, FieldError};
@@ -175,6 +175,42 @@ pub const CLAUDE_MODES: &[&str] = &["plan", "ask", "acceptEdits", "bypass"];
 /// commands that are not plain reads (`ask`); the same folder, asking only to
 /// go beyond it (the default); or everything, never asking.
 pub const CODEX_MODES: &[&str] = &["readOnly", "ask", "workspace", "fullAccess"];
+
+/// Whether an added agent asks nothing in its mode `id`. The Agent Client
+/// Protocol does not say what a mode allows, so Ahab goes by the names agents
+/// use: Mistral Vibe's `auto-approve`, Claude Code's `bypassPermissions`,
+/// Codex's `full-access`, Gemini CLI's and Qwen Code's `yolo`. An unknown
+/// mode is taken to ask.
+pub fn bypasses(id: &str) -> bool {
+    let name: String = id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|letter| letter.to_ascii_lowercase())
+        .collect();
+    matches!(
+        name.as_str(),
+        "autoapprove" | "bypasspermissions" | "bypass" | "fullaccess" | "agentfullaccess" | "yolo"
+    )
+}
+
+/// The option that allows an open request once, when it is a permission to
+/// use a tool: not a question, a form or a plan, which are the person's to
+/// answer whatever the mode (ACP agents ask to leave planning as a tool of
+/// kind `switch_mode`).
+pub fn allow_once(request: &Value) -> Option<(&str, &str)> {
+    let kind = &request["kind"];
+    if kind["type"] != "permission"
+        || kind["name"] == "switch_mode"
+        || request["native"]["toolCall"]["kind"] == "switch_mode"
+    {
+        return None;
+    }
+    let option = kind["options"]
+        .as_array()?
+        .iter()
+        .find(|option| option["kind"] == "allowOnce")?;
+    Some((request["id"].as_str()?, option["id"].as_str()?))
+}
 
 /// The mode an agent runs in: `wanted` if the agent has it, else its
 /// default. A read-only project allows only modes that change nothing.
@@ -730,6 +766,21 @@ pub fn settings(harness: Harness, cwd: &Path, read_only: bool, mode: Option<&str
     }
 }
 
+/// An added agent's modes from its catalog (Stubb's `Catalog`, as JSON);
+/// none when it tells none, or its daemon does not pass them on.
+pub fn parse_modes(catalog: &Value) -> Option<SessionModes> {
+    let modes: SessionModes = serde_json::from_value(catalog.get("modes")?.clone()).ok()?;
+    (!modes.available.is_empty()).then(|| told_bypass(modes))
+}
+
+/// `modes`, each saying whether it bypasses permissions.
+pub fn told_bypass(mut modes: SessionModes) -> SessionModes {
+    for mode in &mut modes.available {
+        mode.bypass = bypasses(&mode.id);
+    }
+    modes
+}
+
 /// An agent's models from its catalog (Stubb's `Catalog`, as JSON).
 pub fn parse_catalog(catalog: &Value) -> Vec<ModelDto> {
     let text = |value: &Value, field: &str| {
@@ -1065,6 +1116,23 @@ fn answers(questions: &Value, answer: &AnswerDto) -> Result<Vec<stubb::request::
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn modes_that_ask_nothing_are_known_by_their_names() {
+        for id in ["auto-approve", "bypassPermissions", "full-access", "yolo"] {
+            assert!(super::bypasses(id), "{id}");
+        }
+        for id in [
+            "ask",
+            "accept-edits",
+            "smart-approve",
+            "auto",
+            "dontAsk",
+            "plan",
+        ] {
+            assert!(!super::bypasses(id), "{id}");
+        }
+    }
+
     #[test]
     fn known_models_have_their_context_window() {
         use super::known_context_window as window;

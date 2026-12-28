@@ -42,7 +42,7 @@
           {
             "name": "agent",
             "in": "path",
-            "description": "`claude-code`, `codex` or `pi`",
+            "description": "`claude-code`, `codex`, `pi` or an added agent (`acp:…`)",
             "required": true,
             "schema": {
               "type": "string"
@@ -16036,6 +16036,17 @@
               "$ref": "#/components/schemas/AgentModel"
             }
           },
+          "modes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SessionModes",
+                "description": "The permission modes of an added agent, which are its own, by name;\nabsent for the built-in agents, whose modes Ahab knows, and when it\ntells none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "refreshing": {
             "type": "boolean",
             "description": "They are being read again in the background."
@@ -17312,7 +17323,7 @@
               "string",
               "null"
             ],
-            "description": "What the agent may do without asking: Claude Code `plan`, `ask`,\n`acceptEdits` or `bypass`; Codex `readOnly`, `ask`, `workspace` or\n`fullAccess`; none for Pi.",
+            "description": "What the agent may do without asking: Claude Code `plan`, `ask`,\n`acceptEdits` or `bypass`; Codex `readOnly`, `ask`, `workspace` or\n`fullAccess`; an added agent's own mode, by its ID, when one was\nchosen; none for Pi.",
             "example": "ask"
           },
           "model": {
@@ -24275,6 +24286,10 @@
           "name"
         ],
         "properties": {
+          "bypass": {
+            "type": "boolean",
+            "description": "In it the agent asks nothing before it acts, as far as Ahab knows the\nmode by its ID (`chat::model::bypasses`)."
+          },
           "description": {
             "type": [
               "string",
@@ -24291,6 +24306,7 @@
       },
       "SessionModes": {
         "type": "object",
+        "description": "An added agent's own modes, and the one it is (or a new chat starts) in.",
         "required": [
           "current",
           "available"

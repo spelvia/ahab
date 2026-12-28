@@ -128,6 +128,16 @@ pub trait ChatRepository: Send + Sync {
     /// A starting chat is then working; any other status is left as events
     /// set it.
     async fn record_started(&self, chat: &Chat) -> Result<(), RepoError>;
+    /// Stores only a chat's mode, as events may change the rest meanwhile.
+    async fn set_mode(
+        &self,
+        chat: Uuid,
+        mode: Option<&str>,
+        at: OffsetDateTime,
+    ) -> Result<(), RepoError>;
+    /// Stores only a chat's title: an agent names its chat during a turn,
+    /// when its mode may be changing.
+    async fn set_title(&self, chat: Uuid, title: &str) -> Result<(), RepoError>;
     /// Every agent's server-wide defaults.
     async fn defaults(&self) -> Result<Vec<Defaults>, RepoError>;
     async fn save_defaults(&self, defaults: &Defaults) -> Result<(), RepoError>;
@@ -959,6 +969,32 @@ impl ChatRepository for DbChatRepository {
         .rows_affected();
         changed_one(changed, format_args!("chat {}", chat.id))?;
         self.record_active(chat).await
+    }
+
+    async fn set_mode(
+        &self,
+        chat: Uuid,
+        mode: Option<&str>,
+        at: OffsetDateTime,
+    ) -> Result<(), RepoError> {
+        let changed = sqlx::query("UPDATE chats SET mode = $2, updated_at = $3 WHERE id = $1")
+            .bind(chat.to_string())
+            .bind(mode.map(str::to_owned))
+            .bind(to_unix_micros(at))
+            .execute(&self.db)
+            .await?
+            .rows_affected();
+        changed_one(changed, format_args!("chat {chat}"))
+    }
+
+    async fn set_title(&self, chat: Uuid, title: &str) -> Result<(), RepoError> {
+        let changed = sqlx::query("UPDATE chats SET title = $2 WHERE id = $1")
+            .bind(chat.to_string())
+            .bind(title.to_owned())
+            .execute(&self.db)
+            .await?
+            .rows_affected();
+        changed_one(changed, format_args!("chat {chat}"))
     }
 
     async fn record_started(&self, chat: &Chat) -> Result<(), RepoError> {

@@ -120,9 +120,12 @@ export function StartForm({
 	const remembered = defaults.data?.items.find((item) => item.agent === agent);
 	const model = startModel(list, remembered?.model ?? undefined);
 	const effort = startEffort(model, remembered?.effort ?? undefined);
-	const mode = permissionModes(agent).some((item) => item.id === remembered?.mode)
+	// An added agent's modes are its own: the last one chosen, else the one it starts in.
+	const native = models.data?.modes ?? undefined;
+	const offered: { id: string }[] = native?.available ?? permissionModes(agent);
+	const mode = offered.some((item) => item.id === remembered?.mode)
 		? (remembered?.mode ?? undefined)
-		: defaultMode(agent);
+		: (native?.current ?? defaultMode(agent));
 
 	const [fast, setFast] = useState<boolean>();
 
@@ -259,7 +262,12 @@ export function StartForm({
 								onChange={(id) => choose({ effort: id || undefined })}
 							/>
 						) : null}
-						<ModePicker agent={agent} value={mode} onChange={(id) => choose({ mode: id })} />
+						<ModePicker
+							agent={agent}
+							native={native}
+							value={mode}
+							onChange={(id) => choose({ mode: id })}
+						/>
 						<FastToggle fast={model?.fast} value={fast} onChange={setFast} />
 					</>
 				}

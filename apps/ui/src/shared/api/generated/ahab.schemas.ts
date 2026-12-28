@@ -269,6 +269,26 @@ export interface AgentModel {
   label: string;
 }
 
+export interface SessionModeOption {
+  /**
+     * In it the agent asks nothing before it acts, as far as Ahab knows the
+     * mode by its ID (`chat::model::bypasses`).
+     */
+  bypass?: boolean;
+  /** @nullable */
+  description?: string | null;
+  id: string;
+  name: string;
+}
+
+/**
+ * An added agent's own modes, and the one it is (or a new chat starts) in.
+ */
+export interface SessionModes {
+  available: SessionModeOption[];
+  current: string;
+}
+
 /**
  * The models an agent offers on a machine.
  */
@@ -276,6 +296,7 @@ export interface AgentModels {
   /** When the agent was asked for them. */
   fetchedAt: string;
   items: AgentModel[];
+  modes?: SessionModes | null;
   /** They are being read again in the background. */
   refreshing: boolean;
 }
@@ -1069,7 +1090,8 @@ export interface Chat {
   /**
      * What the agent may do without asking: Claude Code `plan`, `ask`,
      * `acceptEdits` or `bypass`; Codex `readOnly`, `ask`, `workspace` or
-     * `fullAccess`; none for Pi.
+     * `fullAccess`; an added agent's own mode, by its ID, when one was
+     * chosen; none for Pi.
      * @nullable
      */
   mode?: string | null;
@@ -4735,18 +4757,6 @@ export interface SessionFolderList {
 
 export interface SessionList {
   items: Session[];
-}
-
-export interface SessionModeOption {
-  /** @nullable */
-  description?: string | null;
-  id: string;
-  name: string;
-}
-
-export interface SessionModes {
-  available: SessionModeOption[];
-  current: string;
 }
 
 /**

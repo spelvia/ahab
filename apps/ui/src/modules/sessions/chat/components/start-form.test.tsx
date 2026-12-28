@@ -122,6 +122,48 @@ describe("StartForm", () => {
 		expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ mode: "acceptEdits" }));
 	});
 
+	it("starts an added agent in one of its own modes, and keeps the choice", async () => {
+		const saved: unknown[] = [];
+		const modes = {
+			current: "ask",
+			available: [
+				{ id: "ask", name: "Ask", description: null, bypass: false },
+				{ id: "auto-approve", name: "Auto Approve", description: null, bypass: true },
+			],
+		};
+		let stored: object[] = [];
+		mockServer.use(
+			getListAgentsMockHandler({ items: [agent("acp:mistral-vibe", "Mistral Vibe", "ready")] }),
+			getListModelsMockHandler({
+				fetchedAt: "2026-11-16T10:00:00Z",
+				refreshing: false,
+				items: [],
+				modes,
+			}),
+			http.get("*/api/v1/agent-defaults", () => HttpResponse.json({ items: stored })),
+			http.put("*/api/v1/agent-defaults/:agent", async ({ request, params }) => {
+				const body = (await request.json()) as Record<string, string>;
+				saved.push([params.agent, body.mode]);
+				stored = [{ agent: params.agent, ...body, updatedAt: "2026-11-15T09:00:00Z" }];
+				return HttpResponse.json(stored[0]);
+			}),
+		);
+		const onStart = vi.fn<(start: ChatStart) => void>();
+		renderWithQuery(
+			<StartForm projectId="w1" machineId="m1" machineName="atlas" onStart={onStart} />,
+		);
+		await userEvent.click(await screen.findByRole("button", { name: "Permissions: Ask" }));
+		await userEvent.click(await screen.findByRole("menuitem", { name: /Auto Approve/ }));
+		expect(
+			await screen.findByRole("button", { name: "Permissions: Auto Approve" }),
+		).toBeInTheDocument();
+		await waitFor(() => expect(saved).toEqual([["acp:mistral-vibe", "auto-approve"]]));
+		await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "Go{Enter}");
+		expect(onStart).toHaveBeenCalledWith(
+			expect.objectContaining({ agent: "acp:mistral-vibe", mode: "auto-approve" }),
+		);
+	});
+
 	it("starts with the agent's saved defaults, and saves a new choice", async () => {
 		const saved: unknown[] = [];
 		let stored = {

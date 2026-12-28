@@ -299,7 +299,14 @@ impl ChatHost {
             .await
             .map_err(|error| stubb_error(&error))?;
         let dedicated = !variables.is_empty();
-        let started = self.attach(id, harness, (provider, dedicated), &session, 0, emit);
+        // Before the first message, so its turn already runs in it.
+        let (after, unavailable) =
+            choose_mode(id, agent, &session, harness, read_only, mode, 0, &emit).await;
+        let mut started = self.attach(id, harness, (provider, dedicated), &session, after, emit);
+        if let Some((wanted, current)) = unavailable {
+            started.mode_unavailable = Some(wanted);
+            started.mode = current;
+        }
         if let Err(error) = self.send(id, message, command).await {
             let _ = session.close().await;
             return Err(error);
@@ -662,35 +669,8 @@ impl ChatHost {
                     .map_err(|error| resume_error(&error))?;
                 (session, None, provider)
             };
-        // An ACP agent's modes are its own: one it no longer offers is no
-        // reason to fail the resume. It carries on in its current mode, the
-        // chat says so, and the server stores that mode.
-        let mut after = after;
-        let mut unavailable = None;
-        if harness.is_none()
-            && !read_only
-            && let Some(mode) = mode.as_deref()
-            && let Err(error) = session.set_mode(mode).await
-        {
-            let current = session.modes().ok().map(|modes| modes.current);
-            tracing::warn!(
-                chat = %id,
-                agent,
-                mode,
-                current = current.as_deref().unwrap_or("unknown"),
-                %error,
-                "the agent rejected the chat's saved mode; it continues in its current one"
-            );
-            after += 1;
-            if let Ok(data) = serde_json::to_value(ChatEvent {
-                chat: id,
-                seq: Some(after),
-                event: mode_unavailable(mode, current.as_deref()),
-            }) {
-                emit(data, true);
-            }
-            unavailable = Some((mode.to_owned(), current));
-        }
+        let (after, unavailable) =
+            choose_mode(id, agent, &session, harness, read_only, mode, after, &emit).await;
         let dedicated = !variables.is_empty();
         let mut started = self.attach(id, harness, (provider, dedicated), &session, after, emit);
         if let Some((saved, current)) = unavailable {
@@ -1068,8 +1048,54 @@ impl ChatHost {
     }
 }
 
-/// The kept chat event telling that the agent did not take the chat's saved
-/// `mode` when it resumed, and runs in `current` (if it says) instead.
+/// Puts an ACP agent in the chat's `mode`, before its next message; the
+/// other agents get theirs with their settings. Its modes are its own: one
+/// it does not offer (any more) is no reason to fail. It carries on in its
+/// current mode, the chat says so with an event numbered after `after`, and
+/// the server stores that mode. Answers the last event's number and, when
+/// refused, the mode with the agent's current one.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the chat, its agent's session and where its events go"
+)]
+async fn choose_mode(
+    chat: Uuid,
+    agent: &str,
+    session: &stubb::Session,
+    harness: Option<Harness>,
+    read_only: bool,
+    mode: Option<String>,
+    after: i64,
+    emit: &Emit,
+) -> (i64, Option<(String, Option<String>)>) {
+    let Some(mode) = mode.filter(|_| harness.is_none() && !read_only) else {
+        return (after, None);
+    };
+    let Err(error) = session.set_mode(&mode).await else {
+        return (after, None);
+    };
+    let current = session.modes().ok().map(|modes| modes.current);
+    tracing::warn!(
+        %chat,
+        agent,
+        mode,
+        current = current.as_deref().unwrap_or("unknown"),
+        %error,
+        "the agent rejected the chat's mode; it continues in its current one"
+    );
+    let after = after + 1;
+    if let Ok(data) = serde_json::to_value(ChatEvent {
+        chat,
+        seq: Some(after),
+        event: mode_unavailable(&mode, current.as_deref()),
+    }) {
+        emit(data, true);
+    }
+    (after, Some((mode, current)))
+}
+
+/// The kept chat event telling that the agent did not take the chat's
+/// `mode` when it started or resumed, and runs in `current` (if it says) instead.
 fn mode_unavailable(mode: &str, current: Option<&str>) -> Value {
     json!({ "type": "modeUnavailable", "mode": mode, "current": current })
 }

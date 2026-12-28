@@ -1335,6 +1335,144 @@ async fn an_added_agent_resumes_in_its_own_mode_when_the_saved_one_is_gone() {
     assert_eq!(kept["items"][0]["event"], notice, "{kept}");
 }
 
+/// A server with the added agent `acp:gemini`, and its machine.
+async fn with_added_agent() -> (Setup, String) {
+    let setup = Setup::with_capabilities(Some(ahab::daemon::dispatch::METHODS)).await;
+    let machine = setup.get("/machines").await["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, added) = setup
+        .post(
+            &format!("/machines/{machine}/agents"),
+            json!({ "agent": "acp:gemini" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    setup
+        .post(&format!("/machines/{machine}/agents/refresh"), json!({}))
+        .await;
+    (setup, machine)
+}
+
+#[tokio::test]
+async fn an_added_agent_not_asked_for_its_modes_yet_is_asked_when_one_is_chosen() {
+    let (setup, _machine) = with_added_agent().await;
+    let (status, session) = setup
+        .post(
+            &format!("/projects/{}/sessions", setup.project),
+            json!({ "chat": { "agent": "acp:gemini", "message": "go", "mode": "auto-approve" } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{session}");
+    assert_eq!(session["chats"][0]["mode"], "auto-approve");
+}
+
+#[tokio::test]
+async fn an_added_agent_starts_in_one_of_its_own_modes() {
+    use reqwest::Method;
+    let (setup, machine) = with_added_agent().await;
+    let models = setup
+        .get(&format!("/machines/{machine}/agents/acp:gemini/models"))
+        .await;
+    assert_eq!(models["modes"]["current"], "ask", "{models}");
+    assert_eq!(models["modes"]["available"][0]["bypass"], false);
+    assert_eq!(models["modes"]["available"][1]["bypass"], true);
+    // The built-in agents' modes are Ahab's.
+    let claude = setup
+        .get(&format!("/machines/{machine}/agents/claude-code/models"))
+        .await;
+    assert!(claude.get("modes").is_none(), "{claude}");
+
+    // The last choice is kept for it, as for the others.
+    let (status, saved) = setup
+        .send(
+            Method::PUT,
+            "/agent-defaults/acp:gemini",
+            Some(json!({ "mode": "auto-approve" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["mode"], "auto-approve");
+
+    let start =
+        |mode: &str| json!({ "chat": { "agent": "acp:gemini", "message": "go", "mode": mode } });
+    let path = format!("/projects/{}/sessions", setup.project);
+    let (status, body) = setup.post(&path, start("nope")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let (status, session) = setup.post(&path, start("auto-approve")).await;
+    assert_eq!(status, StatusCode::CREATED, "{session}");
+    assert_eq!(session["chats"][0]["mode"], "auto-approve");
+    assert_eq!(
+        setup.daemon.asked_for("chats.start")[0]["mode"],
+        "auto-approve"
+    );
+}
+
+#[tokio::test]
+async fn an_added_agent_that_stops_asking_is_allowed_what_it_already_asked() {
+    use reqwest::Method;
+    let (setup, _) = with_added_agent().await;
+    let (status, session) = setup
+        .post(
+            &format!("/projects/{}/sessions", setup.project),
+            json!({ "chat": { "agent": "acp:gemini", "message": "go" } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{session}");
+    let id = session["chats"][0]["id"].as_str().unwrap().to_owned();
+    setup.until(&id, "it runs", |c| c["state"] == "live").await;
+    let permission = |id: &str, name: &str| {
+        json!({ "type": "request", "request": { "id": id, "turnId": "t1", "native": {},
+            "kind": { "type": "permission", "name": name, "displayName": null, "description": null,
+                "input": {}, "toolCallId": null, "options": [
+                    { "id": "always", "label": "Always", "description": null, "kind": "allowAlways" },
+                    { "id": "once", "label": "Once", "description": null, "kind": "allowOnce" }] } } })
+    };
+    setup.daemon.send(
+        1,
+        &id,
+        Some(1),
+        json!({ "type": "turnStart", "turnId": "t1" }),
+    );
+    setup
+        .daemon
+        .send(2, &id, Some(2), permission("shell", "execute"));
+    // Leaving planning, and a form, are the person's to answer.
+    setup
+        .daemon
+        .send(3, &id, Some(3), permission("plan", "switch_mode"));
+    setup.daemon.send(
+        4,
+        &id,
+        Some(4),
+        json!({ "type": "request", "request": { "id": "form", "turnId": "t1", "native": {},
+            "kind": { "type": "form", "message": "Which?", "fields": [], "url": null } } }),
+    );
+    setup
+        .until(&id, "three requests wait", |c| {
+            c["openRequests"].as_array().is_some_and(|r| r.len() == 3)
+        })
+        .await;
+
+    let mode = |mode: &str| Some(json!({ "mode": mode }));
+    let path = format!("/chats/{id}/mode");
+    let (status, _) = setup.send(Method::PUT, &path, mode("ask")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(setup.daemon.asked_for("chats.decide").is_empty());
+
+    let (status, chat) = setup.send(Method::PUT, &path, mode("auto-approve")).await;
+    assert_eq!(status, StatusCode::OK, "{chat}");
+    assert_eq!(chat["mode"], "auto-approve");
+    let decided = setup.daemon.asked_for("chats.decide");
+    assert_eq!(decided.len(), 1, "{decided:?}");
+    assert_eq!(decided[0]["request"], "shell");
+    assert_eq!(
+        decided[0]["decision"],
+        json!({ "type": "select", "optionId": "once" })
+    );
+}
+
 #[tokio::test]
 async fn each_agent_keeps_its_last_choices() {
     use reqwest::Method;

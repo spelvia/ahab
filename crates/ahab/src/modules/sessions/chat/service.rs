@@ -14,12 +14,12 @@ use tokio::sync::{broadcast, mpsc};
 use uuid::Uuid;
 
 use crate::modules::machines::{
-    AGENTS, AgentService, AgentState, MachineEvent, Presence, agent_label,
+    AGENTS, AgentService, AgentState, MachineEvent, Presence, added_agent, agent_label,
 };
 use crate::modules::projects::{Availability, FileService, Project, ProjectMode, ProjectService};
 use crate::modules::sessions::attachment::model::check_count;
 use crate::modules::sessions::chat::api::{
-    AnswerDto, ChatEvent, Decide, DecisionDto, DeliveryDto, LiveChats, MessageDto, ModelDto,
+    AnswerDto, ChatEvent, Decide, DecisionDto, DeliveryDto, LiveChats, MessageDto, ModelListDto,
     SessionSearchHitDto, SessionSearchMatchDto, Started, TaskOutputDto,
 };
 use crate::modules::sessions::chat::model::{
@@ -992,6 +992,7 @@ impl ChatService {
                 "modes_failed",
             )
             .await
+            .map(model::told_bypass)
     }
 
     pub async fn commands(&self, id: Uuid) -> Result<Vec<super::api::AgentCommand>, ServiceError> {
@@ -1269,12 +1270,20 @@ impl ChatService {
         machine: Uuid,
         agent: &str,
         refresh: bool,
-    ) -> Result<(Vec<ModelDto>, OffsetDateTime, bool), ServiceError> {
+    ) -> Result<ModelListDto, ServiceError> {
+        let list = |value: &Value, fetched_at, refreshing| ModelListDto {
+            items: model::parse_catalog(value),
+            fetched_at,
+            refreshing,
+            modes: added_agent(agent)
+                .then(|| model::parse_modes(value))
+                .flatten(),
+        };
         if !refresh && let Some((value, fetched_at)) = self.model_cache.get(machine, agent).await? {
             let stale = self.clock.now() - fetched_at
                 > time::Duration::try_from(MODELS_FRESH).unwrap_or(time::Duration::MAX);
             let refreshing = stale && self.refresh_models_later(machine, agent);
-            return Ok((model::parse_catalog(&value), fetched_at, refreshing));
+            return Ok(list(&value, fetched_at, refreshing));
         }
         let (value, fetched_at) = read_models(
             &self.presence,
@@ -1285,7 +1294,7 @@ impl ChatService {
             agent,
         )
         .await?;
-        Ok((model::parse_catalog(&value), fetched_at, false))
+        Ok(list(&value, fetched_at, false))
     }
 
     /// The name `model` goes by ("Opus 5.5" for `opus`), from the models
@@ -1363,7 +1372,7 @@ impl ChatService {
         let project = found.project_id;
         let project = self.projects.get(project).await?;
         self.check_available(&project)?;
-        let mode = model::mode(agent, mode, project.mode == ProjectMode::ReadOnly)?;
+        let mode = self.start_mode(&project, agent, mode).await?;
         // The last report decides, when there is one.
         let agents = self.agents.list(project.machine_id).await?;
         if let Some(status) = agents.iter().find(|status| status.agent == agent) {
@@ -1464,6 +1473,39 @@ impl ChatService {
         }
     }
 
+    /// The mode a new chat starts in. An added agent's modes are its own:
+    /// one of those it told in its catalog, or none for whatever it starts
+    /// in. In a read-only project it is not switched, as in a live chat.
+    async fn start_mode(
+        &self,
+        project: &Project,
+        agent: &str,
+        wanted: Option<&str>,
+    ) -> Result<Option<String>, ServiceError> {
+        let read_only = project.mode == ProjectMode::ReadOnly;
+        if !added_agent(agent) {
+            return Ok(model::mode(agent, wanted, read_only)?);
+        }
+        let Some(wanted) = wanted.filter(|_| !read_only) else {
+            return Ok(None);
+        };
+        // The kept list first; when that lacks the mode, or there is none
+        // yet, the agent is asked itself.
+        for refresh in [false, true] {
+            let list = self.models(project.machine_id, agent, refresh).await?;
+            if list
+                .modes
+                .is_some_and(|modes| modes.available.iter().any(|mode| mode.id == wanted))
+            {
+                return Ok(Some(wanted.to_owned()));
+            }
+        }
+        Err(ServiceError::Invalid(vec![FieldError::new(
+            "mode",
+            "The agent does not offer this mode.",
+        )]))
+    }
+
     fn check_available(&self, project: &Project) -> Result<(), ServiceError> {
         match self.projects.availability(project) {
             Availability::Available => Ok(()),
@@ -1491,7 +1533,7 @@ impl ChatService {
             if started.effort.is_some() {
                 chat.effort = started.effort;
             }
-            // The agent no longer offers the saved mode: it runs in its own.
+            // The agent does not offer the chat's mode: it runs in its own.
             if let Some(saved) = started.mode_unavailable {
                 tracing::info!(chat = %chat.id, saved, current = ?started.mode, "the chat's mode follows its agent");
                 chat.mode = started.mode;
@@ -1838,7 +1880,8 @@ impl ChatService {
         effort: Option<&str>,
         mode: Option<&str>,
     ) -> Result<model::Defaults, ServiceError> {
-        if !AGENTS.contains(&agent) {
+        let added = added_agent(agent);
+        if !added && !AGENTS.contains(&agent) {
             return Err(ServiceError::NotFound {
                 code: "agent_unknown",
                 message: format!("Ahab knows {}.", AGENTS.join(", ")),
@@ -1852,6 +1895,8 @@ impl ChatService {
         };
         let mode = match clean(mode) {
             None => None,
+            // Its own, which differ by machine: checked when a chat starts.
+            Some(mode) if added => Some(mode),
             Some(mode) => model::mode(agent, Some(&mode), false)?,
         };
         let defaults = model::Defaults {
@@ -1868,9 +1913,9 @@ impl ChatService {
     /// Changes what the agent may do without asking. A running agent
     /// switches now (Codex from its next turn); an ended chat resumes in it.
     pub async fn set_mode(&self, id: Uuid, mode: &str) -> Result<Chat, ServiceError> {
-        let mut chat = self.get(id).await?;
+        let chat = self.get(id).await?;
         let project = self.projects.get(chat.project_id).await?;
-        let native = crate::modules::machines::added_agent(&chat.agent);
+        let native = added_agent(&chat.agent);
         let mode = if native && project.mode != ProjectMode::ReadOnly {
             let offered = self.modes(id).await?;
             if !offered.available.iter().any(|choice| choice.id == mode) {
@@ -1898,11 +1943,36 @@ impl ChatService {
             )
             .await?;
         }
-        chat = self.get(id).await?;
-        chat.mode = mode;
-        chat.updated_at = self.clock.now();
-        self.repo.update(&chat).await?;
+        self.repo
+            .set_mode(id, mode.as_deref(), self.clock.now())
+            .await?;
+        let chat = self.get(id).await?;
+        if native && mode.as_deref().is_some_and(model::bypasses) {
+            self.allow_open(&chat).await;
+        }
         Ok(chat)
+    }
+
+    /// Allows, once each, the tools an added agent already asked about: its
+    /// new mode asks nothing, but it keeps waiting for what it asked before.
+    async fn allow_open(&self, chat: &Chat) {
+        for (request, option) in chat.open_requests.iter().filter_map(model::allow_once) {
+            let answer = AnswerDto {
+                decision: DecisionDto::Select,
+                message: None,
+                answers: Vec::new(),
+                option_id: Some(option.to_owned()),
+                values: None,
+            };
+            let decision = stubb::request::Decision::Select {
+                option_id: option.to_owned(),
+            };
+            // The mode has changed either way; what stays open can still be
+            // answered by hand.
+            if let Err(error) = self.answer(chat, request, &answer, decision).await {
+                tracing::info!(chat = %chat.id, request, %error, "could not allow an open request after the mode changed");
+            }
+        }
     }
 
     pub async fn interrupt(&self, id: Uuid) -> Result<(), ServiceError> {
@@ -2211,7 +2281,7 @@ impl ChatService {
             return Ok(());
         }
         let before = std::mem::replace(&mut chat.title, title);
-        self.repo.update(chat).await?;
+        self.repo.set_title(chat.id, &chat.title).await?;
         self.announce(chat);
         self.sessions
             .agent_titled(chat.session_id, &before, &chat.title)
