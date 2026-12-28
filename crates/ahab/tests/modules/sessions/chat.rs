@@ -1369,6 +1369,48 @@ async fn an_added_agent_not_asked_for_its_modes_yet_is_asked_when_one_is_chosen(
 }
 
 #[tokio::test]
+async fn an_added_agents_stored_sessions_are_imported() {
+    let (setup, _machine) = with_added_agent().await;
+    let path = format!("/projects/{}/sessions/import", setup.project);
+    let listed = setup.get(&path).await;
+    let found = listed["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|agent| agent["agent"] == "acp:gemini")
+        .unwrap();
+    assert_eq!(found["state"], "available", "{listed}");
+    assert_eq!(found["sessions"][0]["name"], "Added work");
+    let page = setup
+        .get(&format!(
+            "/projects/{}/agent-sessions/acp:gemini/added-a/turns",
+            setup.project
+        ))
+        .await;
+    assert_eq!(page["events"][0]["event"]["type"], "turnStart", "{page}");
+    let asked = &setup.daemon.asked_for("chats.storedTurns")[0];
+    assert_eq!(asked["added"]["agent"], "acp:gemini");
+
+    let (status, job) = setup
+        .post(
+            &path,
+            json!({ "agents": [{ "agent": "acp:gemini", "all": true }] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{job}");
+    let progress = format!("{path}/{}", job["id"].as_str().unwrap());
+    let mut done = setup.get(&progress).await;
+    for _ in 0..100 {
+        if done["finished"] == true {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        done = setup.get(&progress).await;
+    }
+    assert_eq!(done["imported"], 1, "{done}");
+}
+
+#[tokio::test]
 async fn an_added_agent_starts_in_one_of_its_own_modes() {
     use reqwest::Method;
     let (setup, machine) = with_added_agent().await;

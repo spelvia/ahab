@@ -222,6 +222,7 @@ impl ImportService {
             let worker = Worker {
                 chats: Arc::clone(&self.chats),
                 sessions: Arc::clone(&self.sessions),
+                agents: Arc::clone(&self.agents),
                 presence: Arc::clone(&self.presence),
                 clock: Arc::clone(&self.clock),
                 jobs: Arc::clone(&self.jobs),
@@ -278,7 +279,7 @@ impl ImportService {
             return Ok(page.clone());
         }
         let created_at = at(stored.created_at);
-        let page = read_turns(&self.presence, &project, agent, id, cursor).await?;
+        let page = read_turns(&self.presence, &self.agents, &project, agent, id, cursor).await?;
         let page = StoredTurnsDto {
             events: page
                 .events
@@ -350,13 +351,19 @@ impl ImportService {
             .into_iter()
             .filter(|status| status.state == AgentState::Ready)
             .collect();
-        let reads = ready.iter().map(|status| {
-            self.presence.request(
-                project.machine_id,
-                STORED,
-                json!({ "project": project.id, "agent": status.agent }),
-                LIST_TIMEOUT,
-            )
+        let reads = ready.iter().map(async |status| {
+            let added = self
+                .agents
+                .launch_for(project.machine_id, &status.agent)
+                .await?;
+            self.presence
+                .request(
+                    project.machine_id,
+                    STORED,
+                    json!({ "project": project.id, "agent": status.agent, "added": added }),
+                    LIST_TIMEOUT,
+                )
+                .await
         });
         let answers = futures_util::future::join_all(reads).await;
         let agents = ready
@@ -475,6 +482,7 @@ fn page(
 /// A page of a stored session's history as chat events, from its machine.
 async fn read_turns(
     presence: &Presence,
+    agents: &AgentService,
     project: &Project,
     agent: &str,
     id: &str,
@@ -486,11 +494,14 @@ async fn read_turns(
             message: "Update Ahab on this project's machine to import sessions.".to_owned(),
         });
     }
+    let added = agents.launch_for(project.machine_id, agent).await?;
     let answer = presence
         .request(
             project.machine_id,
             STORED_TURNS,
-            json!({ "project": project.id, "agent": agent, "nativeId": id, "cursor": cursor }),
+            json!({
+                "project": project.id, "agent": agent, "added": added, "nativeId": id, "cursor": cursor,
+            }),
             HISTORY_TIMEOUT,
         )
         .await?;
@@ -508,6 +519,7 @@ fn at(seconds: i64) -> OffsetDateTime {
 struct Worker {
     chats: Arc<dyn ChatRepository>,
     sessions: Arc<SessionService>,
+    agents: Arc<AgentService>,
     presence: Arc<Presence>,
     clock: Arc<dyn Clock>,
     jobs: Arc<Mutex<HashMap<Uuid, Job>>>,
@@ -561,6 +573,7 @@ impl Worker {
             loop {
                 let page = read_turns(
                     &self.presence,
+                    &self.agents,
                     project,
                     agent,
                     &stored.id,

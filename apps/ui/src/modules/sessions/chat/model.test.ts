@@ -246,6 +246,17 @@ describe("conversation", () => {
 		]);
 	});
 
+	it("shows an agent's notices, its errors as errors", () => {
+		const conversation = run([
+			[1, { type: "notice", severity: "warning", title: "Low credit", description: "Top up soon" }],
+			[2, { type: "notice", severity: "error", title: "Signed out", description: null }],
+		]);
+		expect(conversation.entries).toEqual([
+			{ key: "notice:1", kind: "notice", message: "Low credit: Top up soon" },
+			{ key: "notice:2", kind: "error", message: "Signed out" },
+		]);
+	});
+
 	it.each(["client", "agent"])("silently closes a chat after a routine %s stop", (type) => {
 		const chat = run([
 			[1, { type: "turnStart", turnId: "t" }],

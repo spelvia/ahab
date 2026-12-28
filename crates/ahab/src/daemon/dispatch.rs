@@ -803,6 +803,7 @@ pub async fn handle(
                 crate::modules::sessions::import::daemon::stored_sessions(
                     &state.chats,
                     &params.agent,
+                    params.added.as_ref(),
                     &cwd,
                 )
                 .await
@@ -819,6 +820,7 @@ pub async fn handle(
                 crate::modules::sessions::import::daemon::stored_turns(
                     &state.chats,
                     &params.agent,
+                    params.added.as_ref(),
                     &params.native_id,
                     &cwd,
                     params.cursor,

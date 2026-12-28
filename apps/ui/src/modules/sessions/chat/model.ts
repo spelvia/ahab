@@ -119,7 +119,7 @@ export type Entry =
 			at?: number;
 	  }
 	| { key: string; kind: "error"; message: string }
-	/** Something Ahab tells about the chat, not an error. */
+	/** Something Ahab or the agent tells about the chat, not an error. */
 	| { key: string; kind: "notice"; message: string }
 	| ({ key: string; kind: "compaction" } & Compaction)
 	| { key: string; kind: "turnEnd"; status: "failed"; error?: string | null }
@@ -627,6 +627,24 @@ export function apply(conversation: Conversation, { seq, event, at }: StreamEven
 						message: current
 							? t("sessions:conversation.modeUnavailable", { mode, current })
 							: t("sessions:conversation.modeUnavailableDefault", { mode }),
+					},
+				],
+			};
+		}
+		case "notice": {
+			// The agent's own word to you, apart from its answer.
+			const text = [event.title, event.description].filter(
+				(part) => typeof part === "string" && part,
+			);
+			if (!text.length) return conversation;
+			return {
+				...conversation,
+				entries: [
+					...entries,
+					{
+						key: `notice:${seq ?? entries.length}`,
+						kind: event.severity === "error" ? "error" : "notice",
+						message: text.join(": "),
 					},
 				],
 			};

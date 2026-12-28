@@ -201,7 +201,7 @@ impl ChatHost {
     }
 
     /// The provider for `agent`: Stubb's own harness, or the added agent's.
-    async fn provider_for(
+    pub(crate) async fn provider_for(
         &self,
         agent: &str,
         added: Option<&AddedLaunch>,

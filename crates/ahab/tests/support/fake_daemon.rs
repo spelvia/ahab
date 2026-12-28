@@ -309,6 +309,12 @@ fn reply(method: &str, params: &Value, live: &[String], installed: &HashSet<Stri
                 { "id": "old-c", "title": "Mid", "preview": "", "createdAt": 150, "updatedAt": 250, "active": true },
             ],
         }),
+        // An added agent is read with how it starts.
+        "chats.stored" if params["added"]["agent"] == "acp:gemini" => json!({
+            "supported": true, "history": true, "sessions": [
+                { "id": "added-a", "title": "Added work", "preview": "", "createdAt": 100, "updatedAt": 300 },
+            ],
+        }),
         "chats.stored" => json!({ "supported": false }),
         // Each stored session's history comes in two pages.
         "chats.storedTurns" if params["cursor"].is_null() => json!({

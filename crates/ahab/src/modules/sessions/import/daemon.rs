@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use crate::modules::machines::harness;
+use crate::modules::sessions::chat::api::AddedLaunch;
 use crate::modules::sessions::chat::daemon::{ChatHost, stubb_error, turn_events};
 use crate::modules::sessions::import::api::{
     StoredEvent, StoredSession, StoredSessions, StoredTurns,
@@ -20,33 +21,34 @@ const PAGE_BYTES: usize = 8 << 20;
 /// Turns read from the agent at a time.
 const TURNS_AT_ONCE: u32 = 20;
 
-/// `agent`'s sessions whose folder is `cwd`, newest first. Only Stubb's own
-/// harnesses can be imported from; others answer `supported: false`.
+/// `agent`'s sessions whose folder is `cwd`, newest first. An added agent
+/// that cannot list its sessions answers `supported: false`.
 pub async fn stored_sessions(
     host: &ChatHost,
     agent: &str,
+    added: Option<&AddedLaunch>,
     cwd: &Path,
 ) -> Result<StoredSessions, DaemonError> {
-    let Some(harness) = harness(agent) else {
-        return Ok(StoredSessions::default());
-    };
-    let provider = host.provider(harness).await?;
-    let capabilities = provider.capabilities();
-    if !capabilities.list_sessions {
+    if harness(agent).is_none() && added.is_none() {
         return Ok(StoredSessions::default());
     }
+    let (provider, _) = host.provider_for(agent, added).await?;
     let mut sessions = Vec::new();
     let mut cursor = None;
     let mut truncated = false;
     loop {
-        let page = provider
+        let page = match provider
             .list_sessions(stubb::session::Query {
                 cwd: Some(cwd.to_path_buf()),
                 limit: Some(200),
                 cursor,
             })
             .await
-            .map_err(|error| stubb_error(&error))?;
+        {
+            Ok(page) => page,
+            Err(stubb::Error::Unsupported { .. }) => return Ok(StoredSessions::default()),
+            Err(error) => return Err(stubb_error(&error)),
+        };
         sessions.extend(
             page.sessions
                 .into_iter()
@@ -67,7 +69,8 @@ pub async fn stored_sessions(
     }
     Ok(StoredSessions {
         supported: true,
-        history: capabilities.list_turns,
+        // Known for an added agent only now that it was asked.
+        history: provider.capabilities().list_turns,
         sessions,
         truncated,
     })
@@ -91,13 +94,12 @@ fn stored(summary: stubb::session::Summary) -> StoredSession {
 pub async fn stored_turns(
     host: &ChatHost,
     agent: &str,
+    added: Option<&AddedLaunch>,
     native: &str,
     cwd: &Path,
     cursor: Option<String>,
 ) -> Result<StoredTurns, DaemonError> {
-    let harness = harness(agent)
-        .ok_or_else(|| fail("unsupported", "Ahab cannot import this agent's sessions."))?;
-    let provider = host.provider(harness).await?;
+    let (provider, _) = host.provider_for(agent, added).await?;
     if cursor.is_none() {
         let summary = provider
             .read_session(native)

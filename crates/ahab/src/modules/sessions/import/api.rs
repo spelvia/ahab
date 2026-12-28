@@ -7,6 +7,7 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::modules::sessions::chat::api::AddedLaunch;
 use crate::modules::sessions::import::model::{Order, SortKey};
 
 /// What the server asks a daemon for: an agent's stored sessions in a
@@ -16,6 +17,9 @@ use crate::modules::sessions::import::model::{Order, SortKey};
 pub struct StoredSessionsRequest {
     pub project: Uuid,
     pub agent: String,
+    /// How an added agent starts.
+    #[serde(default)]
+    pub added: Option<AddedLaunch>,
 }
 
 /// An agent's stored sessions in a project's folder, from its daemon.
@@ -67,6 +71,9 @@ pub struct StoredTurnsRequest {
     pub native_id: String,
     #[serde(default)]
     pub cursor: Option<String>,
+    /// How an added agent starts.
+    #[serde(default)]
+    pub added: Option<AddedLaunch>,
 }
 
 /// A page of a stored session's history.
